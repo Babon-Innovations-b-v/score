@@ -3,7 +3,9 @@ along its run is `a sausage` while a straight one, or one whose section swells a
 pipe, passes, and so does an arc of pipe of one section (read along its own centreline: sliced across its chord it
 swells 0.12), while an arc that swells is still a sausage, and a made thing that is no pipe (a banner shaped as a
 swelling tube) is never read along its centreline, the read that held 10 GB on a made flag; a picture-made console of bumps with no flat face is
-`a lump` while a box console passes; the same bumps as a library kit, or as a made seat, are not judged.
+`a lump` while a box console passes; the same bumps as a library kit, or as a made seat, are not judged, nor as a
+made table lamp or door peephole (a hard word that only qualifies a small thing of its own), while as a made dining
+table or a made tall locker (its hard word inside a longer one) they are `a lump`.
 
 Breaks that turn this red (each applied once and seen red, then reverted):
 - shapes.made: CROP_WORDS left out -> the crop-built sausage pipe is not judged
@@ -20,6 +22,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   is read along its centreline
 - shapes.along: a mesh wound outward-in never cast again (`if np.isnan(widths).mean() > 0.5:` -> `if False:`) -> the
   swelling arc, wound so, passes
+- shapes.is_hard: OWN_THINGS unread (`and not any(...)` dropped) -> the lumpy table lamp and peephole are lumps
+- shapes.is_hard: a hard word matched only as a whole word (`hard in word` -> `hard == word`) -> the lumpy tall
+  locker (fixture_talllocker_1) passes
 """
 import json
 
@@ -107,6 +112,10 @@ CASES = [
     ("boxed", "comms_console_1.cockpit", box(), PIXAL, set()),
     ("kit", "console_kit", lump(), KIT, set()),
     ("seat", "pilot_seat_1.cockpit", lump(), PIXAL, set()),
+    ("table_lamp", "table_lamp_trellis.flat", lump(), PIXAL, set()),
+    ("peephole", "door_peephole_trellis.flat", lump(), PIXAL, set()),
+    ("dining_table", "dining_table_trellis.flat", lump(), PIXAL, {"a lump"}),
+    ("talllocker", "fixture_talllocker_1", lump(), PIXAL, {"a lump"}),
 ]
 
 

@@ -31,11 +31,14 @@ thing is comes from its entry's id (the words below), so a desk is held to a des
 - `a lump`: a hard made thing (HARD_WORDS: a console, a desk, a cabinet) whose surface holds too few flat faces: the
   share of its area facing one of its FULLEST fullest of DIRECTIONS directions is under FLAT. A made desk or
   console that reads as one measures 0.33 to 0.77; the cockpit's pilot console, its seats grown into lumps, 0.21.
-  A seat is not held to it: upholstery is curved (a made office chair that reads as one measures 0.16).
+  A seat is not held to it: upholstery is curved (a made office chair that reads as one measures 0.16). Nor is a
+  small thing a hard word only qualifies, a word of OWN_THINGS after it in the id (a table lamp is a lamp, a door's
+  peephole a round lens: 2099 #161, the flat's table_lamp read 0.13 and door_peephole 0.19 as a table and a door).
 """
 import dataclasses
 import json
 import pathlib
+import re
 
 import numpy as np
 from pxr import Usd, UsdGeom
@@ -46,6 +49,8 @@ FAULT = "misread shape"
 PIPE_WORDS = ("pipe", "duct", "conduit")
 HARD_WORDS = ("console", "desk", "table", "cabinet", "locker", "rack", "shelf", "crate", "terminal",
               "workstation", "door")
+OWN_THINGS = ("lamp", "knob", "handle", "peephole", "mat", "keyboard", "keypad", "mouse", "monitor", "screen",
+              "chair", "cord")  # a thing of its own named after a hard word, which only qualifies it (is_hard)
 CROP_WORDS = ("from its concept crop",)  # a shape built in code from the concept's crop (shapes_first)
 LONG = 6.0  # a pipe's run over its width (twice its section's mean radius) before its swell is judged
 SWELL = 0.08  # a pipe's section's width spread over its run, as a share of its mean
@@ -245,16 +250,25 @@ def is_pipe(record):
     return any(word in entry_words(record) for word in PIPE_WORDS)
 
 
+def is_hard(record):
+    """Whether the entry is a hard thing by its id: a word of it holds a HARD_WORDS word and no later word names a
+    thing of its own (OWN_THINGS: the table_lamp is a lamp, the door_peephole a peephole)."""
+    words = re.split(r"[^a-z]+", entry_words(record))
+    return any(any(hard in word for hard in HARD_WORDS)
+               and not any(later.startswith(thing) for later in words[number + 1:] for thing in OWN_THINGS)
+               for number, word in enumerate(words))
+
+
 def shape_faults(record, shape):
     """The faults of a made entry's Shape: a pipe that swells, a hard thing with too few flat faces."""
-    words, found = entry_words(record), []
+    found = []
     if (is_pipe(record) and shape.run >= LONG and shape.swell > SWELL
             and (shape.along is None or shape.along > SWELL)):
         found.append({"fault": FAULT, "kind": "a sausage",
                       "why": (f"a pipe whose section swells along its run ({shape.swell:.2f} of its width, "
                               f"{shape.along if shape.along is not None else shape.swell:.2f} along its centreline, "
                               f"over {SWELL}): remake it from a library pipe or a straight one")})
-    if any(word in words for word in HARD_WORDS) and shape.flat < FLAT:
+    if is_hard(record) and shape.flat < FLAT:
         found.append({"fault": FAULT, "kind": "a lump",
                       "why": (f"a hard thing with too few flat faces ({shape.flat:.2f} of its area facing one of its "
                               f"{FULLEST} fullest directions, under {FLAT}): remake it")})
