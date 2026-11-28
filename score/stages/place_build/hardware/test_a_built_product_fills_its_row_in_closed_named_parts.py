@@ -13,6 +13,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - hardware.shifted: a turn's pivot left unmoved by the centring -> the lever's pivot lies off the lever
 - structures.ecs_outlet: the collar's profile left open at its foot -> the outlet's collar is no closed solid
 - cockpit.lit_key: the legend set at the bezel's depth -> the word sinks inside the cap
+- cockpit.lit_key: its legend named key_legend (as first built) -> the key has no lamp_ part, so the game never lights it
 - cockpit.rectangles: a closed run kept open past its last row -> the lettering's boxes run off the cap
 - cockpit.slab: the outline not turned counter-clockwise -> the plate's top faces in, not a closed solid
 - cockpit.finishes_of: a part without a FINISHES row passed over -> the record lacks that part's surface
@@ -43,7 +44,9 @@ ROWS = [
     ("window_ac", (0.6, 0.5, 0.4), {"brace": False}, {"case", "louvre", "grille"}, False),
     ("grate", (0.5, 0.3, 0.05), {}, {"frame", "bars", "gully"}, False),
     ("intercom", (0.2, 0.05, 0.35), {}, {"body", "faceplate", "screen", "speaker", "keys"}, False),
-    ("lit_key", (0.029, 0.012, 0.021), {"words": "RADIAL OUT"}, {"housing", "key", "key_legend"}, False),
+    ("lit_key", (0.029, 0.012, 0.021), {"words": "RADIAL OUT"}, {"housing", "knob", "lamp_legend"}, False),
+    ("lit_key", (0.029, 0.012, 0.021), {"words": "MASTER ALARM", "glow": "#e8402c"}, {"housing", "knob", "lamp_legend"},
+     False),
     ("rotary", (0.047, 0.016, 0.059), {"positions": ["OFF", "1", "2"], "label": "FLOOD"}, {"skirt", "knob", "legend"},
      False),
     ("toggle_well", (0.026, 0.03, 0.05), {"wickets": True, "collar": True},
@@ -91,7 +94,7 @@ def test_a_built_product_fills_its_row_in_closed_named_parts(kind, size, options
             near = trimesh.util.concatenate([built[part] for part in move["parts"]])
             assert np.all(pivot > near.bounds[0] - 0.004) and np.all(pivot < near.bounds[1] + 0.004), (name, pivot)
     if kind == "lit_key":  # the word stands on the cap's face, inside its outline, and moves with it
-        legend, cap = built["key_legend"].bounds, built["key"].bounds
+        legend, cap = built["lamp_legend"].bounds, built["knob"].bounds
         assert legend[0][2] >= cap[1][2] - 0.0005 and np.all(legend[0][:2] > cap[0][:2]) and \
             np.all(legend[1][:2] < cap[1][:2]), (legend, cap)
     path = hardware.written(built, tmp_path / f"{kind}-final.glb")

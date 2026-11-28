@@ -49,7 +49,7 @@ FINISHES = {
     "skirt": (PAINT, APOLLO_GREY), "rail": (PAINT, "#7b8084"), "brow": (ANODISED, "#1b1c1e"),
     "wicket": (PAINT, APOLLO_GREY), "fastener": (PAINT, "#5d6266"),
     "housing": (ANODISED, "#18191b"), "bezel": (ANODISED, "#18191b"), "connector": (ANODISED, "#2a2c2e"),
-    "key": (ANODISED, "#2b2d30"), "legend": (PAINT, "#ecebe4"), "key_legend": (GLOW, "#f3eedc"),
+    "legend": (PAINT, "#ecebe4"), "lamp_legend": (GLOW, "#f3eedc"),
     "knob": (PAINT, "#e9e7df"), "bushing": (CHROME, None), "lever": (CHROME, None), "hinge": (CHROME, None),
     "ring": (CHROME, None), "buckle": (CHROME, None), "collar": (PAINT, "#a2241d"),
     "cover": (PAINT, "#151516"), "stripe": (PAINT, "#e0b11e"), "base": (ANODISED, "#18191b"),
@@ -311,7 +311,9 @@ def lit_key(size, words="PROGRADE", cap=0.0032, travel=0.0018, glow=None):
     """A square lit push key (the plan's SAS cells, Soyuz's matrix keys, Apollo's MASTER ALARM): a black anodised
     bezel round a dark well, a square cap standing proud of it (moving: `travel` in when pressed) and its word raised
     on the cap in stencil `cap` metres tall, two lines where one would not fit; the legend glows when lit, in
-    `glow` (a colour) over the white glow."""
+    `glow` (a colour) over the white glow. The parts carry the 2099 game's names for a lit button (game/cockpit
+    controls: a click presses its `knob` and `lamp_*` parts in, and lights or darkens its `lamp_*` parts): the cap is
+    `knob` (black anodised) and its legend, the key's lit window, `lamp_legend`."""
     wide, deep, tall = size
     rim = min(wide, tall) * 0.1
     bezel_deep = deep * 0.8  # the cap stands a fifth of the depth proud (Apollo's MASTER CAUTION sits in its bezel)
@@ -330,9 +332,10 @@ def lit_key(size, words="PROGRADE", cap=0.0032, travel=0.0018, glow=None):
         split = min((index for index, letter in enumerate(text) if letter == " "), key=lambda index: abs(index - middle))
         text = text[:split] + "\n" + text[split + 1:]
     legend = lettering(text, cap, (0, 0, deep - 0.00022), width=room)
-    parts = {"housing": housing, "key": key, "key_legend": legend}
-    notes = {"moves": {"key": {"parts": ["key", "key_legend"], "slide": [0.0, 0.0, -travel]}},
-             "words": text.replace("\n", " "), "finishes": {"key_legend": (GLOW, glow)} if glow else {}}
+    parts = {"housing": housing, "knob": key, "lamp_legend": legend}
+    notes = {"moves": {"knob": {"parts": ["knob", "lamp_legend"], "slide": [0.0, 0.0, -travel]}},
+             "words": text.replace("\n", " "),
+             "finishes": {"knob": (ANODISED, "#2b2d30"), **({"lamp_legend": (GLOW, glow)} if glow else {})}}
     return parts, notes
 
 

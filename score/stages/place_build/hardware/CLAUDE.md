@@ -21,7 +21,8 @@ draft `model/<row>.<place>` (never `_trellis`), tagged `maker: score_hardware`.
   row whose shape is not one of the kinds has no route here.
 - **A real cockpit's panel hardware and clutter** (`cockpit.py`, 2099 #246, the capsule's real-reference rebuild,
   2026-11-28; the owner on capsule@31: "mad ugly ... real cockpit, triple a feel"): `lit_key` (a square lit key, its
-  word raised on the cap), `rotary` (a chicken-head pointer in a grey cup, ticks and words round its arc),
+  word raised on the cap; its parts `housing`, `knob` the cap and `lamp_legend` its lit window, the names the 2099
+  game presses and lights a button by), `rotary` (a chicken-head pointer in a grey cup, ticks and words round its arc),
   `toggle_well` (an Apollo lever toggle in its well, "— ON —" words, `wickets`, `collar`, a hinged `cover` striped or
   red), `talkback` (a flag window, grey over barber pole), `panel_plate` (an odd plan, castellated foot, Dzus
   fasteners, its number), `main_console` (the crescent MDC shell, rails, brow; its bays' frames in the record),
