@@ -66,6 +66,7 @@ ROWS = [
     ("hex_bolt", (0.02, 0.012, 0.02), {}, {"washer", "head", "stud"}, False),
     ("shock_strut", (0.08, 0.08, 0.4), {}, {"foot", "screw", "clevis", "cylinder", "piston", "eye"}, False),
     ("ecs_outlet", (0.1, 0.08, 0.1), {}, {"flange", "screw", "collar", "nozzle", "grille", "hose"}, False),
+    ("box_beam", (22.0, 2.0, 1.6), {}, {"flange", "web", "stiffener", "splice", "rivet"}, False),
 ]
 
 

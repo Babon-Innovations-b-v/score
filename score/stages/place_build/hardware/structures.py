@@ -19,6 +19,8 @@ frames, screw heads), each part a closed solid under its own name for its librar
                                    vanes, its hose's cuff and stub leaving downward
     display(size, stand)           a lit display: a screen in its case on a `pedestal` (an info kiosk) or on a
                                    skirted base between two `truss` uprights under a top rail (a stage screen)
+    box_beam(size, sections)       a riveted steel box girder along x: flanges over two webs, end plates, upright
+                                   stiffeners along both webs, splice plates at its `sections`' joints, rivet rows
 
 `size` is the row's (wide, deep, tall); each kind is drawn at its close-up's proportions and then held to the row's
 box (`filled`), as every hardware product is laid.
@@ -322,5 +324,71 @@ def ecs_outlet(size, vanes=5):
     return filled(found, size)
 
 
+def rivet(radius, at, axis):
+    """A round rivet head `radius` across, a low dome seated at `at` facing `axis`."""
+    rise = radius * 0.6
+    return kit.turned([(0, 0), (radius, 0), (radius * 0.8, rise * 0.6), (radius * 0.4, rise), (0, rise)], at, axis,
+                      sections=8)
+
+
+def rivet_row(start, end, step, radius, axis, clear=()):
+    """Rivets about `step` apart from `start` to `end` (both ends included), each facing `axis`, none within `clear`'s
+    (x, half width) spans."""
+    start, end = np.asarray(start, float), np.asarray(end, float)
+    count = max(2, int(round(np.linalg.norm(end - start) / step)) + 1)
+    spots = [start + (end - start) * number / (count - 1) for number in range(count)]
+    return [rivet(radius, spot, axis) for spot in spots if all(abs(spot[0] - x) > half for x, half in clear)]
+
+
+def box_beam(size, sections=4):
+    """A riveted steel box girder along x (the pad's corridor floor beam): a top and a bottom flange plate a little
+    wider than the box, two webs, closed end plates, an upright stiffener about every metre along both webs, the
+    girder made of `sections` lengths joined by splice plates on both webs and over the top flange, and rows of rivets
+    along every flange edge, down each splice plate and over the top splices."""
+    wide, deep, tall = size
+    flange = min(tall, deep) * 0.02
+    web = flange * 0.6
+    side = deep / 2 - deep * 0.03  # a web's outer face, the flanges standing out past it
+    inner = tall - 2 * flange
+    middle = tall / 2
+    flanges = [kit.block(wide, flange, deep, (0, flange / 2, 0)), kit.block(wide, flange, deep, (0, tall - flange / 2, 0))]
+    webs = [kit.block(wide, inner, web, (0, middle, sign * (side - web / 2))) for sign in (-1, 1)]
+    ends = [kit.block(web, inner, 2 * side - 2 * web, (sign * (wide / 2 - web / 2), middle, 0)) for sign in (-1, 1)]
+    joints = [-wide / 2 + wide * number / sections for number in range(1, sections)]
+    splice_wide, splice_thick = min(0.36, wide / sections * 0.1), web * 0.8
+    bar_wide, bar_out = flange * 2.2, deep * 0.022
+    bays = max(2, int(round(wide / 1.0)))
+    stations = [-wide / 2 + wide * number / bays for number in range(1, bays)]
+    stations = [x for x in stations if all(abs(x - joint) > splice_wide for joint in joints)]
+    stiffeners, splices, rivets = [], [], []
+    head, pitch = flange * 0.4, max(0.12, flange * 4)
+    for sign in (-1, 1):
+        face = sign * side
+        stiffeners += [kit.block(bar_wide, inner, bar_out, (x, middle, face + sign * bar_out / 2)) for x in stations]
+        splices += [kit.block(splice_wide, inner * 0.94, splice_thick, (x, middle, face + sign * splice_thick / 2))
+                    for x in joints]
+        for y in (flange + head * 2.5, tall - flange - head * 2.5):
+            rivets += rivet_row((-wide / 2 + pitch / 2, y, face), (wide / 2 - pitch / 2, y, face), pitch, head,
+                                (0, 0, sign), [(x, splice_wide / 2 + head) for x in joints + stations])
+        for x in joints:
+            low, high = middle - inner * 0.42, middle + inner * 0.42
+            for offset in (-splice_wide / 4, splice_wide / 4):
+                rivets += rivet_row((x + offset, low, face + sign * splice_thick),
+                                    (x + offset, high, face + sign * splice_thick), pitch, head, (0, 0, sign))
+        for y in (tall, 0.0):  # the flanges' rivet rows over each web, on the top and under the bottom
+            rivets += rivet_row((-wide / 2 + pitch / 2, y, face - web / 2), (wide / 2 - pitch / 2, y, face - web / 2),
+                                pitch, head, (0, 1 if y else -1, 0), [(x, splice_wide / 2 + head) for x in joints])
+    for x in joints:  # the top flange's splice plate and its rivets
+        splices.append(kit.block(splice_wide, splice_thick, deep * 0.9, (x, tall + splice_thick / 2, 0)))
+        for offset in (-splice_wide / 4, splice_wide / 4):
+            rivets += rivet_row((x + offset, tall + splice_thick, -deep * 0.4), (x + offset, tall + splice_thick,
+                                                                               deep * 0.4), pitch, head, "y")
+    found = {"flange": trimesh.util.concatenate(flanges), "web": trimesh.util.concatenate(webs + ends),
+             "stiffener": trimesh.util.concatenate(stiffeners), "splice": trimesh.util.concatenate(splices),
+             "rivet": trimesh.util.concatenate(rivets)}
+    return filled(found, size)
+
+
 KINDS = {"hook_clamp": hook_clamp, "vent_hood": vent_hood, "flush_lamp": flush_lamp, "access_arm": access_arm,
-         "display": display, "hex_bolt": hex_bolt, "shock_strut": shock_strut, "ecs_outlet": ecs_outlet}
+         "display": display, "hex_bolt": hex_bolt, "shock_strut": shock_strut, "ecs_outlet": ecs_outlet,
+         "box_beam": box_beam}
