@@ -30,7 +30,9 @@ lattice tower), is no room and passes. The check's memory stays bounded: a surfa
 time (the very points trimesh's sample_surface draws), and what the per-object measures work out and keep (each
 mesh's trimesh cache, its face boxes) is let go once it holds CACHE_ROOM past the solids, and kept within it, so a
 floor of 6.6 million points holds under 64 MB; a post
-300 m off, stretching the walkers' grid past the memory budget, is refused by name before the grid is read; and the
+300 m off, stretching the walkers' grid past the memory budget, is refused by name before the grid is read (that
+budget is the memory cap the check's run is given less its runtime, 8 GB uncapped: a cap read wrong or ignored turns it
+red); and the
 settle runs as many models side by side as fit the budget, refusing when not even its largest fits. A room seated
 in its area beside a neighbour holding its back wall (the doorway its door fills) and an alcove behind it is told,
 alone, its door in no wall and open; seated among that neighbour (check's `neighbours`) it is told just what the
@@ -857,6 +859,14 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
         raise AssertionError("a settle model past the memory budget was run")
     except place_build.Refused as why:
         assert "big" in str(why), str(why)
+    cgroups, scope = tmp_path / "cgroup", tmp_path / "fs" / "user.slice" / "run-1.scope"  # the budget is the run's cap
+    scope.mkdir(parents=True)
+    cgroups.write_text("0::/user.slice/run-1.scope\n")
+    for cap, budget in ((str(30 * 2 ** 30), 28 * 2 ** 30), (str(4 * 2 ** 30), ready.MEMORY_FLOOR),
+                        ("max", ready.MEMORY_FLOOR)):
+        (scope / "memory.max").write_text(cap + "\n")
+        assert ready.memory_budget(cgroups, tmp_path / "fs") == budget, (cap, ready.memory_budget(cgroups, tmp_path / "fs"))
+    assert ready.memory_budget(tmp_path / "none", tmp_path / "fs") == ready.MEMORY_FLOOR
     adopted_settle_mass()
     adopted_settle_colliders()
     instanced_solid()

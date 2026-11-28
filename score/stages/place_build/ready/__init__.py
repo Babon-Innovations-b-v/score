@@ -169,7 +169,23 @@ SUPPORTED = ("prop", "fixed", "structure", "door")
 JUDGED_INSIDE = ("prop", "fixed", "structure", "door", "mount")
 SETTLE_ENV = pathlib.Path(os.environ.get("PROPS_HOME", pathlib.Path.home() / ".farm-factory-props")) / "envs/newton_env"
 SETTLE_SCRIPT = pathlib.Path(__file__).resolve().parent / "settle_mujoco.py"
-MEMORY = 8 * 2 ** 30  # bytes the check may hold, the settle's models included
+MEMORY_FLOOR = 8 * 2 ** 30  # bytes the check may hold with no cap of its own, the settle's models included
+MEMORY_RUNTIME = 2 * 2 ** 30  # bytes of a capped process kept for its own runtime past the check's measures
+
+
+def memory_budget(cgroups=pathlib.Path("/proc/self/cgroup"), root=pathlib.Path("/sys/fs/cgroup")):
+    """Bytes the check may hold: the memory cap its process runs under (a systemd scope's memory.max) less
+    MEMORY_RUNTIME, never under MEMORY_FLOOR; MEMORY_FLOOR when it runs uncapped (2099's square, 2026-11-28: its
+    walkers' grid needed 8.1 GB in a run capped at 30 GB and was refused at the old fixed 8 GB)."""
+    try:
+        own = next(line[3:] for line in cgroups.read_text().splitlines() if line.startswith("0::"))
+        cap = (root / own.lstrip("/") / "memory.max").read_text().strip()
+    except (OSError, StopIteration):
+        return MEMORY_FLOOR
+    return MEMORY_FLOOR if cap == "max" else max(MEMORY_FLOOR, int(cap) - MEMORY_RUNTIME)
+
+
+MEMORY = memory_budget()  # bytes the check may hold, the settle's models included
 SPAN_BYTES = 200  # bytes the walkers' floor holds a span (or a cell of its grid): 160 measured on a flat 120 m floor
 FLOOR_BYTES = 24  # bytes a floor height kept while the walkers' floor is read (sorted with what it joins)
 CHUNK_BYTES = 150 * reach.CHUNK  # what one chunk of a surface's points holds while it is read
