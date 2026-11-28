@@ -7,9 +7,14 @@ slatted grille, a fan guard, a key), each part a named mesh so every one wears i
 (`surface --part`), never one flat paint and never a bare box.
 
     parts(kind, size, **options) -> {part: trimesh.Trimesh}   the product of `kind` (KINDS) at `size`
+    built(kind, size, **options) -> (parts, notes)             the same with what its kind notes (cockpit.py's moves)
     written(parts, path)                                       the parts as one GLB, a mesh and a material a part
     made(kind, size, out, entry, words, material, picture, options) -> record   GLB, hulls, mass and record files
     taken_in(items, work) -> [address]                          committed to score_lib as draft model entries
+    committed(listing_of, addresses, work) -> [address]         any take-in listing committed so (the decals')
+
+A real cockpit's panel hardware and clutter (lit keys, pointer rotaries, toggles in wells, talkbacks, panel plates,
+the main console, velcro, checklist cards, straps, looms) are `cockpit.py`'s kinds, joined to KINDS below.
 
 `size` is the row's (wide, deep, tall) metres. Every product is built as the maker lays a made model (fit.size_matrix):
 y up, its front toward +z (a wall mount's back on the wall, z the least), stood on y = 0 and centred on x and z, so it
@@ -524,18 +529,43 @@ KINDS = {"knob": knob, "lever": lever, "pull": pull, "nail": nail, "switch": swi
 FLAT = {"grate"}  # built lying, its top up; every other kind built facing +z from its back on z = 0
 
 
+def built(kind, size, **options):
+    """(parts, notes) of the product of `kind` at `size` (wide, deep, tall metres) with its `options`, as the maker
+    lays a model: y up, front +z, stood on y = 0, centred on x and z; {part: mesh} and what its kind notes of it (a
+    moving part's pivot, a console's bays: cockpit.py) moved with it."""
+    if kind not in KINDS:
+        raise ValueError(f"no hardware kind {kind!r} (the kinds: {', '.join(sorted(KINDS))})")
+    product = KINDS[kind]([float(side) for side in size], **options)
+    found, notes = product if isinstance(product, tuple) else (product, {})
+    whole = trimesh.util.concatenate(list(found.values()))
+    low, high = whole.bounds
+    shift = np.array([-(low[0] + high[0]) / 2, -low[1], -(low[2] + high[2]) / 2])
+    for mesh in found.values():
+        mesh.apply_translation(shift)
+    return found, shifted(notes, shift)
+
+
+def shifted(notes, shift):
+    """`notes` with every point in them (a turn's `pivot`, a bay's `middle`, a plate's `outline`) moved by `shift`."""
+    if isinstance(notes, dict):
+        moved_notes = {}
+        for key, value in notes.items():
+            if key in ("pivot", "middle"):
+                moved_notes[key] = (np.asarray(value, float) + shift).round(6).tolist()
+            elif key == "outline":
+                moved_notes[key] = (np.asarray(value, float) + shift[:2]).round(6).tolist()
+            else:
+                moved_notes[key] = shifted(value, shift)
+        return moved_notes
+    if isinstance(notes, list):
+        return [shifted(value, shift) for value in notes]
+    return notes
+
+
 def parts(kind, size, **options):
     """The product of `kind` at `size` (wide, deep, tall metres) with its `options`, as the maker lays a model: y up,
     front +z, stood on y = 0, centred on x and z; {part: mesh}."""
-    if kind not in KINDS:
-        raise ValueError(f"no hardware kind {kind!r} (the kinds: {', '.join(sorted(KINDS))})")
-    built = KINDS[kind]([float(side) for side in size], **options)
-    whole = trimesh.util.concatenate(list(built.values()))
-    low, high = whole.bounds
-    shift = [-(low[0] + high[0]) / 2, -low[1], -(low[2] + high[2]) / 2]
-    for mesh in built.values():
-        mesh.apply_translation(shift)
-    return built
+    return built(kind, size, **options)[0]
 
 
 # --- the file ------------------------------------------------------------------------------------------------------
@@ -562,7 +592,10 @@ def tint(part):
              "cover": "white", "bracket": "rust", "louvre": "grey", "brace": "rust", "frame": "rust", "bars": "rust",
              "gully": "black", "body": "grey", "faceplate": "grey", "screen": "glass", "speaker": "black",
              "keys": "steel"}
-    hexed = TINTS[named.get(part, "grey")]
+    if part not in named and cockpit.FINISHES.get(part, (None, None))[1]:
+        hexed = cockpit.FINISHES[part][1]
+    else:
+        hexed = TINTS[named.get(part, "grey")]
     return [int(hexed[index:index + 2], 16) for index in (1, 3, 5)] + [255]
 
 
@@ -590,9 +623,9 @@ def made(kind, size, out, entry, words, material, picture=None, options=None, we
     from score.stages.place_build.maker import sim
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    built = parts(kind, size, **(options or {}))
-    written(built, out / f"{entry}-final.glb")
-    whole = trimesh.util.concatenate(list(built.values()))
+    product, notes = built(kind, size, **(options or {}))
+    written(product, out / f"{entry}-final.glb")
+    whole = trimesh.util.concatenate(list(product.values()))
     hulls = sim.hulls_of(whole.vertices, whole.faces)
     scene = trimesh.Scene()
     for number, (points, triangles) in enumerate(hulls):
@@ -600,17 +633,20 @@ def made(kind, size, out, entry, words, material, picture=None, options=None, we
     scene.export(str(out / f"{entry}-hulls.glb"))
     extent = whole.extents  # x, y, z
     laid = [float(extent[0]), float(extent[2]), float(extent[1])]  # wide, deep, tall
-    areas = {name: float(mesh.area) for name, mesh in built.items()}
+    areas = {name: float(mesh.area) for name, mesh in product.items()}
     total = sum(areas.values())
-    rows = [{"words": f"{words}: {name}", "class": material, "share": areas[name] / total} for name in built]
+    rows = [{"words": f"{words}: {name}", "class": material, "share": areas[name] / total} for name in product]
     masses = sim.weighed(words, laid, rows, picture, ask=weigh)
     for row, mass in zip(rows, masses):
         row["kg"] = round(mass, 4)
     physics = sim.physical(hulls, [material] * len(hulls), rows, laid)
     record = {"maker": "score hardware", "kind": kind, "size_m": [round(side, 4) for side in laid],
-              "row_size_m": [float(side) for side in size], "options": options or {}, "parts": sorted(built),
-              "closed": closed(built), "physics": physics, "hulls_file": f"{entry}-hulls.glb",
-              "faces": int(sum(len(mesh.faces) for mesh in built.values()))}
+              "row_size_m": [float(side) for side in size], "options": options or {}, "parts": sorted(product),
+              "closed": closed(product), "physics": physics, "hulls_file": f"{entry}-hulls.glb",
+              "faces": int(sum(len(mesh.faces) for mesh in product.values()))}
+    if kind in cockpit.KINDS:
+        record["notes"] = {key: value for key, value in notes.items() if key != "finishes"}
+        record["finishes"] = cockpit.finishes_of(product, notes)
     (out / f"{entry}.json").write_text(json.dumps(record, indent=1))
     return {**record, "files": files_of(out, entry)}
 
@@ -641,8 +677,13 @@ def listing(items, commit):
 
 def taken_in(items, work):
     """The built products `items` [(entry, record, title, out folder)] committed to score_lib in one take-in as draft
-    `model/<entry>` entries (score-lib take-in --save), under the maker's take-in lock so they go in one at a time with
-    every make; their addresses."""
+    `model/<entry>` entries; their addresses (committed)."""
+    return committed(lambda commit: listing(items, commit), [f"model/{item[0]}" for item in items], work)
+
+
+def committed(listing_of, addresses, work):
+    """The take-in listing `listing_of(commit)` committed to score_lib (score-lib take-in --save) under the maker's
+    take-in lock, so it goes in one at a time with every make; the resolved `addresses` it took in."""
     import fcntl
     import subprocess
     import sys
@@ -660,7 +701,7 @@ def taken_in(items, work):
     commit = subprocess.run(["git", "-C", str(maker.REPO), "rev-parse", "HEAD"], capture_output=True,
                             text=True).stdout.strip()
     asked, report = work / "take-in.json", work / "take-in-report.json"
-    asked.write_text(json.dumps(listing(items, commit), indent=1))
+    asked.write_text(json.dumps(listing_of(commit), indent=1))
     report.unlink(missing_ok=True)
     with open(maker.lock_file(root), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -673,4 +714,9 @@ def taken_in(items, work):
         raise place_build.Refused(f"score-lib refused the entry: {answer['refused']}")
     if answer.get("saved") and not answer["saved"].get("pushed"):
         raise place_build.Refused(f"score-lib wrote the entry but did not push it: {answer['saved']}")
-    return [place_build.resolved_address(f"model/{item[0]}", root) for item in items]
+    return [place_build.resolved_address(address, root) for address in addresses]
+
+
+from score.stages.place_build.hardware import cockpit  # noqa: E402 (its kinds are built of the vocabulary above)
+
+KINDS.update(cockpit.KINDS)

@@ -19,4 +19,16 @@ draft `model/<row>.<place>` (never `_trellis`), tagged `maker: score_hardware`.
   preview only and never a finish. Sharp edges keep their own vertices (`edged`), so the glTF reader keeps them hard.
 - **Kept only when it reads as its object**: render each build beside its close-up and judge it before take-in; a
   row whose shape is not one of the kinds has no route here.
+- **A real cockpit's panel hardware and clutter** (`cockpit.py`, 2099 #246, the capsule's real-reference rebuild,
+  2026-11-28; the owner on capsule@31: "mad ugly ... real cockpit, triple a feel"): `lit_key` (a square lit key, its
+  word raised on the cap), `rotary` (a chicken-head pointer in a grey cup, ticks and words round its arc),
+  `toggle_well` (an Apollo lever toggle in its well, "— ON —" words, `wickets`, `collar`, a hinged `cover` striped or
+  red), `talkback` (a flag window, grey over barber pole), `panel_plate` (an odd plan, castellated foot, Dzus
+  fasteners, its number), `main_console` (the crescent MDC shell, rails, brow; its bays' frames in the record),
+  `velcro`, `checklist`, `strap`, `loom`, sized from the Apollo Block II console and the Block I panel. A kind may
+  return (parts, notes): `notes.moves` names each moving part (lever, key, knob, cover, flag) with its pivot, axis and
+  degrees or slide, moved with the centring (`built`, `shifted`), so the game animates the named part; the record
+  carries `notes` and `finishes` (each part's library surface and colour, `cockpit.FINISHES`). Lettering is raised
+  stencil ink set in Jost (`data/fonts/jost`, SIL OFL; never text_decals.FONTS, whose looks key the finish route's
+  asks); `decals <out> <entry>=<words> ... --take-in` draws the same face as one-ink score_lib decals (family decal).
 - Test: `test_a_built_product_fills_its_row_in_closed_named_parts.py` (no Blender, no library; CoACD on one row).

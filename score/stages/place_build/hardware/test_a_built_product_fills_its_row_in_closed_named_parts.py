@@ -10,14 +10,22 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - hardware.socket: the dish's floor laid under the raised face (as first built) -> its pin holes sit inside the face
 - hardware.made: the record's physics not the maker's shape -> the scene package finds no `physics.mass_kg`
 - hardware.listing: tagged trellis2 -> the entry claims a picture-made maker
+- hardware.shifted: a turn's pivot left unmoved by the centring -> the lever's pivot lies off the lever
+- cockpit.lit_key: the legend set at the bezel's depth -> the word sinks inside the cap
+- cockpit.rectangles: a closed run kept open past its last row -> the lettering's boxes run off the cap
+- cockpit.slab: the outline not turned counter-clockwise -> the plate's top faces in, not a closed solid
+- cockpit.finishes_of: a part without a FINISHES row passed over -> the record lacks that part's surface
+- cockpit.decal_picture: the ink drawn opaque -> the decal has no transparency
 """
 import json
 
 import numpy as np
 import pytest
 import trimesh
+from PIL import Image
 
 from score.stages.place_build import gltf, hardware
+from score.stages.place_build.hardware import cockpit
 
 # kind, size (wide, deep, tall), options, the parts it must hold, whether it is made whole (hulls and mass) here
 ROWS = [
@@ -33,6 +41,20 @@ ROWS = [
     ("window_ac", (0.6, 0.5, 0.4), {"brace": False}, {"case", "louvre", "grille"}, False),
     ("grate", (0.5, 0.3, 0.05), {}, {"frame", "bars", "gully"}, False),
     ("intercom", (0.2, 0.05, 0.35), {}, {"body", "faceplate", "screen", "speaker", "keys"}, False),
+    ("lit_key", (0.029, 0.012, 0.021), {"words": "RADIAL OUT"}, {"housing", "key", "key_legend"}, False),
+    ("rotary", (0.047, 0.016, 0.059), {"positions": ["OFF", "1", "2"], "label": "FLOOD"}, {"skirt", "knob", "legend"},
+     False),
+    ("toggle_well", (0.026, 0.03, 0.05), {"wickets": True, "collar": True},
+     {"well", "bushing", "collar", "lever", "legend", "wicket"}, False),
+    ("toggle_well", (0.033, 0.035, 0.05), {"cover": "stripe", "throw": "down"},
+     {"well", "bushing", "lever", "legend", "cover", "base", "hinge", "stripe"}, False),
+    ("talkback", (0.016, 0.008, 0.016), {}, {"bezel", "window", "flag", "flag_face", "flag_stripe"}, False),
+    ("panel_plate", (0.5, 0.005, 0.42), {"number": 3}, {"plate", "fastener", "legend"}, False),
+    ("main_console", (1.6, 0.49, 0.57), {}, {"shell", "rail", "fastener", "brow"}, False),
+    ("velcro", (0.05, 0.003, 0.035), {}, {"patch", "pile", "stitch"}, True),
+    ("checklist", (0.125, 0.036, 0.182), {}, {"card", "print", "ring"}, False),
+    ("strap", (0.45, 0.018, 0.04), {}, {"strap", "buckle", "anchor", "stitch"}, False),
+    ("loom", (0.49, 0.038, 0.335), {}, {"cable", "lacing", "connector"}, False),
 ]
 
 
@@ -49,6 +71,17 @@ def test_a_built_product_fills_its_row_in_closed_named_parts(kind, size, options
     assert np.allclose(laid, [wide, deep, tall], rtol=0.12), laid
     if kind == "socket":  # the pin holes stand proud of the raised face's front (0.75 of the depth), never inside it
         assert built["hole"].bounds[1][2] - low[2] > 0.75 * deep, "pin holes buried under the face"
+    _, notes = hardware.built(kind, size, **options)
+    for name, move in notes.get("moves", {}).items():  # a moving part's pivot sits on it, in the laid frame
+        assert set(move["parts"]) <= names
+        if "turn" in move:
+            pivot = np.asarray(move["turn"]["pivot"])
+            near = trimesh.util.concatenate([built[part] for part in move["parts"]])
+            assert np.all(pivot > near.bounds[0] - 0.004) and np.all(pivot < near.bounds[1] + 0.004), (name, pivot)
+    if kind == "lit_key":  # the word stands on the cap's face, inside its outline, and moves with it
+        legend, cap = built["key_legend"].bounds, built["key"].bounds
+        assert legend[0][2] >= cap[1][2] - 0.0005 and np.all(legend[0][:2] > cap[0][:2]) and \
+            np.all(legend[1][:2] < cap[1][:2]), (legend, cap)
     path = hardware.written(built, tmp_path / f"{kind}-final.glb")
     read = {found[0]: (found[2], found[3]) for found in gltf.meshes(path)[0]}
     assert set(read) == names
@@ -70,3 +103,12 @@ def test_a_built_product_fills_its_row_in_closed_named_parts(kind, size, options
     listed = hardware.listing([(f"{kind}.test", record, "Knob (built, test)", tmp_path / "made")], "0" * 40)
     entry = listed["entries"][0]
     assert entry["tags"] == {"maker": ["score_hardware"]} and "trellis" not in json.dumps(listed).lower()
+    if kind in cockpit.KINDS:  # its record names each part's library surface and how its moving parts move
+        assert set(kept["finishes"]) == names and all(row["surface"].startswith("surface/")
+                                                      for row in kept["finishes"].values())
+        assert kept["notes"] == {}
+        decal = cockpit.decals_listing([("stencil_test", "ON", 0.004)], tmp_path / "decals", "0" * 40)["entries"][0]
+        with Image.open(decal["files"]["decal.png"]["path"]) as picture:  # white ink through its transparency
+            alpha = np.asarray(picture.getchannel("A"))
+            assert picture.mode == "RGBA" and alpha.min() == 0 and alpha.max() == 255
+        assert decal["tags"]["family"] == ["decal"] and decal["tags"]["ink"] == ["one"]
