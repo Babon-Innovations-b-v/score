@@ -11,6 +11,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - hardware.made: the record's physics not the maker's shape -> the scene package finds no `physics.mass_kg`
 - hardware.listing: tagged trellis2 -> the entry claims a picture-made maker
 - hardware.shifted: a turn's pivot left unmoved by the centring -> the lever's pivot lies off the lever
+- structures.ecs_outlet: the collar's profile left open at its foot -> the outlet's collar is no closed solid
 - cockpit.lit_key: the legend set at the bezel's depth -> the word sinks inside the cap
 - cockpit.rectangles: a closed run kept open past its last row -> the lettering's boxes run off the cap
 - cockpit.slab: the outline not turned counter-clockwise -> the plate's top faces in, not a closed solid
@@ -62,6 +63,9 @@ ROWS = [
     ("access_arm", (16.0, 2.6, 3.2), {}, {"floor", "frame", "brace", "glass", "roof", "rib"}, False),
     ("display", (1.0, 0.3, 2.0), {"stand": "pedestal"}, {"case", "screen", "stand"}, False),
     ("display", (4.0, 0.3, 2.5), {"stand": "truss"}, {"case", "screen", "base", "truss"}, False),
+    ("hex_bolt", (0.02, 0.012, 0.02), {}, {"washer", "head", "stud"}, False),
+    ("shock_strut", (0.08, 0.08, 0.4), {}, {"foot", "screw", "clevis", "cylinder", "piston", "eye"}, False),
+    ("ecs_outlet", (0.1, 0.08, 0.1), {}, {"flange", "screw", "collar", "nozzle", "grille", "hose"}, False),
 ]
 
 

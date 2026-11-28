@@ -12,6 +12,11 @@ frames, screw heads), each part a closed solid under its own name for its librar
                                    lamp, four screws
     access_arm(size, bays)         a glazed crew access arm along x, open at both ends: a deck, a post a bay and
                                    chords each side, X braces behind glass panes, a curved roof on arch ribs
+    hex_bolt(size)                 a hex bolt facing +z: a washer, a chamfered six-sided head, the stud's end
+    shock_strut(size)              a couch's shock strut up y: a screwed foot plate, a clevis and pin, the damper's
+                                   cylinder, its piston rod and the top eye
+    ecs_outlet(size, vanes)        a cabin air outlet facing +z: a screwed flange, a collar, a nozzle behind grille
+                                   vanes, its hose's cuff and stub leaving downward
     display(size, stand)           a lit display: a screen in its case on a `pedestal` (an info kiosk) or on a
                                    skirted base between two `truss` uprights under a top rail (a stage screen)
 
@@ -258,5 +263,64 @@ def display(size, stand="pedestal"):
     return filled({"case": case, "screen": screen, "base": base, "truss": trimesh.util.concatenate(truss)}, size)
 
 
+def hex_bolt(size):
+    """A hex bolt on its flange facing +z (a porthole ring's twelve, the capsule's): a flat washer, the six-sided head
+    chamfered at its crown, the threaded end of the stud standing past it."""
+    wide, deep, tall = size
+    washer = kit.turned([(0, 0), (wide * 0.5, 0), (wide * 0.5, deep * 0.15), (0, deep * 0.15)], sections=24)
+    head = kit.turned([(0, deep * 0.14), (wide * 0.45, deep * 0.14), (wide * 0.45, deep * 0.62),
+                       (wide * 0.36, deep * 0.72), (0, deep * 0.72)], sections=6)
+    stud = kit.turned([(0, deep * 0.7), (wide * 0.2, deep * 0.7), (wide * 0.2, deep * 0.94), (wide * 0.15, deep),
+                       (0, deep)], sections=16)
+    return filled({"washer": washer, "head": head, "stud": stud}, size)
+
+
+def shock_strut(size):
+    """A couch's shock strut (Soyuz's, its legs to the floor), standing up y: a foot plate screwed to the floor, a
+    clevis's two lugs and pin, the damper's cylinder with its gland ring, the chromed piston rod out of it and the
+    top eye that takes the couch's pin."""
+    wide, deep, tall = size
+    foot = kit.plate(wide, deep, tall * 0.04, radius=wide * 0.1, bevel=tall * 0.008)
+    foot = turned_up(foot)
+    screws = trimesh.util.concatenate([kit.screw(wide * 0.07, (x, tall * 0.04, z), axis="y")
+                                       for x in (-wide * 0.36, wide * 0.36) for z in (-deep * 0.36, deep * 0.36)])
+    lugs = trimesh.util.concatenate([kit.block(wide * 0.12, tall * 0.1, deep * 0.4, (side * wide * 0.2, tall * 0.09, 0))
+                                     for side in (-1, 1)])
+    pin = kit.rod(deep * 0.07, (-wide * 0.3, tall * 0.1, 0), (wide * 0.3, tall * 0.1, 0), sections=12)
+    cylinder = trimesh.util.concatenate([kit.rod(wide * 0.26, (0, tall * 0.1, 0), (0, tall * 0.62, 0), sections=20),
+                                         kit.rod(wide * 0.3, (0, tall * 0.58, 0), (0, tall * 0.64, 0), sections=20)])
+    piston = kit.rod(wide * 0.1, (0, tall * 0.63, 0), (0, tall * 0.9, 0), sections=16)
+    eye = trimesh.util.concatenate([kit.block(wide * 0.22, tall * 0.1, deep * 0.26, (0, tall * 0.94, 0)),
+                                    kit.rod(deep * 0.07, (-wide * 0.2, tall * 0.95, 0), (wide * 0.2, tall * 0.95, 0),
+                                            sections=12)])
+    found = {"foot": foot, "screw": screws, "clevis": trimesh.util.concatenate([lugs, pin]), "cylinder": cylinder,
+             "piston": piston, "eye": eye}
+    return filled(found, size)
+
+
+def ecs_outlet(size, vanes=5):
+    """A cabin air (ECS) outlet where its hose joins the wall, facing +z: a square flange plate screwed to the wall,
+    a round collar standing off it, the swivel nozzle in it behind `vanes` grille vanes, and the hose's cuff and
+    stub leaving the collar downward."""
+    wide, deep, tall = size
+    flange = kit.plate(wide, tall, deep * 0.14, radius=wide * 0.12, bevel=deep * 0.03)
+    corner = wide * 0.38
+    screws = trimesh.util.concatenate([kit.screw(wide * 0.035, (x, y, deep * 0.14), axis="z")
+                                       for x in (-corner, corner) for y in (-corner, corner)])
+    collar = kit.turned([(wide * 0.2, deep * 0.12), (wide * 0.36, deep * 0.12), (wide * 0.36, deep * 0.52),
+                         (wide * 0.3, deep * 0.6), (wide * 0.2, deep * 0.6), (wide * 0.2, deep * 0.12)], sections=32)
+    nozzle = kit.turned([(0, deep * 0.3), (wide * 0.27, deep * 0.3), (wide * 0.26, deep * 0.62),
+                         (wide * 0.2, deep * 0.72), (0, deep * 0.72)], sections=32)
+    pitch = wide * 0.4 / vanes
+    grille = trimesh.util.concatenate([kit.block(wide * 0.4, wide * 0.012, deep * 0.06,
+                                                 (0, -wide * 0.2 + pitch * (number + 0.5), deep * 0.74))
+                                       for number in range(vanes)])
+    cuff = kit.rod(wide * 0.13, (0, -tall * 0.24, deep * 0.36), (0, -tall * 0.36, deep * 0.36), sections=20)
+    hose = kit.rod(wide * 0.11, (0, -tall * 0.35, deep * 0.36), (0, -tall * 0.5, deep * 0.36), sections=16)
+    found = {"flange": flange, "screw": screws, "collar": trimesh.util.concatenate([collar, cuff]), "nozzle": nozzle,
+             "grille": grille, "hose": hose}
+    return filled(found, size)
+
+
 KINDS = {"hook_clamp": hook_clamp, "vent_hood": vent_hood, "flush_lamp": flush_lamp, "access_arm": access_arm,
-         "display": display}
+         "display": display, "hex_bolt": hex_bolt, "shock_strut": shock_strut, "ecs_outlet": ecs_outlet}
