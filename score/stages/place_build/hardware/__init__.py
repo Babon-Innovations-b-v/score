@@ -526,7 +526,7 @@ def intercom(size, rows=4, columns=3, speaker=(4, 5)):
 KINDS = {"knob": knob, "lever": lever, "pull": pull, "nail": nail, "switch": switch, "socket": socket,
          "junction": junction, "meter": meter, "split_ac": split_ac, "window_ac": window_ac, "grate": grate,
          "intercom": intercom}
-FLAT = {"grate"}  # built lying, its top up; every other kind built facing +z from its back on z = 0
+FLAT = {"grate", "flush_lamp"}  # built lying, its top up; every other kind built facing +z from its back on z = 0
 
 
 def built(kind, size, **options):
@@ -717,6 +717,7 @@ def committed(listing_of, addresses, work):
     return [place_build.resolved_address(address, root) for address in addresses]
 
 
-from score.stages.place_build.hardware import cockpit  # noqa: E402 (its kinds are built of the vocabulary above)
+from score.stages.place_build.hardware import cockpit, structures  # noqa: E402 (built of the vocabulary above)
 
 KINDS.update(cockpit.KINDS)
+KINDS.update(structures.KINDS)

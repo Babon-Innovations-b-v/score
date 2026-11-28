@@ -31,4 +31,11 @@ draft `model/<row>.<place>` (never `_trellis`), tagged `maker: score_hardware`.
   carries `notes` and `finishes` (each part's library surface and colour, `cockpit.FINISHES`). Lettering is raised
   stencil ink set in Jost (`data/fonts/jost`, SIL OFL; never text_decals.FONTS, whose looks key the finish route's
   asks); `decals <out> <entry>=<words> ... --take-in` draws the same face as one-ink score_lib decals (family decal).
+- **A launch pad's and a street's structures** (`structures.py`, 2099's prologue, 2026-11-28: each failed TRELLIS.2
+  twice): `hook_clamp` (a hold-down clamp: base, clevis lugs, pin, a flat hook curling to the front, its jaw),
+  `vent_hood` (an arched hood on a curb, louvred end walls and crown strip, arch bands), `flush_lamp` (a deck lamp
+  lying top up: housing, bezel, lamp, lens, screws), `access_arm` (a glazed crew arm along x, open at both ends: deck,
+  posts and chords, X braces behind the panes, a curved roof on ribs), `display` (a screen in its case on a `pedestal`
+  or a skirted base between `truss` uprights). Each is drawn at its close-up's proportions and stretched to the row's
+  box (`filled`).
 - Test: `test_a_built_product_fills_its_row_in_closed_named_parts.py` (no Blender, no library; CoACD on one row).

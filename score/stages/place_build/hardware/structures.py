@@ -1,0 +1,262 @@
+"""A launch pad's and a street's structures built as products (2099's prologue, 2026-11-28: the pad's hold-down
+clamps, the tower base's vent hood, the deck's flush red lamps and the crew access arm, and the street's info kiosk
+and stage screen, each failed TRELLIS.2 twice: torn hooks, a lost roof louvre, exploded lamp shells, unglazed bays, a
+melted kiosk, a split screen), from the hardware vocabulary (`hardware`: plates, blocks, bent bars, rods, louvres,
+frames, screw heads), each part a closed solid under its own name for its library surface.
+
+    hook_clamp(size)               a hold-down clamp: a base block, a clevis's two lugs and its pin, a thick hook
+                                   rising from the pin and curling over toward the front, its jaw down
+    vent_hood(size)                a vent hood on a curb: an arched hood along x, straight side walls, louvred end
+                                   walls, a louvred strip along its crown and arch bands
+    flush_lamp(size)               a flush deck lamp lying top up: a square housing, a raised bezel, a lens over its
+                                   lamp, four screws
+    access_arm(size, bays)         a glazed crew access arm along x, open at both ends: a deck, a post a bay and
+                                   chords each side, X braces behind glass panes, a curved roof on arch ribs
+    display(size, stand)           a lit display: a screen in its case on a `pedestal` (an info kiosk) or on a
+                                   skirted base between two `truss` uprights under a top rail (a stage screen)
+
+`size` is the row's (wide, deep, tall); each kind is drawn at its close-up's proportions and then held to the row's
+box (`filled`), as every hardware product is laid.
+"""
+import math
+
+import numpy as np
+import trimesh
+
+from score.stages.place_build import hardware as kit
+
+ARCH_STEPS = 18  # segments of a built arch (a hood's, a roof's)
+
+
+def filled(found, size):
+    """`found` stretched along each axis so the whole fills the row's box: `size` (wide, deep, tall) as x, z and y."""
+    wide, deep, tall = size
+    extent = trimesh.util.concatenate(list(found.values())).extents
+    stretch = np.diag([wide / extent[0], tall / extent[1], deep / extent[2], 1.0])
+    for mesh in found.values():
+        mesh.apply_transform(stretch)
+    return found
+
+
+def hull(points):
+    """The convex solid round `points`."""
+    return trimesh.convex.convex_hull(np.asarray(points, float))
+
+
+def arch(length, half, low, rise, thick, steps=ARCH_STEPS):
+    """A half-elliptic arch shell along x, `length` long: across z from -`half` to `half`, its feet at y `low`,
+    its crown `rise` over them, `thick` through; one convex slab a step, each closed."""
+    found = []
+    for step in range(steps):
+        pair = [math.pi * step / steps, math.pi * (step + 1) / steps]
+        points = []
+        for angle in pair:
+            for inset in (0.0, thick):
+                z = (half - inset) * math.cos(angle)
+                y = low + (rise - inset) * math.sin(angle)
+                points += [(-length / 2, y, z), (length / 2, y, z)]
+        found.append(hull(points))
+    return trimesh.util.concatenate(found)
+
+
+def arch_face(half, low, rise, thick, at_x, steps=ARCH_STEPS):
+    """A flat end wall filling a half-elliptic arch (feet at y `low`, down to y 0 under them), `thick` along x at
+    `at_x`: one convex plate."""
+    outline = [(half * math.cos(math.pi * step / steps), low + rise * math.sin(math.pi * step / steps))
+               for step in range(steps + 1)] + [(-half, 0.0), (half, 0.0)]
+    points = [(at_x + side * thick / 2, y, z) for z, y in outline for side in (-1, 1)]
+    return hull(points)
+
+
+def flat_bar(path, across, thick):
+    """A flat bar `across` wide in x and `thick` through, swept along `path` (points in a y-z plane): one convex
+    slab a segment, each closed, overlapping its neighbours at the joints."""
+    path = np.asarray(path, float)
+    found = []
+    for start, end in zip(path[:-1], path[1:]):
+        ahead = end - start
+        normal = np.array([0.0, -ahead[2], ahead[1]]) / max(np.linalg.norm(ahead[1:]), 1e-9)
+        points = [point + normal * side * thick / 2 + [x * across / 2, 0, 0]
+                  for point in (start - ahead * 0.02, end + ahead * 0.02) for side in (-1, 1) for x in (-1, 1)]
+        found.append(hull(points))
+    return trimesh.util.concatenate(found)
+
+
+def turned_up(mesh):
+    """A part built facing +z laid facing +y (its back on y = 0): turned -90 degrees about x."""
+    mesh.apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+    return mesh
+
+
+def hook_clamp(size):
+    """A launch mount's hold-down clamp (the pad's twelve round the rocket's skirt, its front toward the skirt): a
+    base block and its riser, the clevis's two lugs, the pin through them, and the hook, a thick flat bar rising from the
+    pin and curling over toward the front, a jaw block at its tip."""
+    wide, deep, tall = size
+    base = trimesh.util.concatenate([kit.block(wide, tall * 0.2, deep, (0, tall * 0.1, 0)),
+                                     kit.block(wide * 0.72, tall * 0.1, deep * 0.6, (0, tall * 0.25, -deep * 0.1))])
+    pivot = np.array([0.0, tall * 0.44, -deep * 0.16])
+    lugs = trimesh.util.concatenate([kit.block(wide * 0.16, tall * 0.26, deep * 0.42,
+                                               (side * wide * 0.3, tall * 0.4, pivot[2])) for side in (-1, 1)])
+    pin = trimesh.util.concatenate([kit.rod(wide * 0.075, (-wide * 0.44, pivot[1], pivot[2]),
+                                            (wide * 0.44, pivot[1], pivot[2]), sections=20)])
+    across, bar = wide * 0.4, deep * 0.13
+    radius = deep * 0.3
+    centre = np.array([0.0, tall * 0.66, pivot[2] + radius])
+    path = [pivot, (0.0, centre[1], pivot[2])]
+    path += [(0.0, centre[1] + radius * math.sin(angle), centre[2] + radius * math.cos(angle))
+             for angle in np.linspace(math.pi, -0.2 * math.pi, 48)[1:]]
+    hook = flat_bar(path, across, bar)
+    tip = np.asarray(path[-1])
+    jaw = kit.block(across * 1.2, bar * 1.4, bar * 1.3, tip - [0, bar * 0.5, 0])
+    found = {"base": base, "lug": lugs, "pin": pin, "hook": trimesh.util.concatenate([hook, jaw])}
+    return filled(found, size)
+
+
+def vent_hood(size, slats=9):
+    """A vent hood on a tower base's roof (the pad's): a curb, a hood arched along x on short straight side walls,
+    its end walls closed, a field of `slats` leaning louvres on each end wall, a raised louvred strip along its
+    crown, and bands round the arch at its ends and middle."""
+    wide, deep, tall = size
+    curb_high = tall * 0.1
+    length, half = wide * 0.92, deep * 0.46
+    wall_top = curb_high + tall * 0.2
+    rise = tall * 0.66
+    shell = deep * 0.015
+    curb = kit.block(wide, curb_high, deep, (0, curb_high / 2, 0))
+    walls = [kit.block(length, wall_top - curb_high, shell, (0, (curb_high + wall_top) / 2, side * (half - shell / 2)))
+             for side in (-1, 1)]
+    hood = [arch(length, half, wall_top, rise, shell)] + walls
+    for side in (-1, 1):
+        face = arch_face(half, wall_top - curb_high, rise, shell, 0.0)
+        face.apply_translation([side * (length / 2 - shell / 2), curb_high, 0])
+        hood.append(face)
+    louvre = []
+    field_wide, field_high = half * 1.1, (wall_top - curb_high) + rise * 0.55
+    for side in (-1, 1):
+        slats_part = trimesh.util.concatenate([kit.frame(field_wide, field_high, shell * 3, shell * 2.5),
+                                               kit.louvres(field_wide - shell * 5, field_high - shell * 5, slats,
+                                                           shell * 4, lean=35.0)])
+        slats_part.apply_transform(trimesh.transformations.rotation_matrix(side * math.pi / 2, [0, 1, 0]))
+        slats_part.apply_translation([side * length / 2, curb_high + field_high / 2 + shell * 2, 0])
+        louvre.append(slats_part)
+    crown = wall_top + rise
+    strip_wide = deep * 0.22
+    louvre.append(kit.frame(length * 0.86, strip_wide, shell * 4, shell * 3))
+    louvre[-1].apply_transform(trimesh.transformations.rotation_matrix(-math.pi / 2, [1, 0, 0]))
+    louvre[-1].apply_translation([0, crown - shell, 0])
+    for number in range(int(length * 0.86 / (strip_wide * 0.3))):
+        x = -length * 0.43 + strip_wide * 0.3 * (number + 0.5)
+        slat = kit.block(strip_wide * 0.08, shell * 3, strip_wide * 0.9, (x, crown + shell * 0.5, 0))
+        slat.apply_transform(trimesh.transformations.rotation_matrix(math.radians(30), [0, 0, 1], [x, crown, 0]))
+        louvre.append(slat)
+    band_wide = wide * 0.035
+    bands = [arch(band_wide, half + shell * 1.5, wall_top, rise + shell * 1.5, shell * 2.5)
+             for _ in (-1, 0, 1)]
+    for band, x in zip(bands, (-length / 2 + band_wide / 2, 0.0, length / 2 - band_wide / 2)):
+        band.apply_translation([x, 0, 0])
+    found = {"curb": curb, "hood": trimesh.util.concatenate(hood), "louvre": trimesh.util.concatenate(louvre),
+             "rib": trimesh.util.concatenate(bands)}
+    return filled(found, size)
+
+
+def flush_lamp(size):
+    """A flush deck lamp (the pad's red ones under its warning lights), lying top up: a square rounded housing let
+    into the deck, a raised bezel rim round it, the lamp under a domed square lens, four corner screws."""
+    wide, deep, tall = size
+    housing = turned_up(kit.plate(wide, deep, tall * 0.5, radius=wide * 0.09, bevel=tall * 0.08))
+    bezel = turned_up(kit.plate(wide * 0.9, deep * 0.9, tall * 0.25, radius=wide * 0.08, bevel=tall * 0.06,
+                                back=tall * 0.5))
+    lamp = turned_up(kit.plate(wide * 0.6, deep * 0.6, tall * 0.18, radius=wide * 0.05, back=tall * 0.6))
+    lens = turned_up(kit.plate(wide * 0.66, deep * 0.66, tall * 0.28, radius=wide * 0.06, bevel=tall * 0.14,
+                               back=tall * 0.72))
+    corner = wide * 0.37
+    screws = trimesh.util.concatenate([kit.screw(wide * 0.03, (x, tall * 0.75, z), axis="y")
+                                       for x in (-corner, corner) for z in (-corner, corner)])
+    found = {"housing": housing, "bezel": bezel, "lamp": lamp, "lens": lens, "screw": screws}
+    return filled(found, size)
+
+
+def access_arm(size, bays=7):
+    """A crew access arm (the pad's, from the tower to the rocket's hatch) along x, open at both ends: a deck, posts
+    at every bay's end on both sides with a top and a bottom chord, an X brace in every bay just inside its glass
+    pane, and a curved roof over arch ribs at the posts."""
+    wide, deep, tall = size
+    deck = tall * 0.07
+    eave = tall * 0.72
+    post = deep * 0.05
+    side_z = deep / 2 - post / 2
+    bay = wide / bays
+    xs = [-wide / 2 + post / 2 + (wide - post) * number / bays for number in range(bays + 1)]
+    floor = trimesh.util.concatenate([kit.block(wide, deck, deep, (0, deck / 2, 0)),
+                                      kit.block(wide, deck * 0.6, post, (0, deck * 1.3, side_z)),
+                                      kit.block(wide, deck * 0.6, post, (0, deck * 1.3, -side_z))])
+    frame = []
+    for side in (-1, 1):
+        z = side * side_z
+        frame += [kit.block(post, eave - deck, post, (x, (deck + eave) / 2, z)) for x in xs]
+        frame += [kit.block(wide, post, post, (0, eave - post / 2, z)), kit.block(wide, post, post, (0, deck * 2, z))]
+    brace = []
+    low, high = deck * 2 + post / 2, eave - post
+    for side in (-1, 1):
+        z = side * (side_z - post * 0.7)
+        for left, right in zip(xs[:-1], xs[1:]):
+            brace += [kit.rod(post * 0.3, (left, low, z), (right, high, z), sections=10),
+                      kit.rod(post * 0.3, (right, low, z), (left, high, z), sections=10)]
+    pane = deep * 0.008
+    glass = [kit.block(bay - post * 1.4, high - low - post * 0.4, pane, ((left + right) / 2, (low + high) / 2,
+                                                                         side * (deep / 2 - pane / 2)))
+             for side in (-1, 1) for left, right in zip(xs[:-1], xs[1:])]
+    shell = deep * 0.015
+    roof = arch(wide, deep / 2, eave, tall - eave, shell)
+    ribs = [arch(post, deep / 2 - shell, eave, tall - eave - shell, post * 0.8) for _ in xs]
+    for rib, x in zip(ribs, xs):
+        rib.apply_translation([x, 0, 0])
+    found = {"floor": floor, "frame": trimesh.util.concatenate(frame), "brace": trimesh.util.concatenate(brace),
+             "glass": trimesh.util.concatenate(glass), "roof": roof, "rib": trimesh.util.concatenate(ribs)}
+    return filled(found, size)
+
+
+def display(size, stand="pedestal"):
+    """A lit display: its screen in a rounded case with a bezel, on a `pedestal` (a street's info kiosk: a neck on a
+    foot plate) or on a solid skirted base between two `truss` uprights joined by a top rail (a stage's screen)."""
+    wide, deep, tall = size
+    if stand == "pedestal":
+        case_low, case_high, case_deep, case_wide = tall * 0.38, tall * 0.62, deep * 0.55, wide
+    elif stand == "truss":
+        case_low, case_high, case_deep, case_wide = tall * 0.16, tall * 0.76, deep * 0.4, wide * 0.92
+    else:
+        raise ValueError(f"no display stand {stand!r} (pedestal, truss)")
+    case = kit.plate(case_wide, case_high, case_deep, radius=case_wide * 0.02, bevel=case_deep * 0.08,
+                     back=-case_deep / 2)
+    case.apply_translation([0, case_low + case_high / 2, 0])
+    screen = kit.plate(case_wide * 0.9, case_high * 0.86, case_deep * 0.06, radius=case_wide * 0.008,
+                       back=case_deep / 2 - case_deep * 0.03)
+    screen.apply_translation([0, case_low + case_high / 2, 0])
+    if stand == "pedestal":
+        stand_part = trimesh.util.concatenate([kit.block(wide * 0.34, case_low, case_deep * 0.6, (0, case_low / 2, 0)),
+                                               kit.plate(wide * 0.8, deep, tall * 0.04, radius=wide * 0.04,
+                                                         bevel=tall * 0.01, back=0.0)])
+        foot = stand_part.split(only_watertight=False)
+        stand_part = trimesh.util.concatenate([foot[0]] + [turned_up(piece) for piece in foot[1:]])
+        return filled({"case": case, "screen": screen, "stand": stand_part}, size)
+    base = kit.block(wide, case_low * 0.9, deep, (0, case_low * 0.45, 0))
+    truss = []
+    rod = deep * 0.06
+    top = case_low + case_high + tall * 0.06
+    for x in (-wide / 2 + rod, wide / 2 - rod):
+        legs = [(x, z) for z in (-deep / 2 + rod, deep / 2 - rod)]
+        truss += [kit.rod(rod, (x, case_low * 0.9, z), (x, top, z), sections=10) for x, z in legs]
+        rungs = 7
+        for number in range(rungs):
+            y0 = case_low * 0.9 + (top - case_low * 0.9) * number / rungs
+            y1 = case_low * 0.9 + (top - case_low * 0.9) * (number + 1) / rungs
+            start, end = (legs[0], legs[1]) if number % 2 == 0 else (legs[1], legs[0])
+            truss.append(kit.rod(rod * 0.6, (x, y0, start[1]), (x, y1, end[1]), sections=8))
+    truss += [kit.rod(rod, (-wide / 2 + rod, top, z), (wide / 2 - rod, top, z), sections=10)
+              for z in (-deep / 2 + rod, deep / 2 - rod)]
+    return filled({"case": case, "screen": screen, "base": base, "truss": trimesh.util.concatenate(truss)}, size)
+
+
+KINDS = {"hook_clamp": hook_clamp, "vent_hood": vent_hood, "flush_lamp": flush_lamp, "access_arm": access_arm,
+         "display": display}

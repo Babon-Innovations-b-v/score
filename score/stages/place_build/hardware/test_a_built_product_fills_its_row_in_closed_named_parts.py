@@ -16,6 +16,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - cockpit.slab: the outline not turned counter-clockwise -> the plate's top faces in, not a closed solid
 - cockpit.finishes_of: a part without a FINISHES row passed over -> the record lacks that part's surface
 - cockpit.decal_picture: the ink drawn opaque -> the decal has no transparency
+- structures.filled: the deep and tall stretches swapped -> every structure's box is off its row
 """
 import json
 
@@ -55,6 +56,12 @@ ROWS = [
     ("checklist", (0.125, 0.036, 0.182), {}, {"card", "print", "ring"}, False),
     ("strap", (0.45, 0.018, 0.04), {}, {"strap", "buckle", "anchor", "stitch"}, False),
     ("loom", (0.49, 0.038, 0.335), {}, {"cable", "lacing", "connector"}, False),
+    ("hook_clamp", (0.8, 1.2, 1.5), {}, {"base", "lug", "pin", "hook"}, False),
+    ("vent_hood", (4.0, 4.0, 3.0), {}, {"curb", "hood", "louvre", "rib"}, False),
+    ("flush_lamp", (0.3, 0.3, 0.05), {}, {"housing", "bezel", "lamp", "lens", "screw"}, False),
+    ("access_arm", (16.0, 2.6, 3.2), {}, {"floor", "frame", "brace", "glass", "roof", "rib"}, False),
+    ("display", (1.0, 0.3, 2.0), {"stand": "pedestal"}, {"case", "screen", "stand"}, False),
+    ("display", (4.0, 0.3, 2.5), {"stand": "truss"}, {"case", "screen", "base", "truss"}, False),
 ]
 
 
