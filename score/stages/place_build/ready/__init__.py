@@ -906,13 +906,24 @@ def room_for_walkway(span_count, steps, clear):
     return clear & ~near
 
 
+def door_fittings(laid):
+    """{fitting: its door}: the objects mounted on a door's leaf (`score:support` wall:<door>: a peephole, a knob),
+    which swing with it."""
+    doors = set(laid.with_role("door"))
+    supports = {name: (text_of(laid.prims[name], "score:support") or "").removeprefix("wall:") for name in laid.names}
+    return {name: door for name, door in supports.items() if door in doors}
+
+
 def walkers_floor(laid, doors=None, near=None):
     """Where a walker WALKWAY wide stands: the grid, each span's cell and height, which spans it stands on, and each
     span's piece (spans joined by steps no higher than a knee). `doors`: each door's mesh as it stands for the walkers
-    (doors_standing); None, every door open (the walkway check's: is every doorway a way). `near`: a door's name,
-    the floor only round it (door_window)."""
+    (doors_standing); None, every door open (the walkway check's: is every doorway a way). A door left out goes with
+    its fittings (door_fittings: a peephole on its leaf stood alone in the doorway, 2099 #161: the flat's front door).
+    `near`: a door's name, the floor only round it (door_window)."""
     bounds, grid = walkers_grid(laid, near)
-    solid = [laid.meshes[name] for name in laid.names if laid.roles[name] != "door"] + list((doors or {}).values())
+    carried = {name for name, door in door_fittings(laid).items() if door not in (doors or {})}
+    solid = [laid.meshes[name] for name in laid.names if laid.roles[name] != "door" and name not in carried] \
+        + list((doors or {}).values())
     meshes = [mesh for mesh in (reach.over_grid(mesh, bounds) for mesh in solid) if mesh is not None]
     no_ground = lambda middles: np.full(len(middles), np.nan)  # noqa: E731 (every floor is a laid surface)
     room = lambda count: within_memory(count * FLOOR_BYTES + CHUNK_BYTES,  # noqa: E731

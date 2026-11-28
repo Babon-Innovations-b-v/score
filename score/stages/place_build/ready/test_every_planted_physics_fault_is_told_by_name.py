@@ -12,7 +12,9 @@ collides by, a crate on the ground, a rock sunk 30 cm into it, a footing sunk 0.
 outline (`tube --cap_door`), a person laid at rest on the ground though its SkelRoot's box
 reaches 40 cm under its feet); and `on` lays an object in contact with its support, `upright` standing a leaning one level first;
 and a walker's route goes round a crate in its way on that same floor and through every spot it is sent through, every point of it standing there, and is refused
-where no floor is (the walkers' ground, `solids`, holds the wall and the shut door, a solid in its doorway). A field of 300 rocks bedded in
+where no floor is (the walkers' ground, `solids`, holds the wall and the shut door, a solid in its doorway); a knob
+mounted on a hatch's leaf swings open with it, so the walkers' floor still joins through the hatch, while the same
+knob mounted on the hatch's wall still blocks it. A field of 300 rocks bedded in
 a second ground passes, while a rock 30 cm over it floats and a crate laid into a rock penetrates it, and a rock's
 support is cast against only the faces under it (camp's 660 rocks on a terrain ran the check out of 14 GB); a sky dome
 laid as an object (`score:kind` light) is no solid: never told, never stood on. Far scenery (two rocks laid into each
@@ -58,6 +60,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   a doorway joined as laid (no leaf of it) drops the door's side too
 - ready.connector_faults: JOIN made 10 -> the tunnel's free end reads joined
 - ready.walkers_floor: `clear` taken as all True -> the low tunnel reads walkable
+- ready.walkers_floor: `carried` left empty -> the knob on the open hatch's leaf blocks its doorway; every mount
+  carried -> the knob mounted on the hull's wall no longer blocks it
 - ready.placed_on: the gap left unsubtracted -> the monitor floats over the desk
 - ready.check: the no-collision list left empty -> the decal passes
 - settle_mujoco.settled: the steps left out -> the tipping box reads stable
@@ -623,6 +627,14 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     assert not joined_through(hull)  # a standing walker's head meets the hatch's top
     place_build.door(hull, "hatch", crouch=True)
     assert joined_through(hull)  # crouched through, over its sill
+    for support, joined in (("wall:hatch", True), ("wall:hull_head", False)):  # a knob in the hatch's doorway
+        stage, place = place_build.opened(hull)
+        stage.RemovePrim(f"/{place}/Objects/knob")
+        knob = box(stage, place, "knob", (0.1, 0.1, 0.06), (-0.05, 0.75, -0.03))
+        knob.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("mount")
+        knob.CreateAttribute("score:support", Sdf.ValueTypeNames.String).Set(support)
+        stage.GetRootLayer().Save()
+        assert joined_through(hull) == joined, support  # on the leaf it swings open with it; on the wall it stays
     seen, roofless = "open to the outside", "no roof"
     for name, made, kind, told in (("closed", lambda folder: room(folder, False), "inside", None),
                                    ("cut", lambda folder: room(folder, True), "inside", seen),
