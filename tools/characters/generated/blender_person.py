@@ -1156,7 +1156,7 @@ def main():
           f"{sorted(((round(render.bounds([item])[1].z, 3), item.name) for item in items), reverse=True)[:4]}, "
           f"lowest {sorted((round(render.bounds([item])[0].z, 3), item.name) for item in items)[:3]}",
           flush=True)
-    render.film(scene, render.place(LIBRARY, middle, cloth.SETTING))
+    render.film(scene, render.place(LIBRARY, middle, cloth.SETTING, eyes_point(frame, eyes)))
     scene.view_settings.view_transform, scene.view_settings.look = blender_eyes.VIEW
     render.on_card(scene)
     scene.cycles.samples = int(SAMPLES)

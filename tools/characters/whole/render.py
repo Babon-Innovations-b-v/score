@@ -16,7 +16,10 @@ overexposed, and the bare concrete wall and floor that followed read as a backdr
   the ground under her is that photograph's own ground laid on a plane (projected from where the panorama was taken,
   CAPTURE behind her, so its tripod spot stays hidden) and lit by the same sky, so it takes her shadow and her
   contact shade and meets the panorama at the horizon with no seam. Its albedo is the photograph's ground radiance over
-  the ground's own irradiance from that sky (`meter.py`), so lit again it is the photograph.
+  the ground's own irradiance from that sky (`meter.py`), so lit again it is the photograph. Given the face's point
+  (`place`'s `face`), she stands in the open shade of the park's trees with a white reflector before her face
+  (`CANOPY`, `FILL`), so a face is lit softly as in a portrait taken outside, not hot on its top and dark under its
+  cheeks.
 - **Exposed and balanced by an incident meter.** The sky's illuminance on a card facing the camera at the person
   (`meter.py`) sets the exposure (an 18% grey card reads 18%) and the white balance (that card reads neutral), as a
   photographer meters at the subject; nothing is set by eye.
@@ -76,6 +79,22 @@ SETTING_MARGIN = 1.9  # the setting's frame: the person and the place round her
 # for the ground to flatten); the panorama taken CAPTURE (m) behind the person's middle, at a photographer's eye height.
 SKY_TURN = 180.0
 CAPTURE = {"behind": 1.5, "height": 1.7}
+# A face is lit as a portrait taken outside (`place` given the face): she stands in the open shade of the park's trees,
+# their canopy holding the overcast sky overhead back (CANOPY: ramped from from_degrees of elevation to its gain at
+# to_degrees and above, for the light only; the camera still sees the whole sky behind her), and a reflector (FILL:
+# a disc `radius` m, `ahead` m towards the camera and `below` m under the face, turned to it) gives the face light back
+# from below. Under the open sky alone an up-facing card took 2.8 times a camera-facing one's light (down 0.22), so a
+# face read hot on its nose and brow and dark under its cheeks and chin (owner, 2026-11-28: "a bit overlit"; render
+# over paint: nose 1.49, lower cheek 0.67, the close-up photo's 1.11 and 1.22). A canopy alone (round 1, gain 0.15)
+# left the face lit by the trees' warm light round the horizon (lower cheeks yellower, nose bluer) and the background
+# three times brighter (1.6 stops more exposure); with the reflector the exposure (and the background) stays within
+# 0.1 stop of the open sky's. A white reflector standing in the scene darkened the legs and a coat's hem before which
+# it stood (it hid the ground and horizon from them, sharp at its plane) and cooled the face by 2.7 in b* (the warm
+# light the face took from the leaf ground under the open sky gone; 2026-11-28), so it lights only rays leaving the
+# head (`head` m under the eyes, fading over `fade`), blocks nothing, gives back `warmth` of its light in the colour
+# the face took from its way under the open sky (a gold and white reflector), and the white balance is read before it.
+CANOPY = {"from_degrees": 10.0, "to_degrees": 30.0, "gain": 0.5}
+FILL = {"ahead": 0.5, "below": 0.7, "radius": 1.0, "albedo": 0.9, "warmth": 0.5, "head": 0.25, "fade": 0.1}
 GROUND_HALF_M = 400.0  # the ground plane's half width: its far edge under the horizon by less than a pixel
 METER_SIZE = (512, 256)  # the panorama read at this size for the meter
 # The lens's fall-off (stops at the frame's corner: a little at any aperture, more wide open) and the grain (its
@@ -96,15 +115,19 @@ def sky_path(library, sky):
     return found[-1]
 
 
-def metered(path):
+def metered(path, face):
     """{front, ground}: the sky's irradiance (linear RGB) on a card at the person facing the camera and on the level
-    ground (`meter.metered`, the panorama read at METER_SIZE)."""
+    ground (`meter.metered`, the panorama read at METER_SIZE); with a `face`, under CANOPY with FILL's (and its
+    radiance, `fill`)."""
     image = bpy.data.images.load(str(path))
     image.scale(*METER_SIZE)
     pixels = np.empty(METER_SIZE[0] * METER_SIZE[1] * 4, dtype=np.float32)
     image.pixels.foreach_get(pixels)
     bpy.data.images.remove(image)
-    return meter.metered(pixels.reshape(METER_SIZE[1], METER_SIZE[0], 4), SKY_TURN)
+    sky = pixels.reshape(METER_SIZE[1], METER_SIZE[0], 4)
+    if face is None:
+        return meter.metered(sky, SKY_TURN)
+    return meter.metered(sky, SKY_TURN, FILL, CANOPY)
 
 
 def sky_lookup(tree, vector_socket):
@@ -128,8 +151,28 @@ def multiplied(tree, colour_socket, gains, clamp=False):
     return mix.outputs["Result"]
 
 
-def sky_world(image, balance):
-    """The panorama as the world: it lights the person and is what lies behind her, white balanced by `balance`."""
+def canopy_strength(tree, coordinates):
+    """The world's strength socket: CANOPY's gain by the direction's height (`meter.canopy_gain`) for light, 1 for the
+    camera's own rays."""
+    height = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(coordinates.outputs["Generated"], height.inputs["Vector"])
+    ramp = tree.nodes.new("ShaderNodeMapRange")
+    ramp.clamp = True
+    tree.links.new(height.outputs["Z"], ramp.inputs["Value"])
+    ramp.inputs["From Min"].default_value = math.sin(math.radians(CANOPY["from_degrees"]))
+    ramp.inputs["From Max"].default_value = math.sin(math.radians(CANOPY["to_degrees"]))
+    ramp.inputs["To Min"].default_value, ramp.inputs["To Max"].default_value = 1.0, CANOPY["gain"]
+    camera = tree.nodes.new("ShaderNodeLightPath")
+    strength = tree.nodes.new("ShaderNodeMath")
+    strength.operation = "MAXIMUM"
+    tree.links.new(camera.outputs["Is Camera Ray"], strength.inputs[0])
+    tree.links.new(ramp.outputs["Result"], strength.inputs[1])
+    return strength.outputs["Value"]
+
+
+def sky_world(image, balance, shaded):
+    """The panorama as the world: it lights the person (under CANOPY when `shaded`) and is what lies behind her,
+    white balanced by `balance`."""
     world = bpy.data.worlds.new("sky")
     world.use_nodes = True
     tree = world.node_tree
@@ -137,6 +180,8 @@ def sky_world(image, balance):
     texture = sky_lookup(tree, coordinates.outputs["Generated"])
     texture.image = image
     tree.links.new(multiplied(tree, texture.outputs["Color"], balance), tree.nodes["Background"].inputs["Color"])
+    if shaded:
+        tree.links.new(canopy_strength(tree, coordinates), tree.nodes["Background"].inputs["Strength"])
     bpy.context.scene.world = world
 
 
@@ -174,15 +219,84 @@ def ground(middle, image, found):
     return item
 
 
-def place(library, middle, setting):
-    """The real place: the library sky as the world and its ground under the person; the meter's exposure (stops)."""
+def reflector(face, radiance):
+    """FILL's reflector before `face`: a disc adding `radiance` (linear RGB, white balanced) from its front to the
+    light of rays that left the head (`head_only`), clear to every other ray and from behind, so it blocks nothing;
+    unseen by the camera, casting no shadow, and found only by the rays that hit it (no light sampling of it)."""
+    centre = meter.fill_centre(FILL)
+    mesh = bpy.data.meshes.new("fill")
+    turns = [2.0 * math.pi * index / 64 for index in range(64)]
+    rim = [(FILL["radius"] * math.cos(turn), FILL["radius"] * math.sin(turn), 0.0) for turn in turns]
+    mesh.from_pydata([(0.0, 0.0, 0.0)] + rim, [], [(0, 1 + index, 1 + (index + 1) % 64) for index in range(64)])
+    material = bpy.data.materials.new("fill")
+    material.use_nodes = True
+    material.cycles.emission_sampling = "NONE"
+    tree = material.node_tree
+    tree.nodes.remove(tree.nodes["Principled BSDF"])
+    emission = tree.nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (*radiance, 1.0)
+    side = tree.nodes.new("ShaderNodeNewGeometry")
+    front = tree.nodes.new("ShaderNodeMath")
+    front.operation = "SUBTRACT"
+    front.inputs[0].default_value = 1.0
+    tree.links.new(side.outputs["Backfacing"], front.inputs[1])
+    strength = tree.nodes.new("ShaderNodeMath")
+    strength.operation = "MULTIPLY"
+    tree.links.new(front.outputs["Value"], strength.inputs[0])
+    tree.links.new(head_only(tree, side, face), strength.inputs[1])
+    tree.links.new(strength.outputs["Value"], emission.inputs["Strength"])
+    added = tree.nodes.new("ShaderNodeAddShader")
+    tree.links.new(tree.nodes.new("ShaderNodeBsdfTransparent").outputs["BSDF"], added.inputs[0])
+    tree.links.new(emission.outputs["Emission"], added.inputs[1])
+    tree.links.new(added.outputs["Shader"], tree.nodes["Material Output"].inputs["Surface"])
+    mesh.materials.append(material)
+    item = bpy.data.objects.new("fill", mesh)
+    item.location = Vector(face) + Vector(centre.tolist())
+    item.rotation_euler = Vector(meter.fill_normal(FILL).tolist()).to_track_quat("Z", "Y").to_euler()
+    item.visible_camera = False
+    item.visible_shadow = False
+    bpy.context.scene.collection.objects.link(item)
+    return item
+
+
+def head_only(tree, geometry, face):
+    """1 for a ray that left a point higher than FILL's `head` m under the `face`, 0 for one from lower than `head` +
+    `fade` m under it (its origin: the hit point plus the incoming direction times the ray's length), so the
+    reflector lights the head and not the legs or a coat's hem before which it stands."""
+    path = tree.nodes.new("ShaderNodeLightPath")
+    back = tree.nodes.new("ShaderNodeVectorMath")
+    back.operation = "SCALE"
+    tree.links.new(geometry.outputs["Incoming"], back.inputs[0])
+    tree.links.new(path.outputs["Ray Length"], back.inputs["Scale"])
+    origin = tree.nodes.new("ShaderNodeVectorMath")
+    origin.operation = "ADD"
+    tree.links.new(geometry.outputs["Position"], origin.inputs[0])
+    tree.links.new(back.outputs["Vector"], origin.inputs[1])
+    height = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(origin.outputs["Vector"], height.inputs["Vector"])
+    gate = tree.nodes.new("ShaderNodeMapRange")
+    gate.clamp = True
+    tree.links.new(height.outputs["Z"], gate.inputs["Value"])
+    gate.inputs["From Min"].default_value = face[2] - FILL["head"] - FILL["fade"]
+    gate.inputs["From Max"].default_value = face[2] - FILL["head"]
+    gate.inputs["To Min"].default_value, gate.inputs["To Max"].default_value = 0.0, 1.0
+    return gate.outputs["Result"]
+
+
+def place(library, middle, setting, face=None):
+    """The real place: the library sky as the world and its ground under the person; with the `face`'s point, the
+    trees' canopy over her and the reflector before it (CANOPY, FILL); the meter's exposure (stops)."""
     path = sky_path(library, setting["sky"])
     image = bpy.data.images.load(str(path))
-    found = metered(path)
-    sky_world(image, meter.balance_of(found))
+    found = metered(path, face)
+    balance = meter.balance_of(found)
+    sky_world(image, balance, face is not None)
     ground(middle, image, found)
+    if face is not None:
+        reflector(face, found["fill"] * balance)
+    shade = "" if face is None else f" (open shade, reflector {(found['fill'] * balance).round(3).tolist()})"
     print(f"metered: front {found['front'].round(3).tolist()} ground {found['ground'].round(3).tolist()} "
-          f"exposure {meter.exposure_of(found):+.2f} balance {meter.balance_of(found).round(3).tolist()}", flush=True)
+          f"exposure {meter.exposure_of(found):+.2f} balance {balance.round(3).tolist()}{shade}", flush=True)
     return meter.exposure_of(found)
 
 
