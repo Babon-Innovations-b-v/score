@@ -140,22 +140,40 @@ def draped(points, height_below, radius):
     catenary, then lifted wherever it would pass into the surface under it, so it lies on the floor, a table or a step
     it crosses. `height_below(points)` is the height of the highest surface under each point, looked for from a
     little over it (DRAPE_LIES past `radius`: a cord under a table lies on the floor, never on the table top), nan
-    where none is (the span hangs free there)."""
+    where none is (the span hangs free there). The lift looks from over the higher of each hung point and its span's
+    chord, so a long span sagged deeper than that look into a floor laid in layers is lifted onto its top, never onto
+    a layer inside it (2099 #161: the square's 12 m floor cables hung 0.48 m into the tiers and lay on their 1.6 m
+    layer, 40 cm inside)."""
     points = np.asarray(points, dtype=np.float64)
     under = np.asarray(height_below(points), dtype=np.float64)
     lying = ~np.isnan(under) & (points[:, 1] - under <= radius + DRAPE_LIES)
     holds = points[[index for index in range(len(points)) if index in (0, len(points) - 1) or lying[index]]]
-    hung = []
+    hung, chords = [], []
     for start, end in zip(holds, holds[1:]):
         span = float(np.linalg.norm(end - start))
         stretch = resampled(catenary(start, end, DRAPE_SLACK * span), DRAPE_STEP)
+        heights = chord_heights(stretch, start, end)
         hung.append(stretch if not hung else stretch[1:])
+        chords.append(heights if len(hung) == 1 else heights[1:])
     laid = np.vstack(hung)
-    floor = np.asarray(height_below(laid), dtype=np.float64) + radius
+    looked = laid.copy()
+    looked[:, 1] = np.maximum(laid[:, 1], np.concatenate(chords))
+    floor = np.asarray(height_below(looked), dtype=np.float64) + radius
     inside = ~np.isnan(floor) & (laid[:, 1] < floor)
     inside[[0, -1]] = False  # the ends are where the run is plugged in, never moved
     laid[inside, 1] = floor[inside]
     return laid
+
+
+def chord_heights(points, start, end):
+    """The height of the straight line from `start` to `end` over each of `points` (a span hung under it), read by
+    their level distance along it; the points' own heights where the span stands upright."""
+    level = (end - start) * [1.0, 0.0, 1.0]
+    length = float(level @ level)
+    if length < 1e-12:
+        return points[:, 1].copy()
+    share = np.clip(((points - start) * [1.0, 0.0, 1.0]) @ level / length, 0.0, 1.0)
+    return start[1] + share * (end[1] - start[1])
 
 
 def resampled(points, step):

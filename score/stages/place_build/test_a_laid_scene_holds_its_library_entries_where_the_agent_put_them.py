@@ -63,6 +63,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - place_build.pipe: a run laid before its looks are refused -> the unlooked run stays in the scene, a part in no finish
 - pipe_run.draped: a cord's points in the air kept, or its spans not hung or not lifted onto what is under them -> the
   lamp cord stands in the air at its drawn point, runs straight from the table to the floor, or passes into the floor
+- pipe_run.draped: the lift looking from over each sagged point, not over its span's chord -> a 12 m floor cable hung
+  0.48 m into a floor laid in layers lies on its inner layer, 40 cm inside it
 - place_build.pipe: the missing looks check left out -> a run with bare parts is laid
 - place_build.pipe: a look given as {address, colour} read as an address -> the drain's run is refused, its brackets bare
 - place_build.snap: `on_grid` on the height too -> the lifted piece drops to the grid
@@ -927,6 +929,11 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
         and np.all(cord[off_table, 1] <= chord[off_table] + 1e-9) and (cord[off_table, 1] < chord[off_table] - 0.005).any() \
         and np.allclose(cord[(cord[:, 0] > 1.7) & (cord[:, 0] < 2.9), 1], 0.0035) \
         and np.allclose(cord[[0, -1]], [[0.5, 0.7535, 0], [3.2, 0.3, 0]])  # a cord lies on what is under it, hangs between its holds
+    def layered_floor(points):  # a floor laid in layers, tops at 2.4, 1.6 and 0.8, seen from a little over each point
+        looked = np.asarray(points, dtype=np.float64)[:, 1] + 0.025 + pipe_run.DRAPE_LIES + 0.01
+        return np.select([looked >= 2.4, looked >= 1.6, looked >= 0.8], [2.4, 1.6, 0.8], np.nan)
+    floor_cable = pipe_run.draped([[-17.0, 2.425, 13.0], [-17.0, 2.425, 25.0]], layered_floor, 0.025)
+    assert np.allclose(floor_cable[:, 1], 2.425)  # a long floor cable lies on the floor's top, never on a layer inside
     del pipe_stage
     place_build.remove(folder, "drain")
     place_build.remove(folder, "string")
