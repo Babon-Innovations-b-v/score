@@ -79,6 +79,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - place_build.dressed: WORN's "made" made "far" -> the far body shows and the made one is hidden
 - gltf.part_name: the material's name dropped (`part_<n>` always) -> the glTF's parts lose their names
 - gltf.look: the maps left out -> the door part wears no base colour map (its bake is lost)
+- gltf.converted: a converted USD kept after its glTF is rewritten -> the hinged door laid again stands at its old
+  pivot (pad8's rebuilt tower frame laid its old strut across the crew arm, 2099 #161)
 - gltf.moving_node: never finding one (None) -> the made door is joined into the body's geo, no hinge to read (#177);
   gltf.in_part: the points left in the scene's frame -> the door's slab stands its pivot's offset off
 - place_build.finished_first: `-final` not ranked first -> the take's raw model is laid
@@ -1707,6 +1709,15 @@ def hinged_converted(folder):
     assert np.allclose(pivot, (-0.5, 0.0, 0.55)) and np.allclose(slab.GetMin(), (-0.5, -0.5, 0.5))
     assert np.allclose(slab.GetMax(), (0.5, 0.5, 0.6)) and np.allclose(body.GetMax(), (0.5, 0.5, 0.5))
     assert from_design.parts_of(stage, "/model") == [("/model/door_01__hinge_yn", "hinge", "y", -1)]
+    # the glTF rewritten in place (a model rebuilt into its entry's version) is converted again; unchanged, kept
+    scene.graph.update(frame_to="door_01__hinge_yn", frame_from=scene.graph.base_frame,
+                       matrix=trimesh.transformations.translation_matrix((-0.5, 0.0, 0.8)))
+    scene.export(str(folder / "made.glb"))
+    kept = Usd.Stage.Open(str(gltf.converted(folder / "made.glb")))
+    moved = UsdGeom.Xformable(kept.GetPrimAtPath("/model/door_01__hinge_yn")).ComputeLocalToWorldTransform(
+        Usd.TimeCode.Default()).ExtractTranslation()
+    written = (folder / "made.usdc").stat().st_mtime_ns
+    assert np.allclose(moved, (-0.5, 0.0, 0.8)) and gltf.converted(folder / "made.glb").stat().st_mtime_ns == written
 
 
 def footprinted(tmp_path):
