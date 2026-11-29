@@ -645,7 +645,7 @@ def crossing_depths(laid, name, others, mesh=None):
         found = np.flatnonzero(odd ^ inside_every_way(laid, pieces, other)[piece_of.reshape(-1)])
         found = found[inside_every_way(laid, points[found], other)]
         if len(found):
-            depths[other] = float(trimesh.proximity.closest_point(laid.meshes[other], points[found])[1].max())
+            depths[other] = float(surface_gaps(laid.meshes[other], points[found]).max())
     return depths
 
 
@@ -1550,6 +1550,27 @@ def nearest_to_surface(mesh, points, chunk=8, pairs=PAIRS):
     return least
 
 
+def surface_gaps(mesh, points, chunk=8, pairs=PAIRS):
+    """Each of `points`' distance to the mesh's surface, exact, at most `pairs` point and face pairs held at once:
+    each point weighed against only the faces whose box comes within its nearest vertex's distance (its nearest face
+    lies no further), `chunk` points at a time. trimesh's closest_point holds every pair of all its points at once
+    (2099's square, 2026-11-29: a mount's MOUNT_SAMPLES points beside its wall took the check past 37 GB)."""
+    from scipy.spatial import cKDTree
+    points = np.asarray(points, dtype=np.float64)
+    gaps = cKDTree(np.asarray(mesh.vertices)).query(points)[0]
+    tree, triangles = mesh.triangles_tree, mesh.triangles
+    for start in range(0, len(points), chunk):
+        chosen, held = points[start:start + chunk], gaps[start:start + chunk]
+        reach_out = held[:, None] + trimesh.tol.merge
+        faces, counts = tree.intersection_v(chosen - reach_out, chosen + reach_out)
+        faces = np.asarray(faces, dtype=np.int64)
+        owners = np.repeat(np.arange(len(chosen)), np.asarray(counts, dtype=np.int64))
+        for at in range(0, len(faces), pairs):
+            near = trimesh.triangles.closest_point(triangles[faces[at:at + pairs]], chosen[owners[at:at + pairs]])
+            np.minimum.at(held, owners[at:at + pairs], np.linalg.norm(near - chosen[owners[at:at + pairs]], axis=1))
+    return gaps
+
+
 def connector_faults(laid, name, floor):
     """A connector with an end joined to nothing (a shell, wall, another connector, or a door closing it: an
     airlock's outer end), or no walkable floor along it."""
@@ -1757,8 +1778,7 @@ def mount_faults(laid, name):
     support = (text_of(laid.prims[name], "score:support") or "").removeprefix("wall:")
     if support not in laid.meshes or laid.meshes[support] is None:
         return [{"fault": "no support", "why": f"mounted on {support or 'no wall'}, which the scene does not hold"}]
-    distance = float(trimesh.proximity.closest_point(laid.meshes[support],
-                                                     surface_samples(laid.meshes[name], MOUNT_SAMPLES))[1].min())
+    distance = nearest_to_surface(laid.meshes[support], surface_samples(laid.meshes[name], MOUNT_SAMPLES))
     if distance > TOLERANCE:
         return [{"fault": "floating", "gap": round(distance, 3), "support": support,
                  "why": f"hangs {distance * 100:.1f} cm off {support}, the wall it is mounted on"}]

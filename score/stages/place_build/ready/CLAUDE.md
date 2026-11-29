@@ -68,8 +68,10 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   owner's PC): a surface's points are read CHUNK at a time (reach.surface_chunks, the very points sample_surface
   draws), and before the walkers' floor and the settle the check works out what they need and refuses past MEMORY
   (`within_memory`), naming what stretches it; the settle runs as many models side by side as fit. The nearest surface
-  to a set of points (`nearest_to_surface`: a door's swing room, a connector's end ring) weighs at most PAIRS point and
-  face pairs at once (2026-11-22: the capsule's hatch beside 1.2 million faces of dense models took a package past 12 GB). A
+  to a set of points (`nearest_to_surface`: a door's swing room, a connector's end ring, a mount's gap to its wall) and
+  each point's own distance (`surface_gaps`: a crossing's depth) weigh at most PAIRS point and face pairs at once
+  (2026-11-22: the capsule's hatch beside 1.2 million faces of dense models took a package past 12 GB; 2026-11-29: 2099's
+  square, a mount's points against its wall by trimesh's closest_point, past 37 GB): no measure calls that. A
   ray query casts CAST_AT_ONCE rays at a time (`Place.hits`, `met`), each batch against the faces its own box meets
   (2026-11-22: the square's looks, cast all at once against the whole plaza, held past 12 GB), and a cast over
   COLLECTED faces frees its ray structure at once (`gc.collect`: a Trimesh holds itself round, so each batch's stayed). A new phase that

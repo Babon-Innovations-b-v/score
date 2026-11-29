@@ -31,7 +31,8 @@ open, and the same shop laid as a fixed model (a hull's hollow, a rocket's engin
 lattice tower), is no room and passes. The check's memory stays bounded: a surface's points are read a chunk at a
 time (the very points trimesh's sample_surface draws), and what the per-object measures work out and keep (each
 mesh's trimesh cache, its face boxes) is let go once it holds CACHE_ROOM past the solids, and kept within it, so a
-floor of 6.6 million points holds under 64 MB; a post
+floor of 6.6 million points holds under 64 MB, and every search of a surface's nearest point (a mount's gap to its
+wall, a crossing's depth) weighs at most PAIRS point and face pairs at once; a post
 300 m off, stretching the walkers' grid past the memory budget, is refused by name before the grid is read (that
 budget is the memory cap the check's run is given less its runtime, 8 GB uncapped: a cap read wrong or ignored turns it
 red); and the
@@ -87,6 +88,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.nearest_to_surface: `+ longest` dropped -> a ring off a coarse box's face reads its corner's distance, not its own
 - ready.nearest_to_surface: every pair of a chunk's points and the faces near them weighed at once (trimesh's
   closest_point, as before) -> the dense ball's search holds more pairs than `pairs` (the capsule's package past 12 GB)
+- ready.mount_faults or ready.crossing_depths: trimesh's closest_point again (every point and face pair at once) ->
+  the planted check weighs a search unbounded (2099's square: a mount beside its wall took the check past 37 GB);
+  ready.surface_gaps: its pairs unchunked -> the dense ball's distances hold more pairs than `pairs`
 - ready.ray_box: the box left open on every axis -> a rock's support query reaches every rock's faces
 - ready.role_of: `light` read as a prop -> the sky dome is stood on in `solids` (and its box spans the walkers' grid)
 - ready.support_faults on the field: `gaps[nearest] > TOLERANCE` made `> 1.0` -> the floating rock passes
@@ -743,11 +747,14 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     assert abs(ready.nearest_to_surface(coarse, np.array([[0.0, 1.5, 0.0], corner])) - 0.5) < 1e-6
     dense, weighed = trimesh.creation.icosphere(subdivisions=5), []  # 20,480 faces, every point 0.5 m off it
     off = trimesh.creation.icosphere(subdivisions=2).vertices * 1.5
-    held_pairs = trimesh.triangles.closest_point
+    held_pairs, held_point = trimesh.triangles.closest_point, trimesh.proximity.closest_point
     for module, name in ((trimesh.triangles, "closest_point"), (trimesh.proximity, "_corresponding")):
         monkeypatch.setattr(module, name,
                             lambda triangles, points: weighed.append(len(points)) or held_pairs(triangles, points))
     assert abs(ready.nearest_to_surface(dense, off, pairs=2000) - 0.5) < 2e-3 and 0 < max(weighed) <= 2000, weighed
+    exact = trimesh.proximity.closest_point(dense, off)[1]  # each point's own distance (a crossing's depth) weighed
+    weighed.clear()  # as boundedly, and exactly trimesh's
+    assert np.allclose(ready.surface_gaps(dense, off, pairs=2000), exact) and 0 < max(weighed) <= 2000, weighed
     for module, name in ((trimesh.triangles, "closest_point"), (trimesh.proximity, "_corresponding")):
         monkeypatch.setattr(module, name, held_pairs)
     ground = ready.solids(folder)
@@ -802,7 +809,12 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     terrain = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(terrain.vertices, terrain.faces, 50.0), process=False)
     near = ready.near_ground(terrain, np.array([-5.0, 0.0, -5.0]), np.array([5.0, 2.0, 5.0]))
     assert len(near.faces) < len(terrain.faces) / 100 and np.abs(near.bounds[:, [0, 2]]).max() < 5 + 20 + 50
+    unbounded = []  # no measure weighs points against a surface by trimesh's closest_point (every pair at once)
+    monkeypatch.setattr(trimesh.proximity, "closest_point", lambda *given, **named: unbounded.append(1) or
+                        held_point(*given, **named))
     summary = ready.check(folder)
+    monkeypatch.setattr(trimesh.proximity, "closest_point", held_point)
+    assert not unbounded, f"{len(unbounded)} searches held every point and face pair at once"
     found = json.loads(pathlib.Path(summary["file"]).read_text())["objects"]
     told = {name: {fault["fault"] for fault in faults} for name, faults in found.items()}
     print(json.dumps(summary))
