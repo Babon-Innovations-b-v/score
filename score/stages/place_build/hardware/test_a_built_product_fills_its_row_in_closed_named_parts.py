@@ -21,6 +21,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - structures.filled: the deep and tall stretches swapped -> every structure's box is off its row
 - structures.lattice_tower: a girt laid at its bottom, not its top, at each height -> the tower's top girt stands under
   its columns' tops, so a level laid on it at its height floats (the girt's top is checked at each height)
+- structures.lattice_tower: a doorway's bottom girt kept (as pad@29's frame laid it, 0.4 m high across the way to its
+  base door) or its X-bracing left down to the bottom girt -> a part stands in the portal's way under its head
 - rooms.oil_can: the mouth's profile left off the axis -> the tin is no closed solid
 """
 import json
@@ -75,6 +77,8 @@ ROWS = [
     ("box_beam", (22.0, 2.0, 1.6), {}, {"flange", "web", "stiffener", "splice", "rivet"}, False),
     ("lattice_tower", (10.9, 10.9, 49.7), {"girts": [10.5, 20.95, 31.4, 41.75, 49.7]},
      {"column", "girt", "brace", "gusset"}, False),
+    ("lattice_tower", (10.9, 10.9, 49.7), {"girts": [5.45, 10.5, 49.7], "doorways": [["+x", 0]]},
+     {"column", "girt", "brace", "gusset"}, False),
     ("steel_door", (2.0, 0.3, 3.0), {}, {"frame", "leaf", "panel", "glass", "wire", "handle", "hinge", "kick"}, False),
     ("stage", (10.0, 5.0, 1.0), {}, {"deck", "joint", "steps"}, False),
     ("counter", (0.55, 0.95, 0.8), {}, {"body", "plinth", "top", "door"}, False),
@@ -107,6 +111,10 @@ def test_a_built_product_fills_its_row_in_closed_named_parts(kind, size, options
     if kind == "lattice_tower":  # a girt's top stands at each of its heights, where the levels are laid on it
         tops = {round(float(top), 3) for top in built["girt"].vertices[:, 1]}
         assert all(round(height, 3) in tops for height in options["girts"]), sorted(tops)[-6:]
+        if options.get("doorways"):  # the +x face's first panel is a way in: no part under its 2.5 m head
+            way_low, way_high = np.array([4.4, 0.02, -4.0]), np.array([5.6, 2.45, -1.0])
+            points = joined.sample(400000)
+            assert not np.all((points > way_low) & (points < way_high), axis=1).any(), "a part stands in the doorway"
     if kind == "lit_key":  # the word stands on the cap's face, inside its outline, and moves with it
         legend, cap = built["lamp_legend"].bounds, built["knob"].bounds
         assert legend[0][2] >= cap[1][2] - 0.0005 and np.all(legend[0][:2] > cap[0][:2]) and \

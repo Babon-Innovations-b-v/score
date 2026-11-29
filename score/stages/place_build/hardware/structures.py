@@ -24,7 +24,8 @@ frames, screw heads), each part a closed solid under its own name for its librar
     lattice_tower(size, girts, ...) a launch tower's square open lattice: box corner columns, an I-section girt on
                                    each face at every height of `girts` (its top, where a level is laid), each bay
                                    split into `panels` by an upright strut and X-braced by straight flat bars back to
-                                   back, gusset plates at every crossing and brace end, base plates
+                                   back, gusset plates at every crossing and brace end, base plates; a `doorways`
+                                   panel of the bottom bay a portal: no bottom girt, a header girt over its `head`
     stage(size, steps)             a raised stage: a solid deck, its top's panel joints, steps centred on its front
     steel_door(size, window, wire) a framed steel service door facing +z: frame with stop strips, a stile-and-rail
                                    leaf round two recessed panels, a small wired-glass window in its bead, lever
@@ -422,17 +423,31 @@ def triangle_plate(corner, first, second, thick, normal):
                  for way in (-1, 1)])
 
 
-def lattice_tower(size, girts=None, bays=10, panels=2, column=0.6):
+LATTICE_FACES = {"+x": ((1, 0, 0), (0, 0, 1)), "-x": ((-1, 0, 0), (0, 0, 1)), "+z": ((0, 0, 1), (1, 0, 0)),
+                 "-z": ((0, 0, -1), (1, 0, 0))}
+
+
+def lattice_tower(size, girts=None, bays=10, panels=2, column=0.6, doorways=(), head=2.5):
     """A launch tower's square open steel lattice (the pad's, the cabin, stair, levels, ladders and lamps laid on it):
     a box `column` square at each corner standing from the deck to the top; on each of the four faces an I-section
     girt at every height of `girts` (each its top, metres up; `bays` even bays when not given) flush with the face,
     each bay split into `panels` by an upright strut, every panel X-braced by two straight flat bars passing each
     other back to back, a gusset plate where they cross and at each of their four ends, and a base plate under each
-    column. Built at the row's size: `girts` keep their heights."""
+    column. Each of `doorways` ([face, panel]: a face of LATTICE_FACES, a panel counted from its face's low `along`
+    end) is the way in at the bottom bay: a portal with no bottom girt under it, a header girt whose foot stands
+    `head` metres up across it and the panel's X-bracing laid over the header. Built at the row's size: `girts` keep
+    their heights."""
     wide, deep, tall = size
     girts = sorted(girts) if girts else [tall * number / bays for number in range(1, bays + 1)]
     flange, web, girt_deep, girt_high = 0.04, 0.03, column * 0.5, column * 0.66
     tops = [girt_high] + [height for height in girts if height > girt_high * 2]
+    portals = {(face, int(panel)) for face, panel in doorways}
+    for face, panel in portals:
+        if face not in LATTICE_FACES or not 0 <= panel < panels:
+            raise ValueError(f"lattice_tower: doorway {[face, panel]} is no face of {sorted(LATTICE_FACES)} and panel "
+                             f"under {panels}")
+    if portals and not girt_high < head < tops[1] - girt_high * 3:
+        raise ValueError(f"lattice_tower: a doorway's head {head} m does not fit its bottom bay (0 to {tops[1]} m)")
     found = {"column": [], "girt": [], "brace": [], "gusset": []}
     for x in (-1, 1):
         for z in (-1, 1):
@@ -443,46 +458,61 @@ def lattice_tower(size, girts=None, bays=10, panels=2, column=0.6):
             plate_inner = corner - np.array([x * (column + 0.25), 0.0, z * (column + 0.25)])
             found["gusset"].append(box_between(np.minimum(corner, plate_inner), np.maximum(corner, plate_inner) +
                                                [0, 0.04, 0]))
-    faces = [((1, 0, 0), (0, 0, 1), wide / 2, deep / 2), ((-1, 0, 0), (0, 0, 1), wide / 2, deep / 2),
-             ((0, 0, 1), (1, 0, 0), deep / 2, wide / 2), ((0, 0, -1), (1, 0, 0), deep / 2, wide / 2)]
-    for normal, along, out, half in faces:
+    for face, (normal, along) in LATTICE_FACES.items():
+        out, half = (wide / 2, deep / 2) if face.endswith("x") else (deep / 2, wide / 2)
         normal, along = np.array(normal, float), np.array(along, float)
 
         def at(u, y, depth):
             return normal * (out - depth) + along * u + np.array([0.0, y, 0.0])
 
-        span = half - column
-        for top in tops:  # an I-section girt: two flanges and a web, flush with the face
+        def girt(top, start, end):  # an I-section girt from `start` to `end` along the face: two flanges and a web
             low = top - girt_high
             for y0, y1 in ((top - flange, top), (low, low + flange)):
-                found["girt"].append(box_between(np.minimum(at(-span, y0, 0), at(span, y1, girt_deep)),
-                                                 np.maximum(at(-span, y0, 0), at(span, y1, girt_deep))))
+                found["girt"].append(box_between(np.minimum(at(start, y0, 0), at(end, y1, girt_deep)),
+                                                 np.maximum(at(start, y0, 0), at(end, y1, girt_deep))))
             found["girt"].append(box_between(
-                np.minimum(at(-span, low + flange, (girt_deep - web) / 2), at(span, top - flange, (girt_deep + web) / 2)),
-                np.maximum(at(-span, low + flange, (girt_deep - web) / 2), at(span, top - flange, (girt_deep + web) / 2))))
+                np.minimum(at(start, low + flange, (girt_deep - web) / 2), at(end, top - flange, (girt_deep + web) / 2)),
+                np.maximum(at(start, low + flange, (girt_deep - web) / 2), at(end, top - flange, (girt_deep + web) / 2))))
+
+        span = half - column
         strut = column * 0.45
         edges = [-span + (2 * span) * number / panels for number in range(panels + 1)]
+        ways = sorted(panel for named, panel in portals if named == face)
+        kept = [-span]  # the bottom girt runs on under the struts and between the face's portals
+        for panel in ways:
+            kept += [edges[panel] + (strut / 2 if panel > 0 else 0.0),
+                     edges[panel + 1] - (strut / 2 if panel + 1 < panels else 0.0)]
+        kept.append(span)
+        for start, end in zip(kept[::2], kept[1::2]):
+            if end - start > 1e-6:
+                girt(tops[0], start, end)
+        for top in tops[1:]:
+            girt(top, -span, span)
         for low_top, high_top in zip(tops[:-1], tops[1:]):
-            y0, y1 = low_top, high_top - girt_high
+            y1 = high_top - girt_high
             for middle in edges[1:-1]:  # the panels' upright struts
-                found["girt"].append(box_between(np.minimum(at(middle - strut / 2, y0, 0), at(middle + strut / 2, y1, strut)),
-                                                 np.maximum(at(middle - strut / 2, y0, 0), at(middle + strut / 2, y1, strut))))
-            for left, right in zip(edges[:-1], edges[1:]):
+                found["girt"].append(box_between(np.minimum(at(middle - strut / 2, low_top, 0), at(middle + strut / 2, y1, strut)),
+                                                 np.maximum(at(middle - strut / 2, low_top, 0), at(middle + strut / 2, y1, strut))))
+            for number, (left, right) in enumerate(zip(edges[:-1], edges[1:])):
                 left += strut / 2 if left > -span else 0.0
                 right -= strut / 2 if right < span else 0.0
+                y0 = low_top
+                if low_top == tops[0] and number in ways:  # a portal: its header girt, the X-bracing over it
+                    girt(head + girt_high, left, right)
+                    y0 = head + girt_high
                 bar, thick = column * 0.36, column * 0.16
                 front, back = column * 0.12 + thick / 2, column * 0.12 + thick * 1.5
                 found["brace"] += [member(at(left, y0, front), at(right, y1, front), bar, thick, normal),
                                    member(at(right, y0, back), at(left, y1, back), bar, thick, normal)]
                 plate = column * 0.06
-                face = column * 0.12 - plate / 2
-                middle = at((left + right) / 2, (y0 + y1) / 2, face)
+                on_face = column * 0.12 - plate / 2
+                middle = at((left + right) / 2, (y0 + y1) / 2, on_face)
                 found["gusset"].append(member(middle - [0, column * 0.55, 0], middle + [0, column * 0.55, 0],
                                               column * 1.1, plate, normal))
                 leg = min(right - left, y1 - y0) * 0.16
                 for u, y, way_u, way_y in ((left, y0, 1, 1), (right, y0, -1, 1), (left, y1, 1, -1),
                                            (right, y1, -1, -1)):
-                    found["gusset"].append(triangle_plate(at(u, y, face), along * way_u * leg,
+                    found["gusset"].append(triangle_plate(at(u, y, on_face), along * way_u * leg,
                                                           np.array([0.0, way_y * leg, 0.0]), plate, normal))
     return filled({name: trimesh.util.concatenate(meshes) for name, meshes in found.items()}, size)
 
