@@ -74,7 +74,11 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   square, a mount's points against its wall by trimesh's closest_point, past 37 GB): no measure calls that. A
   ray query casts CAST_AT_ONCE rays at a time (`Place.hits`, `met`), each batch against the faces its own box meets
   (2026-11-22: the square's looks, cast all at once against the whole plaza, held past 12 GB), and a cast over
-  COLLECTED faces frees its ray structure at once (`gc.collect`: a Trimesh holds itself round, so each batch's stayed). A new phase that
+  COLLECTED faces frees its ray structure at once (`gc.collect`: a Trimesh holds itself round, so each batch's stayed).
+  A look that needs only each ray's first surface (`rooms`, `walled`, `own_spots`) asks `Place.nearest`, one hit a ray
+  kept a batch at a time, never `hits`' every hit (2099's square, 2026-11-29: its rooms' level looks reach 194 m), and
+  a cast's exact re-cast frees its intersector (its Trimesh and face tree) at once past COLLECTED faces too. The check prints one progress line a stage to stderr (`told`: stage, objects
+  done, RSS; every TOLD_EVERY seconds through the objects), so a long check is never silent. A new phase that
   grows with the scene gets its estimate there; never loosen a measure to fit.
 - **Standing at a wrong angle** (`tilted`, 2099 #161, owner 2026-11-26: objects "stand at wrong angles in every
   place"): a prop's base (`base_of`: its convex hull's largest flat face looking down and holding its lowest point, a

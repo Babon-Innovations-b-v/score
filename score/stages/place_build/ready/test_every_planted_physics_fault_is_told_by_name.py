@@ -41,7 +41,9 @@ in its area beside a neighbour holding its back wall (the doorway its door fills
 alone, its door in no wall and open; seated among that neighbour (check's `neighbours`) it is told just what the
 room built whole is (nothing; the alcove on the neighbour's floor left to the neighbour's own check), the
 neighbour's post 150 m off, past the room's sight, never lent into it, and the same room cut open in front still open; its looks are cast a batch at a time (CAST_AT_ONCE), each batch meeting what
-all of them at once meet, and a large cast's ray structure is freed when it is done; a cast over more faces than
+all of them at once meet, the first-hit looks (rooms, walled, own_spots) keep one hit a ray a batch at a time, each
+ray's nearest of every hit, and a large cast's ray structures (embree's and its exact re-cast's) are freed when it
+is done; a cast over more faces than
 FACES_AT_ONCE is cast a part at a time, meeting what one cast over them all meets.
 
 Breaks that turn this red (each applied once and seen red, then reverted):
@@ -125,11 +127,15 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.seated_among: every neighbour object left out -> the seated room's door is in no wall and it reads open
 - ready.Place.hits: CAST_AT_ONCE unread (every look cast at once) -> the closed room's 50 looks reach `cast` in one
   batch past the 7 at once (the square's looks, cast all at once against the plaza, held past 12 GB)
+- ready.Place.nearest: every hit of a ray kept (`multiple_hits` left True) -> the closed room's looks hold two hits a
+  ray where its walls' faces stand behind each other (2099's square: its rooms' level looks reach 194 m across it);
+  CAST_AT_ONCE unread -> they reach `cast` past 7 at once
 - ready.cast: FACES_AT_ONCE unread (every face in one ray structure) -> the walled look's 13 faces are built into one
   structure past the 5 at once (the pad's 19.8 million made faces built one past 20 GB)
 - ready.cast_in_parts: the nearest per ray not kept -> the walled look's first hits keep the far wall's too
 - ready.cast: its `gc.collect()` left out -> the ball's cast leaves its Trimesh (and its ray structure) alive until
-  the collector runs (the square's looks held every batch's, past 12 GB)
+  the collector runs (the square's looks held every batch's, past 12 GB); its exact re-cast's left out -> the look past the face
+  lying along it leaves the exact intersector's Trimesh (and its face tree) alive (the square's covered looks)
 - ready.box_meets: taken as always True -> the hall's post 150 m off, past the room's sight, is lent (the flat
   among the square's 848 objects ran its check past 12 GB)
 - ready.out_of_reach: the reached box taken without GROUND_REACH round it -> the field's rocks and the near rocks read
@@ -715,6 +721,18 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     batched_hits, batched_met = closed.hits(origins, ways), ready.met(closed, origins, ways, 40.0)
     monkeypatch.undo()
     assert max(widest) <= 7 and np.array_equal(batched_met, whole_met) and whole_met.all(), (widest, batched_met)
+    first_hits = []  # the first-hit looks (rooms, walled, own_spots) hold one hit a ray, a batch at a time
+    monkeypatch.setattr(ready, "CAST_AT_ONCE", 7)
+    monkeypatch.setattr(ready, "cast", lambda triangles, origins, *rest, **given: (lambda found: (
+        first_hits.append((len(origins), len(found[1]), len(np.unique(found[1])))), found)[1])(
+        casting(triangles, origins, *rest, **given)))
+    owners, along = closed.nearest(origins, ways, length=40.0)
+    walled, _ = ready.walled(closed, origins), ready.rooms(closed, origins)
+    monkeypatch.undo()
+    nearest = np.full(len(origins), np.inf)
+    np.minimum.at(nearest, whole_hits[1], whole_hits[3])
+    assert first_hits and all(rays <= 7 and hits == distinct for rays, hits, distinct in first_hits) \
+        and np.allclose(along, nearest) and (owners >= 0).all() and walled.all(), (first_hits, along, nearest, walled)
     assert all(np.allclose(np.sort(one, axis=0), np.sort(two, axis=0)) for one, two in zip(whole_hits, batched_hits)), \
         (whole_hits[1], batched_hits[1])
     ball = trimesh.creation.icosphere(subdivisions=4)  # 5,120 faces: a large cast's ray structure freed at once
@@ -736,6 +754,16 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     first, every = ready.cast(walled, *looks, multiple_hits=False), ready.cast(walled, *looks)
     assert first[1].tolist() == [0] and np.allclose(first[0], [[2.9, 0.5, 0.0]]) and sorted(every[1].tolist()) == [0, 0], \
         (first, every)
+    monkeypatch.setattr(ready, "COLLECTED", len(walled))  # its exact re-cast's Trimesh (and face tree) freed at once
+    gc.collect()
+    gc.disable()
+    try:
+        ready.cast(walled, *looks)
+        left = [kept for kept in gc.get_objects() if isinstance(kept, trimesh.Trimesh) and len(kept.faces) == len(walled)]
+    finally:
+        gc.enable()
+        monkeypatch.undo()
+    assert not left, left
     built, building = [], trimesh.Trimesh  # the same looks cast 5 faces at a time: what all at once meets, nearest first
     monkeypatch.setattr(ready, "FACES_AT_ONCE", 5)
     monkeypatch.setattr(ready.trimesh, "Trimesh", lambda *given, **named: (

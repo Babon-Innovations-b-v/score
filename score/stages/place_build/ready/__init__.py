@@ -73,6 +73,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 
 import numpy as np
 import trimesh
@@ -195,6 +196,7 @@ BOX_BYTES = 48  # bytes a face's box holds (its low and high corners, float64), 
 PAIRS = 2 ** 20  # point and face pairs nearest_to_surface weighs at once (about 400 MB with its arrays)
 PLATE_BYTES = 16 * 1024  # bytes a static triangle's plate holds in a settle model (15 KB measured at 2,000 and 20,000)
 SETTLE_POOL = 8  # settle models side by side at most
+TOLD_EVERY = 60.0  # seconds between the check's progress lines in a stage over many objects (`told`)
 
 
 # --- the memory budget ------------------------------------------------------------------------------------------
@@ -202,6 +204,13 @@ SETTLE_POOL = 8  # settle models side by side at most
 def in_use():
     """Bytes this process holds now (its resident set)."""
     return int(pathlib.Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+
+
+def told(stage, done=None, total=None):
+    """One progress line on stderr: the check's stage, the objects it has done of `total`, the memory it holds, so a
+    long check is never silent (2099's square, 2026-11-29: two hours with no word of where it stood)."""
+    count = "" if done is None else f" {done}/{total} objects" if total is not None else f" {done} objects"
+    print(f"check: {stage}{count}, rss {in_use() / 2 ** 30:.1f} GB", file=sys.stderr, flush=True)
 
 
 def within_memory(needed, what):
@@ -386,6 +395,10 @@ def cast(triangles, origins, directions, multiple_hits=True):
         batch = doubtful[start:start + RAYS]
         at, which, face = exact.intersects_location(origins[batch], directions[batch], multiple_hits=multiple_hits)
         found.append((at.reshape(-1, 3), batch[which], face))
+    if len(triangles) >= COLLECTED:
+        del exact
+        gc.collect()  # its Trimesh and the face tree it searched (about 200 bytes a face, measured at a million)
+        # are freed only by the collector, like embree's ray structure
     return tuple(np.concatenate(parts) for parts in zip(*found))
 
 
@@ -523,6 +536,24 @@ class Place:
             kept = along <= length
             found.append((where[kept], rays[kept], owners[faces[kept]], along[kept]))
         return tuple(np.concatenate(parts) for parts in zip(*found))
+
+    def nearest(self, origins, directions, among=None, length=np.inf):
+        """The first surface each ray meets (of the objects `among`, their names; every object when None) no further
+        than `length` along it: (its owner's number, -1 for none; how far along, inf for none). Each batch of
+        CAST_AT_ONCE rays keeps only each part's first hits, so what is held is one batch's, never every hit of every
+        ray (2099's square, 2026-11-29: an outside place's level looks each reach its sight across the square, 194 m,
+        and every face they cross was kept, to be sorted for the first)."""
+        origins, directions = np.asarray(origins, float), np.asarray(directions, float)
+        owner, along = np.full(len(origins), -1), np.full(len(origins), np.inf)
+        numbers = None if among is None else [self.number[name] for name in among]
+        for start in range(0, len(origins), CAST_AT_ONCE):
+            batch, ways = origins[start:start + CAST_AT_ONCE], directions[start:start + CAST_AT_ONCE]
+            for triangles, owners in self.parts_in(*ray_box(batch, ways, length), among=numbers):
+                where, rays, faces = cast(triangles, batch, ways, multiple_hits=False)
+                far, rays = np.linalg.norm(where - batch[rays], axis=1), rays + start
+                nearer = (far <= length) & (far < along[rays])
+                along[rays[nearer]], owner[rays[nearer]] = far[nearer], owners[faces[nearer]]
+        return owner, along
 
     def with_role(self, *roles):
         return [name for name in self.names if self.roles[name] in roles]
@@ -1161,11 +1192,7 @@ def sight(laid):
 def nearest_owners(laid, origins, directions, length, among=None):
     """The name of the first solid (of `among`, names; every one when None) each ray meets within `length`, or
     None."""
-    _, rays, owners, along = laid.hits(origins, directions, among=among, length=length)
-    order = np.lexsort((along, rays))
-    met_rays, first = np.unique(rays[order], return_index=True)
-    named = np.full(len(origins), -1)
-    named[met_rays] = owners[order][first]
+    named, _ = laid.nearest(origins, directions, among=among, length=length)
     return [laid.names[owner] if owner >= 0 else None for owner in named]
 
 
@@ -1206,10 +1233,9 @@ def walled(laid, points):
     walls looks out along its open sides, so it is no inside (#154: the airlock's landing under its porch roof read 6
     points open)."""
     level = look_ways()[:LOOK_AZIMUTHS]
-    _, rays, _, _ = laid.hits(np.repeat(points, len(level), axis=0), np.tile(level, (len(points), 1)),
-                              among=unmoved(laid), length=sight(laid))
-    reached = np.zeros(len(points) * len(level), bool)
-    reached[rays] = True
+    owners, _ = laid.nearest(np.repeat(points, len(level), axis=0), np.tile(level, (len(points), 1)),
+                             among=unmoved(laid), length=sight(laid))
+    reached = owners >= 0
     return reached.reshape(len(points), len(level)).mean(axis=1) >= INSIDE_SHARE
 
 
@@ -1921,10 +1947,7 @@ def lent_first(laid, points, way, length, lent):
     ways = np.tile(way, (len(points), 1))
     nearest = []
     for among in ([name for name in laid.names if name not in lent], [name for name in laid.names if name in lent]):
-        _, rays, _, along = laid.hits(points, ways, among=among, length=length)
-        first = np.full(len(points), np.inf)
-        np.minimum.at(first, rays, along)
-        nearest.append(first)
+        nearest.append(laid.nearest(points, ways, among=among, length=length)[1])
     own, theirs = nearest
     return np.isfinite(theirs) & (theirs <= own + CONTACT)
 
@@ -1954,34 +1977,46 @@ def check(folder, settle=True, neighbours=None):
     lent = set()
     if neighbours:
         stage, place, lent = seated_among(folder, neighbours)
+    told("opened")
     laid = Place(stage, place)
     walkers_grid(laid)  # refused here, before the per-object measures, when the walkers' floor would not fit
     found = {name: [{"fault": "no collision geometry", "why": "it has no triangles to collide by"}]
              for name in laid.prims if laid.roles[name] not in UNSOLID + ("scenery",) and name not in laid.names
              and name not in lent}
-    for name in laid.names:
+    told("solids", len(laid.names))
+    last = time.monotonic()
+    for done, name in enumerate(laid.names, 1):
         faults = object_faults(laid, name) if name not in lent else []
         laid.forget()
         if faults:
             found.setdefault(name, []).extend(faults)
+        if time.monotonic() - last > TOLD_EVERY:
+            told("objects", done, len(laid.names))
+            last = time.monotonic()
+    told("objects", len(laid.names), len(laid.names))
     for name in laid.people:
         faults = person_faults(laid, name)
         if faults:
             found.setdefault(name, []).extend(faults)
+    told("people", len(laid.people))
     record = place_build.record_of(folder)
     # Seated among its neighbours their floor stands past a joined leaf (and the joins are in the place's own frame).
     laid.forget()  # the walkers' floor is read with what the per-object measures kept let go
     walkways, floor = walkway_faults(laid, None if neighbours else record.get("joins"))
+    told("walkways")
     for fault in walkways:
         if fault["target"].split(" (")[0] not in lent:
             found.setdefault(fault["target"].split(" (")[0], []).append(fault)
     for name in laid.with_role("connector"):
         for fault in (connector_faults(laid, name, floor) if name not in lent else []):
             found.setdefault(name, []).append(fault)
+    told("connectors", len(laid.with_role("connector")))
     del floor  # the looks start from a floor of their own, the doors shut (look_floor): one floor held at a time
     laid.forget()
     gaps, seeing = open_faults(laid, record.get("kind") == "outside", record.get("joins"), lent)
+    told("looks")
     settled, engine = settle_faults(laid, folder) if settle else ({}, "not asked")
+    told("settle", len(settled))
     for name, faults in settled.items():
         found.setdefault(name, []).extend(faults)
     counts = {}
