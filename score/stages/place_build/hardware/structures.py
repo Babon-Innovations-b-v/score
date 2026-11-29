@@ -25,7 +25,8 @@ frames, screw heads), each part a closed solid under its own name for its librar
                                    each face at every height of `girts` (its top, where a level is laid), each bay
                                    split into `panels` by an upright strut and X-braced by straight flat bars back to
                                    back, gusset plates at every crossing and brace end, base plates; a `doorways`
-                                   panel of the bottom bay a portal: no bottom girt, a header girt over its `head`
+                                   panel a portal (the bottom bay's, or a girt's bay named by its sill): a header
+                                   girt over its `head`, no bottom girt at the base, no strut between two portals
     stage(size, steps)             a raised stage: a solid deck, its top's panel joints, steps centred on its front
     steel_door(size, window, wire) a framed steel service door facing +z: frame with stop strips, a stile-and-rail
                                    leaf round two recessed panels, a small wired-glass window in its bead, lever
@@ -427,27 +428,46 @@ LATTICE_FACES = {"+x": ((1, 0, 0), (0, 0, 1)), "-x": ((-1, 0, 0), (0, 0, 1)), "+
                  "-z": ((0, 0, -1), (1, 0, 0))}
 
 
+def portal_of(doorway, tops, panels):
+    """A lattice doorway ([face, panel] or [face, panel, sill]) as (face, panel, bay): its bay the one whose bottom
+    girt's top stands at its sill (within 1 cm), the bottom bay (0) when it names none; ValueError on a face, panel or
+    sill the tower does not have."""
+    face, panel = doorway[0], int(doorway[1])
+    if face not in LATTICE_FACES or not 0 <= panel < panels:
+        raise ValueError(f"lattice_tower: doorway {list(doorway)} is no face of {sorted(LATTICE_FACES)} and panel "
+                         f"under {panels}")
+    if len(doorway) < 3:
+        return face, panel, 0
+    bays = [bay for bay, top in enumerate(tops[:-1]) if bay > 0 and abs(top - float(doorway[2])) <= 0.01]
+    if not bays:
+        raise ValueError(f"lattice_tower: doorway {list(doorway)}'s sill is no girt under the top "
+                         f"({[round(top, 3) for top in tops[1:-1]]})")
+    return face, panel, bays[0]
+
+
 def lattice_tower(size, girts=None, bays=10, panels=2, column=0.6, doorways=(), head=2.5):
     """A launch tower's square open steel lattice (the pad's, the cabin, stair, levels, ladders and lamps laid on it):
     a box `column` square at each corner standing from the deck to the top; on each of the four faces an I-section
     girt at every height of `girts` (each its top, metres up; `bays` even bays when not given) flush with the face,
     each bay split into `panels` by an upright strut, every panel X-braced by two straight flat bars passing each
     other back to back, a gusset plate where they cross and at each of their four ends, and a base plate under each
-    column. Each of `doorways` ([face, panel]: a face of LATTICE_FACES, a panel counted from its face's low `along`
-    end) is the way in at the bottom bay: a portal with no bottom girt under it, a header girt whose foot stands
-    `head` metres up across it and the panel's X-bracing laid over the header. Built at the row's size: `girts` keep
-    their heights."""
+    column. Each of `doorways` ([face, panel] or [face, panel, sill]: a face of LATTICE_FACES, a panel counted from its
+    face's low `along` end, and the height of one of `girts` whose bay it opens, the bottom bay when none is given) is
+    a way through the face there: a portal with a header girt whose foot stands `head` metres over its sill across it
+    and the panel's X-bracing laid over the header; at the bottom bay no bottom girt under it, higher up the girt under
+    it kept (the level's floor laid on it), and the upright strut between two portals of one bay standing from their
+    header (pad@31: a crew arm 2.6 m wide at the 41.75 m level met the strut, brace feet and gussets mid-way, 2099
+    #161). Built at the row's size: `girts` keep their heights."""
     wide, deep, tall = size
     girts = sorted(girts) if girts else [tall * number / bays for number in range(1, bays + 1)]
     flange, web, girt_deep, girt_high = 0.04, 0.03, column * 0.5, column * 0.66
     tops = [girt_high] + [height for height in girts if height > girt_high * 2]
-    portals = {(face, int(panel)) for face, panel in doorways}
-    for face, panel in portals:
-        if face not in LATTICE_FACES or not 0 <= panel < panels:
-            raise ValueError(f"lattice_tower: doorway {[face, panel]} is no face of {sorted(LATTICE_FACES)} and panel "
-                             f"under {panels}")
-    if portals and not girt_high < head < tops[1] - girt_high * 3:
-        raise ValueError(f"lattice_tower: a doorway's head {head} m does not fit its bottom bay (0 to {tops[1]} m)")
+    portals = {portal_of(doorway, tops, panels) for doorway in doorways}
+    for face, panel, bay in portals:
+        sill = 0.0 if bay == 0 else tops[bay]
+        if not girt_high < head < tops[bay + 1] - sill - girt_high * 3:
+            raise ValueError(f"lattice_tower: a doorway's head {head} m does not fit its bay ({sill} to "
+                             f"{tops[bay + 1]} m)")
     found = {"column": [], "girt": [], "brace": [], "gusset": []}
     for x in (-1, 1):
         for z in (-1, 1):
@@ -477,7 +497,7 @@ def lattice_tower(size, girts=None, bays=10, panels=2, column=0.6, doorways=(), 
         span = half - column
         strut = column * 0.45
         edges = [-span + (2 * span) * number / panels for number in range(panels + 1)]
-        ways = sorted(panel for named, panel in portals if named == face)
+        ways = sorted(panel for named, panel, bay in portals if named == face and bay == 0)
         kept = [-span]  # the bottom girt runs on under the struts and between the face's portals
         for panel in ways:
             kept += [edges[panel] + (strut / 2 if panel > 0 else 0.0),
@@ -488,18 +508,21 @@ def lattice_tower(size, girts=None, bays=10, panels=2, column=0.6, doorways=(), 
                 girt(tops[0], start, end)
         for top in tops[1:]:
             girt(top, -span, span)
-        for low_top, high_top in zip(tops[:-1], tops[1:]):
+        for bay, (low_top, high_top) in enumerate(zip(tops[:-1], tops[1:])):
             y1 = high_top - girt_high
-            for middle in edges[1:-1]:  # the panels' upright struts
-                found["girt"].append(box_between(np.minimum(at(middle - strut / 2, low_top, 0), at(middle + strut / 2, y1, strut)),
-                                                 np.maximum(at(middle - strut / 2, low_top, 0), at(middle + strut / 2, y1, strut))))
+            opened = {panel for named, panel, at_bay in portals if named == face and at_bay == bay}
+            header = (0.0 if bay == 0 else low_top) + head + girt_high  # a portal's header girt's top
+            for number, middle in enumerate(edges[1:-1], 1):  # the panels' upright struts, over two portals' header
+                foot = header if {number - 1, number} <= opened else low_top
+                found["girt"].append(box_between(np.minimum(at(middle - strut / 2, foot, 0), at(middle + strut / 2, y1, strut)),
+                                                 np.maximum(at(middle - strut / 2, foot, 0), at(middle + strut / 2, y1, strut))))
             for number, (left, right) in enumerate(zip(edges[:-1], edges[1:])):
                 left += strut / 2 if left > -span else 0.0
                 right -= strut / 2 if right < span else 0.0
                 y0 = low_top
-                if low_top == tops[0] and number in ways:  # a portal: its header girt, the X-bracing over it
-                    girt(head + girt_high, left, right)
-                    y0 = head + girt_high
+                if number in opened:  # a portal: its header girt, the X-bracing over it
+                    girt(header, left, right)
+                    y0 = header
                 bar, thick = column * 0.36, column * 0.16
                 front, back = column * 0.12 + thick / 2, column * 0.12 + thick * 1.5
                 found["brace"] += [member(at(left, y0, front), at(right, y1, front), bar, thick, normal),

@@ -2,7 +2,7 @@
 being walked in and pushed (a crate floating 40 cm over the ground; a crate standing 3 degrees off it, one edge down; a slab of structure 22 cm over it; two crates 10 cm inside each other; a door standing
 free of any wall; a door's far side walled off by a crate so no way 0.9 m wide reaches it, unless that door's leaf is joined to a
 neighbour there (place.json `joins`), whose side the area's joins check walks, or it is marked as opening onto a seat
-within reach there (a capsule's hatch over the pilot's seat), while the same door opening onto a seat 4 m off is told; a switchback marked with its foot and levels (`score:ways`) climbed end
+within reach there (a capsule's hatch over the pilot's seat), while the same door opening onto a seat 4 m off is told, and a doorway joined as laid with no leaf of it (a crew arm's end) opening onto that walled-off side is told; a switchback marked with its foot and levels (`score:ways`) climbed end
 to end, and the same stair with a slab over its second flight told cut off; a tunnel whose far end
 joins nothing; a tunnel too low to walk in; a box half off a desk that tips, and moves when let go in MuJoCo; an object
 with no triangles; a door 40 cm narrower than its opening and one lying 20 cm over its wall; a person standing 30 cm
@@ -73,6 +73,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.walkway_targets: a joined leaf's far side kept -> the door joined to a neighbour past its blocked side is
   still sent there (the pad's walkway hatch, whose far side is the capsule's, 2099 #161); its join's `from` unread ->
   a doorway joined as laid (no leaf of it) drops the door's side too
+- ready.walkway_targets: joined_spots left out -> a doorway joined as laid with no leaf of it (the pad's crew arm's
+  end) is no target, so the one opening onto the walled-off side passes (pad@31's tower frame across its arm, 2099 #161)
 - launch_kit.switchback: every flight laid in one lane (pad@30's stair) -> the flight over each turn stands within a
   head of its treads, and the stair's levels read joined to nothing (2099 #161)
 - ready.walkway_targets: the marked ways unread (way_spots left out) -> the stair with a slab over its second flight
@@ -960,6 +962,13 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
         sides = {name: spot for name, spot in ready.walkway_targets(laid, joined)[0].items() if name.startswith("door (")}
         assert len(sides) == kept and (kept == 2 or all(spot[2] > 0.0 for spot in sides.values())), (joined, sides)
     assert {fault["target"] for fault in found["door"]} == {"door (back)"}, found["door"]
+    spot, way = ready.door_sides(laid, "door")["back"]  # two doorways joined as laid, no leaf of either: the one
+    middle = spot - way * (ready.WALKWAY / 2 + 0.2)  # opening onto the walled-off side is told, the other reached
+    gates = {name: {"middle": middle.tolist(), "inward": (way * sign).tolist(), "sill": float(spot[1]),
+                    "from": f"the doorway {name} as laid"} for name, sign in (("gate_in", 1.0), ("gate_out", -1.0))}
+    walkways, _ = ready.walkway_faults(laid, gates)
+    assert {fault["target"] for fault in walkways if fault["target"].startswith("gate")} == {"gate_in (joined)"}, \
+        walkways
     for seat, told_doors in (("blocker", set()), ("crate_ok", {"door (seat)", "door (back)"})):  # in reach; 4 m off
         place_build.door(folder, "door", seat=seat)  # it opens onto that seat, climbed into through it
         stage, place = place_build.opened(folder)  # held: a Place's prims expire with their stage

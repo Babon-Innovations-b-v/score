@@ -1098,8 +1098,11 @@ def walkway_targets(laid, joins=None):
     doorway (place.json `joins`, recorded from that leaf) leads into its neighbour on its far side: that side is the
     area's to judge (area/'s joins check walks a way through it, seated), never this place's alone (the pad's walkway
     hatch, whose far side is the capsule's, 2099 #161). A seat-entry door's side onto its seat (seat_side) is climbed
-    into the seat, never walked (the capsule's hatch over the pilot's seat, 2099 #161): seat_faults judges it. Every
-    spot an object marks WAYS (way_spots: a switchback's foot and levels) is a target too."""
+    into the seat, never walked (the capsule's hatch over the pilot's seat, 2099 #161): seat_faults judges it. A joined
+    doorway with no leaf of it laid (`joins`, recorded from the doorway as laid: the pad's crew arm's end, onto the
+    capsule) is a target on its own side, a body's depth in along its `inward` at its sill (joined_spots): pad@31's
+    tower frame stood across the arm with nothing sent along it, 2099 #161. Every spot an object marks WAYS
+    (way_spots: a switchback's foot and levels) is a target too."""
     spots, zones = {}, {}
     for name in laid.with_role("door"):
         joined = (joins or {}).get(name)
@@ -1112,10 +1115,26 @@ def walkway_targets(laid, joins=None):
             if side == onto_seat:
                 continue
             spots[f"{name} ({side})"] = spot
+    spots.update(joined_spots(laid, joins))
     spots.update(way_spots(laid))
     for name in laid.with_role("shell", "connector"):
         zones[name] = laid.meshes[name].bounds
     return spots, zones
+
+
+def joined_spots(laid, joins):
+    """Each joined doorway's own side where no door leaf of it is laid (its leaf's sides are door_sides'): {"<doorway>
+    (joined)": its sill middle a body's depth (WALKWAY/2 and 0.2 m) in along its `inward`, at its sill}."""
+    leaves = set(laid.with_role("door"))
+    found = {}
+    for name, joined in (joins or {}).items():
+        if name in leaves:
+            continue
+        inward = np.asarray(joined["inward"], float)
+        spot = np.asarray(joined["middle"], float) + inward / np.linalg.norm(inward) * (WALKWAY / 2 + 0.2)
+        spot[1] = float(joined.get("sill", joined["middle"][1]))
+        found[f"{name} (joined)"] = spot
+    return found
 
 
 def way_spots(laid):

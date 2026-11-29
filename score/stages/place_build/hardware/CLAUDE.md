@@ -43,9 +43,11 @@ draft `model/<row>.<place>` (never `_trellis`), tagged `maker: score_hardware`.
   flanges, webs and end plates, a stiffener about every metre, splice plates at its `sections`' joints, rivet rows); and (2026-11-29, the pad's TRELLIS.2 lattice read melted and
   its base door a dark blob in the game) `lattice_tower` (box corner columns, an I-section girt on every face with its
   top at each of `girts`, the heights the tower's levels are laid at, upright struts parting `panels`, straight X
-  bracing back to back, gusset plates at crossings and brace ends, base plates, and a `doorways` panel of the
-  bottom bay a portal (no bottom girt, a header girt over its `head`, 2026-11-29: pad@29's bottom girt barred its base
-  door); built at the row's size, so a frame's
+  bracing back to back, gusset plates at crossings and brace ends, base plates, and a `doorways` panel a portal:
+  the bottom bay's (no bottom girt, a header girt over its `head`, 2026-11-29: pad@29's bottom girt barred its base
+  door) or, `[face, panel, sill]`, the bay over the girt at `sill` (its girt kept under the level's floor, a header
+  over `head`, no strut between two portals of one bay; pad@31's strut, brace feet and gussets stood across its crew
+  arm at 41.75 m, 2099 #161); built at the row's size, so a frame's
   outer box and the mounts on its faces hold) and `steel_door` (frame and stops, a stile-and-rail leaf round two
   recessed panels, a small wired-glass window in its bead, lever handles both sides, barrel hinges, a kick plate). And
   (2026-11-29, the flat's square stage's back edge broke in two makes) `stage` (a solid deck, two panel joints on its
