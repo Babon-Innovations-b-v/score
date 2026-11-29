@@ -191,6 +191,7 @@ MEMORY = memory_budget()  # bytes the check may hold, the settle's models includ
 SPAN_BYTES = 200  # bytes the walkers' floor holds a span (or a cell of its grid): 160 measured on a flat 120 m floor
 FLOOR_BYTES = 24  # bytes a floor height kept while the walkers' floor is read (sorted with what it joins)
 CHUNK_BYTES = 150 * reach.CHUNK  # what one chunk of a surface's points holds while it is read
+BOX_BYTES = 48  # bytes a face's box holds (its low and high corners, float64), kept per object by faces_meeting
 PAIRS = 2 ** 20  # point and face pairs nearest_to_surface weighs at once (about 400 MB with its arrays)
 PLATE_BYTES = 16 * 1024  # bytes a static triangle's plate holds in a settle model (15 KB measured at 2,000 and 20,000)
 SETTLE_POOL = 8  # settle models side by side at most
@@ -394,6 +395,8 @@ class Place:
     terrain are 7 million faces, which ran the check out of 14 GB)."""
 
     def __init__(self, stage, place):
+        self.stage = stage  # held, so its prims never expire while the Place reads them (2099's street, 2026-11-29: a
+        # Place made from place_build.opened's stage alone read bld_l1_bays as an expired prim once the stage went)
         self.prims = {prim.GetName(): prim for prim in stage.GetPrimAtPath(f"/{place}/Objects").GetChildren()}
         self.roles = {name: role_of(prim) for name, prim in self.prims.items()}
         self.meshes = {name: solid_of(prim) for name, prim in self.prims.items() if self.roles[name] not in UNSOLID}
@@ -422,7 +425,7 @@ class Place:
             raise place_build.Refused("the scene holds no object with triangles to check")
         self.number = {name: index for index, name in enumerate(self.names)}
         self.boxes = np.array([self.meshes[name].bounds for name in self.names])
-        self.face_boxes = {}
+        self.face_boxes, self.boxes_held = {}, 0
         self.held = in_use()  # what the solids hold: the measures' caches past it are let go at CACHE_ROOM
 
     def forget(self):
@@ -433,36 +436,71 @@ class Place:
         for mesh in self.meshes.values():
             if mesh is not None:
                 mesh._cache.clear()
-        self.face_boxes = {}
+        self.face_boxes, self.boxes_held = {}, 0
         gc.collect()
         self.held = min(self.held, in_use())
 
+    def face_box_parts(self, number):
+        """One object's face boxes FACES_AT_ONCE faces at a time: (its first face, lows, highs). Its triangles are
+        gathered a part at a time, never all at once (72 B a face: 2099's square, a column of its big objects at once
+        grew the check 2 GB in 10 s, 2026-11-29)."""
+        mesh = self.meshes[self.names[number]]
+        vertices, faces = np.asarray(mesh.vertices), np.asarray(mesh.faces)  # not mesh.triangles: trimesh keeps it
+        for start in range(0, len(faces), FACES_AT_ONCE):
+            triangles = vertices[faces[start:start + FACES_AT_ONCE]]
+            yield start, triangles.min(axis=1), triangles.max(axis=1)
+
     def faces_meeting(self, number, low, high):
-        """The faces of one object whose box meets [low, high] (each object's face boxes worked out once)."""
+        """The faces of one object whose box meets [low, high]. Its face boxes are kept while all kept fit in
+        CACHE_ROOM (the others let go first when they would not); an object whose boxes alone pass it is read a part
+        at a time each query, never kept."""
         if number not in self.face_boxes:
-            mesh = self.meshes[self.names[number]]
-            triangles = np.asarray(mesh.vertices)[mesh.faces]  # not mesh.triangles: trimesh keeps that, 72 B a face
-            self.face_boxes[number] = (triangles.min(axis=1), triangles.max(axis=1))
+            size = BOX_BYTES * len(self.meshes[self.names[number]].faces)
+            if size > CACHE_ROOM:
+                return np.concatenate([start + np.flatnonzero(np.all(face_high >= low, axis=1)
+                                                              & np.all(face_low <= high, axis=1))
+                                       for start, face_low, face_high in self.face_box_parts(number)] or
+                                      [np.zeros(0, int)])
+            if self.boxes_held + size > CACHE_ROOM:
+                self.face_boxes, self.boxes_held = {}, 0
+            parts = list(self.face_box_parts(number))
+            self.face_boxes[number] = (np.concatenate([part[1] for part in parts]),
+                                       np.concatenate([part[2] for part in parts]))
+            self.boxes_held += size
         face_low, face_high = self.face_boxes[number]
         return np.flatnonzero(np.all(face_high >= low, axis=1) & np.all(face_low <= high, axis=1))
 
-    def triangles_in(self, low, high, among=None, without=()):
+    def parts_in(self, low, high, among=None, without=()):
         """The triangles (n, 3, 3) of the objects `among` (their numbers; every object when None), `without` those,
-        whose box meets [low, high], and each one's owner's number."""
+        whose box meets [low, high], with each one's owner's number, at most FACES_AT_ONCE at a time: a query's
+        faces are never all held at once (2099's square, 2026-11-29: a support's rays down met its plaza's)."""
         numbers = range(len(self.names)) if among is None else among
-        triangles, owners = [], []
+        triangles, owners, count = [], [], 0
         for number in numbers:
             box = self.boxes[number]
             if number in without or np.any(box[0] > high) or np.any(box[1] < low):
                 continue
             faces = self.faces_meeting(number, low, high)
-            if len(faces):
-                mesh = self.meshes[self.names[number]]
-                triangles.append(np.asarray(mesh.vertices)[mesh.faces[faces]])
-                owners.append(np.full(len(faces), number))
-        if not triangles:
+            mesh = self.meshes[self.names[number]]
+            vertices, corners = np.asarray(mesh.vertices), np.asarray(mesh.faces)
+            for start in range(0, len(faces), FACES_AT_ONCE):
+                picked = faces[start:start + FACES_AT_ONCE]
+                if triangles and count + len(picked) > FACES_AT_ONCE:
+                    yield np.concatenate(triangles), np.concatenate(owners)
+                    triangles, owners, count = [], [], 0
+                triangles.append(vertices[corners[picked]])
+                owners.append(np.full(len(picked), number))
+                count += len(picked)
+        if triangles:
+            yield np.concatenate(triangles), np.concatenate(owners)
+
+    def triangles_in(self, low, high, among=None, without=()):
+        """The triangles (n, 3, 3) of the objects `among` (their numbers; every object when None), `without` those,
+        whose box meets [low, high], and each one's owner's number, all at once (`parts_in` a part at a time)."""
+        parts = list(self.parts_in(low, high, among, without))
+        if not parts:
             return np.zeros((0, 3, 3)), np.zeros(0, int)
-        return np.concatenate(triangles), np.concatenate(owners)
+        return np.concatenate([part[0] for part in parts]), np.concatenate([part[1] for part in parts])
 
     def hits(self, origins, directions, among=None, length=np.inf):
         """Every surface the rays meet (of the objects `among`, their names; every object when None), no further than
@@ -478,13 +516,13 @@ class Place:
             return tuple(np.concatenate([part[index] + (start if index == 1 else 0) for part, start in
                                          zip(parts, range(0, len(origins), CAST_AT_ONCE))]) for index in range(4))
         numbers = None if among is None else [self.number[name] for name in among]
-        triangles, owners = self.triangles_in(*ray_box(origins, directions, length), among=numbers)
-        if not len(triangles):
-            return empty
-        where, rays, faces = cast(triangles, origins, directions, multiple_hits=True)
-        along = np.linalg.norm(where - origins[rays], axis=1)
-        kept = along <= length
-        return where[kept], rays[kept], owners[faces[kept]], along[kept]
+        found = [empty]
+        for triangles, owners in self.parts_in(*ray_box(origins, directions, length), among=numbers):
+            where, rays, faces = cast(triangles, origins, directions, multiple_hits=True)
+            along = np.linalg.norm(where - origins[rays], axis=1)
+            kept = along <= length
+            found.append((where[kept], rays[kept], owners[faces[kept]], along[kept]))
+        return tuple(np.concatenate(parts) for parts in zip(*found))
 
     def with_role(self, *roles):
         return [name for name in self.names if self.roles[name] in roles]
@@ -492,9 +530,9 @@ class Place:
     def overlapping(self, name, margin=0.0):
         """The other objects whose box meets this one's, grown by `margin`."""
         low, high = self.meshes[name].bounds
-        return [other for other in self.names if other != name
-                and np.all(self.meshes[other].bounds[0] <= high + margin)
-                and np.all(self.meshes[other].bounds[1] >= low - margin)]
+        meets = np.all(self.boxes[:, 0] <= high + margin, axis=1) & np.all(self.boxes[:, 1] >= low - margin, axis=1)
+        return [other for other, meeting in zip(self.names, meets) if meeting and other != name]  # the boxes kept
+        # at the start: each mesh's bounds, worked out again after forget, took the square's check minutes a call
 
 
 # --- resting on a support -----------------------------------------------------------------------------------------
@@ -1090,12 +1128,12 @@ def met(laid, origins, directions, length):
     if len(origins) > CAST_AT_ONCE:
         return np.concatenate([met(laid, origins[start:start + CAST_AT_ONCE], directions[start:start + CAST_AT_ONCE],
                                    length) for start in range(0, len(origins), CAST_AT_ONCE)])
-    triangles, _ = laid.triangles_in(*ray_box(origins, directions, length))
-    if not len(triangles) or not len(origins):
-        return np.zeros(len(origins), bool)
-    where, rays, _ = cast(triangles, origins, directions, multiple_hits=False)
     reached = np.zeros(len(origins), bool)
-    reached[rays[np.linalg.norm(where - origins[rays], axis=1) <= length]] = True
+    if not len(origins):
+        return reached
+    for triangles, _ in laid.parts_in(*ray_box(origins, directions, length)):  # a part's nearest hit within
+        where, rays, _ = cast(triangles, origins, directions, multiple_hits=False)  # `length`: met by that part
+        reached[rays[np.linalg.norm(where - origins[rays], axis=1) <= length]] = True
     return reached
 
 

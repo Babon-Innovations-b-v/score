@@ -138,6 +138,12 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - reach.surface_chunks: `chunk` taken as 10 ** 12 (the whole surface at once) -> the floor holds 419 MB
 - ready.Place.forget: its caches never let go -> the place's caches past CACHE_ROOM are kept (2099's street held
   17.6 GB by its walkers' floor, its solids 4.7 GB); its CACHE_ROOM unread -> caches within it are let go
+- ready.Place.parts_in: FACES_AT_ONCE unread (a query's faces all in one part) -> the rock's rays down cast against
+  more than 40 faces at once (2099's square, a support's column of big objects, grew 2 GB in 10 s past its cap)
+- ready.Place.faces_meeting: its boxes kept past CACHE_ROOM (`boxes_held` unread) -> the face boxes kept pass the
+  room of 300 faces' boxes; an object whose boxes alone pass it kept -> the same
+- ready.Place: its stage not held (`self.stage` left out) -> a Place made from place_build.opened alone reads its
+  prims expired (2099's street: "Accessed invalid expired 'Xform' prim </street/Objects/bld_l1_bays>")
 - ready.walkers_grid: its `within_memory` left uncalled -> the post's grid is read, not refused
 - ready.settle_workers: `room` left out of the count -> three models run where two fit
 - ready.settle_mass: its `engine_chosen(prim, "MuJoCo")` left out -> the adopted prop authoring its mass in its
@@ -760,11 +766,35 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     ground = ready.solids(folder)
     assert "wall" in ground and "door" in ground and "sky" not in ground and ground["wall"].shape[1:] == (3, 3), \
         sorted(ground)
+    cast_whole = ready.cast
     laid = ready.Place(*place_build.opened(folder))
     foot = ready.lowest_points(laid.meshes["rock0"]) + [0.0, ready.RAY_START, 0.0]
     reached, _ = laid.triangles_in(*ready.ray_box(foot, np.tile([0.0, -1.0, 0.0], (len(foot), 1))))
     every = sum(len(laid.meshes[name].faces) for name in laid.names)
     assert len(reached) < every / 20, (len(reached), every)
+    gc.collect()  # the Place alone holds the stage place_build.opened made: its prims stay readable
+    assert all(prim.IsValid() for prim in laid.prims.values()), "a Place's prims expired with its stage"
+    whole = laid.hits(foot, np.tile([0.0, -1.0, 0.0], (len(foot), 1)))
+    cast_sizes = []  # a query's faces a part at a time, its face boxes kept within CACHE_ROOM, the same hits
+    monkeypatch.setattr(ready, "cast", lambda triangles, *given, **named: cast_sizes.append(len(triangles)) or
+                        cast_whole(triangles, *given, **named))
+    monkeypatch.setattr(ready, "FACES_AT_ONCE", 40)
+    monkeypatch.setattr(ready, "CACHE_ROOM", 300 * ready.BOX_BYTES)
+    laid.forget()
+    laid.face_boxes, laid.boxes_held = {}, 0
+    held = []
+    for number in range(len(laid.names)):
+        laid.faces_meeting(number, np.full(3, -1e9), np.full(3, 1e9))
+        held.append(sum(len(low) for low, _ in laid.face_boxes.values()) * ready.BOX_BYTES)
+    parted = laid.hits(foot, np.tile([0.0, -1.0, 0.0], (len(foot), 1)))
+    monkeypatch.undo()
+    assert cast_sizes and max(cast_sizes) <= 40, cast_sizes
+    assert max(held) <= 300 * ready.BOX_BYTES, max(held)
+    nearest = [{}, {}]  # each ray's nearest surface and how far, as gaps_down reads them
+    for kept, (_, rays, owners, along) in zip(nearest, (whole, parted)):
+        for ray, owner, far in sorted(zip(rays, owners, along), key=lambda hit: -hit[2]):
+            kept[int(ray)] = (int(owner), round(float(far), 6))
+    assert nearest[0] == nearest[1], set(nearest[0].items()) ^ set(nearest[1].items())
     monitor = ready.on(folder, "monitor", "desk")
     panel = ready.on(folder, "panel", "wall:wall", height=1.2)
     stage, place = place_build.opened(folder)  # a deck of blocks (a structure) 0.4 m high before the wall
