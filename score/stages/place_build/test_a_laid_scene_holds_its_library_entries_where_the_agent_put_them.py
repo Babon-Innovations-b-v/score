@@ -153,6 +153,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - launch_kit.ferry: its wake laid under the waterline -> the ferry's wake is not on the water
 - launch_kit.water: shaded smooth -> the harbour's top normals lean off straight up
 - place_build.kit: a switchback's ways left unmarked -> the laid stair carries no `score:ways` for the check's walkway
+- launch_kit.switchback: `open` unread -> its top landing's end keeps the rail a flush deck meets (the pad's cabin,
+  2099 #161)
 - launch_kit.door_wall: the reveal's sides left off -> the wall with a round doorway is no closed solid
 - launch_kit.coast: its sides left off -> the coast is no closed solid; its bottom wound up -> its edges are not
   walked once each way
@@ -1265,6 +1267,12 @@ def kitted(tmp_path):
     laid_stair = Usd.Stage.Open(str(folder / "scene.usda"))  # held, so its prim does not expire
     marked = laid_stair.GetPrimAtPath("/pod/Objects/stair").GetAttribute("score:ways")
     assert json.loads(marked.Get()) == launch_kit.ways("switchback", stair) != {}, marked.Get()
+    across_end = {sides: [points for part, points, *_ in launch_kit.switchback(levels=[4.2], open=sides)
+                          if part == "rail" and np.any((points[:, 0] > 2.7) & (np.abs(points[:, 2]) < 1.0)
+                                                       & (points[:, 1] > 4.25))] for sides in ((), ("+x",))}
+    assert across_end[()] and not across_end[("+x",)], "the top landing's end rail stood where `open` left it out"
+    with pytest.raises(ValueError, match="-x"):
+        launch_kit.switchback(levels=[4.2], open=("-x",))  # its top lands at +x: no end of it at -x
     with pytest.raises(place_build.Refused, match="lever"):
         place_build.kit(folder, "bare", "toggle", looks={"metal": "palette/hull_paint"})
     stage = Usd.Stage.Open(str(folder / "scene.usda"))

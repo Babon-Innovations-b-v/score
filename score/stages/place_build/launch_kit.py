@@ -48,8 +48,9 @@ Every piece is built standing up (y up, its foot on y = 0, centred on x = z = 0 
   two lanes either side of a well, the flights climbing them in turn between landings across both lanes at each end,
   so every flight has two flights' rise over it; each of its `levels` a landing at that height open on its +z side,
   where the level's deck meets it; treads square edged with a nosing, closed under their risers, on stringers; rails
-  along every flight and round each landing that is no level's; `guard` rails round the top's opening. Its foot and
-  its levels' landings (`ways`) are marked on it by `kit`, so the check's walkway measure must join them all.
+  along every flight and round each landing that is no level's; `guard` rails round the top's opening; `open` the
+  top landing's sides a floor meets flush, left unrailed. Its foot and its levels' landings (`ways`) are marked on it
+  by `kit`, so the check's walkway measure must join them all.
 
     doorways(kind, sizes)       a piece's doorways in its own frame ({key: sill middle, inward, wide, sill, head})
     ways(kind, sizes)           where a walker must get to on a piece, in its own frame ({label: (x, y, z)})
@@ -1189,7 +1190,7 @@ def switchback_spots(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), land
 
 
 def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.3, tread=0.265, well=0.1,
-               plate=0.04, slab=0.1, stringer=0.25, rail=1.0, bar=0.02, nosing=0.08, guard=()):
+               plate=0.04, slab=0.1, stringer=0.25, rail=1.0, bar=0.02, nosing=0.08, guard=(), open=()):
     """A steel switchback stair `long` (x) by `deep` (z), centred on x = z = 0, its foot on y = 0 (a launch tower's,
     2099 #161: pad@30's stair stacked every flight in one 1.2 m lane, so near each turn the flight over it came within
     1.1 m of its treads and no walker climbed it). Two lanes either side of a `well` (z), a landing `landing` long
@@ -1198,7 +1199,9 @@ def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.
     level's landing has its top at that level and is open on its +z side, where the level's deck meets it; every other
     landing is railed round its three open sides, each flight along both its sides. `guard`: the sides of the top's
     opening (+z, -x, +x, -z) railed on the floor round it (`rail` high, just outside the stair), where its top landing
-    does not stand. Parts: tread (grating plates `plate` thick), landing (`slab` thick), stringer (`stringer` deep
+    does not stand. `open`: the top landing's sides left without its rail where a floor meets it flush (its outer end,
+    +x or -x, or its back, -z: the pad's cabin deck runs on past the top landing's end, 2099 #161, and its end rail
+    left the deck joined to the stair by a gap narrower than a walkway). Parts: tread (grating plates `plate` thick), landing (`slab` thick), stringer (`stringer` deep
     channels under each flight's sides), rail (posts, handrail and knee rail, `bar` round)."""
     risers, flights = switchback_flights(long, landing, tread, levels)
     run = long - 2 * landing
@@ -1253,12 +1256,19 @@ def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.
         x0, x1 = ends[way]
         found += box("landing", (x0, top - slab, -deep / 2), (x1, top, deep / 2), 0.0)
         outer = x1 - 0.04 if way == 1 else x0 + 0.04
-        found += railed([(outer, top, -deep / 2 + 0.04), (outer, top, deep / 2 - 0.04)])
-        found += railed([(x0, top, -deep / 2 + 0.04), (x1, top, -deep / 2 + 0.04)])
+        unrailed = set(open) if number == len(flights) - 1 else set()  # the top landing's sides a floor meets
+        if ("+x" if way == 1 else "-x") not in unrailed:
+            found += railed([(outer, top, -deep / 2 + 0.04), (outer, top, deep / 2 - 0.04)])
+        if "-z" not in unrailed:
+            found += railed([(x0, top, -deep / 2 + 0.04), (x1, top, -deep / 2 + 0.04)])
         if round(top, 4) not in levelled:
             found += railed([(x0, top, deep / 2 - 0.04), (x1, top, deep / 2 - 0.04)])
     top = flights[-1][1]
     last = ends[1 if (len(flights) - 1) % 2 else -1]  # the top landing: where the last flight ends
+    outer_end = "+x" if last[0] > 0 else "-x"
+    if any(side not in (outer_end, "-z") for side in open):
+        raise ValueError(f"switchback: the top landing's sides to leave open are {outer_end} and -z, not "
+                         f"{', '.join(side for side in open if side not in (outer_end, '-z'))}")
     open_x = (-long / 2, last[0]) if last[0] > 0 else (last[1], long / 2)
     out = 0.05
     sides = {"+z": [(open_x[0], top, deep / 2 + out), (open_x[1], top, deep / 2 + out)],
