@@ -109,6 +109,23 @@ HEIGHTS = np.arange(1.70, 1.951, 0.01)  # the heights the fit tries, metres
 FOOT_JOINTS = ("Foot", "ToeBase", "ToeEnd")  # a side's foot skin (feet_fitted), after Left or Right
 SOLE_BIN, SOLE_OFF = 0.02, 0.01  # metres: a sole's bins along the foot, and how far over its line a bin is dropped
 ANKLE_BLEND = 0.08  # metres over the body's ankle across which a person's shoe fit gives way to the leg
+# A person's legs laid on the dressed body's (`legs_fitted`; 2026-11-28, owner: the older woman's knees bent backwards at
+# every passing step: her still's shins and knees stood 4 to 6.5 cm behind the body's, so a straight stance leg drew
+# them bowed back):
+LEG_BAND = 0.02  # metres: the height bands each leg's middle is read in
+LEG_GAP = 0.015  # metres: a band with a still point this near the middle between the legs is where they meet (the
+# crotch, a coat's skirt), and no band from it up is moved
+LEG_PIECE = 0.025  # metres: a band's points on one side this near each other are one piece; a band of a side in two
+# pieces holds something besides the leg (the older woman's coat's hem beside her knees), and no band from it up is moved
+LEG_PIECE_LEAST = 10  # points: a smaller piece is a speck
+LEG_FADE = 0.06  # metres under the lowest such band over which the legs' shift gives way to nothing
+LEG_SMOOTH = 5  # bands each side's shifts are averaged over, so no band kinks the leg
+LEG_BOW_LEAST = 0.04  # metres: a leg whose largest shift onto the body's leg is under this is left as it stood
+# (2026-11-29: the older woman's shins stood 5.6 to 5.7 cm off and bowed; the hoodie man's 2.2 to 2.4 cm moved his
+# trouser legs and the cloth tore at his shirt hem, the stairwell woman's 3.2 cm showed no bow on main)
+LEG_THIGH = 0.5  # share of the way from the knee (the Shin joint) up to the legs' open top by which the shift has
+# faded to nothing, full up to the knee (2026-11-28: the hoodie man's open top is his crotch, 0.59 m, and his thighs
+# moved up to it; the older woman's knee is what the shift is for)
 KNEE_BLEND = 0.06  # metres over the knee (the Shin joint) across which the shin's weights give way to the thigh's
 HELMET_REACH = 0.25  # metres from the head's middle (between Head and HeadEnd) a helmet face lies within (the
 # suit's visor reaches 0.24 at its chin, the collar 0.26: at 0.21 the visor's lower half was cut off as suit cloth)
@@ -165,6 +182,10 @@ HAND_AROUND = 0.15  # metres from the wrist the cloth beside the hand (off the a
 HAND_SETTLE = 3  # rounds of neighbours' votes on which faces are the hand's (`hand_pieces`)
 HAND_PIECE = 30  # faces: a piece of hand smaller than this is a speck of skin paint on the cloth
 SKIN_NEAR = 0.12  # a face whose paint lies this near the person's skin (RGB, 0 to 1) is skin
+CLOTH_SKIN_NEAR = 0.14  # a cloth place round a hand whose median paint lies this near the skin is no cloth to tell
+# the lump from (`cloth_round`; 2026-11-28: the older woman's camel sleeves read 0.10 and 0.12 off her skin, her coat
+# beside her hands 0.16 and 0.21: at SKIN_NEAR her right sleeve fell either side of it on a skin read 0.0002 apart, and
+# taken as cloth it took half her right lump, which showed again beside her laid hand)
 HAND_TONE_SPREAD = 1.0  # CIELAB units squared added to each paint spread's covariance (`skin_chosen`): a cloth of one
 # flat paint still has a spread
 SLEEVE_RING = (-0.12, -0.02)  # metres along the forearm from the wrist the sleeve's paint is read between
@@ -407,6 +428,96 @@ def feet_fitted(mesh, feet):
     return trimesh.Trimesh(points, mesh.faces, process=False)
 
 
+def legs_fitted(mesh, body, weights, names, bind):
+    """A person's legs laid on the dressed body's (`--person`): at each LEG_BAND height under the lowest band where
+    the still holds more than its two legs (`legs_open_to`), each side's points moved forward or back (z) by the
+    body leg's middle less the still's there, never across (x: wide trousers' middle is not the leg's, and moved in
+    they close the gap the rig splits the legs by), averaged over LEG_SMOOTH bands and eased to nothing over LEG_FADE
+    under that band (`leg_shifts`); its shoes are laid after (`feet_fitted`). The skeleton bends each leg at the
+    body's knee: the older woman's still stood its shins and knees 4 to 6.5 cm behind the body's, and the walk's
+    straight stance leg drew them bowed back past straight (2026-11-28). A side whose largest shift is under
+    LEG_BOW_LEAST is left where it stood, and a still with neither side moved is returned itself. The moved still,
+    {side: {open_to_m, moved, most_cm (x, z)}} and the shift (`leg_shifts` reads it; its points' own paint is read
+    where they were)."""
+    points = mesh.vertices
+    strongest = np.array(names)[weights.argmax(1)]
+    legs = {side: body.vertices[np.isin(strongest, [side + joint for joint in ("Leg", "Shin") + FOOT_JOINTS])]
+            for side in ("Left", "Right")}
+    middle = sum(float(leg[:, 0].mean()) for leg in legs.values()) / 2
+    heights = np.arange(LEG_BAND / 2, bind[names.index("LeftLeg"), 1, 3], LEG_BAND)
+    top = legs_open_to(points, heights, middle)
+    knee = float(np.mean([bind[names.index(side + "Shin"), 1, 3] for side in ("Left", "Right")]))
+    shift, record = {"middle": middle, "top": top, "knee": knee, "heights": heights, "sides": {}}, {}
+    for side, leg in legs.items():
+        sign = float(np.sign(leg[:, 0].mean() - middle))
+        shifts = np.full((len(heights), 2), np.nan)
+        for band, height in enumerate(heights[heights < top]):
+            near = leg[np.abs(leg[:, 1] - height) < LEG_BAND * 1.5]
+            level = points[(np.abs(points[:, 1] - height) < LEG_BAND / 2) & (np.sign(points[:, 0] - middle) == sign)]
+            if len(near) and len(level) >= LEG_PIECE_LEAST:
+                shifts[band, 1] = (near[:, 2].min() + near[:, 2].max() - level[:, 2].min() - level[:, 2].max()) / 2
+                shifts[band, 0] = 0.0  # never across: the stairwell woman's wide jeans moved 13 to 15 cm in
+                # at her shoes and her legs no longer stood apart (2026-11-28)
+        read = ~np.isnan(shifts[:, 0])
+        smooth = np.zeros((len(heights), 2))
+        if read.any():
+            filled = np.stack([np.interp(heights, heights[read], shifts[read, axis]) for axis in (0, 1)], 1)
+            padded = np.pad(filled, ((LEG_SMOOTH // 2, LEG_SMOOTH // 2), (0, 0)), mode="edge")
+            smooth = np.stack([np.convolve(padded[:, axis], np.ones(LEG_SMOOTH) / LEG_SMOOTH, "valid")
+                               for axis in (0, 1)], 1)
+        taken = smooth * thigh_share(heights, shift)[:, None]  # the shift as `leg_shifts` lays it
+        most = taken[heights < top] if (heights < top).any() else np.zeros((1, 2))
+        bowed = float(np.abs(most).max()) >= LEG_BOW_LEAST
+        shift["sides"][sign] = smooth if bowed else np.zeros_like(smooth)
+        record[side] = {"open_to_m": round(top, 3), "moved": bowed, "most_cm": [
+            round(float(100 * most[np.abs(most[:, axis]).argmax(), axis]), 1) for axis in (0, 1)]}
+    if not any(side["moved"] for side in record.values()):
+        return mesh, record, shift
+    moved = points + leg_shifts(points, shift)
+    return trimesh.Trimesh(moved, mesh.faces, process=False), record, shift
+
+
+def leg_shifts(points, shift):
+    """Each point's move by `legs_fitted`'s `shift` (x, y, z; y none): its side's shift at its height, eased to
+    nothing over LEG_FADE under the legs' open top and, smoothly (`thigh_share`), from the knee to LEG_THIGH of the
+    way up to that top. It moves no point's height nor side, so the moved points less their own shifts are where they
+    stood."""
+    out = np.zeros_like(points)
+    share = np.clip((shift["top"] - points[:, 1]) / LEG_FADE, 0.0, 1.0) * thigh_share(points[:, 1], shift)
+    for sign, smooth in shift["sides"].items():
+        mine = np.sign(points[:, 0] - shift["middle"]) == sign
+        for column, axis in ((0, 0), (2, 1)):
+            out[mine, column] = share[mine] * np.interp(points[mine, 1], shift["heights"], smooth[:, axis])
+    return out
+
+
+def thigh_share(heights, shift):
+    """How much of `legs_fitted`'s shift a point at each of `heights` takes: all of it up to the knee, none from
+    LEG_THIGH of the way from the knee to the legs' open top, a smoothstep between, so the hips and a shirt's hem over
+    the crotch never move (the hoodie man's open top is his crotch)."""
+    knee, top = shift["knee"], shift["top"]
+    span = max((top - knee) * LEG_THIGH, LEG_BAND)
+    along = np.clip((heights - knee) / span, 0.0, 1.0)
+    return 1.0 - along * along * (3.0 - 2.0 * along)
+
+
+def legs_open_to(points, heights, middle):
+    """The lowest of `heights` (bands LEG_BAND tall) where the still holds more than its two legs: a point within
+    LEG_GAP of the `middle` between them (the crotch, a coat's skirt), or a side in more than one piece of
+    LEG_PIECE_LEAST points or more (LEG_PIECE apart: a coat's hem beside the knee); the last height if none."""
+    for height in heights:
+        level = points[np.abs(points[:, 1] - height) < LEG_BAND / 2]
+        if np.any(np.abs(level[:, 0] - middle) < LEG_GAP):
+            return float(height)
+        for sign in (-1.0, 1.0):
+            side = level[np.sign(level[:, 0] - middle) == sign][:, [0, 2]]
+            pairs = cKDTree(side).query_pairs(LEG_PIECE, output_type="ndarray")
+            _, label = connected_components(sparse_graph(pairs, len(side)), directed=False)
+            if (np.bincount(label) >= LEG_PIECE_LEAST).sum() > 1:
+                return float(height)
+    return float(heights[-1])
+
+
 def dressed_feet(document, blob, names):
     """The dressed body's own feet at its bind, {side: (points, ankle height)}: every point of its meshes whose
     strongest joint is one of the side's FOOT_JOINTS, and the highest of them on its Foot joint."""
@@ -450,16 +561,17 @@ def trunk_skin(body, weights, names):
     return body.vertices[np.isin(np.array(names)[weights.argmax(1)], FIT_IN)]
 
 
-def arms_turned(bind, names, parents, body, mesh):
+def arms_turned(bind, names, parents, body, samples):
     """The bind with each arm turned about its shoulder (its Arm joint) from the body's arm onto the still's, as the
     two bodies' slices find them (prop_rig.landmarks): the shoulder's line through the middle of the body's arm turned
     onto its line through the middle of the still's (`arm_middle`), so the arm hangs in the sleeve, not beside it.
     TRELLIS.2's suit hangs its arms 10 to 12 degrees steeper than the dressed body's bind, and the stairwell woman's
     sleeves hang 10 cm before its arms: turned only parallel to them, the arms stayed behind the sleeves, whose
     upper half took her chest's weights and bulged at the shoulder when her arms came down. Every joint down the arm
-    turns with it; the bones keep their lengths. The bind and each arm's turn in degrees."""
+    turns with it; the bones keep their lengths. The still is read by its surface `samples` (`sampled_as`). The bind
+    and each arm's turn in degrees."""
     from scipy.spatial.transform import Rotation
-    still_fit = landmarks_of(prop_rig.sampled(mesh), bind, names)
+    still_fit = landmarks_of(samples, bind, names)
     body_fit = prop_rig.landmarks(prop_rig.sampled(body))
     out, turns = bind.copy(), {}
     for side in prop_rig.SIDES:
@@ -520,6 +632,19 @@ def arms_kept_out(worlds, bind, names, parents, extra=None, lowered=None):
         parent = out[:, parents[arm], :3, :3]
         locals_[arm] = Rotation.from_matrix(np.einsum("fba,fbc->fac", parent, out[:, arm, :3, :3])).as_quat()
     return out, locals_
+
+
+def sampled_as(mesh, before):
+    """prop_rig.sampled's surface points of `before` (the same faces as `mesh`, other points) carried onto `mesh`,
+    each at its face's same barycentric place, so a local move (`legs_fitted`) moves only its own samples. Drawn on
+    the moved mesh itself, the legs' new face areas reshuffled every draw: the hoodie man's arms turned 0.02 and 0.07
+    degrees otherwise, his hand cut 4 faces more and 87 points of his hips and hem beside his hands took other
+    weights, torn there as dark flaps (2026-11-29)."""
+    if before is mesh:
+        return prop_rig.sampled(mesh)
+    points, index = trimesh.sample.sample_surface(before, prop_rig.SAMPLES, seed=0)
+    places = trimesh.triangles.points_to_barycentric(before.triangles[index], points)
+    return np.einsum("sk,skd->sd", places, mesh.triangles[index])
 
 
 def landmarks_of(points, bind, names):
@@ -846,9 +971,9 @@ def cloth_places(middles, arm, along, wrist):
 
 def cloth_round(paint, places, skin):
     """The cloth round a hand: each of its `places`' (`cloth_places`) median paint with that place, a median within
-    SKIN_NEAR of the `skin` left out (a bare leg is no cloth)."""
+    CLOTH_SKIN_NEAR of the `skin` left out (a bare leg, a sleeve one colour with the lump: no cloth)."""
     found = [(np.median(paint[place], axis=0), place) for place in places]
-    return [(colour, place) for colour, place in found if np.linalg.norm(colour - skin) >= SKIN_NEAR]
+    return [(colour, place) for colour, place in found if np.linalg.norm(colour - skin) >= CLOTH_SKIN_NEAR]
 
 
 def skin_chosen(paint, skin, cloths):
@@ -1580,15 +1705,20 @@ def rigged(still, dressed, rig_path, palette_path, out, faces=FACES, person=Fals
     # outside at 1.88 m, 66% at 1.78, her weights matched for 30% of her points)
     height, tried = ((round(float(np.ptp(body.vertices[:, 1])), 2), {}) if person else
                      fitted_height(thin, body, skin, names, dressed_bind))
-    fitted = stood_at(thin, height, body, names, dressed_bind)
+    stood = stood_at(thin, height, body, names, dressed_bind)
+    fitted, shod, legs, shift = stood, stood, {}, None
     if person:
-        fitted = feet_fitted(fitted, dressed_feet(document, blob, names))
-    bind, arm_turns = arms_turned(dressed_bind, names, parents, body, fitted)
+        feet = dressed_feet(document, blob, names)
+        moved, legs, shift = legs_fitted(stood, body, body_weights, names, dressed_bind)
+        fitted = feet_fitted(moved, feet)
+        shod = fitted if moved is stood else feet_fitted(stood, feet)  # shod: the still without the legs' move,
+        # where its landmarks' samples are drawn (`sampled_as`)
+    bind, arm_turns = arms_turned(dressed_bind, names, parents, body, sampled_as(fitted, shod))
     body, body_weights = soma_on(rig, names, bind)
     mesh = closed(fitted)
     colours = colours[cKDTree(raw.vertices).query(thin.vertices)[1]][cKDTree(fitted.vertices).query(mesh.vertices)[1]]
     part_of = parts_of(mesh, colours, body, names, bind, person)
-    fit = landmarks_of(prop_rig.sampled(mesh), bind, names)
+    fit = landmarks_of(sampled_as(mesh, mesh if shod is fitted else closed(shod)), bind, names)
     weights, matched, smoothed = prop_rig.transferred(body, body_weights, mesh, np.array(names), fit)
     weights = off_the_shins(mesh.vertices, off_the_feet(mesh.vertices, weights, names, bind), names, bind)
     weights = rigid(mesh.vertices, mesh.faces, part_of, weights, names)
@@ -1596,7 +1726,8 @@ def rigged(still, dressed, rig_path, palette_path, out, faces=FACES, person=Fals
     laid_paint, laid_rough, hands_record = None, None, {}
     if person:
         face = face_skin(mesh.vertices, mesh.faces, part_of, colours, names, bind)
-        skin = face if own is None else own_skin(own, taken_back(fitted.vertices, thin.vertices), names, bind)
+        skin = face if own is None else own_skin(own, taken_back(stood.vertices, thin.vertices), names, bind)  # the
+        # stand alone (a turn, a scale and a shift): the legs' and shoes' moves skew `taken_back`'s solve
         hand_skin = face if skin_stats is None else photo_skin(skin_stats)
         cut = hand_cut(mesh.vertices, mesh.faces, colours, weights, names, bind, skin)
         laid = hands_laid(hands_file(rig_path), names, rig["bind"], bind)
@@ -1621,7 +1752,9 @@ def rigged(still, dressed, rig_path, palette_path, out, faces=FACES, person=Fals
     tokens = json.loads(pathlib.Path(palette_path).read_text()).get("tokens", {})
     normals = mesh.vertex_normals
     mapping, split_faces, places = unwrapped(mesh.vertices, mesh.faces, normals)
-    maps, grade = own_maps(mesh.vertices[mapping], split_faces, places, taken_back(thin.vertices, fitted.vertices),
+    stood_back = taken_back(thin.vertices, stood.vertices)
+    back = stood_back if shift is None else (lambda found: stood_back(found - leg_shifts(found, shift)))
+    maps, grade = own_maps(mesh.vertices[mapping], split_faces, places, back,
                            source, tokens, laid_paint=None if laid_paint is None else laid_paint[mapping],
                            laid_rough=None if laid_paint is None else laid_rough[mapping])
     laid = {"points": mesh.vertices, "faces": mesh.faces, "part_of": part_of, "weights": weights, "normals": normals,
@@ -1642,7 +1775,7 @@ def rigged(still, dressed, rig_path, palette_path, out, faces=FACES, person=Fals
                                                  for side, (raised, deepest) in cleared.items()}
     sizes = written(out / "body.glb", document, blob, bind, laid, maps, turned)
     record = {"still": str(still), "dressed": str(dressed), "rig": str(rig_path), "palette": str(palette_path),
-              "height_m": round(height, 3), "heights_tried": tried, "arm_turns_degrees": arm_turns,
+              "height_m": round(height, 3), "heights_tried": tried, "legs_fitted": legs, "arm_turns_degrees": arm_turns,
               "outside_share": round(outside_share(fitted, trunk_skin(body, body_weights, names)), 4),
               "outside_share_with_arms": round(outside_share(fitted, body.vertices[~np.isin(
                   np.array(names)[body_weights.argmax(1)], ["LeftHand", "RightHand", "LeftFoot", "RightFoot",

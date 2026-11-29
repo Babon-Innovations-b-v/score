@@ -26,7 +26,14 @@ A still picture-made model (a TRELLIS.2 mesh, no skeleton) rigged as a player mo
   stretched the woman to 1.88 m), and its parts are its head and its clothes, neither rigid (a rigid head eased over
   hair resting on the shoulders hung her sleeves from her head). Its shoes are laid heel to toe on the body's foot skin
   (`feet_fitted`): the sim body stands, lifts and clears each step by the body's soles, and the woman's TRELLIS.2 shoes,
-  3.4 cm past her toes, stood 2 cm in every tread. Each arm of the bind is turned onto the line from its
+  3.4 cm past her toes, stood 2 cm in every tread. Above them its legs are laid on the body's (`legs_fitted`, 2026-11-28): under
+  the lowest band where the still holds more than its two legs (the crotch, a coat's hem beside the knee), each side
+  moved by the body leg's middle less its own, since the skeleton bends at the body's knee and the older woman's
+  shins and knees stood 4 to 6.5 cm behind it, bowed back past straight at every passing step; their paint is read
+  where they stood (`leg_shifts`). Only a leg off by LEG_BOW_LEAST (4 cm) or more is moved: the hoodie man's 2.2 to 2.4 cm, moved, tore his cloth at the shirt hem beside his hands. The move is whole up to the knee and fades to none halfway from it to that band
+  (`thigh_share`), so nothing near the hips moves with the legs (the hoodie man's band is his crotch, 0.59 m). The
+  landmarks' samples are drawn on the still before that move and carried onto it (`sampled_as`): drawn on the moved
+  still, the new leg areas reshuffle every draw and the hoodie man's hem beside his hands took other weights. Each arm of the bind is turned onto the line from its
   shoulder through the middle of the still's sleeve (`arms_turned`): turned only parallel to it, the woman's arms
   hung 10 cm behind her sleeves, whose upper half took her chest's weights and bulged at the shoulder.
   Nothing above a foot's ankle hangs from that foot (`off_the_feet`, 2026-11-26): the generated stairwell woman's
@@ -59,6 +66,8 @@ A still picture-made model (a TRELLIS.2 mesh, no skeleton) rigged as a player mo
   skin of the body before its head swap (`own_skin`, `--own-skin`: the swapped head wears the generated head's paler,
   pinker paint, so most of each lump read as cloth and stayed beside the laid hand), and past the wrist chosen again
   by spreads in CIELAB (`skin_chosen`: a lump's shaded back lies nearer a grey sleeve's paint than the lit skin's).
+  A cloth place round the hand within CLOTH_SKIN_NEAR of the skin is no cloth (`cloth_round`): the older woman's camel
+  right sleeve, 0.12 off her skin, fell either side of SKIN_NEAR on reads 0.0002 apart and took half her lump.
   Open: a coat one colour with its
   fused sleeves (the older woman's) still swings its flanks with the arms; taken off by place, its cuffs tore away. While a hand goes more than
   HAND_CLEAR into the clothes over a clip, that arm is turned out the fewest whole degrees more while it hangs that

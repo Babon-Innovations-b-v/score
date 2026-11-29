@@ -34,6 +34,20 @@ above it touching the backpack, and a stray backpack face inside the cloth. Each
   swung back from the calf in a fin at every push-off); a point 20 cm over its knee keeps a weight on its shin, or a
   point under the knee loses its shin (`off_the_shins`: the same jeans' thigh points hung from the shin and spiked
   18 cm off the thigh at every stride).
+- a person's left leg standing 5 cm behind the body's under a coat's hem beside its knee (a second piece in its
+  band) is not moved onto the body's leg under that band (`legs_fitted`: the older woman's knees bowed back past
+  straight at every passing step, 2026-11-28), one standing 3 cm behind it is moved at all (under LEG_BOW_LEAST: the
+  hoodie man's legs moved 2.2 to 2.4 cm and the cloth tore at his shirt hem, 2026-11-29), it is moved across to the body's leg it stands 3 cm out from (the
+  stairwell woman's wide jeans moved 13 to 15 cm in and her legs no longer stood apart), its right leg, already on
+  the body's, or the coat and the hem move, or legs standing 5 cm behind the body's right up to the crotch are
+  moved other than wholly up to the knee, not at all from LEG_THIGH of the way up to the crotch, and less with
+  each step up between (`thigh_share`: the hoodie man's open top is his crotch, 0.59 m, and his thighs moved
+  up to it, 2026-11-28), or
+  a moved point less its own shift (`leg_shifts`) is not where it stood (its paint read off the wrong place).
+- a sphere's lower half stretched half again front to back moves the landmarks' samples of its upper half, or a
+  sample of its lower half leaves the stretched surface (`sampled_as` drawing on the moved mesh itself: the legs'
+  new face areas reshuffled every draw, and the hoodie man's hips and hem beside his hands took other weights,
+  torn as dark flaps, 2026-11-29).
 - a person whose arms (columns of 5 cm at 20 cm either side) touch its trunk (15 cm) all the way down is refused
   (`landmarks_of` not falling back to `fused_landmarks`), its arm's axis is read more than 2 cm off the sleeve's middle
   (the band reaching into the trunk), or a sleeve point is not its arm's or a trunk point is (the hoodie man and the
@@ -67,7 +81,8 @@ above it touching the backpack, and a stray backpack face inside the cloth. Each
   keeps the lump's skin paint (`lump_patches` skipped); the stairwell woman's shaded lump (0.54, 0.40, 0.32, nearer
   her grey-green sleeve's paint than her lit skin's) is not chosen as skin against the sleeve, or the older woman's
   camel coat is (`skin_chosen` skipped or by the paint's distance alone: her left lump stayed beside her laid hand,
-  2026-11-28); a nail is painted as the skin or as rough; the hands' skin is
+  2026-11-28); a sleeve 0.13 off the skin is read as cloth round the hand, or a coat 0.16 off it is not (`cloth_round`
+  at SKIN_NEAR: the older woman's camel right sleeve, 0.12 off, took half her right lump for cloth); a nail is painted as the skin or as rough; the hands' skin is
   not the stats file's photo CIELAB (`photo_skin`).
 """
 import pathlib
@@ -288,6 +303,62 @@ def test_a_rigged_still_rides_its_joints_without_a_crack():
     assert np.allclose(unhung.sum(1), 1.0) and np.allclose(unhung[0], [1, 0, 0, 0])
     assert np.allclose(unhung[1], shin_hung[1]) and np.allclose(unhung[2], [0, 0, 0.5, 0.5])
 
+    leg_names = ["LeftLeg", "LeftShin", "LeftFoot", "RightLeg", "RightShin", "RightFoot"]
+    legs_bind = np.repeat(np.eye(4)[None], len(leg_names), axis=0)
+    legs_bind[:, 1, 3] = [0.9, 0.48, 0.08, 0.9, 0.48, 0.08]
+    turns = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+    leg_rows = np.round(np.arange(0.0, 0.9, 0.01), 3)
+
+    def leg_column(x, z, radius, low, high):
+        return np.array([[x + radius * np.cos(turn), y, z + radius * np.sin(turn)] for y in leg_rows
+                         if low <= y < high for turn in turns])
+    body_points = np.r_[leg_column(0.1, 0.0, 0.05, 0.0, 0.9), leg_column(-0.1, 0.0, 0.05, 0.0, 0.9)]
+    body_weights = np.zeros((len(body_points), len(leg_names)))
+    body_weights[np.arange(len(body_points)), np.where(body_points[:, 0] > 0, 1, 4)] = 1.0
+    bowed, straight = leg_column(0.13, -0.05, 0.05, 0.0, 0.6), leg_column(-0.1, 0.0, 0.05, 0.0, 0.6)
+    coat_hem = np.array([[0.22 + 0.01 * step, y, 0.0] for y in leg_rows if 0.405 <= y < 0.6 for step in range(12)])
+    coat_top = leg_column(0.0, 0.0, 0.25, 0.6, 0.9)
+    legs_still = np.r_[bowed, straight, coat_hem, coat_top]
+    no_faces = np.zeros((0, 3), int)
+    legs_moved, legs_record, legs_shift = still_rig.legs_fitted(
+        trimesh.Trimesh(legs_still, no_faces, process=False), trimesh.Trimesh(body_points, no_faces, process=False),
+        body_weights, leg_names, legs_bind)
+    legs_moved = legs_moved.vertices
+    under_hem = np.arange(len(bowed))[bowed[:, 1] < 0.41 - still_rig.LEG_FADE]
+    straight_rows = slice(len(bowed), len(bowed) + len(straight))
+    assert abs(legs_record["Left"]["open_to_m"] - 0.41) < 1e-6
+    assert np.allclose(legs_moved[under_hem], bowed[under_hem] + [0.0, 0.0, 0.05])
+    assert np.allclose(legs_moved[straight_rows], straight)
+    assert np.allclose(legs_moved[straight_rows.stop:], legs_still[straight_rows.stop:])
+    assert np.allclose(legs_moved - still_rig.leg_shifts(legs_moved, legs_shift), legs_still)
+    near_still = trimesh.Trimesh(np.r_[leg_column(0.13, -0.03, 0.05, 0.0, 0.6), straight, coat_hem, coat_top],
+                                 no_faces, process=False)
+    near_moved, near_record, _ = still_rig.legs_fitted(
+        near_still, trimesh.Trimesh(body_points, no_faces, process=False), body_weights, leg_names, legs_bind)
+    assert legs_record["Left"]["moved"] and not near_record["Left"]["moved"]
+    assert near_moved is near_still and abs(near_record["Left"]["most_cm"][1] - 3.0) < 0.05
+    open_legs = np.r_[leg_column(0.1, -0.05, 0.05, 0.0, 0.8), leg_column(-0.1, -0.05, 0.05, 0.0, 0.8)]
+    crotch_hips = np.r_[np.array([[0.0, y, -0.05] for y in leg_rows if y >= 0.8]),
+                        leg_column(0.0, -0.05, 0.17, 0.8, 0.9)]
+    open_still = np.r_[open_legs, crotch_hips]
+    open_moved = still_rig.legs_fitted(
+        trimesh.Trimesh(open_still, no_faces, process=False), trimesh.Trimesh(body_points, no_faces, process=False),
+        body_weights, leg_names, legs_bind)[0].vertices
+    open_shift = (open_moved - open_still)[:, 2]
+    mid_thigh = 0.48 + still_rig.LEG_THIGH * (0.81 - 0.48)
+    assert np.allclose(open_shift[open_still[:, 1] <= 0.48], 0.05)
+    assert np.allclose(open_shift[open_still[:, 1] >= mid_thigh], 0.0)
+    fading = np.unique(np.round(open_still[(open_still[:, 1] > 0.48) & (open_still[:, 1] < mid_thigh)], 3), axis=0)
+    fade_rows = [open_shift[np.isclose(open_still[:, 1], y)].max() for y in np.unique(fading[:, 1])]
+    assert np.all(np.diff(fade_rows) < 0) and 0.0 < min(fade_rows) and max(fade_rows) < 0.05
+    ball = trimesh.creation.icosphere(subdivisions=3)
+    stretched = ball.vertices * np.where(ball.vertices[:, 1:2] < 0.0, [1.0, 1.0, 1.5], 1.0)
+    stretched_ball = trimesh.Trimesh(stretched, ball.faces, process=False)
+    drawn, carried = still_rig.prop_rig.sampled(ball), still_rig.sampled_as(stretched_ball, ball)
+    upper = drawn[:, 1] > 0.3
+    assert upper.sum() > 1000 and np.allclose(carried[upper], drawn[upper], atol=1e-9)
+    assert trimesh.proximity.ProximityQuery(stretched_ball).signed_distance(carried[~upper][:500]).__abs__().max() < 1e-6
+
     rest = np.repeat(np.eye(4)[None], 3, axis=0)
     rest[:, 1, 3] = [0.0, 1.0, 1.4]
     rest[2, 0, 3] = 0.1
@@ -431,6 +502,9 @@ def test_a_rigged_still_rides_its_joints_without_a_crack():
     colours[speck] = skin_colour  # a speck of skin paint on the sleeve: kept
     colours[np.abs(skin_points[:, 0] - 0.12) < 0.06] = skin_colour  # a bare thigh beside the hand: no cloth
     cut_faces = still_rig.hand_cut(skin_points, skin_faces, colours, on, hand_names, hand_bind, skin_colour)
+    near_places = np.arange(4)[:, None] == np.arange(2)[None] * 2  # a camel sleeve and a coat beside the hand
+    near_paint = np.array([skin_colour - [0.13, 0, 0], skin_colour, skin_colour - [0.16, 0, 0], skin_colour])
+    assert [place[0] for _, place in still_rig.cloth_round(near_paint, list(near_places.T), skin_colour)] == [False]
     arm_faces = (np.abs(skin_points[skin_faces, 0] - 0.3) < 0.05).all(1) | (
         np.abs(skin_points[skin_faces, 0] + 0.3) < 0.05).all(1)
     painted_skin = (np.abs(colours[skin_faces] - skin_colour).max(2) < 1e-9).all(1)
