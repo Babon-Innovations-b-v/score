@@ -1238,7 +1238,9 @@ def rooms(laid, points):
     hollow inside a fixed model, its own ledges read as floor, is no room (2099 #161: the pad's rocket read its engine
     bay and nose ledge open to the outside). Nor is an open frame's (score:lattice, place_build.lattice): a lattice
     tower's members stop most level looks yet it stands in the open air (2099 #161: the pad's tower frame read its
-    decks and its foot as rooms open to the outside)."""
+    decks and its foot as rooms open to the outside). Nor is a stair's (an object marking WAYS, launch_kit.switchback):
+    its upper flight over each landing and its railings round it are no room's roof and walls (2099 #161, 2026-11-29:
+    the pad's switchback read its landings, 88 points, open to the outside)."""
     covers = nearest_owners(laid, points, np.tile([0.0, 1.0, 0.0], (len(points), 1)), COVER)
     level = look_ways()[:LOOK_AZIMUTHS]
     seen = np.array(nearest_owners(laid, np.repeat(points, len(level), axis=0), np.tile(level, (len(points), 1)),
@@ -1249,7 +1251,7 @@ def rooms(laid, points):
                                                 or mounted_on[owner] == cover) for owner in row]
                         for cover, row in zip(covers, seen)], dtype=bool).reshape(len(points), len(level))
     built = np.array([cover is not None and laid.roles[cover] in BUILT and not laid.prims[cover].HasAttribute(
-        place_build.LATTICE) for cover in covers], dtype=bool)
+        place_build.LATTICE) and not laid.prims[cover].HasAttribute(WAYS) for cover in covers], dtype=bool)
     return built & (closing.mean(axis=1) >= INSIDE_SHARE)
 
 
