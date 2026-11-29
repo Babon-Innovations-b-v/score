@@ -717,7 +717,8 @@ def committed(listing_of, addresses, work):
     return [place_build.resolved_address(address, root) for address in addresses]
 
 
-from score.stages.place_build.hardware import cockpit, structures  # noqa: E402 (built of the vocabulary above)
+from score.stages.place_build.hardware import cockpit, rooms, structures  # noqa: E402 (built of the vocabulary above)
 
 KINDS.update(cockpit.KINDS)
 KINDS.update(structures.KINDS)
+KINDS.update(rooms.KINDS)

@@ -21,6 +21,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - structures.filled: the deep and tall stretches swapped -> every structure's box is off its row
 - structures.lattice_tower: a girt laid at its bottom, not its top, at each height -> the tower's top girt stands under
   its columns' tops, so a level laid on it at its height floats (the girt's top is checked at each height)
+- rooms.oil_can: the mouth's profile left off the axis -> the tin is no closed solid
 """
 import json
 
@@ -75,6 +76,11 @@ ROWS = [
     ("lattice_tower", (10.9, 10.9, 49.7), {"girts": [10.5, 20.95, 31.4, 41.75, 49.7]},
      {"column", "girt", "brace", "gusset"}, False),
     ("steel_door", (2.0, 0.3, 3.0), {}, {"frame", "leaf", "panel", "glass", "wire", "handle", "hinge", "kick"}, False),
+    ("stage", (10.0, 5.0, 1.0), {}, {"deck", "joint", "steps"}, False),
+    ("counter", (0.55, 0.95, 0.8), {}, {"body", "plinth", "top", "door"}, False),
+    ("folded_quilt", (0.75, 0.55, 0.25), {}, {"cloth"}, False),
+    ("oil_can", (0.07, 0.07, 0.17), {}, {"tin", "lug", "handle"}, False),
+    ("phone", (0.07, 0.01, 0.15), {}, {"body", "screen", "speaker", "button"}, False),
 ]
 
 

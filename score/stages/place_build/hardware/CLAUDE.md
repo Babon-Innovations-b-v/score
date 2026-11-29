@@ -45,6 +45,14 @@ draft `model/<row>.<place>` (never `_trellis`), tagged `maker: score_hardware`.
   top at each of `girts`, the heights the tower's levels are laid at, upright struts parting `panels`, straight X
   bracing back to back, gusset plates at crossings and brace ends, base plates; built at the row's size, so a frame's
   outer box and the mounts on its faces hold) and `steel_door` (frame and stops, a stile-and-rail leaf round two
-  recessed panels, a small wired-glass window in its bead, lever handles both sides, barrel hinges, a kick plate). Each is drawn at its close-up's proportions and stretched to the row's
+  recessed panels, a small wired-glass window in its bead, lever handles both sides, barrel hinges, a kick plate). And
+  (2026-11-29, the flat's square stage's back edge broke in two makes) `stage` (a solid deck, two panel joints on its
+  top, a flight of treads centred on its front, each tread its own band so no faces overlap). Each is drawn at its close-up's proportions and stretched to the row's
   box (`filled`).
+- **A flat's furnishings** (`rooms.py`, 2099's prologue, 2026-11-29: each failed TRELLIS.2 twice, the can and the
+  phone because their close-ups lean): `counter` (an enamel cabinet: set-back plinth, body, a door proud of its
+  front, an overhanging worktop the hob is laid on), `folded_quilt` (puffed layers stacked, each layer's folded front
+  edge a roll, the top quilted into puffed squares; one part `cloth` for the palette's quilted recipe), `oil_can` (a
+  milk-churn tin turned up y, open mouth, lugs and a wire bail; built upright whatever its close-up's lean) and
+  `phone` (a slab body, its `screen` part for a glowing finish, earpiece, side keys).
 - Test: `test_a_built_product_fills_its_row_in_closed_named_parts.py` (no Blender, no library; CoACD on one row).

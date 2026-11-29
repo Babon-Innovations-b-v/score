@@ -25,6 +25,7 @@ frames, screw heads), each part a closed solid under its own name for its librar
                                    each face at every height of `girts` (its top, where a level is laid), each bay
                                    split into `panels` by an upright strut and X-braced by straight flat bars back to
                                    back, gusset plates at every crossing and brace end, base plates
+    stage(size, steps)             a raised stage: a solid deck, its top's panel joints, steps centred on its front
     steel_door(size, window, wire) a framed steel service door facing +z: frame with stop strips, a stile-and-rail
                                    leaf round two recessed panels, a small wired-glass window in its bead, lever
                                    handles both sides, three barrel hinges, a kick plate
@@ -565,6 +566,25 @@ def steel_door(size, window=(0.2, 0.2), wire=0.04):
     return filled(found, size)
 
 
+def stage(size, steps=3):
+    """A raised stage (the square's, its close-up's proportions): a solid deck the row's height with its top's two
+    panel joints, and `steps` treads centred on its front, half its width wide, each a rise of the height over
+    `steps` + 1 and a tread of 6% of the depth, the deck behind them."""
+    wide, deep, tall = size
+    tread = deep * 0.06
+    deck_deep = deep - steps * tread
+    rise = tall / (steps + 1)
+    deck = kit.block(wide, tall, deck_deep, (0, tall / 2, -deep / 2 + deck_deep / 2))
+    joint = [kit.block(wide * 0.98, tall * 0.02, deck_deep * 0.006, (0, tall, -deep / 2 + deck_deep * share))
+             for share in (0.36, 0.7)]
+    flight = [kit.block(wide * 0.53, rise * (number + 1), tread + (0.01 if number == steps - 1 else 0.0),
+                        (0, rise * (number + 1) / 2, deep / 2 - tread * (number + 0.5) - (0.005 if number == steps - 1
+                                                                                        else 0.0)))
+              for number in range(steps)]  # each tread its own band, none overlapping another's faces
+    return filled({"deck": deck, "joint": trimesh.util.concatenate(joint),
+                   "steps": trimesh.util.concatenate(flight)}, size)
+
+
 KINDS = {"hook_clamp": hook_clamp, "vent_hood": vent_hood, "flush_lamp": flush_lamp, "access_arm": access_arm,
          "display": display, "hex_bolt": hex_bolt, "shock_strut": shock_strut, "ecs_outlet": ecs_outlet,
-         "box_beam": box_beam, "lattice_tower": lattice_tower, "steel_door": steel_door}
+         "box_beam": box_beam, "lattice_tower": lattice_tower, "steel_door": steel_door, "stage": stage}
