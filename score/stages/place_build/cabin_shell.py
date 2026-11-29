@@ -34,8 +34,8 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from score.stages.place_build.cockpit_kit import (Cone, about, bolt_ring, box, circle_path, collar_flange, console,
-                                                  frame_ring, grid_solid, in_cut, moved, near_hole, outline_slab, piece,
-                                                  placed, sleeve, tube, turned, written)
+                                                  frame_ring, grid_solid, in_cut, moved, near_hole, off_axis, outline_slab,
+                                                  piece, placed, sleeve, tube, turned, written)
 
 COURSES = (0.0, 1.80)  # the wall's course lines, metres up the cone from the floor: one tall panel a joint, as a
 # real cabin's wall (the inventory's lining panels, 0.8 x 1.9 m); the shoulder runs from the last to the ceiling ring
@@ -56,7 +56,7 @@ RIB = (0.010, 0.045, 0.040, 0.012)  # a rib's stem width, its cap's back (metres
 RIVET_PITCH = 0.14  # metres between the rivets along a rib's cap
 FASTENER = (0.0055, 0.0025, 0.03, 0.16)  # a panel fastener's head radius, its height, its inset from the panel's
 # edge and the most metres between two along an edge
-CELL = 0.02  # metres: a panel's grid cell (a hole's edge is cut along it)
+CELL = 0.02  # metres: a panel's grid cell (a hole's edge crosses it on the hole's circle, onto_holes)
 STEP = 0.01  # metres: how finely a frame's or rib's run is walked for the holes and the cut-away it stops at
 DECK = 0.02  # metres: a walkway plate's thickness, its top the floor (y = 0)
 RING = 0.49  # metres: the radius of the seam between the deck's middle disc and its outer ring
@@ -135,9 +135,38 @@ def wanted(points, cut, which):
     return inside if which == "plug" else ~inside
 
 
+def cell_corners(cells):
+    """Whether each grid point is a corner of a cell `cells` marks (rows - 1 x columns - 1 cells)."""
+    found = np.zeros((cells.shape[0] + 1, cells.shape[1] + 1), dtype=bool)
+    for row, column in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        found[row:row + cells.shape[0], column:column + cells.shape[1]] |= cells
+    return found
+
+
+def onto_holes(cone, points, inside, holes, normal):
+    """How far each `inside` point (one within a round hole [theta, y, r]) moves, in the plane square to `normal`,
+    out onto the circle of the hole it lies deepest in; zero for every other point. A hole's edge then runs round on
+    the circle through the cells it crosses, not stepped along the grid (2099 #246: the portholes' cut showed CELL's
+    stairs round their flanges)."""
+    move = np.zeros_like(points)
+    for theta, y, radius in holes:
+        middle = cone.at(math.radians(theta), y)
+        axis = cone.inward(math.radians(theta))
+        offset = points - middle
+        across = offset - np.einsum("...i,i->...", offset, axis)[..., None] * axis
+        distance = np.linalg.norm(across, axis=-1)
+        deepest = inside & (distance > 1e-9) & (off_axis(cone, points, theta, y) < radius)
+        out = across * (radius / np.where(deepest, distance, 1.0) - 1.0)[..., None]
+        out -= np.einsum("...i,i->...", out, normal)[..., None] * normal
+        deeper = deepest & (np.linalg.norm(out, axis=-1) > np.linalg.norm(move, axis=-1))
+        move[deeper] = out[deeper]
+    return move
+
+
 def flat_panel(cone, corners, holes, cut, which):
-    """One flat panel over its back `corners` as a closed slab PANEL thick toward the room: its cells (CELL) in a
-    hole or not of `which` body left out, its face part panel, its back and sides part back."""
+    """One flat panel over its back `corners` as a closed slab PANEL thick toward the room: its cells (CELL) wholly
+    in a hole or not of `which` body left out, the corners of a kept cell within a hole moved out onto its circle
+    (onto_holes), its face part panel, its back and sides part back."""
     right, up, normal = panel_frame(corners)
     low_a, low_b, high_a, high_b = corners
     across = max(np.linalg.norm(low_b - low_a), np.linalg.norm(high_b - high_a))
@@ -149,10 +178,12 @@ def flat_panel(cone, corners, holes, cut, which):
     front = back + normal * PANEL
     middles = (front[:-1, :-1] + front[:-1, 1:] + front[1:, :-1] + front[1:, 1:]) / 4
     corner_clear = outside_holes(cone, back, holes) & outside_holes(cone, front, holes)
-    clear = corner_clear[:-1, :-1] & corner_clear[:-1, 1:] & corner_clear[1:, :-1] & corner_clear[1:, 1:]
+    clear = corner_clear[:-1, :-1] | corner_clear[:-1, 1:] | corner_clear[1:, :-1] | corner_clear[1:, 1:]
     keep = clear & wanted(middles, cut, which)
     if not keep.any():
         return []
+    move = onto_holes(cone, front, ~corner_clear & cell_corners(keep), holes, normal)
+    front, back = front + move, back + move
     open_column = np.zeros((rows - 1, 1), dtype=bool)  # grid_solid closes its grid round a ring: the column
     # joining the panel's last edge to its first is never kept
     keep = np.hstack([keep, open_column])

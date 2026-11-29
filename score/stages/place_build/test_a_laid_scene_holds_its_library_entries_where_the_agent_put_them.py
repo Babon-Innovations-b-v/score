@@ -127,6 +127,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - cabin_shell.rivets: a short rib run given two rivets on one spot again -> the wall's welded rivets are no closed
   solid
 - cabin_shell.flat_panel: a panel's face bowed onto the cone (or puffed) again -> a wall panel's face is not flat
+- cabin_shell.onto_holes: a hole's edge left on the grid's cells again -> a porthole's hole in a wall panel is stepped,
+  not round
 - cabin_shell.panel_fasteners: the fades left out -> a fastener stands on the porthole's flange
 - cabin_shell.hatch_door: a handle's end left open or the door placed by a left-handed frame -> a body of the
   hatch door is no closed solid facing out
@@ -1377,6 +1379,12 @@ def cabined(folder):
     _, _, normal = cabin_shell.panel_frame(corners)
     heights = np.vstack(faces) @ normal
     assert heights.max() - heights.min() < 1e-9, "a wall panel's face is not flat"
+    face_area = lambda found: sum(trimesh.Trimesh(piece[1], piece[2], process=False).area  # noqa: E731 (one line)
+                                  for piece in found if piece[0] == "panel")
+    round_hole = math.pi * holes[0][2] ** 2 / abs(cone.inward(math.radians(holes[0][0])) @ normal)
+    taken = face_area(cabin_shell.flat_panel(cone, corners, [], None, "main")) - face_area(
+        cabin_shell.flat_panel(cone, corners, holes, None, "main"))
+    assert abs(taken - round_hole) < 0.01 * round_hole, "a porthole's hole in a wall panel is stepped, not round"
     heads = np.array([found[1].mean(axis=0) for found in built["cabin_wall"] if found[0] == "fastener"])
     assert min(cockpit_kit.off_axis(cone, heads, 28.0, 1.54)) > 0.244, "a fastener stands on the porthole's flange"
     floor = np.vstack([found[1] for found in built["cabin_floor"]])
