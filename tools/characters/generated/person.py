@@ -121,7 +121,8 @@ HAIR_READ_BAND = 0.06
 # from no Head, keep theirs.
 NECK_CHAIN = ("Chest", "Neck1", "Neck2")
 NECK_UNDER = 0.02
-SAMPLES, SIZE, FILM_SAMPLES, FILM_WIDTH = 64, 1200, 64, 720
+# The stills' samples (drawn undenoised: blender_person.py) and the denoised walking film's.
+SAMPLES, SIZE, FILM_SAMPLES, FILM_WIDTH = 1024, 1200, 64, 720
 THREADS = 8
 TILE = 400  # the sheets' picture height (px)
 

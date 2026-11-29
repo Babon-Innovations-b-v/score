@@ -306,8 +306,15 @@ The photo's light is fitted to the model's normal smoothed as the photo is (`ski
 washed out with deep wrinkles, 2026-11-28: the 0.5 mm grid's own creases were divided into the face texture as light
 and dark lines beside each fold). Break (applied once, seen red, reverted, 2026-11-28): the normal read per pixel
 (main's `shading`: the 2 mm crease ripple left in the flattened photo).
+
+The whole person's stills are drawn undenoised at 1024 samples and its walking film denoised at 64 (`person.render_step`'s
+arguments, the order `blender_person.main` sets `use_denoising` in; the denoiser smeared the hair into plastic and the
+skin into wax at every sample count, 2026-11-29). Breaks (each applied once, seen red, reverted, 2026-11-29): SAMPLES
+64 (main's); the stills' `use_denoising` True (main's: denoised throughout).
 """
+import ast
 import functools
+import pathlib
 import types
 
 import numpy as np
@@ -2529,6 +2536,29 @@ def person_framed():
     return [bool(abs(scale / 1.7 - 1.0) < 0.005), bool(off.max() < 0.002)]
 
 
+def person_still_settings():
+    """The whole person's render: (stills' samples, film's samples) as `person.render_step` hands them to Blender, and
+    the `use_denoising` values `blender_person.main` sets, in order (the stills', then the film's)."""
+    calls = []
+    kept = person.blender
+    person.blender = lambda script, arguments, log, card=False: calls.append(arguments)
+    try:
+        person.render_step({"closeup": "photo.png"}, pathlib.Path("out"))
+    finally:
+        person.blender = kept
+    tree = ast.parse((pathlib.Path(person.__file__).parent / "blender_person.py").read_text())
+    main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
+    pairs = []
+    for node in ast.walk(main):
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Tuple) and isinstance(node.value, ast.Tuple):
+            pairs += zip(node.targets[0].elts, node.value.elts)
+        elif isinstance(node, ast.Assign):
+            pairs.append((node.targets[0], node.value))
+    denoised = [value.value for target, value in pairs
+                if isinstance(target, ast.Attribute) and target.attr == "use_denoising"]
+    return [int(calls[0][5]), int(calls[0][7]), denoised]
+
+
 def tether_inside_read():
     """A box body's points round it: (outside points the planes push past 1 mm, inside points they leave past 1 mm
     in, inside points), each read off the box's NEIGHBOURS nearest points' planes."""
@@ -2754,6 +2784,8 @@ def hair_over_plate():
     ("the hair step's removed triangles are read back from the faces it kept", person_hair_removed, [1, 7, 8, 30]),
     ("head.glb wears the skin step's sRGB paint as it is, never encoded again",
      lambda: np.asarray(head.paint_picture(np.full((2, 2, 3), 0.5)))[0, 0].tolist(), [128, 128, 128]),
+    ("the whole person's stills are drawn undenoised at 1024 samples, its walking film denoised at 64",
+     person_still_settings, [1024, 64, [False, True]]),
     ("a body thinned and stood by a turn, a scale and a shift is framed again onto the rig", person_framed,
      [True, True]),
     ("the chin is the lowest slice standing forward of the throat, a shoulder off the face's column never",

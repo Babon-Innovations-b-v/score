@@ -1159,7 +1159,10 @@ def main():
     render.film(scene, render.place(LIBRARY, middle, cloth.SETTING, eyes_point(frame, eyes)))
     scene.view_settings.view_transform, scene.view_settings.look = blender_eyes.VIEW
     render.on_card(scene)
-    scene.cycles.samples = int(SAMPLES)
+    # The stills undenoised at SAMPLES (person.py's): the denoiser smeared the hair into plastic swaths and the skin
+    # into wax at every setting, even at 1024 samples; undenoised the pores and strands came back with the same
+    # lightness and colour (2026-11-29, the three people's close-ups). The walking film stays denoised.
+    scene.cycles.samples, scene.cycles.use_denoising = int(SAMPLES), False
     scene.render.resolution_x, scene.render.resolution_y = int(SIZE) * 2 // 3, int(SIZE)
     scene.render.resolution_percentage = 100
     scene.render.threads_mode = "FIXED"
@@ -1185,7 +1188,7 @@ def main():
     print("SHEET RENDER DONE", flush=True)
     if not int(FILM_SAMPLES):  # a check of the sheet alone
         return
-    scene.cycles.samples = int(FILM_SAMPLES)
+    scene.cycles.samples, scene.cycles.use_denoising = int(FILM_SAMPLES), True
     scene.render.resolution_x, scene.render.resolution_y = int(FILM_SIZE) * 2 // 3, int(FILM_SIZE)
     film = out / "film"
     film.mkdir(exist_ok=True)
