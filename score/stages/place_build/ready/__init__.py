@@ -27,8 +27,9 @@ left out of every measure, `out_of_reach`). The faults, each with its measure:
 - `penetration`: a sample of an object's surface lies inside another (a ray from the middle of its piece to the
   point crosses the other's surface an odd number of times, an even one when that middle lies inside the other, and
   rays from the point every way of INSIDE_WAYS cross it an odd number of times; the depth is how far past its last
-  crossing), or its middle lies inside another closed object some of its surface lies inside too (a plate's middle
-  in the key seated in its cut-out is no fault); joined structure and a rock bedded in the ground are not faults.
+  crossing), or its middle lies inside another closed object some of its surface lies inside too, more than ON_SURFACE
+  past its surface (a plate's middle in the key seated in its cut-out is no fault; a wall mount's back plate whose
+  middle lies on its wall's face touches it); joined structure and a rock bedded in the ground are not faults.
 - `door not in an opening`: a door with no wall or shell round its sides and top within FRAME, or a wall straight
   behind it (no opening cut).
 - `door does not fit`: seen straight through the door's plane on a FIT_CELL grid, the opening round it (what no wall,
@@ -103,7 +104,11 @@ SAMPLES = 500  # how many points of an object's surface are tested for lying ins
 MOUNT_SAMPLES = 1000  # points of a mount's surface whose nearest to its wall is its gap (200 read a street lantern
 # touching its string, 7 mm off, as hanging 3.1 cm off it: 2099 #161)
 PIECE = 0.01  # a connected part with less of an object's surface is no piece of its own (its middle unused)
-INSIDE_WAYS = ((0.0, 1.0, 0.0), (0.37, 0.81, 0.45), (-0.52, 0.29, -0.8))  # odd ways, off any axis
+INSIDE_WAYS = ((0.37, 0.81, 0.45), (-0.52, 0.29, -0.8), (0.61, -0.55, -0.57), (-0.48, -0.66, 0.58))  # odd ways,
+# off any axis and in no one half-space (every plane has one leaving it by 15 degrees or more), so a shell open on one
+# side (a counter's open bottom) has a way out of it: three upward ways read a counter under its hob inside it (#238)
+ON_SURFACE = 0.001  # metres from another's surface a piece's middle lies on it, not inside (a ray from a point on a
+# face counts that face or not; 2099's street read 11 wall mounts flush on their wall inside it, #238)
 MAX_SPLIT = 200_000  # an object with more faces is taken whole, not split into its pieces
 FRAME = 0.3  # how far past a door's edge its wall must be (metres)
 GROUND_REACH = 20.0  # metres of ground kept round the laid objects (a walker's stroll past the place's edge)
@@ -730,10 +735,16 @@ def inside_every_way(laid, points, other):
 
 def middle_inside(laid, name, others):
     """The closed objects (props, fixed pieces, doors, structure) the middle of one of this object's pieces lies
-    inside (`inside_every_way`)."""
+    inside (`inside_every_way`), more than ON_SURFACE past their surface."""
     middles = np.array([piece.bounds.mean(axis=0) for piece in bodies(laid.meshes[name])])
     return sorted(other for other in others
-                  if laid.roles[other] in JUDGED_INSIDE and inside_every_way(laid, middles, other).any())
+                  if laid.roles[other] in JUDGED_INSIDE and middle_past_surface(laid, middles, other))
+
+
+def middle_past_surface(laid, middles, other):
+    """Whether one of the middles lies inside `other` more than ON_SURFACE past its surface."""
+    inside = middles[inside_every_way(laid, middles, other)]
+    return bool(len(inside)) and bool((surface_gaps(laid.meshes[other], inside) > ON_SURFACE).any())
 
 
 def penetration_faults(laid, name):

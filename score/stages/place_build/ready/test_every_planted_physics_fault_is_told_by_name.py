@@ -58,6 +58,10 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   middle in the key, reads lying 14 cm inside it (2099 #246: the capsule's panel plates)
 - ready.crossing_depths: its every-way test left out -> the stud reads 3.5 cm inside the sheet, which has no inside
   (2099 #246: one ray along a switch's edges read a plate 7 cm inside it)
+- ready.INSIDE_WAYS: its three upward ways (0, 1, 0), (0.37, 0.81, 0.45), (-0.52, 0.29, -0.8) -> the counter under
+  the open-bottomed hob sunk 2 cm into it reads 28 cm inside the hob (#238)
+- ready.middle_inside: ON_SURFACE left out -> the unit whose back plate's middle lies 0.5 mm into its wall reads its
+  middle inside the wall (#238: 2099's street read 11 wall mounts flush on their wall inside it)
 - ready.penetration_faults: middle_inside asked of every other (not only those its surface lies in) -> the plate's
   middle reads inside the key
 - ready.door_faults: the `open_sides` list left empty -> the free-standing door passes
@@ -632,13 +636,23 @@ def seated_key():
     """A panel plate (a ring 0.4 m across, 1 cm thick, its cut-out 12 cm across) round a key seated in its cut-out
     (a cylinder 11.8 cm across, 14 cm tall through it: the plate's middle lies inside the key), a stud 10 cm long
     over the plate, its middle in the key, and a sheet with no inside (one quad) across the stud 3.5 cm from its end,
-    its middle off the stud: each one's penetration faults."""
+    its middle off the stud; a hob (a box 1 x 0.1 x 1 with no bottom) sunk 2 cm into a counter; a unit mounted on a
+    wall, its back plate 4 mm thick, the plate's middle 0.5 mm into the wall: each one's penetration faults."""
+    moved = trimesh.transformations.translation_matrix
+    hob = trimesh.creation.box((1.0, 0.1, 1.0), moved((10.0, 0.23, 0.0)))
+    hob.update_faces(hob.face_normals[:, 1] > -0.5)  # its bottom left open
     stage = Usd.Stage.CreateInMemory()
     shapes = {"plate": trimesh.creation.annulus(0.06, 0.2, 0.01, sections=48),
               "key": trimesh.creation.cylinder(0.059, 0.14, sections=48),
               "stud": trimesh.creation.box((0.1, 0.02, 0.02), trimesh.transformations.translation_matrix((0.05, 0.0, 0.03))),
               "sheet": trimesh.Trimesh([(0.065, -0.05, 0.015), (0.065, 0.15, 0.015), (0.065, 0.15, 0.045),
-                                        (0.065, -0.05, 0.045)], [(0, 1, 2), (0, 2, 3)])}
+                                        (0.065, -0.05, 0.045)], [(0, 1, 2), (0, 2, 3)]),
+              "counter": trimesh.creation.box((1.4, 0.2, 1.4), moved((10.0, 0.1, 0.0))),
+              "hob": hob,
+              "wall": trimesh.creation.box((0.5, 2.0, 2.0), moved((4.75, 1.0, 0.0))),
+              "unit": trimesh.util.concatenate([
+                  trimesh.creation.box((0.004, 0.3, 0.3), moved((5.0 - 0.0005, 1.0, 0.0))),
+                  trimesh.creation.box((0.3, 0.2, 0.2), moved((5.0015 + 0.15, 1.0, 0.0)))])}
     for name, shape in shapes.items():
         holder = UsdGeom.Xform.Define(stage, f"/p/Objects/{name}").GetPrim()
         holder.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("mount")
@@ -919,6 +933,7 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     seated = seated_key()  # a plate round the key in its cut-out passes, a stud 5 cm into the key is told, a sheet not
     assert seated["plate"] == [] and seated["key"] == [] and seated["sheet"] == [] \
         and [(fault["other"], fault["depth"]) for fault in seated["stud"]] == [("key", 0.05)], seated
+    assert all(seated[name] == [] for name in ("counter", "hob", "wall", "unit")), seated  # a hob, a flush unit
     assert "door not in an opening" in told["hatch_free"], found.get("hatch_free")
     assert any(fault.get("end") == "end" for fault in found["tunnel"]) \
         and not any(fault.get("end") == "start" for fault in found["tunnel"]), found["tunnel"]
