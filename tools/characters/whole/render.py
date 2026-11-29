@@ -93,8 +93,13 @@ CAPTURE = {"behind": 1.5, "height": 1.7}
 # light the face took from the leaf ground under the open sky gone; 2026-11-28), so it lights only rays leaving the
 # head (`head` m under the eyes, fading over `fade`), blocks nothing, gives back `warmth` of its light in the colour
 # the face took from its way under the open sky (a gold and white reflector), and the white balance is read before it.
+# At albedo 0.9 and half gold, 0.5 m ahead and 0.7 m under the face, the reflector filled the eye sockets as much as
+# the cheeks (socket L under the cheeks' 11 where the photo's is 30) and turned the face orange (b* 3.5 over the
+# photo's); at 0.45, a third gold and steeper (0.2 m ahead, 1 m under) the sockets read 21 under, the women's b* within
+# 1 of their photos' (the bearded man's 3.8 under, 2.1 before), and the older woman's lower cheeks 15 under (the open
+# sky's 27, the photo's 9; 2026-11-29).
 CANOPY = {"from_degrees": 10.0, "to_degrees": 30.0, "gain": 0.5}
-FILL = {"ahead": 0.5, "below": 0.7, "radius": 1.0, "albedo": 0.9, "warmth": 0.5, "head": 0.25, "fade": 0.1}
+FILL = {"ahead": 0.2, "below": 1.0, "radius": 1.0, "albedo": 0.45, "warmth": 0.35, "head": 0.25, "fade": 0.1}
 GROUND_HALF_M = 400.0  # the ground plane's half width: its far edge under the horizon by less than a pixel
 METER_SIZE = (512, 256)  # the panorama read at this size for the meter
 # The lens's fall-off (stops at the frame's corner: a little at any aperture, more wide open) and the grain (its
