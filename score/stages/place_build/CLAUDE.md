@@ -263,7 +263,10 @@ one command at a time and reads `compare.png` and the measures to choose the nex
   clamps, hoses and orange-lit boxes; a tower's straight X-bracing (a `blocks` tower keeps its posts, cabin and roof,
   its stepped boxes dropped) on flat-topped girders a lamp stands on; a platform railing; a floodlight's 3 x 3 head;
   a far city's glass towers, its big wheel and smooth hills (marked `fixed`: far scenery, never in the walkers' grid);
-  a harbour ferry with its lit window bands and its wake on the water; a harbour's `water`, one closed flat-shaded
+  a harbour ferry with its lit window bands and its wake on the water; a tower's `switchback` stair (two lanes, a
+  landing across both at each end, each level's landing open onto its deck), its foot and levels marked `score:ways`,
+  which the check's walkway measure must join in one piece (2099 #161: pad@30's stair, every flight in one lane, passed
+  with no way up it); a harbour's `water`, one closed flat-shaded
   slab whose top grid is finer near the place (blocks draw smooth: a 12 km strip leant its top from its chamfers and
   the near water mirrored the city in a patch with a ruler-straight edge; the check keeps a ground's faces by their
   corners near the place, so one huge face would be dropped); a `coast` under that water (2099 #161, the owner: "zero

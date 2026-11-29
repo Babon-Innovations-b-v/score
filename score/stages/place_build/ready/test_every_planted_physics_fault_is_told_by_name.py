@@ -2,7 +2,8 @@
 being walked in and pushed (a crate floating 40 cm over the ground; a crate standing 3 degrees off it, one edge down; a slab of structure 22 cm over it; two crates 10 cm inside each other; a door standing
 free of any wall; a door's far side walled off by a crate so no way 0.9 m wide reaches it, unless that door's leaf is joined to a
 neighbour there (place.json `joins`), whose side the area's joins check walks, or it is marked as opening onto a seat
-within reach there (a capsule's hatch over the pilot's seat), while the same door opening onto a seat 4 m off is told; a tunnel whose far end
+within reach there (a capsule's hatch over the pilot's seat), while the same door opening onto a seat 4 m off is told; a switchback marked with its foot and levels (`score:ways`) climbed end
+to end, and the same stair with a slab over its second flight told cut off; a tunnel whose far end
 joins nothing; a tunnel too low to walk in; a box half off a desk that tips, and moves when let go in MuJoCo; an object
 with no triangles; a door 40 cm narrower than its opening and one lying 20 cm over its wall; a person standing 30 cm
 over the ground; a walker (time-sampled) 30 cm over it, told by its planted foot alone; a round hatch in a square doorway; a person with no head and no right hand; a person whose sleeve tears from its chest to its hand),
@@ -72,6 +73,10 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.walkway_targets: a joined leaf's far side kept -> the door joined to a neighbour past its blocked side is
   still sent there (the pad's walkway hatch, whose far side is the capsule's, 2099 #161); its join's `from` unread ->
   a doorway joined as laid (no leaf of it) drops the door's side too
+- launch_kit.switchback: every flight laid in one lane (pad@30's stair) -> the flight over each turn stands within a
+  head of its treads, and the stair's levels read joined to nothing (2099 #161)
+- ready.walkway_targets: the marked ways unread (way_spots left out) -> the stair with a slab over its second flight
+  passes, its top cut off from its foot
 - ready.connector_faults: JOIN made 10 -> the tunnel's free end reads joined
 - ready.walkers_floor: `clear` taken as all True -> the low tunnel reads walkable
 - ready.walkers_floor: `carried` left empty -> the knob on the open hatch's leaf blocks its doorway; every mount
@@ -176,7 +181,7 @@ from PIL import Image
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdSkel, Vt
 
 from score.stages import place_build
-from score.stages.place_build import ready
+from score.stages.place_build import launch_kit, ready
 
 
 def box(stage, place, name, size, low, kind="model"):
@@ -579,6 +584,31 @@ def joined_through(folder):
     return all(len(side) for side in sides) and pieces[sides[0][0]] == pieces[sides[1][0]]
 
 
+def climbed(folder, blocked):
+    """A launch tower's switchback (launch_kit, two levels 4.2 and 8.4 m up) on a ground disc, its foot and levels
+    marked as the kit step marks them (`score:ways`), and with `blocked` a slab 0.85 m over its second flight's
+    treads: the stair's targets the walkway check tells."""
+    folder.mkdir()
+    concept = folder / "concept.png"
+    Image.new("RGB", (8, 8)).save(concept)
+    place_build.start(folder / "place", "tower", concept)
+    folder = folder / "place"
+    place_build.ground(folder, "ground", 6.0, (0.0, -0.02, 0.0))
+    sizes = {"deep": 2.6, "landing": 1.3, "levels": [4.2, 8.4]}
+    launch_kit.write(folder / "stair.usda", "switchback", sizes)
+    stage, place = place_build.opened(folder)
+    stair = UsdGeom.Xform.Define(stage, f"/{place}/Objects/stair").GetPrim()
+    stair.GetReferences().AddReference("./stair.usda")
+    stair.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("structure")
+    stair.CreateAttribute(ready.WAYS, Sdf.ValueTypeNames.String).Set(json.dumps(launch_kit.ways("switchback", sizes)))
+    if blocked:
+        box(stage, place, "slab", (1.0, 0.1, 1.2), (-0.5, 4.0, 0.08)).CreateAttribute(
+            "score:role", Sdf.ValueTypeNames.String).Set("structure")
+    stage.GetRootLayer().Save()
+    walkways, _ = ready.walkway_faults(ready.Place(*place_build.opened(folder)))
+    return sorted(fault["target"] for fault in walkways if fault["target"].startswith("stair ("))
+
+
 def adopted_settle_mass():
     """An adopted prop (#155) settles with the mass its asset authors in its MuJoCo physics variant, times its laid
     scale cubed, the stage's own choice of variant put back after."""
@@ -681,6 +711,8 @@ def instanced_solid():
 
 
 def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
+    assert climbed(tmp_path / "climbed", False) == []  # its foot, both levels and its top in one piece
+    assert climbed(tmp_path / "blocked", True), "the slab over the second flight cut no level off"
     hull = hatched(tmp_path / "hatched")
     place_build.door(hull, "hatch")
     assert not joined_through(hull)  # a standing walker's head meets the hatch's top

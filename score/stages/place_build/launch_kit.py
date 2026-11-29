@@ -44,15 +44,25 @@ Every piece is built standing up (y up, its foot on y = 0, centred on x = z = 0 
   hatch is seated in; one closed solid, part frame. Its doorway is recorded as the place's (`doorways`), so a
   neighbour place joins it there (area/).
 
+- `switchback`: a launch tower's steel stair (2099 #161: pad@30's stair stacked every flight in one lane, none climbable):
+  two lanes either side of a well, the flights climbing them in turn between landings across both lanes at each end,
+  so every flight has two flights' rise over it; each of its `levels` a landing at that height open on its +z side,
+  where the level's deck meets it; treads square edged with a nosing, closed under their risers, on stringers; rails
+  along every flight and round each landing that is no level's; `guard` rails round the top's opening. Its foot and
+  its levels' landings (`ways`) are marked on it by `kit`, so the check's walkway measure must join them all.
+
     doorways(kind, sizes)       a piece's doorways in its own frame ({key: sill middle, inward, wide, sill, head})
+    ways(kind, sizes)           where a walker must get to on a piece, in its own frame ({label: (x, y, z)})
 """
 import math
 
 import numpy as np
+import trimesh
 
 from score.stages.place_build.cockpit_kit import about, box, moved, outline_slab, tube, turned, written
 
 UP = about("x", -90)
+STAIR_RISE = 0.19  # the highest riser a switchback's flight takes (an industrial stair's, about 7.5 in)
 BAND_STEP = 0.25  # metres between the rings of a ship's hatch band, round its hatch's rows
 NOSE_POWER = 2.4  # the nose's fullness: its radius falls as (1 - share^power)^0.5, a blunt ogive  # a turned piece's axis (z) stood up along y
 
@@ -1151,10 +1161,130 @@ def hatch_band(radius_at, low, high, around, sill, rows, thick=0.05, segments=96
     return thickened("hull", front, lambda keys: placed(keys, 0.0), lambda keys: placed(keys, thick))
 
 
+def switchback_flights(long, landing, tread, levels):
+    """A switchback's flights from y 0 through each of `levels`: [(foot height, top height, riser)], each flight the
+    same count of risers (a tread every `tread` along the run between its landings `landing` long, the last riser onto
+    the landing), as few flights to a level as keep every riser under STAIR_RISE."""
+    risers = round((long - 2 * landing) / tread) + 1
+    flights, low = [], 0.0
+    for level in sorted(float(level) for level in levels):
+        count = math.ceil((level - low) / (risers * STAIR_RISE) - 1e-9)
+        rise = (level - low) / (count * risers)
+        flights += [(low + number * risers * rise, low + (number + 1) * risers * rise, rise) for number in range(count)]
+        low = level
+    return risers, flights
+
+
+def switchback_spots(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.3, tread=0.265, well=0.1):
+    """Where a walker stands on a switchback (its own frame): {"foot": the floor at the foot of its first flight,
+    "level <height>": the middle of the landing at each of its levels} (its top's the last)."""
+    _, flights = switchback_flights(long, landing, tread, levels)
+    end = long / 2 - landing / 2
+    spots = {"foot": [end, 0.0, -(deep + well) / 4]}
+    tops = {round(top, 4): number for number, (_, top, _) in enumerate(flights)}
+    for level in sorted(float(level) for level in levels):
+        number = tops[round(level, 4)]
+        spots[f"level {level:g}"] = [end if number % 2 else -end, level, 0.0]
+    return spots
+
+
+def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.3, tread=0.265, well=0.1,
+               plate=0.04, slab=0.1, stringer=0.25, rail=1.0, bar=0.02, nosing=0.08, guard=()):
+    """A steel switchback stair `long` (x) by `deep` (z), centred on x = z = 0, its foot on y = 0 (a launch tower's,
+    2099 #161: pad@30's stair stacked every flight in one 1.2 m lane, so near each turn the flight over it came within
+    1.1 m of its treads and no walker climbed it). Two lanes either side of a `well` (z), a landing `landing` long
+    across both at each end; the flights climb the -z lane toward -x and the +z lane toward +x in turn, the first from
+    the +x end (switchback_flights), so a flight stands two flights' rise over the one under it in its lane. Every
+    level's landing has its top at that level and is open on its +z side, where the level's deck meets it; every other
+    landing is railed round its three open sides, each flight along both its sides. `guard`: the sides of the top's
+    opening (+z, -x, +x, -z) railed on the floor round it (`rail` high, just outside the stair), where its top landing
+    does not stand. Parts: tread (grating plates `plate` thick), landing (`slab` thick), stringer (`stringer` deep
+    channels under each flight's sides), rail (posts, handrail and knee rail, `bar` round)."""
+    risers, flights = switchback_flights(long, landing, tread, levels)
+    run = long - 2 * landing
+    step = run / (risers - 1)
+    lanes = {0: (-deep / 2, -well / 2), 1: (well / 2, deep / 2)}  # the -z lane, the +z lane
+    ends = {1: (long / 2 - landing, long / 2), -1: (-long / 2, -long / 2 + landing)}  # each end's landing (x)
+    levelled = {round(float(level), 4) for level in levels}
+    found = []
+
+    def railed(points):
+        """Posts no further apart than 1.2 m along `points` (two ends, each (x, y, z) at its floor) and a handrail
+        `rail` and a knee rail half that over the line between them."""
+        start, end = np.asarray(points[0], float), np.asarray(points[1], float)
+        count = max(1, math.ceil(np.linalg.norm((end - start)[[0, 2]]) / 1.2))
+        pieces = []
+        for number in range(count + 1):
+            foot = start + (end - start) * number / count
+            pieces += tube("rail", [foot, foot + [0.0, rail, 0.0]], bar, 8)
+        for height in (rail, rail / 2):
+            pieces += tube("rail", [start + [0.0, height, 0.0], end + [0.0, height, 0.0]], bar * 1.2, 8)
+        return pieces
+
+    for number, (foot, top, rise) in enumerate(flights):
+        lane = number % 2
+        way = -1 if lane == 0 else 1  # the -z lane climbs toward -x, the +z lane toward +x
+        start = long / 2 - landing if way == -1 else -long / 2 + landing
+        z0, z1 = lanes[lane]
+        for riser in range(1, risers):
+            x0, x1 = sorted((start + way * (riser - 1) * step, start + way * riser * step))
+            height = foot + riser * rise
+            nosed = (x0 - nosing, x1) if way == 1 else (x0, x1 + nosing)  # its nosing over the tread under it
+            # square edged, so its top's edge meets its riser's (a chamfer set the top's edge back from the riser the
+            # walkers' floor reads over the tread under it, and a cell there lost its way up)
+            found += box("tread", (x0, height - rise + 0.002, z0), (x1, height - plate, z1), 0.0)  # its riser
+            found += box("tread", (nosed[0], height - plate, z0), (nosed[1], height, z1), 0.0)
+        end = start + way * run
+        floor = foot - slab if foot > 0 else 0.0
+        top_line = (foot + rise - plate, top - plate)  # the stringers' tops, under the treads' nosings
+        bottom = (top_line[0] - stringer, top_line[1] - stringer)
+        if bottom[0] < floor:  # its foot cut level on the landing (or the deck) under it
+            meet = (floor - bottom[0]) / (bottom[1] - bottom[0]) * run
+            outline = [(0.0, floor), (meet, floor)]
+        else:
+            outline = [(0.0, bottom[0])]
+        outline += [(run, bottom[1]), (run, top_line[1]), (0.0, top_line[0])]
+        for side in (z0, z1 - 0.05):
+            points = [(start + way * along, height, z) for along, height in outline for z in (side, side + 0.05)]
+            hull = trimesh.convex.convex_hull(np.asarray(points))
+            found.append(("stringer", np.asarray(hull.vertices), np.asarray(hull.faces), False))
+        for z in (z0 + 0.04, z1 - 0.04):
+            found += railed([(start, foot + rise, z), (end, top, z)])
+        x0, x1 = ends[way]
+        found += box("landing", (x0, top - slab, -deep / 2), (x1, top, deep / 2), 0.0)
+        outer = x1 - 0.04 if way == 1 else x0 + 0.04
+        found += railed([(outer, top, -deep / 2 + 0.04), (outer, top, deep / 2 - 0.04)])
+        found += railed([(x0, top, -deep / 2 + 0.04), (x1, top, -deep / 2 + 0.04)])
+        if round(top, 4) not in levelled:
+            found += railed([(x0, top, deep / 2 - 0.04), (x1, top, deep / 2 - 0.04)])
+    top = flights[-1][1]
+    last = ends[1 if (len(flights) - 1) % 2 else -1]  # the top landing: where the last flight ends
+    open_x = (-long / 2, last[0]) if last[0] > 0 else (last[1], long / 2)
+    out = 0.05
+    sides = {"+z": [(open_x[0], top, deep / 2 + out), (open_x[1], top, deep / 2 + out)],
+             "-z": [(open_x[0], top, -deep / 2 - out), (open_x[1], top, -deep / 2 - out)],
+             "-x": [(-long / 2 - out, top, -deep / 2), (-long / 2 - out, top, deep / 2)],
+             "+x": [(long / 2 + out, top, -deep / 2), (long / 2 + out, top, deep / 2)]}
+    for side in guard:
+        if side not in sides:
+            raise ValueError(f"switchback: no side {side!r} to guard (the sides: {', '.join(sides)})")
+        found += railed(sides[side])
+    return found
+
+
+def ways(kind, sizes):
+    """Where a walker of a piece of `kind` with its `sizes` must get to, in its own frame ({label: (x, y, z)}): a
+    switchback's foot and its levels' landings (switchback_spots); none for any other piece."""
+    if kind != "switchback":
+        return {}
+    keys = ("long", "deep", "levels", "landing", "tread", "well")
+    return switchback_spots(**{key: sizes[key] for key in keys if key in sizes})
+
+
 KINDS = {"ship": ship, "ship_trim": ship_trim, "launch_ring": launch_ring, "lattice": lattice, "railing": railing,
          "flood_head": flood_head,
          "ferris_wheel": ferris_wheel, "skyscraper": skyscraper, "mound": mound, "ferry": ferry,
-         "water": water, "coast": coast, "door_wall": door_wall}
+         "water": water, "coast": coast, "door_wall": door_wall, "switchback": switchback}
 
 
 def doorways(kind, sizes):

@@ -152,6 +152,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   where the course below's do -> the ship's panel lines read as one grid
 - launch_kit.ferry: its wake laid under the waterline -> the ferry's wake is not on the water
 - launch_kit.water: shaded smooth -> the harbour's top normals lean off straight up
+- place_build.kit: a switchback's ways left unmarked -> the laid stair carries no `score:ways` for the check's walkway
 - launch_kit.door_wall: the reveal's sides left off -> the wall with a round doorway is no closed solid
 - launch_kit.coast: its sides left off -> the coast is no closed solid; its bottom wound up -> its edges are not
   walked once each way
@@ -461,7 +462,7 @@ from PIL import Image
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, UsdSkel, Vt
 
 from score.stages import place_build
-from score.stages.place_build import cockpit_kit, film, measure, pipe_run, ready, relief, render, review, stair_core
+from score.stages.place_build import cockpit_kit, film, launch_kit, measure, pipe_run, ready, relief, render, review, stair_core
 
 
 def library(root, files):
@@ -1258,6 +1259,12 @@ def kitted(tmp_path):
             for name, sector in (("near", [-30, 30]), ("far", [150, 210]))}
     panel = place_build.kit(folder, "plate", "panel", {"wide": 0.3, "high": 0.2, "label": "AB"}, at=(0, 1, -0.2),
                             looks={part: "palette/hull_paint" for part in ("plate", "bezel", "label", "ink", "bolt")})
+    stair = {"levels": [4.2]}  # a switchback laid marks where a walker must get to on it: the check's walkway targets
+    place_build.kit(folder, "stair", "switchback", stair, at=(5, 0, 0), role="structure",
+                    looks={part: "palette/hull_paint" for part in ("tread", "landing", "stringer", "rail")})
+    laid_stair = Usd.Stage.Open(str(folder / "scene.usda"))  # held, so its prim does not expire
+    marked = laid_stair.GetPrimAtPath("/pod/Objects/stair").GetAttribute("score:ways")
+    assert json.loads(marked.Get()) == launch_kit.ways("switchback", stair) != {}, marked.Get()
     with pytest.raises(place_build.Refused, match="lever"):
         place_build.kit(folder, "bare", "toggle", looks={"metal": "palette/hull_paint"})
     stage = Usd.Stage.Open(str(folder / "scene.usda"))

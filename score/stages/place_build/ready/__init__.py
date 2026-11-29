@@ -48,7 +48,8 @@ left out of every measure, `out_of_reach`). The faults, each with its measure:
   does not join both sides of every door, and every shell and connector, in one walkable piece WALKWAY wide. A door
   marked as opening onto a seat (SEAT, place_build.door --seat: a crew capsule's hatch, climbed through into the pilot's
   seat, no corridor behind it) needs that seat within SEAT_REACH of its side nearer the seat, not floor there; its
-  other side is a walkway target as any door's.
+  other side is a walkway target as any door's. Every spot an object marks `score:ways` (a switchback's foot and each
+  level's landing, place_build.kit) is one too, so a stair that cannot be climbed end to end is told.
 - `connector`: a tube whose end ring stays over JOIN from every other shell or structure, or that has no walkable floor
   along its length.
 - `unstable`: let go in MuJoCo (settle_mujoco.py, in the physics trial's Python), it moves over SETTLE_MOVE or turns
@@ -168,6 +169,8 @@ CROUCH = "score:crouch"  # a door's mark: a hatch the walkers cross crouching (p
 CROUCH_HEAD = 1.0  # metres of room over a crouching walker's floor
 CROUCH_KNEE = 0.45  # metres a crouching walker steps up over a hatch's sill
 SEAT = "score:seat"  # a door's mark: the seat it opens onto, climbed into through it (place_build.door --seat)
+WAYS = "score:ways"  # an object's mark: the spots a walker must get to on it, in its own frame (place_build.kit: a
+# switchback's foot and its levels' landings, launch_kit.ways), each a walkway target
 SEAT_REACH = 0.6  # metres from a seat-entry door's seat-side spot (a body's depth through it) to its seat's surface
 HATCH_REACH = 0.6  # metres either side of a hatch's plane the crouch lasts  # rays a side over an object's footprint that find the levels of the support under it
 STRUCTURE_WORDS = ("wall", "bulkhead", "partition", "frame", "fence")
@@ -1095,7 +1098,8 @@ def walkway_targets(laid, joins=None):
     doorway (place.json `joins`, recorded from that leaf) leads into its neighbour on its far side: that side is the
     area's to judge (area/'s joins check walks a way through it, seated), never this place's alone (the pad's walkway
     hatch, whose far side is the capsule's, 2099 #161). A seat-entry door's side onto its seat (seat_side) is climbed
-    into the seat, never walked (the capsule's hatch over the pilot's seat, 2099 #161): seat_faults judges it."""
+    into the seat, never walked (the capsule's hatch over the pilot's seat, 2099 #161): seat_faults judges it. Every
+    spot an object marks WAYS (way_spots: a switchback's foot and levels) is a target too."""
     spots, zones = {}, {}
     for name in laid.with_role("door"):
         joined = (joins or {}).get(name)
@@ -1108,9 +1112,25 @@ def walkway_targets(laid, joins=None):
             if side == onto_seat:
                 continue
             spots[f"{name} ({side})"] = spot
+    spots.update(way_spots(laid))
     for name in laid.with_role("shell", "connector"):
         zones[name] = laid.meshes[name].bounds
     return spots, zones
+
+
+def way_spots(laid):
+    """The spots marked WAYS on the laid objects, in the scene's frame: {"<object> (<label>)": (x, y, z)} (a
+    switchback's foot and each level it climbs to, so a climb broken anywhere leaves a level out of the walkers' one
+    piece: 2099 #161, pad@30's stair, every flight stacked in one lane, passed the check with no way up it)."""
+    found = {}
+    for name in laid.names:
+        marked = text_of(laid.prims[name], WAYS)
+        if not marked:
+            continue
+        matrix = np.asarray(UsdGeom.Xformable(laid.prims[name]).ComputeLocalToWorldTransform(Usd.TimeCode.Default()))
+        for label, spot in json.loads(marked).items():
+            found[f"{name} ({label})"] = np.asarray(spot, float) @ matrix[:3, :3] + matrix[3, :3]
+    return found
 
 
 def seat_faults(laid):

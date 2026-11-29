@@ -1319,6 +1319,7 @@ def door(folder, name, opens=False, move="hinge", lock=None, side=None, crouch=F
     return {"door": name, **{key: value for key, value in marks.items() if key != "role"}}
 
 
+WAYS = "score:ways"  # the spots a walker must get to on a kit piece, its own frame (ready.WAYS, launch_kit.ways)
 LATTICE = "score:lattice"  # an open frame (a lattice tower, a truss): a look passes between its members (ready.rooms)
 
 
@@ -1397,7 +1398,8 @@ def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0
     kind and `sizes`; each of its parts then wears its look from `looks` ({part: surface address,
     `palette/<variant>` too, or {address, colour} for a recipe surface in a palette colour}), refused when a part
     has none, so no part is left in its placeholder grey. A doorway the piece holds (launch_kit.doorways: a door
-    wall's) is recorded in place.json `doorways` (`<name>_<key>`, the scene's frame, `of` the piece), so a neighbour place joins it there (area/), as the stair core records its own."""
+    wall's) is recorded in place.json `doorways` (`<name>_<key>`, the scene's frame, `of` the piece), so a neighbour place joins it there (area/), as the stair core records its own. The spots a walker must get to on
+    it (launch_kit.ways: a switchback's foot and levels) are marked on it as `score:ways`, the check's walkway targets."""
     if role not in BLOCK_ROLES and not ground:
         raise Refused(f"a kit piece is a {', '.join(BLOCK_ROLES)}, not {role}")
     import hashlib
@@ -1428,6 +1430,11 @@ def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0
         raise Refused(f"{name}: no look for its part(s) {', '.join(missing)} (its parts are {', '.join(parts)})")
     held = launch_kit.doorways(piece, sizes) if piece in launch_kit.KINDS else {}
     laid = laid_doorways(prim, held)
+    walked = launch_kit.ways(piece, sizes) if piece in launch_kit.KINDS else {}
+    if walked:  # where a walker must get to on it, its own frame: the check's walkway targets (ready.WAYS)
+        prim.CreateAttribute(WAYS, Sdf.ValueTypeNames.String).Set(json.dumps(walked))
+    elif prim.HasAttribute(WAYS):
+        prim.RemoveProperty(WAYS)
     saved(stage)
     for part in parts:
         look = looks[part]  # a surface address, or {address, colour} for a recipe in a palette colour
