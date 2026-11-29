@@ -21,6 +21,13 @@ frames, screw heads), each part a closed solid under its own name for its librar
                                    skirted base between two `truss` uprights under a top rail (a stage screen)
     box_beam(size, sections)       a riveted steel box girder along x: flanges over two webs, end plates, upright
                                    stiffeners along both webs, splice plates at its `sections`' joints, rivet rows
+    lattice_tower(size, girts, ...) a launch tower's square open lattice: box corner columns, an I-section girt on
+                                   each face at every height of `girts` (its top, where a level is laid), each bay
+                                   split into `panels` by an upright strut and X-braced by straight flat bars back to
+                                   back, gusset plates at every crossing and brace end, base plates
+    steel_door(size, window, wire) a framed steel service door facing +z: frame with stop strips, a stile-and-rail
+                                   leaf round two recessed panels, a small wired-glass window in its bead, lever
+                                   handles both sides, three barrel hinges, a kick plate
 
 `size` is the row's (wide, deep, tall); each kind is drawn at its close-up's proportions and then held to the row's
 box (`filled`), as every hardware product is laid.
@@ -389,6 +396,175 @@ def box_beam(size, sections=4):
     return filled(found, size)
 
 
+def box_between(low, high):
+    """An axis-aligned box from its `low` corner to its `high` corner (x, y, z)."""
+    low, high = np.asarray(low, float), np.asarray(high, float)
+    return kit.block(*(high - low), (low + high) / 2)
+
+
+def member(start, end, wide, thick, normal):
+    """A straight flat member from `start` to `end`: `wide` across it in its face, `thick` along that face's
+    `normal`; one convex bar, closed."""
+    start, end, normal = (np.asarray(point, float) for point in (start, end, normal))
+    along = (end - start) / np.linalg.norm(end - start)
+    across = np.cross(normal, along)
+    across /= np.linalg.norm(across)
+    return hull([point + across * side * wide / 2 + normal * way * thick / 2 for point in (start, end)
+                 for side in (-1, 1) for way in (-1, 1)])
+
+
+def triangle_plate(corner, first, second, thick, normal):
+    """A flat triangular plate `thick` along `normal`: its corner at `corner`, its legs to `corner + first` and
+    `corner + second`."""
+    corner, first, second, normal = (np.asarray(point, float) for point in (corner, first, second, normal))
+    return hull([point + normal * way * thick / 2 for point in (corner, corner + first, corner + second)
+                 for way in (-1, 1)])
+
+
+def lattice_tower(size, girts=None, bays=10, panels=2, column=0.6):
+    """A launch tower's square open steel lattice (the pad's, the cabin, stair, levels, ladders and lamps laid on it):
+    a box `column` square at each corner standing from the deck to the top; on each of the four faces an I-section
+    girt at every height of `girts` (each its top, metres up; `bays` even bays when not given) flush with the face,
+    each bay split into `panels` by an upright strut, every panel X-braced by two straight flat bars passing each
+    other back to back, a gusset plate where they cross and at each of their four ends, and a base plate under each
+    column. Built at the row's size: `girts` keep their heights."""
+    wide, deep, tall = size
+    girts = sorted(girts) if girts else [tall * number / bays for number in range(1, bays + 1)]
+    flange, web, girt_deep, girt_high = 0.04, 0.03, column * 0.5, column * 0.66
+    tops = [girt_high] + [height for height in girts if height > girt_high * 2]
+    found = {"column": [], "girt": [], "brace": [], "gusset": []}
+    for x in (-1, 1):
+        for z in (-1, 1):
+            corner = np.array([x * wide / 2, 0.0, z * deep / 2])
+            inner = corner - np.array([x * column, 0.0, z * column])
+            found["column"].append(box_between(np.minimum(corner, inner) + [0, 0.04, 0],
+                                               np.maximum(corner, inner) + [0, tall, 0]))
+            plate_inner = corner - np.array([x * (column + 0.25), 0.0, z * (column + 0.25)])
+            found["gusset"].append(box_between(np.minimum(corner, plate_inner), np.maximum(corner, plate_inner) +
+                                               [0, 0.04, 0]))
+    faces = [((1, 0, 0), (0, 0, 1), wide / 2, deep / 2), ((-1, 0, 0), (0, 0, 1), wide / 2, deep / 2),
+             ((0, 0, 1), (1, 0, 0), deep / 2, wide / 2), ((0, 0, -1), (1, 0, 0), deep / 2, wide / 2)]
+    for normal, along, out, half in faces:
+        normal, along = np.array(normal, float), np.array(along, float)
+
+        def at(u, y, depth):
+            return normal * (out - depth) + along * u + np.array([0.0, y, 0.0])
+
+        span = half - column
+        for top in tops:  # an I-section girt: two flanges and a web, flush with the face
+            low = top - girt_high
+            for y0, y1 in ((top - flange, top), (low, low + flange)):
+                found["girt"].append(box_between(np.minimum(at(-span, y0, 0), at(span, y1, girt_deep)),
+                                                 np.maximum(at(-span, y0, 0), at(span, y1, girt_deep))))
+            found["girt"].append(box_between(
+                np.minimum(at(-span, low + flange, (girt_deep - web) / 2), at(span, top - flange, (girt_deep + web) / 2)),
+                np.maximum(at(-span, low + flange, (girt_deep - web) / 2), at(span, top - flange, (girt_deep + web) / 2))))
+        strut = column * 0.45
+        edges = [-span + (2 * span) * number / panels for number in range(panels + 1)]
+        for low_top, high_top in zip(tops[:-1], tops[1:]):
+            y0, y1 = low_top, high_top - girt_high
+            for middle in edges[1:-1]:  # the panels' upright struts
+                found["girt"].append(box_between(np.minimum(at(middle - strut / 2, y0, 0), at(middle + strut / 2, y1, strut)),
+                                                 np.maximum(at(middle - strut / 2, y0, 0), at(middle + strut / 2, y1, strut))))
+            for left, right in zip(edges[:-1], edges[1:]):
+                left += strut / 2 if left > -span else 0.0
+                right -= strut / 2 if right < span else 0.0
+                bar, thick = column * 0.36, column * 0.16
+                front, back = column * 0.12 + thick / 2, column * 0.12 + thick * 1.5
+                found["brace"] += [member(at(left, y0, front), at(right, y1, front), bar, thick, normal),
+                                   member(at(right, y0, back), at(left, y1, back), bar, thick, normal)]
+                plate = column * 0.06
+                face = column * 0.12 - plate / 2
+                middle = at((left + right) / 2, (y0 + y1) / 2, face)
+                found["gusset"].append(member(middle - [0, column * 0.55, 0], middle + [0, column * 0.55, 0],
+                                              column * 1.1, plate, normal))
+                leg = min(right - left, y1 - y0) * 0.16
+                for u, y, way_u, way_y in ((left, y0, 1, 1), (right, y0, -1, 1), (left, y1, 1, -1),
+                                           (right, y1, -1, -1)):
+                    found["gusset"].append(triangle_plate(at(u, y, face), along * way_u * leg,
+                                                          np.array([0.0, way_y * leg, 0.0]), plate, normal))
+    return filled({name: trimesh.util.concatenate(meshes) for name, meshes in found.items()}, size)
+
+
+def steel_door(size, window=(0.2, 0.2), wire=0.04):
+    """A framed steel service door facing +z (a tower base's): a pressed steel frame (jambs, head, a low sill and its
+    stop strips), the leaf (stiles and rails round two recessed panels, the upper one holding a small wired-glass
+    window in a glazing bead), the window's pane with its square wire mesh set inside it, a lever handle on each side
+    on its escutcheon plate, three barrel hinges on the leaf's left edge and a kick plate along its foot. `window` is
+    its pane's (wide, high) share of the leaf; `wire` the mesh's pitch in metres."""
+    wide, deep, tall = size
+    jamb, head, sill = 0.1, 0.1, 0.025
+    gap = 0.004
+    leaf_thick = min(0.055, deep * 0.4)
+    stop = 0.025
+    frame = [box_between((-wide / 2, 0, -deep / 2), (-wide / 2 + jamb, tall - head, deep / 2)),
+             box_between((wide / 2 - jamb, 0, -deep / 2), (wide / 2, tall - head, deep / 2)),
+             box_between((-wide / 2, tall - head, -deep / 2), (wide / 2, tall, deep / 2)),
+             box_between((-wide / 2 + jamb, 0, -deep / 2), (wide / 2 - jamb, sill, deep / 2))]
+    back = -leaf_thick / 2 - stop  # the stop strips behind the leaf, round the opening
+    frame += [box_between((-wide / 2 + jamb, sill, back), (-wide / 2 + jamb + stop, tall - head, -leaf_thick / 2)),
+              box_between((wide / 2 - jamb - stop, sill, back), (wide / 2 - jamb, tall - head, -leaf_thick / 2)),
+              box_between((-wide / 2 + jamb, tall - head - stop, back), (wide / 2 - jamb, tall - head, -leaf_thick / 2))]
+    left, right = -wide / 2 + jamb + gap, wide / 2 - jamb - gap
+    foot, crown = sill + gap, tall - head - gap
+    leaf_wide, leaf_high = right - left, crown - foot
+    half = leaf_thick / 2
+    stile, rail_top, rail_low, rail_mid = 0.13, 0.13, 0.24, 0.2
+    mid = foot + leaf_high * 0.48
+    leaf = [box_between((left, foot, -half), (left + stile, crown, half)),
+            box_between((right - stile, foot, -half), (right, crown, half)),
+            box_between((left + stile, crown - rail_top, -half), (right - stile, crown, half)),
+            box_between((left + stile, foot, -half), (right - stile, foot + rail_low, half)),
+            box_between((left + stile, mid - rail_mid / 2, -half), (right - stile, mid + rail_mid / 2, half))]
+    inset = half * 0.45  # the panels sit back from both faces of the leaf
+    panel_low, panel_high = mid + rail_mid / 2, crown - rail_top
+    pane_wide, pane_high = leaf_wide * window[0], leaf_high * window[1]
+    pane_middle = (panel_low + panel_high) / 2
+    pane_x0, pane_x1 = -pane_wide / 2 + (left + right) / 2, pane_wide / 2 + (left + right) / 2
+    pane_y0, pane_y1 = pane_middle - pane_high / 2, pane_middle + pane_high / 2
+    x0, x1 = left + stile, right - stile
+    panel = [box_between((x0, foot + rail_low, -inset), (x1, mid - rail_mid / 2, inset)),
+             box_between((x0, panel_low, -inset), (pane_x0, panel_high, inset)),
+             box_between((pane_x1, panel_low, -inset), (x1, panel_high, inset)),
+             box_between((pane_x0, panel_low, -inset), (pane_x1, pane_y0, inset)),
+             box_between((pane_x0, pane_y1, -inset), (pane_x1, panel_high, inset))]
+    bead = 0.03
+    for face in (-1, 1):  # a raised moulding round each panel and a glazing bead round the window, both faces
+        z0, z1 = sorted((face * inset, face * (half + 0.006)))
+        for (a0, b0, a1, b1) in ((x0, foot + rail_low, x1, mid - rail_mid / 2), (x0, panel_low, x1, panel_high),
+                                 (pane_x0 - bead, pane_y0 - bead, pane_x1 + bead, pane_y1 + bead)):
+            leaf += [box_between((a0, b0, z0), (a1, b0 + bead, z1)), box_between((a0, b1 - bead, z0), (a1, b1, z1)),
+                     box_between((a0, b0 + bead, z0), (a0 + bead, b1 - bead, z1)),
+                     box_between((a1 - bead, b0 + bead, z0), (a1, b1 - bead, z1))]
+    glass_half = 0.004
+    glass = box_between((pane_x0, pane_y0, -glass_half), (pane_x1, pane_y1, glass_half))
+    strand = 0.0016
+    wires = [box_between((x - strand / 2, pane_y0 + 0.002, -strand / 2), (x + strand / 2, pane_y1 - 0.002, strand / 2))
+             for x in np.arange(pane_x0 + wire / 2, pane_x1, wire)]
+    wires += [box_between((pane_x0 + 0.002, y - strand / 2, -strand / 2), (pane_x1 - 0.002, y + strand / 2, strand / 2))
+              for y in np.arange(pane_y0 + wire / 2, pane_y1, wire)]
+    handle_y, handle_x = foot + 1.05, right - stile / 2
+    handle = []
+    for face in (-1, 1):
+        plate_z = face * half
+        handle.append(kit.block(0.05, 0.24, 0.012, (handle_x, handle_y - 0.04, plate_z + face * 0.006)))
+        stem_z = plate_z + face * 0.06
+        handle.append(kit.rod(0.011, (handle_x, handle_y, plate_z), (handle_x, handle_y, stem_z), sections=14))
+        handle.append(kit.rod(0.011, (handle_x + 0.01, handle_y, stem_z), (handle_x - 0.13, handle_y, stem_z),
+                              sections=14))
+    hinge = []
+    radius = 0.014
+    for height in (foot + 0.25, foot + leaf_high / 2, crown - 0.25):
+        hinge.append(kit.rod(radius, (left - gap / 2, height - 0.07, half + radius * 0.6),
+                             (left - gap / 2, height + 0.07, half + radius * 0.6), sections=14))
+        hinge.append(kit.block(0.06, 0.12, 0.003, (left - gap / 2, height, half + 0.0015)))
+    kick = box_between((x0 - stile * 0.6, foot + 0.02, half), (x1 + stile * 0.6, foot + rail_low * 0.95, half + 0.003))
+    found = {"frame": trimesh.util.concatenate(frame), "leaf": trimesh.util.concatenate(leaf),
+             "panel": trimesh.util.concatenate(panel), "glass": glass, "wire": trimesh.util.concatenate(wires),
+             "handle": trimesh.util.concatenate(handle), "hinge": trimesh.util.concatenate(hinge), "kick": kick}
+    return filled(found, size)
+
+
 KINDS = {"hook_clamp": hook_clamp, "vent_hood": vent_hood, "flush_lamp": flush_lamp, "access_arm": access_arm,
          "display": display, "hex_bolt": hex_bolt, "shock_strut": shock_strut, "ecs_outlet": ecs_outlet,
-         "box_beam": box_beam}
+         "box_beam": box_beam, "lattice_tower": lattice_tower, "steel_door": steel_door}

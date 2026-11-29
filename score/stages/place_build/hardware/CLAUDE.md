@@ -40,6 +40,11 @@ draft `model/<row>.<place>` (never `_trellis`), tagged `maker: score_hardware`.
   or a skirted base between `truss` uprights), and the capsule's `hex_bolt` (washer, hex head, stud end),
   `shock_strut` (a couch's strut: screwed foot, clevis, cylinder, piston, eye), `ecs_outlet` (an air outlet:
   screwed flange, collar, nozzle behind vanes, hose stub) and the pad's `box_beam` (a riveted box girder along x:
-  flanges, webs and end plates, a stiffener about every metre, splice plates at its `sections`' joints, rivet rows). Each is drawn at its close-up's proportions and stretched to the row's
+  flanges, webs and end plates, a stiffener about every metre, splice plates at its `sections`' joints, rivet rows); and (2026-11-29, the pad's TRELLIS.2 lattice read melted and
+  its base door a dark blob in the game) `lattice_tower` (box corner columns, an I-section girt on every face with its
+  top at each of `girts`, the heights the tower's levels are laid at, upright struts parting `panels`, straight X
+  bracing back to back, gusset plates at crossings and brace ends, base plates; built at the row's size, so a frame's
+  outer box and the mounts on its faces hold) and `steel_door` (frame and stops, a stile-and-rail leaf round two
+  recessed panels, a small wired-glass window in its bead, lever handles both sides, barrel hinges, a kick plate). Each is drawn at its close-up's proportions and stretched to the row's
   box (`filled`).
 - Test: `test_a_built_product_fills_its_row_in_closed_named_parts.py` (no Blender, no library; CoACD on one row).

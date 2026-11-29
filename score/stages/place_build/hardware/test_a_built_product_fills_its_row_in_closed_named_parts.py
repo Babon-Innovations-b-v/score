@@ -19,6 +19,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - cockpit.finishes_of: a part without a FINISHES row passed over -> the record lacks that part's surface
 - cockpit.decal_picture: the ink drawn opaque -> the decal has no transparency
 - structures.filled: the deep and tall stretches swapped -> every structure's box is off its row
+- structures.lattice_tower: a girt laid at its bottom, not its top, at each height -> the tower's top girt stands under
+  its columns' tops, so a level laid on it at its height floats (the girt's top is checked at each height)
 """
 import json
 
@@ -70,6 +72,9 @@ ROWS = [
     ("shock_strut", (0.08, 0.08, 0.4), {}, {"foot", "screw", "clevis", "cylinder", "piston", "eye"}, False),
     ("ecs_outlet", (0.1, 0.08, 0.1), {}, {"flange", "screw", "collar", "nozzle", "grille", "hose"}, False),
     ("box_beam", (22.0, 2.0, 1.6), {}, {"flange", "web", "stiffener", "splice", "rivet"}, False),
+    ("lattice_tower", (10.9, 10.9, 49.7), {"girts": [10.5, 20.95, 31.4, 41.75, 49.7]},
+     {"column", "girt", "brace", "gusset"}, False),
+    ("steel_door", (2.0, 0.3, 3.0), {}, {"frame", "leaf", "panel", "glass", "wire", "handle", "hinge", "kick"}, False),
 ]
 
 
@@ -93,6 +98,9 @@ def test_a_built_product_fills_its_row_in_closed_named_parts(kind, size, options
             pivot = np.asarray(move["turn"]["pivot"])
             near = trimesh.util.concatenate([built[part] for part in move["parts"]])
             assert np.all(pivot > near.bounds[0] - 0.004) and np.all(pivot < near.bounds[1] + 0.004), (name, pivot)
+    if kind == "lattice_tower":  # a girt's top stands at each of its heights, where the levels are laid on it
+        tops = {round(float(top), 3) for top in built["girt"].vertices[:, 1]}
+        assert all(round(height, 3) in tops for height in options["girts"]), sorted(tops)[-6:]
     if kind == "lit_key":  # the word stands on the cap's face, inside its outline, and moves with it
         legend, cap = built["lamp_legend"].bounds, built["knob"].bounds
         assert legend[0][2] >= cap[1][2] - 0.0005 and np.all(legend[0][:2] > cap[0][:2]) and \
