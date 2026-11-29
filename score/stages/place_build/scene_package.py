@@ -38,8 +38,9 @@ the animation it plays, checked against UsdSkel's own skin), its copy's `plays` 
 sky's dome, animated effects and a character skinned.py cannot carry as drawn are not converted: scene.json's
 `left_out` names each.
 Each door (an object the physics check takes for one, ready.role_of) carries its `door` block (doors_of): it moves as
-its one whole piece the way the walkers open it (ready.opening: slid aside along its face when marked score:move
-slide, else on a hinge, a pressure door swung to its high-pressure side), its opening, its score:opens mark and the
+its one whole piece, with the copies mounted on its leaf (`carries`), the way the walkers open it (ready.opening:
+slid aside along its face when marked score:move slide, else on a hinge, a pressure door swung to its high-pressure
+side), its opening, its score:opens mark and the
 enclosures either side of it; an airlock chamber (locks_of: the object a door's score:lock names, its inner and outer
 doors by their score:side, or a shell or connector a door from another enclosure and a door from outside open into)
 is in scene.json's `chambers`, with its air's volume.
@@ -1142,8 +1143,10 @@ def door_block(laid, name, how, sides, airs):
     """A door's `door` block: moved whole (`leaf` the copy itself, no frame) as the walkers open it (`how`,
     ready.opening): a slide (`move` slide, `axis` the unit way it slides open, `pivot` its shut middle, `limits` [0
     and its open travel] in metres, `open` that travel) or a hinge (`move` hinge, up through an edge of its leaf,
-    `limits` [0 and its open turn] in degrees right-handed about +y); its score:opens mark, opening, sides and, a
-    chamber's door, its lock, side and where it leads."""
+    `limits` [0 and its open turn] in degrees right-handed about +y); its score:opens mark, `carries` (the copies
+    mounted on its leaf, ready.door_fittings: a peephole, the balcony door's glass, which move with it as the walkway
+    check moves them, 2099 #161: flat@47's glass stood alone in its open doorway), opening, sides and, a chamber's
+    door, its lock, side and where it leads."""
     from score.stages.place_build import ready
     middle, axes, half = ready.frame_of(laid, name)
     if "by" in how:
@@ -1154,7 +1157,8 @@ def door_block(laid, name, how, sides, airs):
     else:
         moved = {"move": "hinge", "axis": [0.0, 1.0, 0.0], "pivot": how["hinge"],
                  "limits": sorted([0.0, float(how["degrees"])]), "open": float(how["degrees"])}
-    block = {"leaf": name, "frame": None, **moved, "opens": ready.opens(laid, name),
+    carries = sorted(fitting for fitting, door in ready.door_fittings(laid).items() if door == name)
+    block = {"leaf": name, "frame": None, **moved, "opens": ready.opens(laid, name), "carries": carries,
              "opening": opening_of(laid, name, middle, axes, half, airs), "between": sides["between"]}
     block.update({key: sides[key] for key in ("lock", "side", "leads") if key in sides})
     return block

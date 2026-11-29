@@ -261,6 +261,10 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   swings into the chamber like a closet door, not out to the porch
 - scene_package.locks_of: the marked doors left unread (marked_locks empty) -> the blocks-built cell is no chamber
 - scene_package.door_block: every door written a hinge -> the cell's plug door has no slide
+- scene_package.door_block: no `carries` -> the pane mounted on the cell's plug door stays in its doorway as the
+  plug slides away (2099 #161: flat@47's balcony glass walled the walker in on the balcony)
+- ready.doors_standing: a door's fittings left where they were laid (no leaf_fitted) -> the cell's pane stands
+  alone in the plug's doorway on the walkers' floor while the plug stands slid aside
 - ready.floor_kept: only the largest piece's size kept -> a swing cutting the second floor piece in two ties one
   cutting nothing (stairwell@32's entrance door walled the walkers in at its stair's foot, 2099 #161)
 - scene_package.moving_door: every keyed object taken for still (False) -> the lock's swinging inner door is
@@ -2777,6 +2781,7 @@ def blocks_lock(tmp_path):
     stage.GetRootLayer().Save()
     place_build.door(folder, "plug", opens=True, move="slide", lock="cell", side="inner")
     place_build.door(folder, "hatch", lock="cell", side="outer")
+    place_build.blocks(folder, "pane", [[-2.11, 0.2, -0.4, -2.09, 1.9, 0.4, "glass"]], role="mount", support="wall:plug")
     try:
         place_build.door(folder, "hatch", side="outer")
         raise AssertionError("a door's side was taken with no chamber named")
@@ -2792,9 +2797,13 @@ def blocks_lock(tmp_path):
     assert 4.0 * 3.0 * 2.5 < chamber["air_volume"] <= 4.4 * 3.4 * 2.7 + 1e-6, chamber
     assert (plug["lock"], plug["side"], hatch["lock"], hatch["side"]) == ("cell", "inner", "cell", "outer")
     assert plug["move"] == "slide" and plug["limits"] == [0.0, 1.0] and plug["opens"] is True, plug
+    assert (plug["carries"], hatch["carries"]) == (["pane"], []), (plug, hatch)  # the pane slides with its leaf
     assert np.allclose(np.abs(plug["axis"]), [0.0, 0.0, 1.0]), plug
-    slid = ready.doors_standing(laid)["plug"].bounds - laid.meshes["plug"].bounds
+    standing = ready.doors_standing(laid)["plug"]
+    slid = standing.bounds - laid.meshes["plug"].bounds
     assert np.allclose(slid, [np.asarray(plug["axis"]) * plug["open"]] * 2, atol=1e-6), slid
+    assert len(standing.faces) == len(laid.meshes["plug"].faces) + len(laid.meshes["pane"].faces) \
+        and "pane" not in ready.solids(folder), "the pane stands apart from its slid plug"
     into = ready.opened_leaf(laid, "hatch", {"hinge": hatch["pivot"], "degrees": hatch["open"]}).centroid
     assert hatch["move"] == "hinge" and into[0] < 2.05, (hatch, into)  # into the cell, never out into the vacuum
     walled = tmp_path / "wall_lock"  # the same cell, its doors naming one wall of it (the shiplock's hull_wall)

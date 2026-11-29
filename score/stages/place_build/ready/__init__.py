@@ -1002,14 +1002,24 @@ def door_fittings(laid):
     return {name: door for name, door in supports.items() if door in doors}
 
 
+def leaf_fitted(laid, name, fittings=None):
+    """A door's leaf and the fittings mounted on it (door_fittings, or `fittings` when read already) as one mesh, as
+    laid: what moves when it opens."""
+    fittings = door_fittings(laid) if fittings is None else fittings
+    carried = [laid.meshes[fitting] for fitting, door in fittings.items() if door == name]
+    return trimesh.util.concatenate([laid.meshes[name], *carried]) if carried else laid.meshes[name]
+
+
 def walkers_floor(laid, doors=None, near=None):
     """Where a walker WALKWAY wide stands: the grid, each span's cell and height, which spans it stands on, and each
     span's piece (spans joined by steps no higher than a knee). `doors`: each door's mesh as it stands for the walkers
-    (doors_standing); None, every door open (the walkway check's: is every doorway a way). A door left out goes with
-    its fittings (door_fittings: a peephole on its leaf stood alone in the doorway, 2099 #161: the flat's front door).
+    (doors_standing, its fittings in it: leaf_fitted); None, every door open (the walkway check's: is every doorway a
+    way). A door's fittings stand only as its mesh in `doors` holds them, so a door left out goes with them
+    (door_fittings: a peephole on its leaf stood alone in the doorway, 2099 #161: the flat's front door) and an opened
+    one carries them (flat@47's balcony glass stood in its doorway with the leaf slid away).
     `near`: a door's name, the floor only round it (door_window)."""
     bounds, grid = walkers_grid(laid, near)
-    carried = {name for name, door in door_fittings(laid).items() if door not in (doors or {})}
+    carried = set(door_fittings(laid))
     solid = [laid.meshes[name] for name in laid.names if laid.roles[name] != "door" and name not in carried] \
         + list((doors or {}).values())
     meshes = [mesh for mesh in (reach.over_grid(mesh, bounds) for mesh in solid) if mesh is not None]
@@ -1296,7 +1306,8 @@ def look_floor(laid):
     looks meet each door shut (a gap no door, as laid, shut, closes); an open leaf lets the floor run through its
     doorway and its frame's points look out past it (#128, 2026-11-20: storage's two open points stood in
     door_1.storage's frame; #154: an airlock's outer door marked to open always read open)."""
-    return walkers_floor(laid, {name: laid.meshes[name] for name in laid.with_role("door")})[:4]
+    fittings = door_fittings(laid)
+    return walkers_floor(laid, {name: leaf_fitted(laid, name, fittings) for name in laid.with_role("door")})[:4]
 
 
 def roofless(looked, covered):
@@ -1480,22 +1491,25 @@ def opening(laid, name, toward=None):
     return slide_of(laid, name) if moves_by(laid, name) == "slide" else swing_of(laid, name, toward)
 
 
-def opened_leaf(laid, name, how):
-    """A door's leaf as it stands opened `how` (opening): moved by its slide, or turned about its hinge."""
+def opened_leaf(laid, name, how, leaf=None):
+    """A door's leaf (or `leaf`, its mesh with its fittings: leaf_fitted) as it stands opened `how` (opening): moved
+    by its slide, or turned about its hinge."""
+    leaf = laid.meshes[name] if leaf is None else leaf
     if "by" in how:
-        return laid.meshes[name].copy().apply_translation(how["by"])
-    return turned(laid.meshes[name], how["hinge"], how["degrees"])
+        return leaf.copy().apply_translation(how["by"])
+    return turned(leaf, how["hinge"], how["degrees"])
 
 
 def doors_standing(laid):
     """{door: its mesh as it stands for the walkers}: a shut door its own leaf (a solid in its doorway), one marked
     OPENS its leaf opened (opening: slid aside, or swung, a pressure door to its high-pressure side), so its doorway
-    is a way and the open leaf is walked round."""
-    standing = {name: laid.meshes[name] for name in laid.with_role("door")}
+    is a way and the open leaf is walked round; each with the fittings on its leaf (leaf_fitted), moved with it."""
+    fittings = door_fittings(laid)
+    standing = {name: leaf_fitted(laid, name, fittings) for name in laid.with_role("door")}
     opened = [name for name in standing if opens(laid, name)]
     toward = pressure_sides(laid) if opened else {}
     for name in opened:
-        standing[name] = opened_leaf(laid, name, opening(laid, name, toward.get(name)))
+        standing[name] = opened_leaf(laid, name, opening(laid, name, toward.get(name)), standing[name])
     return standing
 
 
@@ -1505,7 +1519,9 @@ def solids(folder):
     never."""
     stage, place = place_build.opened(folder)
     laid = Place(stage, place)
-    found = {name: np.asarray(laid.meshes[name].triangles) for name in laid.names if laid.roles[name] != "door"}
+    carried = door_fittings(laid)  # each stands in its door's mesh, moved with its leaf (doors_standing)
+    found = {name: np.asarray(laid.meshes[name].triangles) for name in laid.names
+             if laid.roles[name] != "door" and name not in carried}
     return {**found, **{name: np.asarray(mesh.triangles) for name, mesh in doors_standing(laid).items()}}
 
 

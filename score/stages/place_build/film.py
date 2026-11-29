@@ -58,8 +58,8 @@ def place_scenes(folder):
     stage, place = place_build.opened(folder)
     laid = ready.Place(stage, place)
     grounds = laid.with_role("ground")
-    standing = ready.doors_standing(laid)
-    cut = set(place_build.record_of(folder).get("cut") or [])
+    standing = ready.doors_standing(laid)  # a door's fittings in it, moved with its leaf (ready.leaf_fitted)
+    cut = set(place_build.record_of(folder).get("cut") or []) | set(ready.door_fittings(laid))
     shown = {name: standing.get(name, laid.meshes[name]) for name in laid.names
              if name not in grounds and name not in cut and ready.text_of(laid.prims[name], "score:kind") != "light"}
     ground = trimesh.util.concatenate([laid.meshes[name] for name in grounds]) if grounds else \
