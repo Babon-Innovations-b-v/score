@@ -24,9 +24,11 @@ left out of every measure, `out_of_reach`). The faults, each with its measure:
   surface) falls over BALANCE outside what it touches (resting.py's measures); `tilted`: a prop whose base (the largest
   flat face of its convex hull looking down, holding its lowest point: a crate's bottom, the face its legs' ends span)
   turns more than TILT degrees off level.
-- `penetration`: a sample of an object's surface lies inside another (a ray from the object's middle to the point
-  crosses the other's surface an odd number of times; the depth is how far past its last crossing), or its middle
-  lies inside another closed object; joined structure and a rock bedded in the ground are not faults.
+- `penetration`: a sample of an object's surface lies inside another (a ray from the middle of its piece to the
+  point crosses the other's surface an odd number of times, an even one when that middle lies inside the other, and
+  rays from the point every way of INSIDE_WAYS cross it an odd number of times; the depth is how far past its last
+  crossing), or its middle lies inside another closed object some of its surface lies inside too (a plate's middle
+  in the key seated in its cut-out is no fault); joined structure and a rock bedded in the ground are not faults.
 - `door not in an opening`: a door with no wall or shell round its sides and top within FRAME, or a wall straight
   behind it (no opening cut).
 - `door does not fit`: seen straight through the door's plane on a FIT_CELL grid, the opening round it (what no wall,
@@ -622,57 +624,60 @@ def body_samples(mesh):
 
 
 def crossing_depths(laid, name, others, mesh=None):
-    """How deep this object's surface (or `mesh`, a person's skin) lies inside each other object: {other: the furthest
-    such point's distance to the other's surface}, a point counted inside where a ray from the middle of its piece to
-    it crosses the other an odd number of times."""
+    """How deep this object's surface (or `mesh`, a person's skin) lies inside each other object it lies in at all:
+    {other: the furthest such point's distance to the other's surface}. A point is a candidate where a ray from the
+    middle of its piece to it crosses the other an odd number of times (an even one when that middle lies inside the
+    other: a plate's middle in the key seated in its cut-out, 2099 #246), and counted inside where rays from it every
+    way of INSIDE_WAYS cross the other an odd number of times too (a ray along an edge counts a face twice or not at
+    all)."""
     points, middles = body_samples(laid.meshes[name] if mesh is None else mesh)
     lengths = np.linalg.norm(points - middles, axis=1)
     keep = lengths > 1e-6
     points, middles, lengths = points[keep], middles[keep], lengths[keep]
     _, rays, owners, along = laid.hits(middles, (points - middles) / lengths[:, None], among=others,
                                        length=float(lengths.max(initial=0.0)))
-    numbers = np.array([laid.number[other] for other in others])
-    before = np.isin(owners, numbers) & (along < lengths[rays] - 1e-6)
+    before = along < lengths[rays] - 1e-6
     rays, owners = rays[before], owners[before]
-    keys = rays * len(laid.names) + owners
-    unique, counts = np.unique(keys, return_counts=True)
-    inside = {}
-    for key, count in zip(unique, counts):
-        if count % 2:
-            inside.setdefault(laid.names[key % len(laid.names)], []).append(key // len(laid.names))
-    return {other: float(trimesh.proximity.closest_point(laid.meshes[other], points[found])[1].max())
-            for other, found in inside.items()}
+    pieces, piece_of = np.unique(middles, axis=0, return_inverse=True)
+    depths = {}
+    for other in others:
+        odd = np.bincount(rays[owners == laid.number[other]], minlength=len(points)) % 2 == 1
+        found = np.flatnonzero(odd ^ inside_every_way(laid, pieces, other)[piece_of.reshape(-1)])
+        found = found[inside_every_way(laid, points[found], other)]
+        if len(found):
+            depths[other] = float(trimesh.proximity.closest_point(laid.meshes[other], points[found])[1].max())
+    return depths
+
+
+def inside_every_way(laid, points, other):
+    """Which of the points lie inside the object `other`: rays from each, every way of INSIDE_WAYS, all cross it an odd
+    number of times (one ray along an edge counts a face twice or not at all)."""
+    if not len(points):
+        return np.zeros(0, dtype=bool)
+    ways = np.asarray(INSIDE_WAYS) / np.linalg.norm(INSIDE_WAYS, axis=1)[:, None]
+    _, rays, _, _ = laid.hits(np.repeat(points, len(ways), axis=0), np.tile(ways, (len(points), 1)), among=[other])
+    return (np.bincount(rays, minlength=len(points) * len(ways)).reshape(len(points), len(ways)) % 2 == 1).all(axis=1)
 
 
 def middle_inside(laid, name, others):
     """The closed objects (props, fixed pieces, doors, structure) the middle of one of this object's pieces lies
-    inside: rays from it each way of INSIDE_WAYS all cross them an odd number of times (one ray along an edge counts
-    a face twice or not at all)."""
+    inside (`inside_every_way`)."""
     middles = np.array([piece.bounds.mean(axis=0) for piece in bodies(laid.meshes[name])])
-    ways = np.asarray(INSIDE_WAYS) / np.linalg.norm(INSIDE_WAYS, axis=1)[:, None]
-    closed_names = [other for other in others if laid.roles[other] in JUDGED_INSIDE]
-    _, rays, owners, _ = laid.hits(np.repeat(middles, len(ways), axis=0), np.tile(ways, (len(middles), 1)),
-                                   among=closed_names)
-    closed = [laid.number[other] for other in closed_names]
-    inside = set()
-    for number in closed:
-        odd = np.array([np.count_nonzero((owners == number) & (rays == ray)) % 2
-                        for ray in range(len(middles) * len(ways))]).reshape(len(middles), len(ways))
-        if odd.all(axis=1).any():
-            inside.add(laid.names[number])
-    return sorted(inside)
+    return sorted(other for other in others
+                  if laid.roles[other] in JUDGED_INSIDE and inside_every_way(laid, middles, other).any())
 
 
 def penetration_faults(laid, name):
     others = judged_others(laid, name)
     if not others:
         return []
+    depths = crossing_depths(laid, name, others)
     faults = [{"fault": "penetration", "other": other, "depth": round(depth, 3),
                "why": f"lies {depth * 100:.1f} cm inside {other}"}
-              for other, depth in sorted(crossing_depths(laid, name, others).items()) if depth > TOLERANCE]
+              for other, depth in sorted(depths.items()) if depth > TOLERANCE]
     named = {fault["other"] for fault in faults}
     faults += [{"fault": "penetration", "other": other, "depth": None, "why": f"its middle lies inside {other}"}
-               for other in middle_inside(laid, name, others) if other not in named]
+               for other in middle_inside(laid, name, sorted(depths)) if other not in named]
     return faults
 
 

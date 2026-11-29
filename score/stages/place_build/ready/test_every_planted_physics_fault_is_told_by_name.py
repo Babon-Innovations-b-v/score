@@ -7,7 +7,7 @@ joins nothing; a tunnel too low to walk in; a box half off a desk that tips, and
 with no triangles; a door 40 cm narrower than its opening and one lying 20 cm over its wall; a person standing 30 cm
 over the ground; a walker (time-sampled) 30 cm over it, told by its planted foot alone; a round hatch in a square doorway; a person with no head and no right hand; a person whose sleeve tears from its chest to its hand),
 while what rests right passes (the walls, a walker stepping with its left foot 10 cm up, the door filling its opening, the desk, a monitor laid `on` the desk, a
-panel mounted `on` a wall, a block over an adopted bench's gap held by the convex hull its MuJoCo physics
+panel mounted `on` a wall, a panel plate round the key seated in its cut-out (its middle in the key), a block over an adopted bench's gap held by the convex hull its MuJoCo physics
 collides by, a crate on the ground, a rock sunk 30 cm into it, a footing sunk 0.4 m into it, a round hatch in the doorway its tunnel's end wall cut to its own
 outline (`tube --cap_door`), a person laid at rest on the ground though its SkelRoot's box
 reaches 40 cm under its feet); and `on` lays an object in contact with its support, `upright` standing a leaning one level first;
@@ -49,7 +49,14 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.placed_on: `upright`'s levelled turn left out -> the crate laid `on` the floor `upright` still stands tilted
 - ready.support_faults: `bedded` taken as False -> the rock sunk 30 cm reads as standing on nothing; a structure left
   out of `bedded` -> the footing sunk 0.4 m reads as standing on nothing (2099 #161: the square's plaza read floating)
-- ready.crossing_depths: `count % 2` made `count % 2 == 0` -> the overlapping crates pass
+- ready.crossing_depths: `% 2 == 1` made `% 2 == 0` -> the overlapping crates pass
+- ready.crossing_depths: the piece's middle inside the other left out (`odd` alone) -> the stud whose middle lies in
+  the key passes; and with its every-way test left out too, the panel plate round the key seated in its cut-out, its
+  middle in the key, reads lying 14 cm inside it (2099 #246: the capsule's panel plates)
+- ready.crossing_depths: its every-way test left out -> the stud reads 3.5 cm inside the sheet, which has no inside
+  (2099 #246: one ray along a switch's edges read a plate 7 cm inside it)
+- ready.penetration_faults: middle_inside asked of every other (not only those its surface lies in) -> the plate's
+  middle reads inside the key
 - ready.door_faults: the `open_sides` list left empty -> the free-standing door passes
 - ready.room_for_walkway: ERODED made 0 -> the blocked door's far side reads reached
 - ready.seat_faults: `gap > SEAT_REACH` made `gap > 10.0` -> the door opening onto crate_ok, 4 m off, passes
@@ -605,6 +612,28 @@ def adopted_settle_colliders():
     assert laid.prims["bench"].GetVariantSets().GetVariantSelection("MuJoCo") == "Disabled"
 
 
+def seated_key():
+    """A panel plate (a ring 0.4 m across, 1 cm thick, its cut-out 12 cm across) round a key seated in its cut-out
+    (a cylinder 11.8 cm across, 14 cm tall through it: the plate's middle lies inside the key), a stud 10 cm long
+    over the plate, its middle in the key, and a sheet with no inside (one quad) across the stud 3.5 cm from its end,
+    its middle off the stud: each one's penetration faults."""
+    stage = Usd.Stage.CreateInMemory()
+    shapes = {"plate": trimesh.creation.annulus(0.06, 0.2, 0.01, sections=48),
+              "key": trimesh.creation.cylinder(0.059, 0.14, sections=48),
+              "stud": trimesh.creation.box((0.1, 0.02, 0.02), trimesh.transformations.translation_matrix((0.05, 0.0, 0.03))),
+              "sheet": trimesh.Trimesh([(0.065, -0.05, 0.015), (0.065, 0.15, 0.015), (0.065, 0.15, 0.045),
+                                        (0.065, -0.05, 0.045)], [(0, 1, 2), (0, 2, 3)])}
+    for name, shape in shapes.items():
+        holder = UsdGeom.Xform.Define(stage, f"/p/Objects/{name}").GetPrim()
+        holder.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("mount")
+        mesh = UsdGeom.Mesh.Define(stage, f"/p/Objects/{name}/geo")
+        mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(np.asarray(shape.vertices, np.float32)))
+        mesh.CreateFaceVertexCountsAttr([3] * len(shape.faces))
+        mesh.CreateFaceVertexIndicesAttr(Vt.IntArray.FromNumpy(np.asarray(shape.faces, np.int32).reshape(-1)))
+    laid = ready.Place(stage, "p")
+    return {name: ready.penetration_faults(laid, name) for name in shapes}
+
+
 def instanced_solid():
     """An adopted desk (#155) whose top, a cube 1.2 x 0.05 x 0.6, stands under an instanceable prim (as a SimReady
     model lays its shapes from its instances' payload) reads as that solid."""
@@ -817,6 +846,9 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     ready.on(folder, "crate_tilted", "floor", upright=True)  # stood level on its base, then laid at rest
     assert ready.support_faults(ready.Place(*place_build.opened(folder)), "crate_tilted") == []
     assert "penetration" in told["crate_a"] and "penetration" in told["crate_b"], (found.get("crate_a"))
+    seated = seated_key()  # a plate round the key in its cut-out passes, a stud 5 cm into the key is told, a sheet not
+    assert seated["plate"] == [] and seated["key"] == [] and seated["sheet"] == [] \
+        and [(fault["other"], fault["depth"]) for fault in seated["stud"]] == [("key", 0.05)], seated
     assert "door not in an opening" in told["hatch_free"], found.get("hatch_free")
     assert any(fault.get("end") == "end" for fault in found["tunnel"]) \
         and not any(fault.get("end") == "start" for fault in found["tunnel"]), found["tunnel"]
