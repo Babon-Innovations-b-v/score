@@ -69,9 +69,10 @@ def attributes(head, skin):
         layer.data.foreach_set("color", colour.ravel())
 
 
-def skin_marked(head, centres):
+def skin_marked(head, centres, least=0.99):
     """The painted skin's faces marked (the face attribute `painted_skin`) by their middles, before the eyes step moves
-    any point (the mark rides through its removal)."""
+    any point (the mark rides through its removal); refused when under `least` of them are found (a head cut at the
+    neck, body.py's, holds fewer). How many were marked."""
     mesh = head.data
     tree = KDTree(len(mesh.polygons))
     for polygon in mesh.polygons:
@@ -82,9 +83,10 @@ def skin_marked(head, centres):
         _, index, distance = tree.find(Vector(centre.tolist()))
         if distance < MATCH_M:
             marked[index] = 1
-    if marked.sum() < 0.99 * len(centres):
+    if marked.sum() < least * len(centres):
         raise RuntimeError(f"only {marked.sum()} of the {len(centres)} painted skin triangles are on the mesh")
     mesh.attributes.new("painted_skin", "INT", "FACE").data.foreach_set("value", marked)
+    return int(marked.sum())
 
 
 def face_uv(head, box):

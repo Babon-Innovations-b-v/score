@@ -200,6 +200,31 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   texel is clustered as before (reached along the surface from the seen points, her collar's back under her hair took
   the hair's place). Open: the back of the older woman's scarf ring under her bob, unseen, still falls in her hair's
   cluster by height (over half its texels 12 L under the lifted scarf's median).
+- **The clean foundation's body** (`body.py`, drawn by `blender_body.py`; #223, 2026-11-30, the design's layer 1):
+  the naked body with the route's own head, the full-person TRELLIS.2 model only its reference. SOMA's mid detail
+  (SOMA_neutral.npz) laid on the dressed skeleton by per-joint Procrustes onto the clips rig's low points (they are
+  SOMA's low detail, posed), its first 24 shape numbers fitted inside the A-pose model by ICP and linear least squares
+  (skin pulls, each garment pulls to its fabric's ease by how tight it is and bounds the body, the joints' rings hold
+  their middles), soft tissue along SOMA's normals from skin and tight garments only. **A loose sleeve says nothing
+  of the arm**: pulled and bounded by the overshirt's sleeves the fit grew a lump over each elbow, so the arms, hands,
+  feet and head pull nothing. **The bound is weighed, not a wall**: made harder each round it drove every shape
+  number to its limit to pull in shins and shoulders that stand out of the trousers and overshirt by where the
+  skeleton puts them. The head is head.glb's mended head placed by head_swap's scale-scanned trimmed ICP, cut just
+  under the chin in front and rising 5 cm by the turn round the neck to the ear lobes and nape (`cut_height`: the
+  close-up's neck under the jaw's corners, behind the ears and at the nape is the hood's, torn and two-walled; cut
+  level it stood as flaps behind the ears and a torn edge across the nape), its cloth faces dropped by paint and by
+  the full model's garment labels (the hood's dark inside and the collar stood as a flap at the nape), its ragged
+  edge worn down (`edge_smoothed`) and its paint faded to the body's skin over its last 1.5 cm (`edge_fade`); SOMA's
+  faces it covers go but those within 1.5 cm of its edge, and its edge is laid on SOMA's neck with the head round it
+  eased along its own surface (eased by distance in space, its inner wall a centimetre behind crumpled into the
+  outer). The real fix is the design's bare-neck close-up: until it exists the head brings no neck. **No strip is
+  zipped between the edges**: zipped by their turn round the neck, the head's edge rising under the hood's place and
+  doubling back tore the strip into slivers across the face. Its weights are SOMA's at the edge, eased to the Head
+  alone at the chin; the faces under the chin wear one baked tile (neck.png) eased from the body's skin at the edge to
+  the head's paint. Run: `python -m tools.characters.generated.body <name> <A-pose model.glb> <labels.npz> <head out>
+  <out>` (20 s), then `blender -b --python blender_body.py -- <repo> <out> <head out> <library> <renders> <samples>
+  <size> <film samples> <film size> <film frames> <height m>` (the card; the stills undenoised). Look at the
+  full-size close-ups of the neck from the front, side and back: the measures (edge laid, its gap) never pass it.
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
   (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the

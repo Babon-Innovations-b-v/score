@@ -311,6 +311,16 @@ The whole person's stills are drawn undenoised at 1024 samples and its walking f
 arguments, the order `blender_person.main` sets `use_denoising` in; the denoiser smeared the hair into plastic and the
 skin into wax at every sample count, 2026-11-29). Breaks (each applied once, seen red, reverted, 2026-11-29): SAMPLES
 64 (main's); the stills' `use_denoising` True (main's: denoised throughout).
+
+The clean foundation's body (`body.py`, 2026-11-30), on a toy: a ball standing in for SOMA, its one shape number
+swelling it 1 cm a standard deviation, inside a model whose top half is skin 4 cm out and whose bottom half a tight
+garment 1 cm out: the skin pulls the ball out, the garment bounds it, so its bottom stays inside the garment less its
+least clearance (`shape_fitted`). And the head's weld, on a toy neck (a cylinder whose weights pass from the Chest to
+the Neck up it) under a wider head cylinder: the head's edge is laid on the neck (`eased_onto`), carries the neck's
+own weights there (`barycentric_weights`) and rides the Head alone at the chin (`head_weights`). Breaks that turn
+their rows red (each applied once, seen red, reverted, 2026-11-30): BOUND_WEIGHT 0 (the ball 9 mm through the
+garment); `eased_onto` returning the points unmoved (the edge 1 cm off the neck);
+`barycentric_weights` reading the nearest triangle's first corner only (the edge's weights off the neck's).
 """
 import ast
 import functools
@@ -322,7 +332,7 @@ import pytest
 import trimesh
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import (__main__, beard, cloth, cloth_tether, colour, curl, eyes, fibre, flow,
+from tools.characters.generated import (__main__, beard, body, cloth, cloth_tether, colour, curl, eyes, fibre, flow,
                                         head, head_swap, labels, lids, over_cloth, painted, person, scalp, skin,
                                         strands, volume)
 from tools.characters.whole import hair
@@ -2625,6 +2635,52 @@ def hair_over_plate():
             bool((laid[0, -1, 0] < -0.09) & (laid[0, -1, 2] < -0.05)), bool(np.array_equal(laid[-1], strands[-1]))]
 
 
+def body_fitted_inside():
+    """[the shape number pulled out by the skin and held by the garment (over 0.3, well under the skin's 3), the ball
+    never through the garment itself (its least clearance may be spent: the bound is weighed, not a wall)]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
+    normals = ball.vertex_normals
+    model = trimesh.creation.icosphere(subdivisions=4, radius=1.0)
+    top = model.vertices[:, 1] > 0
+    model.vertices[:] = model.vertices * np.where(top, 0.14, 0.11)[:, None]
+    labels = np.where(model.vertices[model.faces].mean(1)[:, 1] > 0, 1, 2)
+    reference = body.Reference(model, labels, np.array(["head and neck", "hoodie"]), count=20000)
+    numbers, points, _ = body.shape_fitted(ball.vertices, (normals * 0.01)[None], ball.faces,
+                                           np.ones((len(ball.vertices), 1)), ["Hips"], np.eye(4)[None], reference)
+    depth, _ = body.outside(reference, points)
+    return [bool(0.3 < numbers[0] < 1.5), bool(depth.max() - body.LEAST_CLEAR <= 0.0)]
+
+
+def head_welded():
+    """[the head's edge on the neck (its farthest off, under a millimetre), its weights the neck's there, the Head
+    alone at the chin]."""
+    neck = trimesh.creation.cylinder(radius=0.05, height=0.2, sections=48)
+    neck.vertices[:, [1, 2]] = neck.vertices[:, [2, 1]]
+    neck = trimesh.Trimesh(neck.vertices, neck.faces[:, ::-1])
+    rise = np.clip((neck.vertices[:, 1] + 0.1) / 0.2, 0.0, 1.0)
+    weights = np.c_[1.0 - rise, rise, np.zeros(len(rise))]  # Chest, Neck1, Head
+    ring = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    levels = np.linspace(0.0, 0.08, 9)
+    head_points = np.array([[0.06 * np.sin(turn), level, 0.06 * np.cos(turn)] for level in levels for turn in ring])
+    faces = []
+    for row in range(len(levels) - 1):
+        for column in range(64):
+            a, b = row * 64 + column, row * 64 + (column + 1) % 64
+            faces += [[a, b, a + 64], [b, b + 64, a + 64]]
+    faces = np.array(faces)
+    edge = np.arange(64)
+    laid, laid_on = body.eased_onto(head_points, faces, edge, neck)
+    _, gaps, _ = trimesh.proximity.closest_point(neck, laid[edge])
+    places, _, triangles = trimesh.proximity.closest_point(neck, laid[edge])
+    edge_weights = body.barycentric_weights(neck, weights, places, triangles)
+    wanted = np.interp(laid[edge, 1], [-0.1, 0.1], [0.0, 1.0])
+    _, nearest = cKDTree(laid[edge]).query(laid)
+    heights = laid[:, 1] - laid[edge][nearest, 1]
+    head_weights = body.head_weights(edge_weights[nearest], heights, 0.05, 2)
+    return [bool(laid_on.all() and gaps.max() < 0.001), bool(np.allclose(edge_weights[:, 1], wanted, atol=0.01)),
+            bool(np.allclose(head_weights[heights >= 0.05], [0.0, 0.0, 1.0]))]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -2804,6 +2860,9 @@ def hair_over_plate():
      [True, True, [0.0, 0.5, 1.0, 1.0, 0.5, 0.0], [True, False, False, True], [0.4, 0.0], [True, True]]),
     ("strands hanging through a garment lie on and over it on their roots' side, their steps kept, the rest untouched",
      hair_over_plate, [5, True, True, True, True]),
+    ("the body is fitted to the skin and stays inside every garment", body_fitted_inside, [True, True]),
+    ("the head's edge is welded to the neck with the neck's own weights, the Head alone at the chin", head_welded,
+     [True, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case
