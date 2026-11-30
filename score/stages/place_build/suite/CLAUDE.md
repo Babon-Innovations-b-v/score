@@ -13,6 +13,9 @@ refuses a folder whose suite.json is missing, failing or of another scene (`scen
 - **No marks exempt a walking fault**: drop edges, ridges and floor outside the plan honour no `score:lattice`,
   `score:ways` or role; a new exemption needs the owner's yes on #243, with the fault it was proven right on.
 - A fault is told by the object it stands on (`owners`), a neighbour's (`--among`) left to its own suite.
-- `plan row` reads `score:plan_row` (the relation step's); by name only until every step writes it.
+- `plan row` reads `score:plan_row` (the relation step's); by name only until every step writes it. `relation`
+  fails a piece set by hand (`put`) rather than placed by a relation (the plan's own roles, walls and dressings aside).
+- **Where no one may go is one definition** (plan_fit.keep_out): `outside the plan` judges by the same boxes the plan's
+  take-in (and each `join`) writes as place.json `keep_out`, which the game's suite 2 (`no_go`) reads.
 - Test: `test_a_place_passes_suite_one_only_with_every_check_run_and_clean.py` (one function, a row a check; small
   laid places, no Blender, no library).

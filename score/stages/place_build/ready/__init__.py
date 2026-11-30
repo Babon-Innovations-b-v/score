@@ -664,10 +664,13 @@ def lowest_points(mesh, count=FOOT):
 def gaps_down(laid, name, points, only=None, start=RAY_START):
     """How far each point stands over the surface straight under it, not its own (inf where none is), and whose
     surface that is (-1 where none); `only`, a list of objects, limits what counts; the rays start `start` over the
-    points."""
+    points. Its own faces are never cast against: embree's every-hit cast steps past a hit before it looks again, so
+    the support's top under its own base, at the same height, was lost (a cup laid on a box read floating over the
+    ground under the box)."""
     origins = points + [0.0, start, 0.0]
-    _, rays, owners, along = laid.hits(origins, np.tile([0.0, -1.0, 0.0], (len(origins), 1)), among=only)
-    allowed = owners != laid.number[name] if only is None else np.isin(owners, [laid.number[other] for other in only])
+    among = [other for other in laid.names if other != name] if only is None else only
+    _, rays, owners, along = laid.hits(origins, np.tile([0.0, -1.0, 0.0], (len(origins), 1)), among=among)
+    allowed = np.isin(owners, [laid.number[other] for other in among])
     gaps, under = np.full(len(points), np.inf), np.full(len(points), -1)
     order = np.argsort(along[allowed])[::-1]  # the nearest last, so it is the one kept
     picked_rays = rays[allowed][order]

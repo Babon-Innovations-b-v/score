@@ -3,6 +3,8 @@ floor, a plan item nothing stands in, one where only made blocks stand, a librar
 item, a dressing row of the plan's walls with nothing dressed as it; a place laid as planned is told nothing. The plan
 taken in gives an eye-height view from each person spot and doorway, rendered at 1920 wide when no view is asked; a
 wall's dressing runs edge to edge along its wall, backs on its face, turned into the room and clear of its doorway.
+Where no one may go (keep_out, written into place.json for the game's suite 2) is past the floor and its margin, but
+by a planned or joined doorway.
 
 Breaks (each applied once, seen red, reverted), in plan_fit unless named:
 - room_faults: `ratio.max() > ROOM` made `> 2 * ROOM` -> the room 1.8 times its plan passes
@@ -13,6 +15,7 @@ Breaks (each applied once, seen red, reverted), in plan_fit unless named:
 - standing_in: a structure over the room read as standing in -> the roof stands in for the missing lamp
 - scale_faults: the long side read as the short side -> the 3 m engine on a 1.2 m item passes
 - covering: the rows' names unread -> the lamp on its desk reads as the desk, too big
+- named_by: score:plan_row unread -> the lamp_table, named for the lamp row by its words, reads as the lamp, too big
 - laid_objects: `left_out` unread -> the backdrop's far block makes the room oversized
 - dress_faults: `score:dress` unread -> the dressed wall panels still read undressed
 - views: the doorway's INWARD step dropped -> its view's eye stands in the doorway, not inside it
@@ -20,6 +23,8 @@ Breaks (each applied once, seen red, reverted), in plan_fit unless named:
 - yaw_to: the front left out -> a +x front on the north wall faces along the wall, not into the room
 - render.render: plan_views unread -> a render with no views asked draws one camera
 - render.WIDTH: 768 -> the preview is too small to judge
+- keep_out: the doorways left uncarved -> the spot 0.8 m past door-1 is kept out; the joins unread -> the joined
+  doorway's reach is kept out; take not writing it -> place.json carries no keep_out
 """
 import json
 
@@ -56,8 +61,9 @@ PLANNED += [(f"person{k}", -3.9 + 0.6 * (k % 4), 1.6 + 0.6 * (k // 4), -3.6 + 0.
              "character/crowd@1", "character", None) for k in range(12)]  # the crowd on CROWD 1
 
 
-def stage_of(objects):
-    """A scene of the objects, each a box over its footprint, its address and marks as place_build lays them."""
+def stage_of(objects, rows=None):
+    """A scene of the objects, each a box over its footprint, its address and marks as place_build lays them; `rows`
+    {name: its score:plan_row} as the relation step writes it."""
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
     UsdGeom.Scope.Define(stage, "/room/Objects")
@@ -69,6 +75,8 @@ def stage_of(objects):
         for key, value in (("score:library", address), ("score:role", role), ("score:dress", dressed)):
             if value:
                 prim.GetPrim().CreateAttribute(key, Sdf.ValueTypeNames.String).Set(value)
+        if name in (rows or {}):
+            prim.GetPrim().CreateAttribute("score:plan_row", Sdf.ValueTypeNames.String).Set(rows[name])
     return stage
 
 
@@ -76,9 +84,9 @@ def role_of(prim):
     return prim.GetAttribute("score:role").Get() if prim.GetAttribute("score:role") else "prop"
 
 
-def told(objects, left_out=()):
+def told(objects, left_out=(), rows=None):
     """The faults of the objects against PLAN, as (fault, what) pairs; `left_out` the place's backdrop."""
-    found = plan_fit.faults(stage_of(objects), "room", PLAN, role_of, left_out=left_out)
+    found = plan_fit.faults(stage_of(objects, rows), "room", PLAN, role_of, left_out=left_out)
     return sorted((fault["fault"], fault.get("item") or fault.get("row") or "") for fault in found)
 
 
@@ -119,6 +127,11 @@ CASES = [
      [("missing", "LAMP 1")]),
     ("a lamp on a desk reads as the lamp, never the desk under it",
      lambda tmp: told(PLANNED + [("desk", 2.6, 1.6, 4.0, 2.7, "model/desk@1", None, None)]), []),
+    ("a lamp its plan row ties to the lamp reads as it, never a lamp_table its own row ties elsewhere",
+     lambda tmp: told([("light_7", *each[1:]) if each[0] == "lamp" else each for each in PLANNED]
+                      + [("lamp_table", 2.6, 1.6, 4.0, 2.7, "model/lamp_table@1", None, None)],
+                      rows={"light_7": "lamp", "lamp_table": "desk"}),
+     []),
     ("the backdrop's far block is none of the room",
      lambda tmp: told(PLANNED + [("far_block", 20.0, -4.0, 30.0, 4.0, None, "structure", None)], {"far_block"}), []),
     ("a lone person stands in for no lamp",
@@ -142,6 +155,15 @@ CASES = [
     ("panels along the north wall, edge to edge, backs on its face, the doorway clear",
      lambda tmp: plan_fit.wall_spots(PLAN, "N", (1.0, 0.1), None, -4.0),
      [[x, -3.95] for x in (-4.5, -3.5, -2.5, -1.5, 1.5, 2.5, 3.5, 4.5)]),
+    ("keep-out: the floor, its margin and its doorway's reach are open; past them, or a join not given, kept out",
+     lambda tmp: plan_fit.kept_out([(0.0, 0.0, 0.0), (5.3, 1.0, 0.0), (8.0, 0.0, 0.0), (0.0, 0.0, -4.8),
+                                    (0.0, 0.0, -6.0), (3.0, 0.0, -4.8), (5.8, 0.0, 0.0)],
+                                   plan_fit.keep_out(PLAN)).tolist(), [False, False, True, False, True, True, True]),
+    ("keep-out: a joined doorway's reach is open",
+     lambda tmp: plan_fit.kept_out([(5.8, 0.0, 0.0)], plan_fit.keep_out(PLAN, {"j": {"middle": [5.0, 0.0, 0.0]}}))
+     .tolist(), [False]),
+    ("the plan taken in writes its keep-out into place.json",
+     lambda tmp: taken(tmp)["keep_out"] == plan_fit.keep_out(PLAN), True),
     ("grates tiled over the floor", lambda tmp: len(plan_fit.floor_spots(PLAN, (2.0, 2.0), None)), 20),
     ("a +z front on the north wall faces into the room", lambda tmp: plan_fit.yaw_to((0.0, 1.0), (0.0, 1.0)), 0.0),
     ("a +x front on the north wall turns a quarter", lambda tmp: plan_fit.yaw_to((1.0, 0.0), (0.0, 1.0)), 270.0),

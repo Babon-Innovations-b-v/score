@@ -35,7 +35,7 @@ import numpy as np
 from pxr import Gf, Sdf, Usd, UsdGeom
 
 from score.stages import place_build
-from score.stages.place_build import ready
+from score.stages.place_build import plan_fit, ready
 from score.stages.scene_record import plan
 
 LEVEL = 0.03  # metres two joined doorways' sills may stand apart in height
@@ -109,6 +109,9 @@ def join(folder, doorway, to, inward=None):
                 "inward": np.round(leaf["through"] * side, 6).tolist(), "wide": leaf["wide"], "sill": leaf["sill"],
                 "head": leaf["head"], "from": f"the door leaf {doorway}"}
     record.setdefault("joins", {})[doorway] = {**spot, "to": to}
+    planned = plan_fit.plan_of(folder)
+    if planned is not None:
+        record["keep_out"] = plan_fit.keep_out(planned, record["joins"])  # a join's doorway opens a way out of it
     place_build.write_record(folder, record)
     return {"joins": record["joins"]}
 

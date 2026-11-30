@@ -5,20 +5,23 @@ is not; a platform 1.5 m up with open edges is a drop edge, the same with rails 
 plan's floor is outside the plan, none inside a plan covering it; two door leaves side by side in one doorway are a
 doubled door, one leaf is not; a frame held on one corner post stands on under FOOTPRINT of its foot, one on four
 corner posts does not; a crate the plan's rows name traces, and so does a keg its score:plan_row ties to the crate
-row, while a barrel none names and a lamp whose score:plan_row is none of the plan's do not. The whole suite on a place with no plan, no library and no settle runs every check, fails
-on each and never passes; take-in refuses no script, no suite, a failing suite and a suite of an older scene, and lets
-a passing suite of the scene as it is through.
+row, while a barrel none names and a lamp whose score:plan_row is none of the plan's do not; a crate set by hand fails
+`relation`, a keg placed on it by relation and the plan's wall do not. The whole suite on a place with no plan, no
+library and no settle runs every check, fails on each and never passes; take-in refuses no script, no suite, a failing
+suite and a suite of an older scene, and lets a passing suite of the scene as it is through.
 
 Breaks that turn this red (each applied once, seen red, reverted):
 - ready.PLAYER_STEP taken as 0.5 -> the 0.45 m ridge passes
 - suite.drop_edges: `fall > DROP` made `fall > 2.0` -> the platform's 1.5 m open edge passes
 - suite.drop_edges: the neighbour's highest surface taken as its lowest -> the railed platform is told
-- suite.outside_plan: PLAN_MARGIN taken as 100 -> the floor past the plan passes
+- plan_fit.keep_out: PLAN_MARGIN taken as 100 -> the floor past the plan passes
 - suite.doubled_doors: `edges <= DOUBLED` made `edges <= -1` -> the doubled leaves pass
 - suite.footprint_faults: FOOTPRINT taken as 0 -> the frame held on one post passes
 - suite.plan_row_failures: score:plan_row unread -> the keg, read by name, traces to no row
 - suite.suite: the plan's absence not told -> the whole suite's `plan` failure is missing
 - suite.settle_failures: returning [] -> the suite with no settle run has no `settle` failure
+- suite.hand_laid_failures: score:relation unread -> the keg placed on the crate reads set by hand; the role
+  exception left out -> the plan's wall reads set by hand
 - suite.take_in_refused: the scene_sha compare left out -> the older suite lets take-in through
 """
 import json
@@ -91,6 +94,9 @@ SCENES = {
              ("barrel", (0.5, 0.5, 0.5), (2.0, 0.0, 1.0), None, None),
              ("lamp", (0.3, 0.3, 0.3), (3.0, 0.0, 1.0), None, "lamp_row"),
              ("keg", (0.3, 0.3, 0.3), (4.0, 0.0, 1.0), None, "crate")],
+    "placed": [("crate_1", (0.5, 0.5, 0.5), (1.0, 0.0, 1.0), None, None),
+               ("keg", (0.3, 0.3, 0.3), (1.1, 0.5, 1.1), None, None),
+               ("wall", (0.2, 2.0, 4.0), (5.0, 0.0, -2.0), "structure", None)],
 }
 ROWS_PLAN = {"items": [{"name": "crates", "kind": "item", "rows": ["crate"], "box": [0.5, 0.5, 1.5, 1.5]}],
              "walls": []}
@@ -106,6 +112,10 @@ def judged(folder, scene, plan):
     laid = ready.Place(stage, place)
     if scene == "rows":
         return suite.plan_row_failures(stage, place, plan, set())
+    if scene == "placed":  # the keg placed on the crate by relation, the crate set by hand, the wall the plan's
+        stage.GetPrimAtPath(f"/{place}/Objects/keg").CreateAttribute("score:relation", Sdf.ValueTypeNames.String) \
+            .Set("on crate_1")
+        return suite.hand_laid_failures(stage, place, set())
     return suite.floor_failures(laid, plan, {}, set()) + suite.doubled_doors(laid) + suite.footprint_faults(laid)
 
 
@@ -146,6 +156,7 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "doubled door", "footp
     ("frame on one posts", OPEN, [("footprint", "frame")]),
     ("frame on four posts", OPEN, []),
     ("rows", ROWS_PLAN, [("plan row", "barrel"), ("plan row", "lamp")]),
+    ("placed", None, [("relation", "crate_1")]),
     ("whole", None, None),
 ], ids=lambda value: value if isinstance(value, str) else None)
 def test_a_place_passes_suite_one_only_with_every_check_run_and_clean(tmp_path, monkeypatch, scene, plan, expected):
@@ -161,4 +172,4 @@ def test_a_place_passes_suite_one_only_with_every_check_run_and_clean(tmp_path, 
             and "another scene" in answers[3], answers
         return
     folder = laid_place(tmp_path, SCENES[scene])
-    assert told(judged(folder, scene, plan), FLOOR_CHECKS + ("plan row",)) == expected
+    assert told(judged(folder, scene, plan), FLOOR_CHECKS + ("plan row", "relation")) == expected

@@ -99,6 +99,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   refused batch's put box stands in the scene, its model's files in assets, place.json reads outside
 - script.build: its folder kept after a refused step, or the script not copied in -> the broken version's folder
   stands half built, the first one holds no script.json
+- script.kept: the script copied as given -> the version's script names drawn/concept.png, which it does not hold
 - script.build: a folder holding anything built over -> the second build into the first folder is not refused
 - measure.coverage: `shape & silhouette` made `shape` -> the uncovered object reads covered
 - relief.graded_axis: FAR_GROWTH left off (every post 1 m) -> the far posts are not wider than the near ones
@@ -451,6 +452,7 @@ import json
 import math
 import os
 import pathlib
+import shutil
 
 import trimesh
 
@@ -1278,6 +1280,16 @@ def scripted(tmp_path):
     assert len(scenes) == 1 and built[0]["steps"] == 2 and crate["at"] == [1.0, 0.0, 0.5], (built, crate)
     assert (tmp_path / "first" / "script.json").read_bytes() == (here / "script.json").read_bytes()
     assert (tmp_path / "first" / "plan.json").is_file()
+    (here / "drawn").mkdir()  # a concept and plan named by path elsewhere: the kept script names the version's own
+    for name in ("concept.png", "plan.json"):
+        shutil.copyfile(here / name, here / "drawn" / name)
+    (here / "moved.json").write_text(json.dumps({"place": "built", "concept": "drawn/concept.png",
+                                                 "plan": "drawn/plan.json", "steps": steps}))
+    script.build(here / "moved.json", tmp_path / "moved")
+    kept = json.loads((tmp_path / "moved" / "script.json").read_text())
+    script.build(tmp_path / "moved" / "script.json", tmp_path / "again")
+    assert (kept["concept"], kept["plan"]) == ("concept.png", "plan.json"), kept
+    assert (tmp_path / "again" / "scene.usda").read_bytes() == (tmp_path / "moved" / "scene.usda").read_bytes()
     (here / "broken.json").write_text(json.dumps({"place": "built", "concept": "concept.png", "plan": "plan.json",
                                                   "steps": steps + [{"step": "put", "name": "missing",
                                                                      "address": "kit/plan_only"}]}))

@@ -94,6 +94,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.walkers_floor: `carried` left empty -> the knob on the open hatch's leaf blocks its doorway; every mount
   carried -> the knob mounted on the hull's wall no longer blocks it
 - ready.placed_on: the gap left unsubtracted -> the monitor floats over the desk
+- ready.gaps_down: its own faces cast against -> the cup whose base is its block's top reads floating over the ground
 - ready.check: the no-collision list left empty -> the decal passes
 - settle_mujoco.settled: the steps left out -> the tipping box reads stable
 - ready.held_by: the desk whose box holds the pad left out of the pad's statics -> the pad falls through it, unstable
@@ -1012,6 +1013,12 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     assert abs(half[1] - 1.0) < 1e-3 and axes[1][1] > 0.99, (axes, half)  # 2 m tall, standing
     assert abs(plaque["at"][1] - (0.4 + 1.0 + 0.1)) < 0.03, plaque  # over the deck, not the ground under it
     assert abs(monitor["at"][1] - (0.75 + 0.175)) < 0.01, monitor  # its bottom on the desk's top
+    stage, place = place_build.opened(folder)  # a cup resting 1e-7 m over its block's top, far off the rest
+    block = box(stage, place, "block", (2.0, 1.0, 2.0), (30.0, 0.0, 30.0))
+    cup = box(stage, place, "cup", (0.25, 0.25, 0.25), (30.9, 1.0 + 1e-7, 30.9))
+    assert ready.support_faults(ready.Place(stage, place), "cup") == []  # never read floating over the ground under it
+    stage.RemovePrim(block.GetPath())
+    stage.RemovePrim(cup.GetPath())
     assert abs(panel["at"][2] - (0.1 + 0.025)) < 0.01 and abs(panel["at"][1] - 1.4) < 0.03, panel
     walk, metres = ready.route(folder, [(4.25, 0.0, 0.7), (4.25, 0.0, 2.6)])
     walk = np.asarray(walk)

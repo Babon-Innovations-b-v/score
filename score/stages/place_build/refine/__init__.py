@@ -19,6 +19,8 @@ finish checks find no more faults than before, else the scene is put back as it 
 - **The hard stop**: a preset's round limit; a plateau (the score not rising PLATEAU rounds running, the owner's rule
   of 2026-11-25); the top score; an object with nothing left to change. Never a paid step: every round runs with
   SCORE_FREE_ONLY=1 and SCORE_CLOUD=local (2099 has no money: this PC's card only).
+- **A kept change is written into the version's script.json** (when the folder holds one): a remake's address on
+  the step that lays the object, a refinish as its step, so the script still builds the scene (#250).
 - **Every round is recorded** in <folder>/refine.json: {"objects": {name: [{"round", "change", "what", "score",
   "faults", "kept", "why"}]}, "runs": [{"target", "preset", "stopped"}]}; a later run carries on from it.
 """
@@ -151,9 +153,34 @@ def one_round(folder, name, preset, tools, rounds, views, close_up, material):
     kept = score > best["score"] and len(now) <= best["faults"]
     if not kept:
         restored(folder, saved)
+    else:
+        scripted(folder, name, change, what)
     why = reason or ("faults fell" if kept else "no fewer faults")
     return {"round": number, "change": change, "what": what, "score": score, "faults": len(now), "kept": kept,
             "why": why}
+
+
+def scripted(folder, name, change, what):
+    """A kept change written into the version's script.json, when the folder holds one (#250: a version is its script,
+    built again from empty), so the script still builds the scene: a remake's new address on the step that lays the
+    object (its relation kept; an earlier refinish of the old model dropped), else its own `put`; a refinish its
+    step."""
+    from score.stages.place_build import script
+    path = pathlib.Path(folder) / script.SCRIPT
+    if not path.is_file():
+        return
+    read = json.loads(path.read_text())
+    steps = read["steps"]
+    if change == "refinish":
+        steps.append({"step": "refinish", "name": name})
+    else:
+        steps[:] = [step for step in steps if step != {"step": "refinish", "name": name}]
+        laying = [step for step in steps if step.get("name") == name and "address" in step]
+        for step in laying:
+            step["address"] = what["address"]
+        if not laying:
+            steps.append(what["step"])
+    path.write_text(json.dumps(read, indent=1) + "\n")
 
 
 def object_rounds(folder, name, preset, tools, record, limit, close_up=None, material=None):
@@ -313,14 +340,15 @@ def remade(folder, name, number, close_up, material):
     seed = generate.seeds_for(number)[0]
     if record:
         answer = maker.make(folder, f"{name}_r{number}", source, material, like=address, seed=seed)
-        place_build.put(folder, name, answer["address"], at, turn, scale)
+        step = {"step": "put", "name": name, "address": answer["address"], "at": at, "turn": turn, "scale": scale}
     else:
         low, high = box
         size = [high[0] - low[0], high[2] - low[2], high[1] - low[1]]  # wide, deep, tall
         answer = maker.make(folder, f"{name}_r{number}", source, material, size=size, seed=seed)
-        place_build.put(folder, name, answer["address"], [(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2],
-                        rest=True)
-    return {"address": answer["address"], "seed": seed, "source": source}
+        step = {"step": "put", "name": name, "address": answer["address"],
+                "at": [(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2], "rest": True}
+    place_build.put(folder, **{key: value for key, value in step.items() if key != "step"})
+    return {"address": answer["address"], "seed": seed, "source": source, "step": step}
 
 
 def close_up_of(folder, name, close_up):

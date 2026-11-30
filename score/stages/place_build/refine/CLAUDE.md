@@ -13,5 +13,7 @@ quality wanted): a bounded loop that brings one laid object, or a place's most f
   score), its views rendered through the card queue. Run a real refinement detached (tools/cloud/detached.py).
 - **A remake takes a new seed** (generate.seeds_for(round)[0]) and a new entry `<object>_r<round>`, so a round put
   back leaves the model it replaced untouched in the library and the place's assets.
+- **A kept change goes into the version's script.json** (`scripted`: a remake's address on the step laying the
+  object, a refinish as its own step), so the script still builds what refine kept; rebuild from it before the suite.
 - **The judge's views are fixed** once per object (refine.json `views`), so rounds are compared on the same cameras.
 - Test: `test_a_refinement_keeps_only_a_rising_score_and_always_stops.py` (stub tools over a scene file).

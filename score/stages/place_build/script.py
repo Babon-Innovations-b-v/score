@@ -6,8 +6,10 @@ editing the script and building it again from an empty folder, never by fix roun
 
 `build(script, out)` starts `out` (empty or absent) from the concept, takes the plan in, runs every step in order as
 one batch (all or nothing: a refused step stops the build, naming its number and why, and `out` is removed), and
-copies the script in. A path in the script, its steps' too, is read from the script's own folder; an address is a
-library entry (`concept/<id>@<version>`'s picture, a place entry's plan.json). The same script builds the same scene.
+copies the script in, a concept or plan it named by path pointed at the version's own concept.png and plan.json, so
+the version (its folder, or its library entry, which keeps both) builds again from its own script. A path in the
+script, its steps' too, is read from the script's own folder; an address is a library entry
+(`concept/<id>@<version>`'s picture, a place entry's plan.json). The same script builds the same scene.
 """
 import contextlib
 import json
@@ -54,6 +56,17 @@ def source_file(here, field, given):
     return pathlib.Path(found)
 
 
+def kept(script, read, out):
+    """The script copied into the version `out`, a concept or plan it named by path pointed at the version's own copy
+    (concept.png, plan.json), so the version, in its folder or as its library entry, builds again from itself."""
+    own = {field: ENTRY_FILES[field] for field in ENTRY_FILES
+           if (script.parent / read[field]).is_file() and read[field] != ENTRY_FILES[field]}
+    if not own:
+        shutil.copyfile(script, out / SCRIPT)
+        return
+    (out / SCRIPT).write_text(json.dumps({**read, **own}, indent=1) + "\n")
+
+
 def build(script, out):
     """The place version `script` describes built from empty in `out` (empty or absent); {place, folder, steps}.
     Refused when `out` holds anything, or naming the step that refused, `out` then removed."""
@@ -74,5 +87,5 @@ def build(script, out):
     except BaseException:
         shutil.rmtree(out, ignore_errors=True)
         raise
-    shutil.copyfile(script, out / SCRIPT)
+    kept(script, read, out)
     return {"place": read["place"], "folder": str(out), "steps": len(read["steps"])}

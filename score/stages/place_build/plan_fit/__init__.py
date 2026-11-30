@@ -4,7 +4,8 @@ its views, its walls dressed from the library, and every way the laid place stra
 bigger than its plan, a block standing where the plan names a library thing, parts at the wrong scale, bare walls where
 the plan's walls carry panels, pipes or grates, and a preview of one camera.
 
-    take(folder, source) -> {"plan", "views"}      <folder>/plan.json, its views written as place.json views
+    take(folder, source) -> {"plan", "views"}      <folder>/plan.json, its views and keep_out written in place.json
+    keep_out(plan, joins) -> [{name, min, max}]   where no one may go: past the plan's floor, but by its doorways
     views(plan) -> {name: {eye, aim, fov}}         an eye-height view from each person spot and each doorway
     dress(folder, name, address, row, side, ...)   copies of a library piece along one plan wall or over the floor
     faults(stage, place, plan, role_of, outside)   [{"fault", ...}] where the laid place strays from its plan
@@ -55,6 +56,9 @@ SIDES = {"N": (2, 0, (0.0, 0.0, 1.0)), "S": (2, 1, (0.0, 0.0, -1.0)), "W": (0, 0
          "E": (0, 1, (-1.0, 0.0, 0.0))}
 FLOOR = "floor"  # dress's side for the floor: copies tiled over the plan's floor
 FRONTS = {"+x": (1.0, 0.0), "-x": (-1.0, 0.0), "+z": (0.0, 1.0), "-z": (0.0, -1.0)}  # a piece's front, (x, z)
+PLAN_MARGIN = 0.5  # metres past the plan's floor the walked floor may reach (a sill, a reveal)
+DOORWAY_REACH = 2.0  # metres past a planned or joined doorway the walked floor may reach (area.INSIDE: a hall stub)
+FAR = 1000.0  # metres a keep-out box reaches out from the plan's floor, and up and down
 
 
 def plan_of(folder):
@@ -78,8 +82,46 @@ def take(folder, source):
     kept = {name: view for name, view in record.get("views", {}).items() if not name.startswith(VIEW_PREFIX)}
     record["views"] = {**kept, **views(plan)}
     record["plan"] = str(source)
+    record["keep_out"] = keep_out(plan, record.get("joins"))
     place_build.write_record(folder, record)
     return {"plan": str(target), "views": sorted(views(plan))}
+
+
+def keep_out(plan, joins=None):
+    """Where no one may go, as place.json `keep_out` boxes the game's suite 2 reads ([{name, min, max}], the place's
+    frame): everything past the plan's floor (PLAN_MARGIN round it), but a square DOORWAY_REACH across round each
+    planned and joined doorway (inside the reach suite 1's `outside the plan` lets the walked floor go)."""
+    (x0, z0), (x1, z1) = np.asarray(plan["floor"], float) + [[-PLAN_MARGIN] * 2, [PLAN_MARGIN] * 2]
+    boxes = {"west": (-FAR, -FAR, x0, FAR), "east": (x1, -FAR, FAR, FAR), "north": (x0, -FAR, x1, z0),
+             "south": (x0, z1, x1, FAR)}
+    pieces = list(boxes.items())
+    half = DOORWAY_REACH / math.sqrt(2.0)
+    for doorway in list(plan.get("doorways") or []) + list((joins or {}).values()):
+        x, _, z = doorway["middle"]
+        pieces = [(name, piece) for name, box in pieces for piece in carved(box, (x - half, z - half, x + half,
+                                                                                   z + half))]
+    return [{"name": f"outside the plan ({name} {number})", "min": [box[0], -FAR, box[1]], "max": [box[2], FAR, box[3]]}
+            for number, (name, box) in enumerate(pieces)]
+
+
+def carved(box, hole):
+    """The parts of the box (x0, z0, x1, z1) outside the hole (the same), each a box: those either side of it in x, and
+    those before and after it in z between them."""
+    if hole[0] >= box[2] or hole[2] <= box[0] or hole[1] >= box[3] or hole[3] <= box[1]:
+        return [box]
+    left, right = max(box[0], hole[0]), min(box[2], hole[2])
+    parts = [(box[0], box[1], left, box[3]), (right, box[1], box[2], box[3]),
+             (left, box[1], right, max(box[1], hole[1])), (left, min(box[3], hole[3]), right, box[3])]
+    return [part for part in parts if part[2] > part[0] and part[3] > part[1]]
+
+
+def kept_out(spots, boxes):
+    """Which spots (n x 3, the place's frame) stand inside a keep-out box."""
+    spots = np.asarray(spots, float).reshape(-1, 3)
+    inside = np.zeros(len(spots), bool)
+    for box in boxes:
+        inside |= np.all((spots >= box["min"]) & (spots <= box["max"]), axis=1)
+    return inside
 
 
 def middle_of(plan):
@@ -123,8 +165,9 @@ def view_at(at, height, target, level):
 # --- the faults ---------------------------------------------------------------------------------------------------
 
 def laid_objects(stage, place, role_of, left_out=()):
-    """Each laid object under Objects with a shape: {name, address, role, low, high} (its world box, metres); the
-    objects `left_out` (place.json `backdrop`: a neighbour's part of the concept, none of the place's) skipped."""
+    """Each laid object under Objects with a shape: {name, address, role, dress, row, low, high} (its world box,
+    metres; `row` its score:plan_row, written by the relation step, else None); the objects `left_out` (place.json
+    `backdrop`: a neighbour's part of the concept, none of the place's) skipped."""
     boxes = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
     found = []
     for prim in stage.GetPrimAtPath(f"/{place}/Objects").GetChildren():
@@ -135,7 +178,8 @@ def laid_objects(stage, place, role_of, left_out=()):
             continue
         address = prim.GetAttribute("score:library").Get() if prim.GetAttribute("score:library") else None
         dressed = prim.GetAttribute("score:dress").Get() if prim.GetAttribute("score:dress") else None
-        found.append({"name": prim.GetName(), "address": address, "role": role_of(prim), "dress": dressed,
+        row = prim.GetAttribute("score:plan_row").Get() if prim.GetAttribute("score:plan_row") else None
+        found.append({"name": prim.GetName(), "address": address, "role": role_of(prim), "dress": dressed, "row": row,
                       "low": np.array(box.GetMin(), dtype=float), "high": np.array(box.GetMax(), dtype=float)})
     return found
 
@@ -191,8 +235,11 @@ def standing_in(item, laid):
 
 
 def named_by(item, each):
-    """Whether a laid object is named for one of the item's rows: a word of a row in its name or address (the bowl
-    `bowl_2` for the row bowl, `basin_stand` for wash_stand)."""
+    """Whether a laid object is named for one of the item's rows: its score:plan_row one of them (or the item's own
+    name) when it carries one, else a word of a row in its name or address (the bowl `bowl_2` for the row bowl,
+    `basin_stand` for wash_stand)."""
+    if each.get("row") is not None:
+        return each["row"] in (item.get("rows") or []) or each["row"] == item["name"]
     words = {word for row in item.get("rows") or [] for word in row.lower().split("_") if len(word) > 2}
     said = re.split(r"[^a-z0-9]+", f"{each['name']} {each['address'] or ''}".lower())
     return bool(words & set(said))

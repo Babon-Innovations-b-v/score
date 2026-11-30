@@ -22,11 +22,14 @@ The checks (`ran`, CHECKS):
   fall of over DROP with nothing standing at its edge (no rail, wall or floor at or above DROP under it).
 - `ridge`: a strip of built floor (ground, structure, shell, connector) standing over the player's step and under
   RIDGE_HIGH across the walked floor, the floor beyond it back within a step (#244's 13: the pad's ridges to jump).
-- `outside the plan`: walked floor standing past the plan's floor (PLAN_MARGIN round it) and past DOORWAY_REACH of
-  every planned or joined doorway: an opening leading where walkers must not get (#244's 9 and 14).
+- `outside the plan`: walked floor standing where no one may go (plan_fit.keep_out: past the plan's floor and every
+  planned or joined doorway's reach, the boxes place.json `keep_out` gives suite 2): an opening leading where walkers
+  must not get (#244's 9 and 14).
 - `plan row`: a laid piece no row of the plan names: its `score:plan_row` (written by the relation step) naming an item
   or row of the plan; until that is written, by its name's words against the plan's rows (plan_fit.named_by), told
   as read by name. The ground, lights, people, scenery, effects and dressings (`score:dress`) are the plan's own.
+- `relation`: a laid piece set by hand (`put`, its score:relation "put" or none) rather than placed by a relation
+  (relation/, the batch step `place`); the plan's own roles, walls and dressings excepted.
 - `area joins`: a place joined to a neighbour (place.json `joins`) is judged among each joined neighbour, seated
   (`--among`), with area/'s joins check over the kept plans (`--plans`, else {home}/design/plans): a join not judged is
   a failure, so a joined leaf's far side is never left unjudged.
@@ -56,7 +59,7 @@ from score.stages.place_build.ready import reach
 SUITE = "suite.json"
 SCRIPT = "script.json"  # the version's build script (place_build build), stored with the version at take-in
 CHECKS = ("plan", "physics", "settle", "doubled door", "footprint", "drop edge", "ridge", "outside the plan",
-          "plan row", "area joins", "library", "usd")
+          "plan row", "relation", "area joins", "library", "usd")
 DROP = 1.0  # metres of fall past which an edge needs a rail (Bouwbesluit 2012, art. 2.16: a floor more than 1 m over
 # what lies beside it is guarded)
 RIDGE_HIGH = 1.0  # metres over the walked floor under which a built strip is a ridge to jump, not a wall
@@ -65,8 +68,6 @@ FOOTPRINT = 0.5  # of an object's foot it stands on at least (its held points' o
 INWARD = 0.01  # metres a foot's point is moved in before it is cast down (`inward`)
 DOUBLED = 0.15  # metres: two leaves' planes, and their edges, this near stand in one doorway
 DOUBLED_TURN = 10.0  # degrees two leaves in one doorway may turn off facing the same way
-PLAN_MARGIN = 0.5  # metres past the plan's floor the walked floor may reach (a sill, a reveal)
-DOORWAY_REACH = 2.0  # metres past a planned or joined doorway the walked floor may reach (area.INSIDE: a hall stub)
 OWNED = 0.1  # metres down from a fault's spot (5 cm over its floor) its floor's owner is looked for
 SHOWN = 6  # spots shown a fault (the rest counted)
 PLAN_OWN = ("ground", "light", "character", "scenery", "effect")  # roles that are the plan's floor, light or cast
@@ -327,19 +328,12 @@ def ridges(floor, walked_spans):
 
 
 def outside_plan(floor, reached, plan, joins):
-    """Spots of the walked floor past the plan's floor (PLAN_MARGIN round it) and DOORWAY_REACH of every planned and
-    joined doorway: (x, y, z)."""
+    """Spots of the walked floor where no one may go (plan_fit.keep_out, the same boxes the game's suite 2 reads): past
+    the plan's floor and every planned and joined doorway's reach; (x, y, z)."""
     grid, span_cells, span_heights, _, _ = floor
     middles = grid.middles()[span_cells[reached]]
-    heights = span_heights[reached]
-    (x0, z0), (x1, z1) = np.asarray(plan["floor"], float)
-    inside = (middles[:, 0] >= x0 - PLAN_MARGIN) & (middles[:, 0] <= x1 + PLAN_MARGIN) \
-        & (middles[:, 1] >= z0 - PLAN_MARGIN) & (middles[:, 1] <= z1 + PLAN_MARGIN)
-    doorways = [doorway["middle"] for doorway in plan.get("doorways") or []] \
-        + [joined["middle"] for joined in (joins or {}).values()]
-    for middle in doorways:
-        inside |= np.hypot(middles[:, 0] - middle[0], middles[:, 1] - middle[2]) <= DOORWAY_REACH
-    return np.column_stack([middles[~inside, 0], heights[~inside], middles[~inside, 1]])
+    spots = np.column_stack([middles[:, 0], span_heights[reached], middles[:, 1]])
+    return spots[plan_fit.kept_out(spots, plan_fit.keep_out(plan, joins))]
 
 
 def owners(laid, spots):
@@ -414,8 +408,7 @@ def plan_row_failures(stage, place, plan, backdrop):
     for each in plan_fit.laid_objects(stage, place, ready.role_of, backdrop):
         if each["role"] in PLAN_OWN or each["dress"]:
             continue
-        prim = stage.GetPrimAtPath(f"/{place}/Objects/{each['name']}")
-        row = ready.text_of(prim, "score:plan_row")
+        row = each["row"]
         if row is not None:
             if row not in names:
                 found.append(failure("plan row", each["name"], f"its plan row {row} is none of the plan's"))
@@ -484,6 +477,21 @@ def usd_failures(folder):
             if group["severity"] == "error"]
 
 
+def hand_laid_failures(stage, place, backdrop):
+    """Each laid piece set by hand, not placed by a relation (the owner's decision, PRD #243: pieces placed by
+    relations from the plan, never raw coordinates): its `score:relation` "put" or none. The plan's own roles
+    (PLAN_OWN), its walls (structure, shell, connector) and dressings are laid by their own steps."""
+    found = []
+    for each in plan_fit.laid_objects(stage, place, ready.role_of, backdrop):
+        if each["role"] in PLAN_OWN + ("structure", "shell", "connector") or each["dress"]:
+            continue
+        relation = ready.text_of(stage.GetPrimAtPath(f"/{place}/Objects/{each['name']}"), "score:relation")
+        if relation in (None, "put"):
+            found.append(failure("relation", each["name"], "set by hand at raw coordinates, not placed by a relation "
+                                 "(the batch step `place`)"))
+    return found
+
+
 # --- the suite and the take-in ------------------------------------------------------------------------------------
 
 def suite(folder, neighbours=None, plans=None):
@@ -504,11 +512,13 @@ def suite(folder, neighbours=None, plans=None):
     found += [item for item in doubled_doors(laid) + footprint_faults(laid) if item["object"] not in lent]
     if plan is not None:
         found += floor_failures(laid, plan, ready.unseated_joins(record.get("joins"), neighbours), lent)
-        own_stage, own_place = place_build.opened(folder)
+    own_stage, own_place = place_build.opened(folder)
+    if plan is not None:
         found += plan_row_failures(own_stage, own_place, plan, set(record.get("backdrop") or []))
     else:
         found += [failure(check, None, "no plan: nothing to judge it by")
                   for check in ("drop edge", "ridge", "outside the plan", "plan row")]
+    found += hand_laid_failures(own_stage, own_place, set(record.get("backdrop") or []))
     found += area_failures(folder, record, neighbours, plans) + library_failures(folder) + usd_failures(folder)
     written = {"place": record.get("place"), "pass": not found, "failures": found, "ran": list(CHECKS),
                "scene_sha": sha, "among": sorted(neighbours or {})}
