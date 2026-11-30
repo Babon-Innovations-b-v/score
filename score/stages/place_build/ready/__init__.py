@@ -108,6 +108,8 @@ PLAYER_HEIGHT = 1.8  # metres of room the game's player needs over its floor (20
 PLAYER_RADIUS = 0.3  # metres: the game's player capsule's radius (walker.tscn)
 BALANCE = resting.BALANCE
 RAY_START = 0.1  # rays down start this far over each point, so a point bedded a little still finds its support's top
+SEAM_REACH = 0.05  # metres round a middle a floor is read at when none is under it: two blocks' chamfers
+# (dome_shell.BEVEL, 2 cm each) and the gap between them
 FOOT = 300  # how many of an object's lowest points look down for its support
 BASE_ANGLE = 30.0  # degrees off straight down a face of an object's hull may look and still be its base (`base_of`)
 BASE_SHARE = 0.3  # of its foot's box an object's base covers at least, else it has none (a round bottom)
@@ -2461,24 +2463,37 @@ def floor_under(laid, name, wall):
     the wall it is mounted on and what is mounted on that wall left out: a cornice band or a sill ledge is no floor),
     else 0: the highest face straight under it that looks up (leaning less than reach.MAX_SLOPE, as the walkers' floor
     is read), so a wall's leaning face under a piece laid at its target's middle is no floor (#250: the capsule's hull,
-    leaning in over the fire extinguisher's start, read as its floor at 1.1 m)."""
+    leaning in over the fire extinguisher's start, read as its floor at 1.1 m). A middle over a seam between two blocks
+    (on their chamfers, no face there looks up) reads the highest level top within SEAM_REACH round it (#243: the
+    street's shutters started 2 mm onto a pavement tile's chamfer read the road's 0 under the 0.2 m pavement)."""
     mesh = laid.meshes[name]
     middle = mesh.bounds.mean(axis=0)
-    origin = np.array([[middle[0], mesh.bounds[0][1] + RAY_START, middle[2]]])
-    down = np.array([[0.0, -1.0, 0.0]])
+    ring = [(0.0, 0.0)] + [(SEAM_REACH * np.cos(angle), SEAM_REACH * np.sin(angle))
+                           for angle in np.radians(np.arange(0.0, 360.0, 45.0))]
+    origin = np.array([[middle[0] + along_x, mesh.bounds[0][1] + RAY_START, middle[2] + along_z]
+                       for along_x, along_z in ring])
+    down = np.tile([0.0, -1.0, 0.0], (len(origin), 1))
     among = [laid.number[other] for other in laid.with_role("ground", "shell", "connector", "structure")
              if other not in (wall, name) and text_of(laid.prims[other], "score:support") != f"wall:{wall}"]
     # a blocks-built deck is a structure (#154: airlock@2's 0.42 m); never the piece's own faces (a lamp the library
     # calls a structure read its own top as floor)
-    tops = []
+    level_tops, ring_tops, steep_tops = [], [], []
     for triangles, _ in laid.parts_in(*ray_box(origin, down), among=among):
-        where, _, faces = cast(triangles, origin, down)
+        where, rays, faces = cast(triangles, origin, down)
         normals = np.cross(triangles[faces, 1] - triangles[faces, 0], triangles[faces, 2] - triangles[faces, 0])
         # looks up: a face that looks down (an overhang's or a bay's underside over a piece started inside it) is no
         # floor (#243: the street's shutters, started inside bld_l1_bays, read its underside at 4.2 m as their floor)
         level = normals[:, 1] >= np.linalg.norm(normals, axis=1) * np.cos(np.radians(reach.MAX_SLOPE))
-        tops += where[level, 1].tolist()
-    return max(tops) if tops else 0.0
+        level_tops += where[level & (rays == 0), 1].tolist()
+        ring_tops += where[level & (rays > 0), 1].tolist()
+        steep_tops += where[~level & (normals[:, 1] > 0.0) & (rays == 0), 1].tolist()
+    top = max(level_tops, default=None)
+    steep = max(steep_tops, default=None)
+    if steep is not None and (top is None or steep > top):
+        # the highest face under the middle looks up but is no floor (a block's chamfer, a leaning hull): the floor is
+        # the highest level top round it reaching no more than SEAM_REACH over that face (a chamfer's top edge)
+        top = max([found for found in level_tops + ring_tops if found <= steep + SEAM_REACH], default=top)
+    return top if top is not None else 0.0
 
 
 def mount_height(laid, name, wall):

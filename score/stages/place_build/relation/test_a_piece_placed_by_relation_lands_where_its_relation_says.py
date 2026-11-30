@@ -36,6 +36,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against under an overhang: ready.floor_under taking a face that looks down (its normal's height read unsigned) ->
   the lamp started inside the overhang reads its underside as its floor and is lifted into it (#243: the street's
   shutters started inside bld_l1_bays)
+- against over a tile seam: ready.floor_under reading only straight under the piece's middle -> the lamp started 2 mm
+  onto a tile's chamfer (no face there looks up) reads the ground's 0 under the 0.2 m tiles and hangs 0.3 m up, not
+  0.5 m (#243: the street's shutters read the road under their pavement)
 - on what moved: ready.Kept not told of the stage's changes (its ObjectsChanged listener left out, or a change under
   an object not letting that object go) -> the batch's kept solid of the box still stands where it was put, 2 m up,
   so the cup placed on it after `on` moved it down onto the slab is laid at 2.2 m, not 1.2 m (a kept Place, 2026-11-30)
@@ -212,6 +215,11 @@ def under_the_overhang(folder, answers):
     return near(low[1], 0.3) and near(high[0], 3.0) and marks["score:relation"] == "against bay_wall"
 
 
+def over_the_tiles(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(low[1], 0.5) and near(high[0], 3.0) and marks["score:relation"] == "against seam_wall"
+
+
 def turned_from_wall(folder, answers):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     turn = place_build.pose_of(stage.GetPrimAtPath("/yard/Objects/lamp"))[1]
@@ -319,6 +327,12 @@ CASES = {
                                    # the lamp starts at the wall's middle height, 1.5 m: inside the bay over it
                                    place("lamp", "lamp", "against", "bay_wall", side="W", spot=[2.6, 4.5],
                                          height=0.3)], under_the_overhang),
+    "against over a tile seam": ([{"step": "put", "name": "seam_wall", "address": "kit/wall", "at": [3.1, 0, 4.5]},
+                                  {"step": "blocks", "name": "tiles", "ground": True,  # two 0.2 m tiles, 5 mm apart
+                                   "boxes": [[2.0, 0.0, 3.5, 2.5, 0.2, 5.5, "tile"],
+                                             [2.505, 0.0, 3.5, 2.995, 0.2, 5.5, "tile"]]},
+                                  place("lamp", "lamp", "against", "seam_wall", side="W", spot=[2.507, 4.5],
+                                        height=0.3)], over_the_tiles),
     "blocks against": ([{"step": "blocks", "name": "label", "boxes": [[2.98, 1.0, -0.2, 3.0, 1.1, 0.2, "plate"]],
                          "role": "mount", "support": "wall:wall", "against": "wall"}], label_against),
     "blocks off their wall": ([{"step": "blocks", "name": "label", "boxes": [[2.93, 1.0, -0.2, 2.95, 1.1, 0.2, "plate"]],
