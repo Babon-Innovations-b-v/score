@@ -47,7 +47,9 @@ settle runs as many models side by side as fit the budget, refusing when not eve
 in its area beside a neighbour holding its back wall (the doorway its door fills) and an alcove behind it is told,
 alone, its door in no wall and open; seated among that neighbour (check's `neighbours`) it is told just what the
 room built whole is (nothing; the alcove on the neighbour's floor left to the neighbour's own check), the
-neighbour's post 150 m off, past the room's sight, never lent into it, and the same room cut open in front still open; its looks are cast a batch at a time (CAST_AT_ONCE), each batch meeting what
+neighbour's post 150 m off, past the room's sight, never lent into it, its wall 300 m long within that sight lent but
+never stretching the room's own sight or walkers' grid (both what the room alone reads), and the same room cut open in
+front still open; its looks are cast a batch at a time (CAST_AT_ONCE), each batch meeting what
 all of them at once meet, the first-hit looks (rooms, walled, own_spots) keep one hit a ray a batch at a time, each
 ray's nearest of every hit, and a large cast's ray structures (embree's and its exact re-cast's) are freed when it
 is done; a cast over more faces than
@@ -181,6 +183,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.cast: its `gc.collect()` left out -> the ball's cast leaves its Trimesh (and its ray structure) alive until
   the collector runs (the square's looks held every batch's, past 12 GB); its exact re-cast's left out -> the look past the face
   lying along it leaves the exact intersector's Trimesh (and its face tree) alive (the square's covered looks)
+- ready.walked: the lent objects kept (Place.lent unread) -> the seated room's sight and walkers' grid stretch along
+  the hall's wall 300 m long (2099's stairwell among the square and street: sight 131 m, its looks past 22 GB)
 - ready.box_meets: taken as always True -> the hall's post 150 m off, past the room's sight, is lent (the flat
   among the square's 848 objects ran its check past 12 GB)
 - ready.out_of_reach: the reached box taken without GROUND_REACH round it -> the field's rocks and the near rocks read
@@ -533,7 +537,8 @@ def stairway(folder):
 def seated_rooms(folder, cut):
     """The room (its front wall left out when `cut`) without its back wall, and a neighbour place, `hall`, holding
     that wall with the doorway the room's door fills and, behind it, an alcove (a slab 0.1 m high, two side walls and a
-    roof) standing on the room's ground, and a post 150 m off; both seated in one area, turned a quarter and shifted alike. (room, hall)."""
+    roof) standing on the room's ground, a post 150 m off, and a wall 300 m long 20 m behind the room (within its sight,
+    reaching far past it); both seated in one area, turned a quarter and shifted alike. (room, hall)."""
     folder.mkdir()
     own = room(folder / "room", cut)
     place_build.remove(own, "wall_back")
@@ -545,7 +550,8 @@ def seated_rooms(folder, cut):
                             ("alcove_left", (0.2, 2.5, 2.5), (-1.4, 0.0, -4.7)),
                             ("alcove_right", (0.2, 2.5, 2.5), (1.2, 0.0, -4.7)),
                             ("alcove_roof", (2.8, 0.2, 2.5), (-1.4, 2.5, -4.7)),
-                            ("far_post", (0.5, 3.0, 0.5), (150.0, 0.0, 0.0))):  # past the room's sight
+                            ("far_post", (0.5, 3.0, 0.5), (150.0, 0.0, 0.0)),  # past the room's sight
+                            ("long_wall", (300.0, 3.0, 0.2), (-150.0, 0.0, -20.0))):  # lent, stretching past it
         box(stage, place, name, size, low, "algorithm").CreateAttribute(
             "score:role", Sdf.ValueTypeNames.String).Set("structure")
     stage.GetRootLayer().Save()
@@ -857,12 +863,16 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
         assert (seeing > 0) == bool(told) and all(fault["fault"] == told for fault in gaps), (name, gaps)
     for cut in (False, True):
         own, hall = seated_rooms(tmp_path / f"seated_{cut}", cut)
+        stage, place, lent = ready.seated_among(own, {"hall": hall})  # its own measures read its own objects alone
+        seated, by_itself = ready.Place(stage, place, lent), ready.Place(*place_build.opened(own))
+        assert "hall__wall_back" in lent and "hall__long_wall" in lent and "hall__far_post" not in lent, lent
+        assert ready.sight(seated) == ready.sight(by_itself) and np.allclose(
+            ready.grid_rectangle(seated), ready.grid_rectangle(by_itself)), (ready.sight(seated), ready.sight(by_itself))
+        del seated, by_itself, stage
         alone, among = ready.check(own, settle=False), ready.check(own, settle=False, neighbours={"hall": hall})
         whole = ready.check(room(tmp_path / f"whole_{cut}", cut), settle=False)
         assert "door not in an opening" in alone["counts"] and alone["open"], alone
         assert among["counts"] == whole["counts"] and bool(among["open"]) == cut, (cut, among, whole)
-        lent = ready.seated_among(own, {"hall": hall})[2]
-        assert "hall__wall_back" in lent and "hall__far_post" not in lent, lent
     record = place_build.record_of(own)  # seated among the hall alone, a leaf joined to the street keeps its far side
     record["joins"] = {"door": {"inward": [0.0, 0.0, 1.0], "from": "the door leaf door", "to": "street"},  # the area's
                        "back": {"inward": [0.0, 0.0, 1.0], "from": "the door leaf back", "to": "hall"}}

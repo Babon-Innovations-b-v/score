@@ -36,7 +36,8 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
 - **A seated place is checked among its neighbours** (`check <folder> --among <place>=<folder>`, `seated_among`): its
   backdrop left out, the neighbours' objects within sight (`within_sight`) but their props, people and backdrop laid
   in, seated, never judged here. Only the place's own objects are told, its looks only from its own floor under its own
-  roof (`own_spots`). A door set in a neighbour's wall is judged in that wall.
+  roof (`own_spots`). A door set in a neighbour's wall is judged in that wall. Its own measures (its sight, its walkers' grid: `walked`) read
+  its own objects alone (`Place.lent`), never a lent neighbour's, so lending in never stretches its looks or its grid.
 - **Memory is bounded** (a check once took 33 GB and froze the owner's PC): surfaces read CHUNK at a time, the
   walkers' floor and the settle refused past MEMORY (`within_memory`, naming what stretches it), nearest-surface
   measures at most PAIRS point and face pairs at once (`nearest_to_surface`, `surface_gaps`; never trimesh's

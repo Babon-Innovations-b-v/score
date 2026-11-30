@@ -606,9 +606,12 @@ def let_go(path):
 class Place:
     """A place's objects as solids for rays: each one's role and mesh, and the faces a query reaches, gathered per
     query from the objects whose box meets it (never every face of the scene in one ray structure: 660 rocks on a
-    terrain are 7 million faces, which ran the check out of 14 GB). Inside a batch the solids are the Kept ones."""
+    terrain are 7 million faces, which ran the check out of 14 GB). Inside a batch the solids are the Kept ones.
+    `lent`: the names of a neighbour's objects seated in (seated_among), met by the looks and walkers but never the
+    place's own: its own measures (walked) read past them."""
 
-    def __init__(self, stage, place):
+    def __init__(self, stage, place, lent=frozenset()):
+        self.lent = frozenset(lent)
         self.stage = stage  # held, so its prims never expire while the Place reads them (2099's street, 2026-11-29: a
         # Place made from place_build.opened's stage alone read bld_l1_bays as an expired prim once the stage went)
         self.prims = {prim.GetName(): prim for prim in stage.GetPrimAtPath(f"/{place}/Objects").GetChildren()}
@@ -1151,12 +1154,19 @@ def person_faults(laid, name):
 
 # --- walkways -----------------------------------------------------------------------------------------------------
 
+def walked(laid):
+    """The objects a place's own measures (its walkers' grid, its sight) are read from: its own walkers' objects
+    (REACHED), else its own objects, else every object; never a neighbour's lent in (Place.lent: 2099's stairwell
+    among the flat, square and street, 2026-11-30, took the square's blocks' boxes for its own, its sight 131 m and its
+    grid 91 x 94 m where its own reach is 40, and its looks gathered the whole lent scene past 22 GB)."""
+    own = [name for name in laid.names if name not in laid.lent]
+    return [name for name in own if laid.roles[name] in REACHED] or own or laid.names
+
+
 def grid_rectangle(laid):
-    """The walkers' grid: every shell, connector, door, structure and prop with a metre round it (x, z low, high)."""
-    boxes = np.array([laid.meshes[name].bounds for name in
-                      laid.with_role("shell", "connector", "door", "structure", "prop", "mount")])
-    if not len(boxes):
-        boxes = np.array([laid.meshes[name].bounds for name in laid.names])
+    """The walkers' grid: every own shell, connector, door, structure, prop and mount (walked) with a metre round it
+    (x, z low, high)."""
+    boxes = np.array([laid.meshes[name].bounds for name in walked(laid)])
     low, high = boxes[:, 0].min(axis=0) - 1.0, boxes[:, 1].max(axis=0) + 1.0
     return low[0], low[2], high[0], high[2]
 
@@ -1189,7 +1199,7 @@ def walkers_grid(laid, near=None):
 
 def widest(laid):
     """The objects whose boxes set the walkers' grid's edges (grid_rectangle's): west, south, east and north."""
-    names = laid.with_role("shell", "connector", "door", "structure", "prop", "mount") or laid.names
+    names = walked(laid)
     boxes = np.array([laid.meshes[name].bounds for name in names])
     return list(dict.fromkeys(names[index] for index in (np.argmin(boxes[:, 0, 0]), np.argmin(boxes[:, 0, 2]),
                                                           np.argmax(boxes[:, 1, 0]), np.argmax(boxes[:, 1, 2]))))
@@ -1472,9 +1482,8 @@ def sight(laid):
     """How far a look from the walkers' floor goes meeting nothing before it sees the outside: SEES, or across a
     bigger place the diagonal of its walkers' objects' box (grid_rectangle's), so a look from one wall always reaches the
     far one (#128, 2026-11-20: the hangar, 40 x 48 m and built closed, read 1156 points open, its looks running out 40 m
-    along, short of its far walls)."""
-    names = laid.with_role("shell", "connector", "door", "structure", "prop", "mount") or laid.names
-    boxes = np.array([laid.meshes[name].bounds for name in names])
+    along, short of its far walls). Seated, the box is its own objects' (walked), never a neighbour's lent in."""
+    boxes = np.array([laid.meshes[name].bounds for name in walked(laid)])
     return max(SEES, float(np.linalg.norm(boxes[:, 1].max(axis=0) - boxes[:, 0].min(axis=0))))
 
 
@@ -2308,10 +2317,12 @@ def unseated_joins(joins, neighbours):
     return {name: joined for name, joined in (joins or {}).items() if joined.get("to") not in (neighbours or {})}
 
 
-def check(folder, settle=True, neighbours=None):
+def check(folder, settle=True, neighbours=None, laid=None):
     """Every reason the place is not physics ready, per object, written to <folder>/ready.json; the counts. With
     `neighbours` ({place: folder}) the place is read as its area seats it among them (seated_among): only its own
-    objects are judged, and its looks start only on its own floor under its own roof (own_spots)."""
+    objects are judged, and its looks start only on its own floor under its own roof (own_spots). `laid`: the place's
+    Place made already (seated among `neighbours`, Place.lent their objects' names), so suite 1 makes one and its own
+    measures read it after, never a second Place of the scene held beside the first."""
     stage, place = place_build.opened(folder)
     unfinished = finished.faults(stage, place)
     misread = shapes.faults(stage, place)
@@ -2319,11 +2330,13 @@ def check(folder, settle=True, neighbours=None):
     record = place_build.record_of(folder)
     strays = None if plan is None else plan_fit.faults(stage, place, plan, role_of, record.get("kind") == "outside",
                                                        set(record.get("backdrop") or []))
-    lent = set()
-    if neighbours:
-        stage, place, lent = seated_among(folder, neighbours)
-    told("opened")
-    laid = Place(stage, place)
+    if laid is None:
+        lent = set()
+        if neighbours:
+            stage, place, lent = seated_among(folder, neighbours)
+        told("opened")
+        laid = Place(stage, place, lent)
+    lent = laid.lent
     walkers_grid(laid)  # refused here, before the per-object measures, when the walkers' floor would not fit
     found = {name: [{"fault": "no collision geometry", "why": "it has no triangles to collide by"}]
              for name in laid.prims if laid.roles[name] not in UNSOLID + ("scenery",) and name not in laid.names

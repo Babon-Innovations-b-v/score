@@ -43,6 +43,7 @@ fault); the walking faults those marks hid are judged by `drop edge` and `outsid
 seat door's seat side is judged by ready's seat check. A bedded piece (fixed, structure) may sink into its support;
 `footprint` judges how much of it stands. A joined leaf's far side is judged only by `area joins`.
 """
+import gc
 import hashlib
 import json
 import os
@@ -98,9 +99,10 @@ def scene_sha(folder):
 
 # --- the physics check, whole -------------------------------------------------------------------------------------
 
-def physics_failures(folder, neighbours):
-    """ready.check with the settle, its ready.json read as failures: (failures, the settle's engine)."""
-    answer = ready.check(folder, True, neighbours)
+def physics_failures(folder, neighbours, laid=None):
+    """ready.check with the settle (on `laid`, the place's Place seated among `neighbours`, when made already), its
+    ready.json read as failures: (failures, the settle's engine)."""
+    answer = ready.check(folder, True, neighbours, laid)
     record = json.loads(pathlib.Path(answer["file"]).read_text())
     found = [failure(fault["fault"], name, fault["why"]) for name, faults in record["objects"].items()
              for fault in faults]
@@ -175,9 +177,10 @@ def inward(points, by=INWARD):
 
 def footprint_faults(laid):
     """Each structure or fixed piece held over less than FOOTPRINT of its foot (its rays cast as ready's bedded
-    support's are: from its own top, so a sunk footing is held); one held nowhere is ready's `floating`."""
+    support's are: from its own top, so a sunk footing is held); one held nowhere is ready's `floating`. A neighbour's
+    piece lent in (Place.lent) is its own suite's, never cast here."""
     found = []
-    for name in laid.with_role("structure", "fixed"):
+    for name in [name for name in laid.with_role("structure", "fixed") if name not in laid.lent]:
         mesh = laid.meshes[name]
         lowest = inward(ready.lowest_points(mesh))
         others = [other for other in laid.names if other != name]  # its own faces never cast: its bottom flush on
@@ -517,16 +520,21 @@ def suite(folder, neighbours=None, plans=None):
     record = place_build.record_of(folder)
     plan = plan_fit.plan_of(folder)
     found = [] if plan is not None else [failure("plan", None, "no plan taken in (`plan <folder> <plan.json>`)")]
-    physics, engine = physics_failures(folder, neighbours)
-    found += physics + settle_failures(engine)
     stage, place = place_build.opened(folder)
     lent = set()
     if neighbours:
         stage, place, lent = ready.seated_among(folder, neighbours)
-    laid = ready.Place(stage, place)
+    ready.told("opened")
+    laid = ready.Place(stage, place, lent)  # one Place for the physics check and the player's floor (2099's stairwell
+    # among the flat, square and street, 2026-11-30: 97 million faces, made twice and held into the area's check)
+    physics, engine = physics_failures(folder, neighbours, laid)
+    found += physics + settle_failures(engine)
+    laid.forget()
     found += [item for item in doubled_doors(laid) + footprint_faults(laid) if item["object"] not in lent]
     if plan is not None:
         found += floor_failures(laid, plan, ready.unseated_joins(record.get("joins"), neighbours), lent)
+    del laid, stage
+    gc.collect()  # the Place's meshes (trimesh holds them in cycles) let go before the area's check seats them again
     own_stage, own_place = place_build.opened(folder)
     if plan is not None:
         found += plan_row_failures(own_stage, own_place, plan, set(record.get("backdrop") or []))

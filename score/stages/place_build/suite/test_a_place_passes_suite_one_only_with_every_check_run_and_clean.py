@@ -10,6 +10,7 @@ row, while a barrel none names and a lamp whose score:plan_row is none of the pl
 the stairwell is told those naming it, on its object they name (its core crossing the square's tiers, its doorway's
 join), and none of the square's and street's alone nor of a place whose name only starts with its own. The whole
 suite on a place with no plan, no library and no settle runs every check, fails on each and never passes; take-in
+makes one Place for the physics check and the player's floor and lets it go before the area's check; take-in
 refuses no script, no suite, a failing suite and a suite of an older scene, and lets a passing suite of the scene as
 it is through.
 
@@ -28,9 +29,13 @@ Breaks that turn this red (each applied once, seen red, reverted):
 - suite.area_told: the name test left out -> the square's and street's crossing is told the stairwell; the object
   read as the fault's first `'s` word -> the crossing is told on the square's tiers (an area fault read with
   `.get`, as before, raises on the sentence)
+- suite.suite: the physics check given no Place (ready.check making its own) -> two Places made; the Place held
+  into the area's check (`del laid` left out) -> one still held there (2099's stairwell among the flat, square and
+  street: 97 million faces made twice and held while the area seated all four again, OOM at 22 GB)
 - suite.take_in_refused: the scene_sha compare left out -> the older suite lets take-in through
 """
 import json
+import weakref
 
 import numpy as np
 import pytest
@@ -133,11 +138,19 @@ def judged(folder, scene, plan):
 
 
 def whole_suite(tmp_path, monkeypatch):
-    """The suite on a place with a crate, no plan, no library and no settle: (its record, suite.json, its folder)."""
+    """The suite on a place with a crate, no plan, no library and no settle: (its record, suite.json, its folder, the
+    Places it made, how many of them were still held when the area's check began)."""
     folder = laid_place(tmp_path / "whole", SCENES["rows"][:1])
     monkeypatch.delenv("SCORE_LIB_ROOT", raising=False)
     monkeypatch.setattr(ready, "SETTLE_ENV", tmp_path / "no-settle")
-    return suite.suite(folder), json.loads((folder / suite.SUITE).read_text()), folder
+    made, held, making, area = [], [], ready.Place, suite.area_failures
+    monkeypatch.setattr(ready, "Place", lambda *given: (lambda laid: (made.append(weakref.ref(laid)), laid)[1])(
+        making(*given)))
+    monkeypatch.setattr(suite, "area_failures", lambda *given: (
+        held.append(sum(ref() is not None for ref in made)), area(*given))[1])
+    record = suite.suite(folder)
+    monkeypatch.setattr(ready, "Place", making)
+    return record, json.loads((folder / suite.SUITE).read_text()), folder, len(made), held
 
 
 def take_in_answers(folder):
@@ -175,8 +188,10 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "doubled door", "footp
 ], ids=lambda value: value if isinstance(value, str) else None)
 def test_a_place_passes_suite_one_only_with_every_check_run_and_clean(tmp_path, monkeypatch, scene, plan, expected):
     if scene == "whole":
-        record, written, folder = whole_suite(tmp_path, monkeypatch)
+        record, written, folder, made, held = whole_suite(tmp_path, monkeypatch)
         checks = {item["check"] for item in record["failures"]}
+        assert made == 1 and held == [0], (made, held)  # one Place, shared by the physics check and the player's floor,
+        # let go before the area's check (which seats every place again)
         assert written == record and record["ran"] == list(suite.CHECKS) and not record["pass"], record
         assert {"plan", "settle", "library", "drop edge", "ridge", "outside the plan", "plan row"} <= checks, checks
         assert record["scene_sha"] == suite.scene_sha(folder)
