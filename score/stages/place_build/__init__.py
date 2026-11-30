@@ -1406,13 +1406,15 @@ BLOCK_ROLES = ("structure", "prop", "fixed", "mount")  # what a blocks object ma
 
 
 def blocks(folder, name, boxes, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), ground=False, address=DOME,
-           role="structure", support=None):
+           role="structure", support=None, against=None):
     """Solid chamfered boxes (dome_shell.blocks_file: each [x0, y0, z0, x1, y1, z1, part] in its own frame) laid as
     one object Objects/<name>: a road and its kerbed pavements with `ground` (the place's walked ground), else of
     `role` (`score:role`, BLOCK_ROLES: a structure, a building's walls or a step, by default; a small fitting built from
     blocks a prop, #154: the capsule's stick; a fitting on a wall a mount with its `support`, wall:<object>, as `put`
     marks one: the stairwell's couplets); each part ready for its surface, and wearing the look the place already gave
-    it when the name is laid again (a hollow: laid_reference drops the old file's overs, its part bindings with them)."""
+    it when the name is laid again (a hollow: laid_reference drops the old file's overs, its part bindings with them).
+    Given `against` (a laid object: the plate a label is set on), it is placed against it as `kit` places one
+    (`touching`)."""
     if role not in BLOCK_ROLES:
         raise Refused(f"blocks are a {', '.join(BLOCK_ROLES)} or the ground, not {role}")
     import hashlib
@@ -1431,7 +1433,26 @@ def blocks(folder, name, boxes, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), ground
     marked(stage.GetPrimAtPath(f"/{place}/Objects/{name}"), None if ground else role, None if ground else support)
     rebind(stage, place, stage.GetPrimAtPath(f"/{place}/Objects/{name}"))  # a re-laid name keeps its parts' looks
     saved(stage)
+    if against:
+        touching(folder, name, against)
     return {"name": name, "address": address, "usd": relative, "boxes": len(boxes), "ground": bool(ground)}
+
+
+def touching(folder, name, target):
+    """The laid piece marked `score:relation` "against <target>" when it lies within ready.TOLERANCE of the laid
+    object `target`'s surface; else refused and taken out again (a code-built piece placed against what holds it)."""
+    from score.stages.place_build import ready
+    stage, place = opened(folder)
+    laid = ready.Place(stage, place)
+    mesh, held = laid.meshes.get(name), laid.meshes.get(target)
+    gap = None if mesh is None or held is None else ready.nearest_to_surface(held, ready.surface_samples(mesh, 300))
+    if gap is None or gap > ready.TOLERANCE:
+        remove(folder, name)
+        raise Refused(f"{name} " + (f"lies {gap * 100:.1f} cm off {target}" if gap is not None
+                                    else f"meets no laid object {target}") + ": it is not against it")
+    stage.GetPrimAtPath(f"/{place}/Objects/{name}").CreateAttribute("score:relation", Sdf.ValueTypeNames.String) \
+        .Set(f"against {target}")
+    saved(stage)
 
 
 def kit_code(maker):
@@ -1462,7 +1483,7 @@ def kit_code(maker):
 
 
 def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="mount", support=None,
-        looks=None, ground=False):
+        looks=None, ground=False, against=None):
     """A piece built in code at its real size (cockpit_kit.py: the capsule's hull, an instrument panel, a toggle;
     cabin_shell.py, laid as algorithm/cabin_shell: the cabin's flat-panelled wall, its deck
     over the underfloor bay and its ceiling; ground_field.py, laid as algorithm/ground_field: a place's shaped ground, its
@@ -1473,7 +1494,10 @@ def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0
     `palette/<variant>` too, or {address, colour} for a recipe surface in a palette colour}), refused when a part
     has none, so no part is left in its placeholder grey. A doorway the piece holds (launch_kit.doorways: a door
     wall's) is recorded in place.json `doorways` (`<name>_<key>`, the scene's frame, `of` the piece), so a neighbour place joins it there (area/), as the stair core records its own. The spots a walker must get to on
-    it (launch_kit.ways: a switchback's foot and levels) are marked on it as `score:ways`, the check's walkway targets."""
+    it (launch_kit.ways: a switchback's foot and levels) are marked on it as `score:ways`, the check's walkway targets.
+    Given `against` (a laid object: the plate a lamp sits in, the wall a porthole goes through), it is placed against
+    it (#243: by relation, never raw coordinates, as a pipe between its ends): `touching` refuses it, laid not at all,
+    unless it lies within ready.TOLERANCE of that object's surface, and marks it `score:relation` "against <object>"."""
     if role not in BLOCK_ROLES and not ground:
         raise Refused(f"a kit piece is a {', '.join(BLOCK_ROLES)}, not {role}")
     import hashlib
@@ -1522,6 +1546,8 @@ def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0
                                  if spot.get("of") != name},
                               **{f"{name}_{key}": {**spot, "of": name} for key, spot in laid.items()}}
         write_record(folder, record)
+    if against:
+        touching(folder, name, against)
     return {"name": name, "address": address, "usd": relative, "piece": piece, "parts": parts,
             **({"doorways": sorted(f"{name}_{key}" for key in laid)} if laid else {})}
 
