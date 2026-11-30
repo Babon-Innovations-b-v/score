@@ -335,7 +335,11 @@ is whole over its top and none a band under it (`share_down`); a lid margin is m
 round its opening (`margin_targets`, a circle onto a wider, shifted ring); the eye bag hugs the ball and the mouth bag
 is drawn in behind its rim (`bags_in_balls`, `mouth_drawn_in`); the pull's turned faces are relaxed (`untangled`) and a
 ledge is eased in its band alone (`ledges_eased`); the head's plain neck paint fades in from its edge on one side,
-holes in it kept (`head_kept`); the photo's neck is read under the eyes (`photo_neck`); and the paint's texels are
+holes in it kept (`head_kept`); the photo's neck is read under the eyes (`photo_neck`) on its skin alone, the cheeks'
+under a roll-neck (reading the white tee or the knit with it turns its row red); a label the fit does not name is
+refused (read as nothing, red); grey hair stays in the head's piece (cut as a grey hood, red); no hair paint under
+a beardless mouth in front of the ears (`bare_jaw`: kept, red) and a beardless hair's underside shaded
+(`under_hair`: its torn paint kept, red; seen red 2026-12-01); and the paint's texels are
 found in their faces on the texture places (`texels_on`). Breaks that
 turn their rows red (each applied once, seen red, reverted, 2026-11-30): a face with one split edge left whole (the
 surface cracked open at every T); the edge regions' shares dropped (the closest place inside the triangle's plane,
@@ -2848,6 +2852,71 @@ def texels_found():
             bool(np.allclose(again, centres))]
 
 
+def unknown_label_refused():
+    """whether a full-person model's label body.KINDS does not name is refused (read as nothing, a woman's puffer and
+    jeans pulled nothing and her body came back as SOMA's mean)."""
+    model = trimesh.creation.icosphere(subdivisions=2, radius=0.1)
+    try:
+        body.Reference(model, np.ones(len(model.faces), int), np.array(["cape"]), count=500)
+    except SystemExit:
+        return True
+    return False
+
+
+def grey_hair_kept():
+    """[the share of a grey-painted head's top kept where the full-person model is hair there, the share of its
+    grey-painted bottom kept where the model is skin (a grey hood the labeller did not see)]."""
+    head = trimesh.creation.icosphere(subdivisions=4, radius=0.1)
+    model = trimesh.creation.icosphere(subdivisions=4, radius=0.102)
+    labels = np.where(model.vertices[model.faces].mean(1)[:, 1] > 0, 1, 2)
+    reference = body.Reference(model, labels, np.array(["hair", "head and neck"]), count=20000)
+    paint = np.full((len(head.faces), 3), 0.75)
+    kept = body.head_piece(np.asarray(head.vertices), np.asarray(head.faces), paint, -1.0, np.zeros(2),
+                           np.array([0.0, 0.0, 1.0]), reference)
+    top = head.vertices[head.faces].mean(1)[:, 1] > 0.01
+    low = head.vertices[head.faces].mean(1)[:, 1] < -0.01
+    return [bool(kept[top].mean() > 0.9), bool(kept[low].mean() < 0.05)]
+
+
+def neck_skin_only():
+    """[the neck's colour read past a white tee across half the patch, the cheeks' colour where a navy roll-neck
+    covers it all]."""
+    import json
+    import tempfile
+    from PIL import Image
+    marks = {"eyes": [{"upper": [[165.0, 120.0]], "lower": [[165.0, 120.0]]},
+                      {"upper": [[205.0, 120.0]], "lower": [[205.0, 120.0]]}]}
+    found = []
+    for neck in ((150, 110, 90), (30, 35, 70)):
+        photo = np.full((400, 400, 3), 200, np.uint8)
+        photo[100:200, 120:280] = (180, 140, 120)  # face
+        photo[210:245, 170:230] = neck
+        photo[226:245, 170:230] = (245, 245, 245)  # a white tee over the patch's lower half
+        folder = pathlib.Path(tempfile.mkdtemp())
+        Image.fromarray(photo).save(folder / "photo.png")
+        (folder / "marks.json").write_text(json.dumps(marks))
+        found.append(body.photo_neck(folder / "photo.png", folder / "marks.json") * 255)
+    return [bool(np.allclose(found[0], (150, 110, 90), atol=2)), bool(np.allclose(found[1], (180, 140, 120), atol=2))]
+
+
+def jaw_kept_bare():
+    """[a point under the mouth in front of the ears, one behind the ears, one over the mouth: bare on a woman], the
+    same three on a bearded man."""
+    eyes = (np.array([-0.03, 1.6, 0.0]), np.array([0.03, 1.6, 0.0]))
+    points = np.array([[0.04, 1.5, 0.02], [0.05, 1.5, -0.12], [0.06, 1.56, 0.0]])
+    front = np.array([0.0, 0.0, 1.0])
+    return [body.bare_jaw(points, eyes, front, False).tolist(), body.bare_jaw(points, eyes, front, True).tolist()]
+
+
+def hair_underside_shaded():
+    """[a hair texel facing down taken to the hair's upward median shaded, one facing up kept, a skin texel facing
+    down kept]."""
+    colour = np.array([[0.1, 0.05, 0.02], [0.5, 0.5, 0.5], [0.6, 0.4, 0.3], [0.5, 0.5, 0.5]])
+    shaded, _ = body.under_hair(colour, np.array([1.0, 1.0, 0.0, 1.0]), np.array([-0.9, 0.9, -0.9, 0.8]))
+    return [bool(np.allclose(shaded[0], 0.5 * body.HAIR_UNDER_SHADE)), bool(np.allclose(shaded[1], colour[1])),
+            bool(np.allclose(shaded[2], colour[2]))]
+
+
 def jaw_line_risen():
     """the jaw and beard line's rise in front, halfway round to the side, at the side and at the back, in cm."""
     half = np.radians(67.5)
@@ -3443,6 +3512,13 @@ def worn_held():
     ("the head's plain neck paint fades in from its edge on one side only, a hole in it kept",
      neck_paint_faded, [0.0, 1.0, 0.5, 1.0]),
     ("the photo's neck is read under the eyes by the pupils' distance", neck_read_off_photo, True),
+    ("the photo's neck is read on its skin only, the cheeks' where cloth covers it", neck_skin_only, [True, True]),
+    ("a full-person label the fit does not know is refused", unknown_label_refused, True),
+    ("grey hair is kept in the head's piece, a grey hood is not", grey_hair_kept, [True, True]),
+    ("no hair paint is kept under a woman's mouth in front of her ears; a bearded man's is", jaw_kept_bare,
+     [[True, False, False], [False, False, False]]),
+    ("a beardless head's hair facing down takes the hair's own shaded colour", hair_underside_shaded,
+     [True, True, True]),
     ("the paint's texels are found in their faces on the texture places", texels_found, [True] * 4),
     ("the jaw and beard line is level at the face and risen at the back", jaw_line_risen, [0.0, 2.5, 5.0, 5.0]),
     ("the head's back is found and the fit takes its depth", depth_fitted, [True, True]),

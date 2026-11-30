@@ -87,7 +87,16 @@ FIT_ROUNDS = 8
 KINDS = {"head and neck": ("skin", 0.002, 1.0), "hands": ("none", 0.0, 0.0), "hair": ("none", 0.0, 0.0),
          "beard": ("none", 0.0, 0.0), "hoodie": ("tight", 0.012, 0.5), "hood": ("loose", 0.03, 0.0),
          "jacket body": ("loose", 0.03, 0.15), "left sleeve": ("loose", 0.025, 0.15),
-         "right sleeve": ("loose", 0.025, 0.15), "trousers": ("loose", 0.015, 0.3), "shoes": ("shoe", 0.006, 0.0)}
+         "right sleeve": ("loose", 0.025, 0.15), "trousers": ("loose", 0.015, 0.3), "shoes": ("shoe", 0.006, 0.0),
+         # the women's (2026-12-01): a down puffer stands well off the body, a roll-neck lies on it, a tee's folds
+         # (tight, they grew lumps over the collarbones) only near it, jeans
+         # closer than cargo trousers; a coat's collar, a puffer's collar and a scarf say nothing of the neck under them
+         "puffer collar": ("loose", 0.04, 0.0), "puffer body": ("loose", 0.05, 0.1), "tee": ("loose", 0.01, 0.3),
+         "jeans": ("loose", 0.01, 0.4), "coat collar and lapels": ("loose", 0.03, 0.0), "coat body": ("loose", 0.03, 0.1),
+         "scarf": ("loose", 0.03, 0.0), "roll-neck": ("tight", 0.006, 0.5)}
+# A label KINDS does not name is refused: read as nothing, a woman's puffer, tee and jeans pulled and bounded nothing
+# and the fit came back as SOMA's mean body (2026-12-01).
+HAIR_LABELS = ("hair", "beard")
 LEAST_CLEAR = 0.004  # a body point at least this far inside any garment
 # The bound is a weighted term, not a wall: made harder each round (to 9000), it drove every shape number to its limit
 # to pull the shins and shoulders in, which stand out of the trousers and the overshirt by where the skeleton puts
@@ -140,10 +149,27 @@ PAINT_BLEED = 4
 GAIN_MOST = 1.4  # the paint's lift (skin.npz's paint_gain, up to 2.3 in a socket's baked shade) at most: the body's
 # shallower inner eye corners and lip read the socket's lift and glowed near white (2026-11-30)
 KEPT_FADE = 0.03  # m inside the edge of what the head's paint keeps it is whole
+# Hair grows on the scalp: on a person with no beard, the head's hair paint is never kept under the mouth in front of
+# the ears (a woman's hair hanging behind her jaw was baked onto its underside as torn dark streaks, 2026-12-01).
+JAW_UNDER_EYES = 0.065  # m under the eyes' middle: the mouth's level
+EAR_BEHIND_EYES = 0.10  # m behind the eyes' middle: behind the ears (at 0.06, the jaw's angle, the hair hanging
+# under the ears still left dark streaks down the neck's sides)
+# A bob's or long hair's underside, where the skin turns under the hair's rim, wears TRELLIS.2's paint of the hair's
+# inside: torn dark-brown patches (2026-12-01). On a person with no beard, hair facing down takes the hair's own colour (its upward-facing
+# median) shaded by HAIR_UNDER_SHADE, eased in from level to HAIR_UNDER_FACING down, its relief eased out alike.
+HAIR_UNDER_FACING = 0.5
+HAIR_UNDER_SHADE = 0.6
 KEPT_UNDER_HAIRLINE = 0.05  # m over the chin: the head's plain neck paint is looked for under this
 PHOTO_MOST = 97  # percentile of the face texture's colour it is pressed to
 NECK_UNDER_EYES = (2.4, 2.9)  # the photo's neck, in pupils' distances under the eyes
 NECK_ACROSS = 0.3
+# Only the patch's skin counts: a woman's white tee and an older woman's navy roll-neck under the chin would tone the
+# body (2026-12-01). Skin is the cheek's hue within NECK_HUE degrees and at least NECK_CHROMA of its chroma (never
+# lightness: the chin's shadow is skin); a patch under NECK_LEAST skin takes the cheek's own colour.
+CHEEK_UNDER_EYES = (0.5, 0.9)  # pupils' distances under each eye, NECK_ACROSS / 2 either side of it
+NECK_HUE = 15.0
+NECK_CHROMA = 0.5
+NECK_LEAST = 0.25
 # The head model's piece SOMA is pulled onto and painted from: the route's own close-up head, whose neck is the hood's
 # (torn, two-walled, standing off the neck), so only its faces over the jaw and beard line count. The bare-neck head
 # (2026-11-30, skin1) gave a real neck but a narrower man's face; SOMA's own neck is the neck now.
@@ -270,13 +296,18 @@ class Reference:
         middle = points.mean(0)
         outward = (points - middle) * np.array([1.0, 0.0, 1.0])
         normals = np.where((np.einsum("ij,ij->i", normals, outward) < 0)[:, None], -normals, normals)
-        kinds = np.array([KINDS.get(str(names[value - 1]), ("none", 0.0, 0.0)) if value > 0 else ("none", 0.0, 0.0)
+        unknown = sorted({str(name) for name in names} - set(KINDS))
+        if unknown:
+            raise SystemExit(f"labels body.KINDS does not name: {unknown}")
+        kinds = np.array([KINDS[str(names[value - 1])] if value > 0 else ("none", 0.0, 0.0)
                           for value in range(int(label.max()) + 1)], dtype=object)
         self.points, self.normals = points, normals
         self.kind = np.array([kinds[value][0] for value in label])
         self.ease = np.array([float(kinds[value][1]) for value in label])
         self.weight = np.array([float(kinds[value][2]) for value in label])
         self.cloth = np.isin(self.kind, ("tight", "loose", "shoe"))
+        hair = [number + 1 for number, name in enumerate(names) if str(name) in HAIR_LABELS]
+        self.hair = np.isin(label, hair)
         self.tree = cKDTree(points)
 
 
@@ -468,15 +499,17 @@ def line_rise(points, axis, front, rise=CUT_RISE, degrees=CUT_FRONT_DEGREES):
 
 def head_piece(points, faces, paint, level, axis, front, reference):
     """The head model's faces SOMA is pulled onto and painted from: over the jaw and beard line (`level` plus
-    `line_rise`), not cloth by their paint (`is_cloth`) nor by the full-person model's labels (a face within
-    LABEL_REACH of a garment's surface: a hood's dark inside, the collar at the nape), their largest piece (joined
-    across the glTF's UV seams), its ragged edge worn (`edge_smoothed`)."""
+    `line_rise`), not cloth by their paint (`is_cloth`, never where the full-person model's nearest face is hair:
+    an older woman's grey hair read as a grey hood and the piece lost the head's top, 2026-12-01) nor by the
+    full-person model's labels (a face within LABEL_REACH of a garment's surface: a hood's dark inside, the collar at
+    the nape), their largest piece (joined across the glTF's UV seams), its ragged edge worn (`edge_smoothed`)."""
     middles = points[faces].mean(1)
     distance, nearest = reference.tree.query(middles)
     garment = reference.cloth[nearest] & (distance < LABEL_REACH)
+    cloth = is_cloth(paint) & ~reference.hair[nearest]
     over = middles[:, 1] > level + line_rise(middles, axis, front)
     joined = welded(points, faces)
-    return largest_piece(joined, edge_smoothed(joined, largest_piece(joined, over & ~is_cloth(paint) & ~garment)))
+    return largest_piece(joined, edge_smoothed(joined, largest_piece(joined, over & ~cloth & ~garment)))
 
 
 def corner_places(model):
@@ -1042,14 +1075,28 @@ class HeadPaint:
         _, triangles, shares, _ = self.surface.closest(queries, normals)
         return self.colour_on(triangles, shares)
 
+    def hair_at(self, queries, normals):
+        """How much the head model's closest place to each of `queries` (its own frame) is hair (`hair_on`)."""
+        _, triangles, shares, _ = self.surface.closest(queries, normals)
+        return self.hair_on(triangles, shares)[0]
+
     def hair_on(self, triangles, shares):
         """(how much each place is hair: the head's unpainted faces; how much thin dark paint: the beard's hairs)."""
         skin = self.painted[triangles]
         return np.where(skin, 0.0, 1.0), np.where(skin, self.spread(self.thin, triangles, shares), 0.0)
 
 
-def head_kept(points, faces, reach, paint, placement, low, eyes, fade=KEPT_FADE):
-    """Each point's share of the head model's paint: none out of its `reach` (under the jaw and beard line) nor on the
+def bare_jaw(points, eyes, front, bearded):
+    """The points no hair grows on: under the mouth (JAW_UNDER_EYES under the `eyes`' middle) in front of the ears
+    (EAR_BEHIND_EYES behind it along `front`), unless the person is `bearded`."""
+    middle = (np.asarray(eyes[0], float) + np.asarray(eyes[1], float)) / 2.0
+    zone = (points[:, 1] < middle[1] - JAW_UNDER_EYES) & ((points - middle) @ front > -EAR_BEHIND_EYES)
+    return zone & (not bearded)
+
+
+def head_kept(points, faces, reach, paint, placement, low, eyes, bare=None, fade=KEPT_FADE):
+    """Each point's share of the head model's paint: none out of its `reach` (under the jaw and beard line), on the
+    head's hair where the point is `bare` (`bare_jaw`) nor on the
     head's plain neck paint (where `HeadPaint.kept_at` keeps under a half, in one piece with the body, the `low`
     points only: under the nape's hairline; toward its mirror image's across the face's midplane between the `eyes` by
     `mirror_share`, as the paint is read: a jaw the photo did not see was taken for neck paint and drew the library's
@@ -1066,6 +1113,10 @@ def head_kept(points, faces, reach, paint, placement, low, eyes, fade=KEPT_FADE)
     mirror = paint.kept_at((reflected(points[chosen], middle, across) - translation) @ rotation / scale,
                            reflected(normals[chosen], np.zeros(3), across) @ rotation)
     kept[chosen] = own + mirror_share(own, mirror) * (mirror - own)
+    if bare is not None:
+        hair = np.zeros(len(points))
+        hair[chosen] = paint.hair_at((points[chosen] - translation) @ rotation / scale, normals[chosen] @ rotation)
+        reach = reach & ~(bare & (hair > 0.5))
     pairs = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
     plain = (kept <= 0.5) & low
     apart = pairs[plain[pairs[:, 0]] & plain[pairs[:, 1]]]
@@ -1189,14 +1240,27 @@ def beard_darkened(colour, beard_colour, share):
     return colour + share[:, None] * (np.minimum(colour, beard_colour) - colour)
 
 
-def painted_body(points, faces, places, alpha, paint, placement, eyes, size=PAINT_SIZE):
+def under_hair(colour, hair, facing):
+    """The linear `colour` of `hair` texels facing down (`facing`: their normal's rise) taken toward the hair's
+    upward-facing median shaded by HAIR_UNDER_SHADE; (colour, each texel's share taken)."""
+    under = smoothstep(-facing / HAIR_UNDER_FACING) * (hair > 0.5)
+    above = (hair > 0.5) & (facing > HAIR_UNDER_FACING)
+    if not above.any():
+        return colour, np.zeros(len(colour))
+    shade = np.median(colour[above], axis=0) * HAIR_UNDER_SHADE
+    return colour + under[:, None] * (shade - colour), under
+
+
+def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard=True, size=PAINT_SIZE):
     """The body's paint and finish on its texture places (module step 7), baked from the head model's kept piece
     along each texel's normal (`sides_read`: its own reading, toward its mirror image's across the face's midplane
     between the `eyes` where the photo did not see it), as two pictures: the paint (sRGB RGBA, its alpha the points'
     `alpha` there) and the finish (RGB: the head's relief, high-passed (`masked_smooth`) and kept on its hair and
     beard, RELIEF_MOST either way of 0.5; how much is hair; how much beard). The islands' edges bled out PAINT_BLEED
     texels. The beard (`beard_of`, its share and its darker half's colour smoothed over BEARD_ROUNDS) is
-    `beard_darkened`, and wears the relief and the beard's finish (flat, a mirrored beard read as a shadow)."""
+    `beard_darkened`, and wears the relief and the beard's finish (flat, a mirrored beard read as a shadow); a
+    person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a woman's chin). Hair facing down is
+    `under_hair`."""
     scale, rotation, translation = placement
     on_tile = (places[..., 0] < 1.0).all(1)
     tile_faces = np.flatnonzero(on_tile)
@@ -1210,7 +1274,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, size=PAIN
     read = sides_read(paint, mesh, points[near], point_normals[near], placement, eyes)
     point_colour, beard = np.zeros((len(points), 3)), np.zeros(len(points))
     point_colour[near] = read[:, :3]
-    beard[near] = beard_of(points[near], read[:, 3], read[:, 4], midplane(eyes)[0], rotation[:, 2])
+    beard[near] = beard_of(points[near], read[:, 3], read[:, 4], midplane(eyes)[0], rotation[:, 2]) * has_beard
     marked = beard.copy()
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
     bearded = beard > 0.5
@@ -1225,7 +1289,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, size=PAIN
     toward = np.einsum("pc,pck->pk", shares, point_normals[corners])
     toward /= np.maximum(np.linalg.norm(toward, axis=1, keepdims=True), 1e-12)
     read = sides_read(paint, mesh, where, toward, placement, eyes)
-    hair, thin = read[:, 3], np.maximum(read[:, 4], np.einsum("pc,pc->p", shares, marked[corners]))
+    hair, thin = read[:, 3], np.maximum(read[:, 4], np.einsum("pc,pc->p", shares, marked[corners])) * has_beard
     relief = np.clip(read[:, 6] - np.einsum("pc,pc->p", shares, low[corners]), -RELIEF_MOST, RELIEF_MOST) \
         * np.maximum(hair, thin)
     rows, columns = texels[reached, 0], texels[reached, 1]
@@ -1234,6 +1298,9 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, size=PAIN
     filled = np.zeros((size, size), bool)
     colour = beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
                             np.einsum("pc,pc->p", shares, beard[corners]))
+    if not has_beard:  # a beard's underside faces down too, and his short hair has no rim hanging off the skull
+        colour, under = under_hair(colour, hair, toward[:, 1])
+        relief = relief * (1.0 - under)
     picture[rows, columns, :3] = srgb_of_linear(colour)
     picture[texels[:, 0], texels[:, 1], 3] = share
     finish[rows, columns] = np.c_[0.5 + relief / (2.0 * RELIEF_MOST), hair, thin]
@@ -1243,18 +1310,36 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, size=PAIN
 
 def photo_neck(photo_path, marks_path):
     """The photo's neck skin (sRGB): the close-up's median in CIELAB over NECK_UNDER_EYES (in the pupils' distance
-    under their middle, MediaPipe's lid marks) and NECK_ACROSS either side. The body's library skin is toned to it;
-    the head paint's own neck (TRELLIS.2's, mottled yellow-green) made a pink mannequin of the body (2026-11-30)."""
+    under their middle, MediaPipe's lid marks) and NECK_ACROSS either side, of its skin only (`skin_like` the
+    cheeks'); the cheeks' own where the patch shows under NECK_LEAST skin (a roll-neck, a scarf). The body's library
+    skin is toned to it; the head paint's own neck (TRELLIS.2's, mottled yellow-green) made a pink mannequin of the
+    body (2026-11-30)."""
     marks = json.loads(pathlib.Path(marks_path).read_text())
     eyes = [np.array(eye["upper"] + eye["lower"], float).mean(0) for eye in marks["eyes"]]
     middle, apart = (eyes[0] + eyes[1]) / 2.0, float(np.linalg.norm(eyes[0] - eyes[1]))
     photo = np.asarray(Image.open(photo_path).convert("RGB"), float) / 255.0
     rows = slice(int(middle[1] + NECK_UNDER_EYES[0] * apart), int(middle[1] + NECK_UNDER_EYES[1] * apart))
     columns = slice(int(middle[0] - NECK_ACROSS * apart), int(middle[0] + NECK_ACROSS * apart))
-    patch = photo[rows, columns].reshape(-1, 3)
+    patch = head_swap.lab_of(photo[rows, columns].reshape(-1, 3))
     if not len(patch):
         raise SystemExit("the close-up shows no neck under the eyes")
-    return np.clip(head_swap.srgb_of(np.median(head_swap.lab_of(patch), axis=0)), 0.0, 1.0)
+    cheeks = head_swap.lab_of(np.concatenate([photo[slice(int(eye[1] + CHEEK_UNDER_EYES[0] * apart),
+                                                          int(eye[1] + CHEEK_UNDER_EYES[1] * apart)),
+                                                    slice(int(eye[0] - NECK_ACROSS / 2 * apart),
+                                                          int(eye[0] + NECK_ACROSS / 2 * apart))].reshape(-1, 3)
+                                              for eye in eyes]))
+    cheek = np.median(cheeks, axis=0)
+    skin = skin_like(patch, cheek)
+    found = np.median(patch[skin], axis=0) if skin.mean() >= NECK_LEAST else cheek
+    return np.clip(head_swap.srgb_of(found), 0.0, 1.0)
+
+
+def skin_like(lab, cheek):
+    """Which CIELAB colours are skin like the `cheek`'s: its hue within NECK_HUE degrees and at least NECK_CHROMA of
+    its chroma."""
+    hue = np.degrees(np.arctan2(lab[:, 2], lab[:, 1]) - np.arctan2(cheek[2], cheek[1]))
+    turned = np.abs((hue + 180.0) % 360.0 - 180.0)
+    return (turned < NECK_HUE) & (np.hypot(lab[:, 1], lab[:, 2]) >= NECK_CHROMA * np.hypot(cheek[1], cheek[2]))
 
 
 def painted_faces(head_middles, centres, reach=SKIN_MATCH):
@@ -1390,8 +1475,9 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     over = points[:, 1] > chin - CUT_UNDER_CHIN + line_rise(points, axis, front)
     low = points[:, 1] < chin + KEPT_UNDER_HAIRLINE
     eyes = (balls[0][0], balls[1][0])
-    alpha = head_kept(points, faces, over, paint, placement, low, eyes)
-    picture, finish = painted_body(points, faces, places, alpha, paint, placement, eyes)
+    bearded = "beard" in {str(label) for label in labels["label_names"]}
+    alpha = head_kept(points, faces, over, paint, placement, low, eyes, bare_jaw(points, eyes, front, bearded))
+    picture, finish = painted_body(points, faces, places, alpha, paint, placement, eyes, bearded)
     tone = photo_neck(photo, marks)
     places = placed_on_tile(places)
     Image.fromarray(picture, "RGBA").save(out / "paint.png")

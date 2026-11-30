@@ -252,6 +252,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   cheek behind the beard line carried no mark and drew bald; spread from the seen beard round it, it stayed faint and
   pale, and the jaw there, unseen, was cut to the library's skin as neck paint.) The beard wears the head's relief and
   the beard's finish (flat, it read as a shadow).
+  The women (2026-12-01, a and c): every full-person label must be in `KINDS` (an unknown one is refused: read as
+  nothing, a puffer, tee and jeans pulled nothing and the fit came back as SOMA's mean); grey hair is never cut from
+  the head's piece as a grey hood (`is_cloth` gives way where the full-person model is hair); the photo's neck is
+  read on its skin only, the cheeks' under a roll-neck (`skin_like`). Long hair past the jaw is not layer 1: the
+  skin keeps the hair as a cap to the jaw line. With no beard label, no hair paint is kept under the mouth in front
+  of the ears (`bare_jaw`: hair hanging behind the jaw baked onto it as torn streaks), no beard marks are drawn,
+  and hair facing down takes the hair's own colour shaded (`under_hair`: TRELLIS.2's paint of the hair's inside
+  tore dark-brown under a bob's rim).
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'
