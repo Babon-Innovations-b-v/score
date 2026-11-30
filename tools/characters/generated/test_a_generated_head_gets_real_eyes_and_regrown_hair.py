@@ -346,9 +346,9 @@ place shifted off it (the ghost); the mask dropped from the smooth (the neck's z
 blot in the beard's rim takes the beard's colour round it, never a darker hair lightened (`beard_darkened`), the
 beard looked for under the eyes and in front of the ears (`beard_of`); break: the beard's colour laid over every
 point (the dark hair lightened).
-A cheek the photo did not see between the beard and the sideburn takes the seen beard round it, a seen bare cheek
-stays bare (`beard_filled`); break (applied once, seen red, reverted, 2026-11-30): the found mark alone (the hoodie
-man's left cheek drew bald in the three-quarter).
+A cheek the photo did not see wears its mirror image's beard across the face's midplane between the eyes, a seen bare
+cheek and a seen beard keep their own (`sides_read`, `mirror_share`); break (applied once, seen red, reverted,
+2026-11-30): the place's own reading alone (the hoodie man's left cheek drew bald in the three-quarter).
 """
 import ast
 import functools
@@ -2793,7 +2793,7 @@ def neck_paint_faded():
             hole = np.hypot(queries[:, 0], queries[:, 1] - 0.07) < 0.012
             return np.where((queries[:, 1] > 0.0) & ~hole, 1.0, 0.0)
     alpha = body.head_kept(points, faces, points[:, 1] > -0.09, Paint, (1.0, np.eye(3), np.zeros(3)),
-                           points[:, 1] < 0.05)
+                           points[:, 1] < 0.05, ([-0.03, 0.0, 0.0], [0.03, 0.0, 0.0]))
 
     def at(x, y):
         return round(float(alpha[np.argmin(np.hypot(points[:, 0] - x, points[:, 1] - y))]), 2)
@@ -2897,17 +2897,35 @@ def beard_evened():
     return np.round(darkened[:, 0], 3).tolist() + share.tolist()
 
 
-def beard_filled_unseen():
-    """[a cheek the photo did not see between a seen beard and a seen sideburn, a seen bare cheek, a seen beard
-    point]: the unseen cheek takes the beard round it, the seen bare cheek stays bare."""
-    points, faces = flat_grid(count=11, step=0.005)
-    column = np.rint(points[:, 0] / 0.005).astype(int)
-    row = np.rint(points[:, 1] / 0.005).astype(int)
-    found = np.where((column <= 2) | (column >= 8), 1.0, 0.0) * (row <= 6)
-    seen = np.where((column >= 3) & (column <= 7) & (row <= 6), 0.1, 1.0)
-    filled = body.beard_filled(found, seen, faces, rounds=20)
-    at = [np.flatnonzero((column == c) & (row == r))[0] for c, r in ((5, 3), (5, 9), (1, 3))]
-    return [round(float(filled[index]), 1) for index in at]
+def beard_mirrored_unseen():
+    """[a lower left cheek the photo did not see, an upper left cheek it saw bare, the seen right beard]'s thin dark
+    mark read across the face's midplane: the unseen cheek wears its mirror image's beard, the seen bare cheek stays
+    bare (a beard uneven where the photo saw both sides), the seen beard keeps its own."""
+    points, faces = flat_grid(count=41, step=0.005)
+    points = points - [0.1, 0.1, 0.0]
+    middles = points[faces].mean(1)
+    right, low = middles[:, 0] > 0.0, middles[:, 1] < 0.0
+
+    class Paint:
+        surface = body.Surface(points, faces)
+
+        @staticmethod
+        def colour_on(triangles, shares):
+            return np.where(right[triangles], 0.05, 0.6)[:, None] * np.ones(3)
+
+        @staticmethod
+        def hair_on(triangles, shares):
+            return np.zeros(len(triangles)), np.where(right[triangles], 1.0, 0.0)
+
+        @staticmethod
+        def seen_on(triangles, shares):
+            return np.where(right[triangles] | ~low[triangles], 1.0, 0.1)
+    Paint.points, Paint.faces = points, faces
+    mesh = trimesh.Trimesh(points, faces, process=False)
+    queries = np.array([[-0.05, -0.05, 0.002], [-0.05, 0.05, 0.002], [0.05, -0.05, 0.002]])
+    read = body.sides_read(Paint, mesh, queries, np.tile([0.0, 0.0, 1.0], (3, 1)), (1.0, np.eye(3), np.zeros(3)),
+                           ([0.03, 0.05, 0.0], [-0.03, 0.05, 0.0]))
+    return [round(float(value), 2) for value in read[:, 4]]
 
 
 @pytest.mark.parametrize("case, made_value, wanted", [
@@ -3111,8 +3129,8 @@ def beard_filled_unseen():
     ("a texel reads the head along its normal, never its closest place", read_along_normal, [True, [True, False]]),
     ("the photo is read at the head's place", photo_read_at_place, 0.25),
     ("the relief's low pass counts only the head's points", relief_low_masked, 2.0),
-    ("a cheek the photo did not see between the beard and the sideburn is beard, a seen bare cheek is not",
-     beard_filled_unseen, [0.6, 0.0, 1.0]),
+    ("a cheek the photo did not see wears its mirror image's beard, a seen bare cheek and a seen beard their own",
+     beard_mirrored_unseen, [1.0, 0.0, 1.0]),
     ("a pale blot in the beard takes the beard's colour, a darker hair and the nape kept", beard_evened,
      [0.2, 0.5, 0.05, 1.0, 0.0, 0.0]),
 ])

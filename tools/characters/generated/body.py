@@ -45,8 +45,8 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
 7. The paint (`painted_body`): one picture on SOMA's own texture places (its first tile, the head and neck; every
    other face on a clear texel, EMPTY_PLACE), baked along each texel's normal (`projected`: the nearest hit out or in
    within BAKE_CAGE, its closest place only where no ray meets the piece): the head model's colour there as its render
-   drew it (`HeadPaint.colour_on`: the photo's face texture read at that place over its paint), a pale blot in the
-   beard taken to the beard's colour round it (`beard_darkened`), its alpha none under the jaw and beard line and on
+   drew it (`HeadPaint.colour_on`: the photo's face texture read at that place over its paint; where the photo saw
+   its mirror image across the face's midplane better, read there, `sides_read`), a pale blot in the beard taken to the beard's colour round it (`beard_darkened`), its alpha none under the jaw and beard line and on
    the head's plain neck paint, eased in from there over KEPT_FADE (`head_kept`). (Read at each texel's closest place
    with the photo at the texel itself, the brows, lids and nose drew twice, 2026-11-30.) A second picture, the finish:
    the head's relief (how far the hit lies off the body along the normal, less its smoothed lie, `masked_smooth`) on
@@ -166,8 +166,11 @@ BEARD_DARK = 50  # percentile: the beard's colour round a point is its points' d
 # half the beard's underside, lifted its mean so far that they stayed, 2026-11-30)
 BEARD_UNDER_EYES = 0.03  # m: the beard is looked for under the eyes,
 BEARD_BEHIND_EYES = 0.06  # and in front of this behind them (the nape's hair is no beard)
-BEARD_SEEN = 0.5  # the photo's share (or hair) over which a point's own beard mark counts as read: where the photo does
-# not see, the head's paint carries no beard mark, and a cheek behind the beard line drew bare (2026-11-30, #223)
+MIRROR_GAP = (0.1, 0.5)  # how much better the photo saw a place's mirror image across the face's midplane than the
+# place (its share, or hair) before it takes some of that image, and then all: the thin dark mark is read off the photo,
+# so past its front the hoodie man's left cheek behind the beard line carried none and drew bald while his right, seen,
+# was full beard; spread from the seen beard round it, it stayed faint and pale (2026-11-30, #223). Taken wherever a
+# place was seen under a fixed share, the face's own brows and lids took their mirror's and blurred (2026-11-30)
 
 
 def soma_model(path=SOMA):
@@ -1045,10 +1048,12 @@ class HeadPaint:
         return np.where(skin, 0.0, 1.0), np.where(skin, self.spread(self.thin, triangles, shares), 0.0)
 
 
-def head_kept(points, faces, reach, paint, placement, low, fade=KEPT_FADE):
+def head_kept(points, faces, reach, paint, placement, low, eyes, fade=KEPT_FADE):
     """Each point's share of the head model's paint: none out of its `reach` (under the jaw and beard line) nor on the
     head's plain neck paint (where `HeadPaint.kept_at` keeps under a half, in one piece with the body, the `low`
-    points only: under the nape's hairline), all of it
+    points only: under the nape's hairline; toward its mirror image's across the face's midplane between the `eyes` by
+    `mirror_share`, as the paint is read: a jaw the photo did not see was taken for neck paint and drew the library's
+    skin under a mirrored beard, 2026-11-30), all of it
     elsewhere, eased in from that edge to whole `fade` inside along the surface. Faded both ways round its edge, the
     head paint's own edge (the beard's rim, the nape's painted hair against its neck paint) showed at half its step;
     taken off the forehead and temples too, the hairline blurred into skin (2026-11-30)."""
@@ -1056,7 +1061,11 @@ def head_kept(points, faces, reach, paint, placement, low, fade=KEPT_FADE):
     kept = np.zeros(len(points))
     chosen = np.flatnonzero(reach)
     normals = vertex_normals(points, faces)
-    kept[chosen] = paint.kept_at((points[chosen] - translation) @ rotation / scale, normals[chosen] @ rotation)
+    own = paint.kept_at((points[chosen] - translation) @ rotation / scale, normals[chosen] @ rotation)
+    middle, across = midplane(eyes)
+    mirror = paint.kept_at((reflected(points[chosen], middle, across) - translation) @ rotation / scale,
+                           reflected(normals[chosen], np.zeros(3), across) @ rotation)
+    kept[chosen] = own + mirror_share(own, mirror) * (mirror - own)
     pairs = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
     plain = (kept <= 0.5) & low
     apart = pairs[plain[pairs[:, 0]] & plain[pairs[:, 1]]]
@@ -1130,13 +1139,49 @@ def beard_of(points, hair, thin, eyes_middle, front):
     return np.maximum(hair, thin) * face
 
 
-def beard_filled(found, seen, faces, rounds=BEARD_ROUNDS):
-    """Each point's beard mark (`found`: its hair or thin dark paint) where the photo did not see it (`seen` under
-    BEARD_SEEN) taken from the marks round it that were seen, by how little it was seen, never under its own. The thin
-    dark mark is read off the photo, so past the photo's front a beard's cheek carried none and drew as a bald patch
-    between the beard and the sideburn (2026-11-30, #223)."""
-    spread = masked_smooth(found, seen > BEARD_SEEN, faces, rounds)
-    return np.maximum(found, (1.0 - np.clip(seen, 0.0, 1.0)) * spread)
+def midplane(eyes):
+    """The face's midplane: (its point, the middle between the `eyes` (their middles), its unit normal, the line
+    between them)."""
+    middle = (np.asarray(eyes[0], float) + np.asarray(eyes[1], float)) / 2.0
+    across = np.asarray(eyes[1], float) - np.asarray(eyes[0], float)
+    return middle, across / np.linalg.norm(across)
+
+
+def reflected(vectors, middle, across):
+    """`vectors` reflected across the plane through `middle` square to the unit `across` (directions: a zero
+    `middle`)."""
+    return vectors - 2.0 * ((vectors - middle) @ across)[:, None] * across
+
+
+def paint_read(paint, mesh, points, normals, placement):
+    """The head model's paint at body `points` along their `normals` (`projected`, a cage of BAKE_CAGE): per point its
+    linear colour, how much hair, how much thin dark paint, how much the photo saw (`HeadPaint.seen_on`) and how far
+    the hit lies along the normal (m)."""
+    scale, rotation, translation = placement
+    _, triangles, on, lie = projected(paint, mesh, (points - translation) @ rotation / scale, normals @ rotation,
+                                      BAKE_CAGE / scale)
+    hair, thin = paint.hair_on(triangles, on)
+    return np.c_[paint.colour_on(triangles, on), hair, thin, paint.seen_on(triangles, on), lie * scale]
+
+
+def mirror_share(seen, mirror_seen, gap=MIRROR_GAP):
+    """How much of a place's paint comes from its mirror image: by how much better the photo saw the image
+    (`mirror_seen`) than the place (`seen`), none under the `gap`'s low end, all over its high end; a place seen as
+    well as its image keeps its own (a beard truly uneven where the photo saw both cheeks stays uneven)."""
+    better = np.clip(mirror_seen, 0.0, 1.0) - np.clip(seen, 0.0, 1.0)
+    return smoothstep((better - gap[0]) / (gap[1] - gap[0]))
+
+
+def sides_read(paint, mesh, points, normals, placement, eyes):
+    """`paint_read` at `points` blended toward its reading at their mirror images across the face's midplane
+    (`midplane`, `reflected`) by `mirror_share`: a face is nearly symmetric, so a cheek the photo did not see wears
+    the seen cheek's beard, colour and relief, and a place seen on both sides keeps its own."""
+    middle, across = midplane(eyes)
+    own = paint_read(paint, mesh, points, normals, placement)
+    mirror = paint_read(paint, mesh, reflected(points, middle, across), reflected(normals, np.zeros(3), across),
+                        placement)
+    share = mirror_share(own[:, 5], mirror[:, 5])
+    return own + share[:, None] * (mirror - own)
 
 
 def beard_darkened(colour, beard_colour, share):
@@ -1144,13 +1189,14 @@ def beard_darkened(colour, beard_colour, share):
     return colour + share[:, None] * (np.minimum(colour, beard_colour) - colour)
 
 
-def painted_body(points, faces, places, alpha, paint, placement, eyes_middle, size=PAINT_SIZE):
+def painted_body(points, faces, places, alpha, paint, placement, eyes, size=PAINT_SIZE):
     """The body's paint and finish on its texture places (module step 7), baked from the head model's kept piece
-    along each texel's normal (`projected`, a cage of BAKE_CAGE), as two pictures: the paint (sRGB RGBA, its alpha
-    the points' `alpha` there) and the finish (RGB: the head's relief, high-passed (`masked_smooth`) and kept on its
-    hair and beard, RELIEF_MOST either way of 0.5; how much is hair; how much beard). The islands' edges bled out
-    PAINT_BLEED texels. The beard (`beard_of`, where the photo did not see it `beard_filled`, its share and its darker
-    half's colour smoothed over BEARD_ROUNDS) is `beard_darkened`, and wears the relief and the beard's finish."""
+    along each texel's normal (`sides_read`: its own reading, toward its mirror image's across the face's midplane
+    between the `eyes` where the photo did not see it), as two pictures: the paint (sRGB RGBA, its alpha the points'
+    `alpha` there) and the finish (RGB: the head's relief, high-passed (`masked_smooth`) and kept on its hair and
+    beard, RELIEF_MOST either way of 0.5; how much is hair; how much beard). The islands' edges bled out PAINT_BLEED
+    texels. The beard (`beard_of`, its share and its darker half's colour smoothed over BEARD_ROUNDS) is
+    `beard_darkened`, and wears the relief and the beard's finish (flat, a mirrored beard read as a shadow)."""
     scale, rotation, translation = placement
     on_tile = (places[..., 0] < 1.0).all(1)
     tile_faces = np.flatnonzero(on_tile)
@@ -1159,18 +1205,12 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes_middle, si
     share = np.einsum("pc,pc->p", shares, alpha[corners])
     reached = share > 0
     mesh = trimesh.Trimesh(paint.points, paint.faces, process=False)
-    reach = BAKE_CAGE / scale
     point_normals = vertex_normals(points, faces)
     near = alpha > 0
-    _, point_triangles, point_on, lie = projected(paint, mesh, (points[near] - translation) @ rotation / scale,
-                                                  point_normals[near] @ rotation, reach)
+    read = sides_read(paint, mesh, points[near], point_normals[near], placement, eyes)
     point_colour, beard = np.zeros((len(points), 3)), np.zeros(len(points))
-    point_colour[near] = paint.colour_on(point_triangles, point_on)
-    found, seen = np.zeros(len(points)), np.zeros(len(points))
-    found[near] = np.maximum(*paint.hair_on(point_triangles, point_on))
-    seen[near] = paint.seen_on(point_triangles, point_on)
-    beard[near] = beard_of(points[near], beard_filled(found, seen, faces)[near], np.zeros(near.sum()), eyes_middle,
-                           rotation[:, 2])
+    point_colour[near] = read[:, :3]
+    beard[near] = beard_of(points[near], read[:, 3], read[:, 4], midplane(eyes)[0], rotation[:, 2])
     marked = beard.copy()
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
     bearded = beard > 0.5
@@ -1178,22 +1218,21 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes_middle, si
     beard_colour = masked_smooth(point_colour, dark, faces, BEARD_ROUNDS)
     beard = masked_smooth(beard, near, faces, BEARD_ROUNDS)
     point_lie = np.zeros(len(points))
-    point_lie[near] = lie * scale
+    point_lie[near] = read[:, 6]
     low = masked_smooth(point_lie, near, faces)
     corners, shares = corners[reached], shares[reached]
     where = np.einsum("pc,pck->pk", shares, points[corners])
     toward = np.einsum("pc,pck->pk", shares, point_normals[corners])
     toward /= np.maximum(np.linalg.norm(toward, axis=1, keepdims=True), 1e-12)
-    _, triangles, on, lie = projected(paint, mesh, (where - translation) @ rotation / scale, toward @ rotation, reach)
-    hair, thin = paint.hair_on(triangles, on)
-    thin = np.maximum(thin, np.einsum("pc,pc->p", shares, marked[corners]))
-    relief = np.clip(lie * scale - np.einsum("pc,pc->p", shares, low[corners]), -RELIEF_MOST, RELIEF_MOST) \
+    read = sides_read(paint, mesh, where, toward, placement, eyes)
+    hair, thin = read[:, 3], np.maximum(read[:, 4], np.einsum("pc,pc->p", shares, marked[corners]))
+    relief = np.clip(read[:, 6] - np.einsum("pc,pc->p", shares, low[corners]), -RELIEF_MOST, RELIEF_MOST) \
         * np.maximum(hair, thin)
     rows, columns = texels[reached, 0], texels[reached, 1]
     picture, finish = np.zeros((size, size, 4)), np.zeros((size, size, 3))
     finish[..., 0] = 0.5
     filled = np.zeros((size, size), bool)
-    colour = beard_darkened(paint.colour_on(triangles, on), np.einsum("pc,pck->pk", shares, beard_colour[corners]),
+    colour = beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
                             np.einsum("pc,pc->p", shares, beard[corners]))
     picture[rows, columns, :3] = srgb_of_linear(colour)
     picture[texels[:, 0], texels[:, 1], 3] = share
@@ -1350,8 +1389,9 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     paint = HeadPaint(head, head_out, kept)
     over = points[:, 1] > chin - CUT_UNDER_CHIN + line_rise(points, axis, front)
     low = points[:, 1] < chin + KEPT_UNDER_HAIRLINE
-    alpha = head_kept(points, faces, over, paint, placement, low)
-    picture, finish = painted_body(points, faces, places, alpha, paint, placement, (balls[0][0] + balls[1][0]) / 2.0)
+    eyes = (balls[0][0], balls[1][0])
+    alpha = head_kept(points, faces, over, paint, placement, low, eyes)
+    picture, finish = painted_body(points, faces, places, alpha, paint, placement, eyes)
     tone = photo_neck(photo, marks)
     places = placed_on_tile(places)
     Image.fromarray(picture, "RGBA").save(out / "paint.png")

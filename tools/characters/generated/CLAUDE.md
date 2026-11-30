@@ -244,10 +244,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   bump (finish.png: the hit's lie off the body, high-passed) in its own finish (no oil, no light under the skin,
   HAIR_ROUGHNESS: at the head's 0.5 over the bump it read wet), and a pale blot in the beard (TRELLIS.2's paint where
   the photo does not see) takes the beard's colour round it (`beard_darkened`); smoothing the paint's edge instead
-  took the jaw's beard off with the blots. A cheek the photo does not see is beard by the seen beard round it
-  (`beard_filled`; 2026-11-30: skin.py's thin dark mark is read off the photo alone, so past its front the hoodie
-  man's left cheek between beard and sideburn carried no mark and drew bare in the three-quarter); the filled beard
-  wears the head's relief and the beard's finish (flat, it read as a shadow).
+  took the jaw's beard off with the blots. A place the photo saw less well than its mirror image across the face's
+  midplane (through the eyes' middle, square to the line between them) is read there, its colour, beard marks, relief
+  and kept share, by how much better the image was seen (`sides_read`, `mirror_share`, MIRROR_GAP; `head_kept` the
+  same); a place seen as well as its image keeps its own, so a beard uneven where the photo saw both cheeks stays
+  uneven. (2026-11-30: skin.py's thin dark mark is read off the photo alone, so past its front the hoodie man's left
+  cheek behind the beard line carried no mark and drew bald; spread from the seen beard round it, it stayed faint and
+  pale, and the jaw there, unseen, was cut to the library's skin as neck paint.) The beard wears the head's relief and
+  the beard's finish (flat, it read as a shadow).
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
   (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the
