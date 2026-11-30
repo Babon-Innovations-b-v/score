@@ -232,6 +232,19 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   frames> <height m>` (the card or the cluster, `tools/cloud/people_cloud.py`; the stills undenoised). Look at the
   full-size close-ups of the neck from the front, side and back, standing and walking: the pull's measures (turned
   faces, its distance off the head) never pass it.
+  Round 2 (2026-11-30, the coordinator's full-size judgment of round 1: the face a different, narrower man, ghosted
+  brows and lids, a beard of black blots, the hair a plastic helmet). The head is the route's own close-up head again
+  (the bare-neck head's only job was the neck, and SOMA's own neck is the neck), only its piece over the jaw and beard
+  line (`head_piece`: rising to the nape, its hood's faces off); SOMA is pulled over that line alone and its neck under
+  it keeps its own shape. The fit bringing SOMA's head over is affine on the lid margins, the nose and the head's back
+  and top (`head_box`): the face alone set SOMA's nape 4 cm inside the deeper head model, a step all round the nape.
+  **The ghost was the photo read off the surface**: each texel took the head's paint at its closest place but the
+  photo at the texel itself, so the two stood apart by the pull's miss; the paint is now baked along the texel's
+  normal (`projected`, a cage of BAKE_CAGE) and the photo read at the hit. The hair keeps the head model's relief as a
+  bump (finish.png: the hit's lie off the body, high-passed) in its own finish (no oil, no light under the skin,
+  HAIR_ROUGHNESS: at the head's 0.5 over the bump it read wet), and a pale blot in the beard (TRELLIS.2's paint where
+  the photo does not see) takes the beard's colour round it (`beard_darkened`); smoothing the paint's edge instead
+  took the jaw's beard off with the blots.
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
   (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the

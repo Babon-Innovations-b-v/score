@@ -335,6 +335,17 @@ the nose's bridge); `untangled` with no rounds (the nostrils' insides over the s
 band (the face's shape smoothed away); the fade read both ways round the edge (the beard's rim at half its step); the
 neck read at the eyes' height (the face's colour); a texel taken in its nearest face's plane, not inside it (texels
 across the islands' gaps).
+Round 2 (2026-11-30, the route's own close-up head again; the bare-neck head's face was a narrower man's): the jaw and
+beard line is level at the face and risen at the back (`line_rise`); the head's back is found on its middle line and
+an affine fit on the face and the back takes the head's depth (`head_box`, `affine_fit`); a texel's colour is read
+where its normal meets the head, never its closest place (`along_normals`), and the photo at that place, never at the
+query (`HeadPaint.colour_on`); the relief's low pass counts only the head's own points (`masked_smooth`). Breaks
+(each applied once, seen red, reverted): the rise left unscaled (a metre at the back); the fit a
+similarity (the depth unstretched); the nearest place by distance (the off-axis sliver read); the photo read at the
+place shifted off it (the ghost); the mask dropped from the smooth (the neck's zeros pulled the head's mean). A pale
+blot in the beard's rim takes the beard's colour round it, never a darker hair lightened (`beard_darkened`), the
+beard looked for under the eyes and in front of the ears (`beard_of`); break: the beard's colour laid over every
+point (the dark hair lightened).
 """
 import ast
 import functools
@@ -2814,6 +2825,75 @@ def texels_found():
             bool(np.allclose(again, centres))]
 
 
+def jaw_line_risen():
+    """the jaw and beard line's rise in front, halfway round to the side, at the side and at the back, in cm."""
+    half = np.radians(67.5)
+    points = np.array([[0.0, 0.0, 0.1], [0.1 * np.sin(half), 0.0, 0.1 * np.cos(half)], [0.1, 0.0, 0.0],
+                       [0.0, 0.0, -0.1]])
+    return np.round(body.line_rise(points, np.zeros(2), np.array([0.0, 0.0, 1.0])) * 100, 2).tolist()
+
+
+def depth_fitted():
+    """[an ellipsoid's backmost points found at each level on its middle line, an affine fit on a face ring, a nose
+    and the back recovering a head 1.25 times deeper and moved]."""
+    frame = np.eye(3)
+    ball = trimesh.creation.icosphere(subdivisions=5).vertices * [0.08, 0.11, 0.1]
+    box = body.head_box(ball, np.zeros(3), frame, levels=(0.0, 0.04), band=0.01)
+    turns = np.linspace(0.0, 2.0 * np.pi, 24, endpoint=False)
+    ring = np.c_[0.03 * np.cos(turns), 0.01 * np.sin(turns), np.full(24, 0.09)]
+    source = np.r_[ring, [[0.0, -0.03, 0.1]], box]
+    linear, shift = np.diag([1.0, 1.0, 1.25]), np.array([0.0, 0.01, 0.02])
+    found_linear, found_shift = body.affine_fit(source, source @ linear.T + shift)
+    return [bool(box[0, 2] < -0.095 and abs(box[0, 1]) < 0.01 and box[1, 2] < -0.08 and box[2, 1] > 0.1),
+            bool(np.allclose(found_linear, linear, atol=1e-6) and np.allclose(found_shift, shift, atol=1e-6))]
+
+
+def read_along_normal():
+    """[a point 5 mm over a plane, a sliver 3 mm beside it: its place along its normal is on the plane under it, a
+    point whose normal meets nothing within reach is not found]."""
+    plane = trimesh.Trimesh([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [0.003, -0.01, 0.005],
+                             [0.003, 0.01, 0.005], [0.0031, 0.0, 0.004]], [[0, 1, 2], [0, 2, 3], [4, 5, 6]],
+                            process=False)
+    places, _, found = body.along_normals(plane, np.array([[0.0, 0.0, 0.005], [5.0, 0.0, 0.005]]),
+                                          np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]), 0.01)
+    return [bool(np.allclose(places[0], 0.0, atol=1e-9)), found.tolist()]
+
+
+def photo_read_at_place():
+    """the photo's colour at a head place whose photo is a ramp across: read at the place (x 0.25), the paint under
+    it whatever it is."""
+    paint = body.HeadPaint.__new__(body.HeadPaint)
+    paint.points = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    paint.faces, paint.atlas = np.array([[0, 1, 2]]), np.zeros((3, 2))
+    paint.gain, paint.front, paint.painted = np.ones((3, 3)), np.ones(3), np.array([True])
+    paint.box = np.array([0.0, 1.0, 0.0, 1.0])
+    paint.paint = np.zeros((8, 8, 3))
+    ramp = np.linspace(0.0, 1.0, 64)
+    paint.face = np.repeat(np.repeat(ramp[None, :, None], 64, 0), 3, 2)
+    paint.face_share = np.ones((64, 64, 1))
+    colour = paint.colour_on(np.array([0]), np.array([[0.5, 0.25, 0.25]]))
+    return round(float(colour[0, 0]), 2)
+
+
+def relief_low_masked():
+    """the relief's low pass at a head point beside the neck's (unmasked) zeros: the head's own 2 mm."""
+    points, faces = flat_grid(count=11, step=0.005)
+    mask = points[:, 0] < 0.025
+    values = np.where(mask, 0.002, 0.0)
+    return round(float(body.masked_smooth(values, mask, faces, rounds=6)[np.argmin(
+        np.hypot(points[:, 0] - 0.02, points[:, 1] - 0.025))]) * 1000, 3)
+
+
+def beard_evened():
+    """[a pale blot in the beard taken to the beard's colour, halfway at half its share, a darker hair kept; the
+    beard looked for under the eyes and in front of the ears only]."""
+    colour = np.array([[0.8, 0.7, 0.6], [0.8, 0.7, 0.6], [0.05, 0.04, 0.03]])
+    darkened = body.beard_darkened(colour, np.full((3, 3), 0.2), np.array([1.0, 0.5, 1.0]))
+    places = np.array([[0.0, -0.05, 0.05], [0.0, 0.02, 0.05], [0.0, -0.05, -0.1]])
+    share = body.beard_of(places, np.ones(3), np.zeros(3), np.zeros(3), np.array([0.0, 0.0, 1.0]))
+    return np.round(darkened[:, 0], 3).tolist() + share.tolist()
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -3010,6 +3090,13 @@ def texels_found():
      neck_paint_faded, [0.0, 1.0, 0.5, 1.0]),
     ("the photo's neck is read under the eyes by the pupils' distance", neck_read_off_photo, True),
     ("the paint's texels are found in their faces on the texture places", texels_found, [True] * 4),
+    ("the jaw and beard line is level at the face and risen at the back", jaw_line_risen, [0.0, 2.5, 5.0, 5.0]),
+    ("the head's back is found and the fit takes its depth", depth_fitted, [True, True]),
+    ("a texel reads the head along its normal, never its closest place", read_along_normal, [True, [True, False]]),
+    ("the photo is read at the head's place", photo_read_at_place, 0.25),
+    ("the relief's low pass counts only the head's points", relief_low_masked, 2.0),
+    ("a pale blot in the beard takes the beard's colour, a darker hair and the nape kept", beard_evened,
+     [0.2, 0.5, 0.05, 1.0, 0.0, 0.0]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

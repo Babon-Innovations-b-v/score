@@ -99,12 +99,12 @@ def linear_of(colour):
     return [((value + 0.055) / 1.055) ** 2.4 if value > 0.04045 else value / 12.92 for value in colour]
 
 
-def one_skin(body, paint_path, tone):
+def one_skin(body, paint_path, tone, finish_path, relief_most, hair_roughness):
     """The body's one material: score_lib's skin (cloth.SKIN: its gloss, index, light under the surface, oil coat,
     scanned pores, mottle and spots, on the rest points in metres) over the paint (body.py's, on the body's one set of
     texture places) laid by its alpha over the skin `tone` (sRGB). The mottle's and the spots' colours are the
     library's moved as the tone is moved off the library's own colour, and the mottle eases out under the paint (the
-    photo has its own)."""
+    photo has its own). Then body.py's finish (`finished`)."""
     record = blender_face.library_record(LIBRARY, cloth.SKIN)
     if not record:
         raise FileNotFoundError(f"score_lib surface {cloth.SKIN} is not fetched under {LIBRARY}")
@@ -152,7 +152,56 @@ def one_skin(body, paint_path, tone):
     spots = [{**spot, "towards": list(np.clip(np.asarray(spot["towards"]) * moved, 0.0, 1.0))}
              for spot in record["detail"].get("spots", [])]
     blender_face.spotted(tree, principled, spots, rest)
+    finished(tree, principled, finish_path, body.data.uv_layers[0].name, relief_most, hair_roughness)
     return material.name
+
+
+def mixed_value(tree, first, second, factor):
+    """A float mix node's output: `first` (a socket or a number) toward `second` (a number) by `factor` (a socket)."""
+    node = tree.nodes.new("ShaderNodeMix")
+    node.data_type = "FLOAT"
+    first_in, second_in = (next(socket for socket in node.inputs if socket.name == name and socket.type == "VALUE")
+                           for name in ("A", "B"))
+    if isinstance(first, (int, float)):
+        first_in.default_value = first
+    else:
+        tree.links.new(first, first_in)
+    second_in.default_value = second
+    tree.links.new(factor, node.inputs["Factor"])
+    return next(socket for socket in node.outputs if socket.type == "VALUE")
+
+
+def finished(tree, principled, finish_path, uv_name, relief_most, hair_roughness):
+    """body.py's finish on the one skin: the head model's relief (red, RELIEF_MOST either way of a half) bumped under
+    the pores' bump, and its hair (green: no oil coat, no light under the skin, the hair's own roughness) and beard
+    (blue: the light under the skin as blender_skin lowers it under dark thin hair). Drawn all in the skin's coat and
+    light, the hair read as a plastic helmet (2026-11-30)."""
+    image = bpy.data.images.load(str(finish_path))
+    channels = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(blender_skin.textured(tree, image, uv_name, "Non-Color").outputs["Color"], channels.inputs["Color"])
+    relief, hair, beard = channels.outputs[0], channels.outputs[1], channels.outputs[2]
+    height = tree.nodes.new("ShaderNodeMath")
+    height.operation = "MULTIPLY_ADD"
+    height.inputs[1].default_value, height.inputs[2].default_value = 2.0 * relief_most, -relief_most
+    tree.links.new(relief, height.inputs[0])
+    bump = tree.nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = 1.0
+    tree.links.new(height.outputs[0], bump.inputs["Height"])
+    pores = principled.inputs["Normal"].links[0].from_node
+    tree.links.new(bump.outputs["Normal"], pores.inputs["Normal"])
+    rough = principled.inputs["Roughness"]
+    tree.links.new(mixed_value(tree, rough.links[0].from_socket if rough.is_linked else rough.default_value,
+                               hair_roughness, hair), rough)
+    for name in ("Coat Weight", "Subsurface Weight"):
+        tree.links.new(mixed_value(tree, principled.inputs[name].default_value, 0.0, hair), principled.inputs[name])
+    scale = principled.inputs["Subsurface Scale"]
+    tree.links.new(mixed_value(tree, scale.default_value, scale.default_value * blender_skin.UNDER_DARK, beard), scale)
+
+
+def skinned(body, record, tone):
+    """`one_skin` on the body with body.py's paint, finish and their numbers (body.npz's `record`)."""
+    return one_skin(body, MADE / "paint.png", tone, MADE / "finish.png", float(record["relief_most"]),
+                    float(record["hair_roughness"]))
 
 
 def eyes_dressed(armature, body, record):
@@ -211,7 +260,7 @@ def main():
     bpy.context.view_layer.update()
     frame, eyes = eyes_dressed(armature, work, record)
     tone = [float(value) for value in record["skin_srgb"]]
-    print(f"one skin: {one_skin(work, MADE / 'paint.png', tone)} over tone {np.round(tone, 3).tolist()}", flush=True)
+    print(f"one skin: {skinned(work, record, tone)} over tone {np.round(tone, 3).tolist()}", flush=True)
     armature.data.pose_position = "POSE"
     scale = float(HEIGHT) / float(record["height"])
     holder, turntable = cloth.staged(scale)
