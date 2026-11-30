@@ -52,6 +52,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
   so the cup placed on it after `on` moved it down onto the slab is laid at 2.2 m, not 1.2 m (a kept Place, 2026-11-30)
 - blocks against: place_build.touching left out of blocks -> the label set on the wall reads as set by hand (no
   score:relation); its gap check left out -> the label 5 cm off the wall is laid (blocks off their wall)
+- a door wall against: relation.place not recording a model's doorways again where it ends -> the door wall's
+  doorway stays recorded where `put` started it, 0.5 m off the wall (the pad's arm end, 2026-11-30: its doorway 5 m
+  into the arm, where a joined capsule would seat)
 - a pipe against its wall: place_build.touching left out of pipe -> the riser run up the wall reads as set by hand (no
   score:relation); its gap check left out -> the riser 10 cm off the wall is laid (a pipe off its wall; the pad's
   cable tray 6 cm off the tower's frame, suite 1 2026-11-30)
@@ -80,11 +83,15 @@ RAISED_LAMP = [[-0.15, 2.0, -0.15, 0.15, 2.3, 0.15]]
 LEDGE_WALL = [[-0.1, 0, -0.5, 0.1, 3, 0.5], [-0.7, 1.4, -0.5, -0.1, 1.6, 0.5]]
 
 
-def boxes_usda(boxes):
-    """A kit piece of solid boxes standing on its origin: each [x0, y0, z0, x1, y1, z1]."""
+def boxes_usda(boxes, doorways=None):
+    """A kit piece of solid boxes standing on its origin: each [x0, y0, z0, x1, y1, z1]; `doorways` stated on it as
+    a code-built model states them (place_build.DOORWAYS)."""
     piece = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageUpAxis(piece, UsdGeom.Tokens.y)
     piece.SetDefaultPrim(UsdGeom.Xform.Define(piece, "/piece").GetPrim())
+    if doorways:
+        piece.GetDefaultPrim().CreateAttribute(place_build.DOORWAYS, place_build.Sdf.ValueTypeNames.String).Set(
+            json.dumps(doorways))
     for number, box in enumerate(boxes):
         low, high = np.array(box[:3], dtype=float), np.array(box[3:], dtype=float)
         cube = UsdGeom.Cube.Define(piece, f"/piece/geo{number}")
@@ -101,6 +108,8 @@ def library(root, files):
     pieces["ledge_wall"] = boxes_usda(LEDGE_WALL)
     pieces["hook_lamp"] = boxes_usda(HOOK_LAMP)
     pieces["raised_lamp"] = boxes_usda(RAISED_LAMP)
+    pieces["end_panel"] = boxes_usda([[-0.05, 0, -0.8, 0.05, 2.4, 0.8]], {"door": {  # a wall holding a doorway
+        "middle": [0.0, 0.0, 0.0], "inward": [1.0, 0.0, 0.0], "wide": 0.9, "sill": 0.0, "head": 2.0}})
     for entry_id, text in pieces.items():
         folder = root / "entries" / "kit" / entry_id / "1"
         folder.mkdir(parents=True)
@@ -294,6 +303,12 @@ def cord(start, ends):
             "role": "mount", "support": "wall:wall", "looks": {"cable": {"address": "surface/rope", "colour": "#5f6066"}}, "ends": ends}
 
 
+def doorway_where_it_stands(folder, answers):
+    low, high, marks = laid(folder, "arm_end")
+    door = place_build.record_of(folder)["doorways"]["arm_end_door"]
+    return near(high[0], 3.0) and near(door["middle"][0], (low[0] + high[0]) / 2) and door["of"] == "arm_end"
+
+
 def riser(x):
     """A straight pipe run up the wall's west face (x = 3.0), its centreline at `x`, 5 cm round."""
     return {"step": "pipe", "name": "riser", "spec": {"profile": "round", "radius": 0.05,
@@ -354,6 +369,9 @@ CASES = {
                                    height=0.5)], over_the_band),
     "a pipe between its ends": ([cord([1.005, 0.5, 0.0], ["slab", "wall"])], between_slab_and_wall),
     "a pipe off its end": ([cord([1.3, 0.5, 0.0], ["slab", "wall"])], refused("cord", "off slab")),
+    "a door wall against": ([place("arm_end", "end_panel", "against", "wall", side="W", spot=[2.5, 0.0], height=0.0,
+                                  turn=[0.0, 0.0, 0.0])],
+                            doorway_where_it_stands),
     "a pipe against its wall": ([riser(2.95)], riser_against),
     "a pipe off its wall": ([riser(2.85)], refused("riser", "not against it")),
     "hung under a slope": ([{"step": "put", "name": "slope", "address": "kit/ceiling", "at": [-3, 3, 3],

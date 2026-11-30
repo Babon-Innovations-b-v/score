@@ -34,6 +34,8 @@ first structure, the ground), so a check can tell the two apart. A piece the rel
 lies in another object by more than ready.TOLERANCE (the target left out), is taken out again: a refused place
 leaves nothing.
 """
+import pathlib
+
 import numpy as np
 from pxr import Sdf
 
@@ -78,6 +80,10 @@ def place(folder, name, address, relation, target, spot=None, side=None, height=
         raise
     marked(stage.GetPrimAtPath(f"/{place_name}/Objects/{name}"), f"{relation} {target}", row or found.get("row"))
     place_build.saved(stage)
+    held = place_build.file_doorways(pathlib.Path(folder) / laid["usd"])
+    if held:  # its doorways where it now stands: `put` recorded them at the start pose it was moved from
+        place_build.recorded_doorways(folder, name, place_build.laid_doorways(
+            stage.GetPrimAtPath(f"/{place_name}/Objects/{name}"), held))
     return {**laid, "relation": relation, "target": target, "at": [round(float(value), 4) for value in at]}
 
 
