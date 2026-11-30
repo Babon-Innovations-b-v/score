@@ -296,7 +296,7 @@ def yawed(frame, degrees):
     return ankle, forward * np.cos(angle) + right * np.sin(angle), up, right * np.cos(angle) - forward * np.sin(angle)
 
 
-def fit(model, grid, frame, skin, mirror, needed):
+def fit(model, grid, frame, skin, mirror, needed, heights=HEIGHTS, widths=WIDTHS):
     """The smallest place whose skin has `needed` clearance (m; less than nought: the shoe's upper to be stretched
     over it, `stretched`): the shortest length scale with room ahead of the toes and behind the heel at the tallest
     and widest, then at that length the lowest height that gives the clearance at the widest, then the narrowest
@@ -339,9 +339,9 @@ def fit(model, grid, frame, skin, mirror, needed):
                 low = middle + 1
         return values[low]
 
-    length = first_taking(LENGTHS, lambda value: tried(value, HEIGHTS[-1], WIDTHS[-1]), 3)
-    height = first_taking(HEIGHTS, lambda value: tried(length, value, WIDTHS[-1]), 2)
-    width = first_taking(WIDTHS, lambda value: tried(length, height, value), 2)
+    length = first_taking(LENGTHS, lambda value: tried(value, heights[-1], widths[-1]), 3)
+    height = first_taking(heights, lambda value: tried(length, value, widths[-1]), 2)
+    width = first_taking(widths, lambda value: tried(length, height, value), 2)
     found = tried(length, height, width)
     return (found[0] if found[3] >= 0.0 else None), found[1]
 
@@ -394,24 +394,28 @@ def stretched(model, grid, place, skin):
     return found, grid, float(asked(found, grid, inside, height_scale).min())
 
 
-def fitted(body, side, model, grid):
+def fitted(body, side, model, grid, heights=HEIGHTS, widths=WIDTHS):
     """The model fitted on the body's `side` foot where it stands flattest (`planted`), level on the floor there,
     stretched where the foot is short of room (`stretched`), and taken back to the bind through the skinning of the
     foot points nearest each of its points: {"points" (at the bind), "faces", "uv", "blend", "weights", "covered" (the
     body's points it covers), "place", "frame", "grid" (its own cavity), "fit moves" (the joints' moves where it was
-    fitted), "least clearance mm", "foot length m"}; raises when no shoe in the scales tried takes the foot."""
+    fitted), "least clearance mm", "foot length m"}; raises when no shoe in the scales tried takes the foot. Its
+    `heights` and `widths` are the scales over its length tried (a generated shoe keeps nearer its own proportions,
+    `../generated/shoes.py`)."""
     from tools.characters.accessories import skin_blend
     at = planted(body, side)
     points = np.asarray(body["frames"])[at]
     frame = foot_frame(body, side, at)
     mirror = 1.0 if side == "Left" else -1.0
     first = foot_points(body, side, FIRST_COVER_M, at)
-    place, least = fit(model, grid, frame, points[first], mirror, MARGIN_M - STRETCH_LIMIT_M / 2.0)
+    place, least = fit(model, grid, frame, points[first], mirror, MARGIN_M - STRETCH_LIMIT_M / 2.0,
+                       heights, widths)
     if place is None:
         raise ValueError(f"{side} foot: no shoe scale takes it ({least * 1000.0:.1f} mm least clearance)")
     near = foot_points(body, side, 0.25, at)
     covered = near[covered_by(model, place["frame"], place, points[near])]
-    place, least = fit(model, grid, frame, points[covered], mirror, MARGIN_M - STRETCH_LIMIT_M / 2.0)
+    place, least = fit(model, grid, frame, points[covered], mirror, MARGIN_M - STRETCH_LIMIT_M / 2.0,
+                       heights, widths)
     if place is None:
         raise ValueError(f"{side} foot: no shoe scale takes its covered skin ({least * 1000.0:.1f} mm)")
     covered = near[covered_by(model, place["frame"], place, points[near])]

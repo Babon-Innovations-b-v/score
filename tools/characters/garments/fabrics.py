@@ -13,7 +13,9 @@ construction at its real thread counts:
 - flannel: a brushed cotton 2/2 twill, 24 ends and 22 picks a centimetre, its weave softened by the nap and a fibre
   fuzz over it; grey, laid under a garment whose woven check is its own paint;
 - jersey: a single jersey knit, 12.8 wales and 16 courses a centimetre (a 160 g/m2 tee jersey's 12 to 16), each loop
-  two legs in a V, a heather melange of a dark and a light fibre.
+  two legs in a V, a heather melange of a dark and a light fibre;
+- twill: a cargo trousers' 3/1 cotton twill, 40 ends and 22 picks a centimetre, drawn as denim's cells; grey, laid
+  under a garment whose colour is its own paint.
 
 Construction marks (decals: colour with transparency, and a normal for the thread's relief), each drawn at its
 maker's measures; a strip mark's u runs along its seam or edge (STRIP_PERIOD_MM a repeat), its v from the seam (0) out
@@ -55,6 +57,10 @@ DENIM = {"ends": 256, "picks": 256, "warp": (0.021, 0.042, 0.115), "worn": (0.11
 # check is the garment's paint), this tile its thread-level light and dark only.
 FLANNEL = {"ends": 240, "picks": 220, "warp": (0.46, 0.46, 0.46), "weft": (0.40, 0.40, 0.40), "relief_mm": 0.10,
            "nap_mm": 0.06, "roughness": 0.93}
+# A cargo trousers' cotton twill (about 250 to 330 g/m2): a 3/1 twill of 40 ends and 22 picks a cm, unbrushed, its
+# steep twill line crisp; its colour is the garment's own paint, this tile its thread-level light and dark only.
+TWILL = {"ends": 400, "picks": 220, "warp": (0.42, 0.42, 0.42), "worn": (0.50, 0.50, 0.50),
+         "weft": (0.36, 0.36, 0.36), "relief_mm": 0.12, "roughness": 0.86}
 JERSEY = {"wales": 128, "courses": 160, "dark": (0.30, 0.30, 0.295), "light": (0.40, 0.40, 0.39),
           "light_share": 0.55, "relief_mm": 0.22, "roughness": 0.88}
 GOLD_THREAD = (0.58, 0.26, 0.045)  # jeans' tobacco gold topstitch thread, sRGB (200, 140, 60)
@@ -536,6 +542,9 @@ FABRICS = {
     "flannel_cotton_twill": {"title": "Cotton flannel, brushed 2/2 twill", "maps": flannel_maps, "spec": FLANNEL,
                              "why": "an overshirt's brushed cotton flannel: 2/2 twill, 24 ends and 22 picks a cm, "
                                     "napped both sides; grey, its colour the garment's own woven check"},
+    "twill_cotton_grey": {"title": "Cotton twill, 3/1, grey", "maps": denim_maps, "spec": TWILL,
+                          "why": "a cargo trousers' cotton twill: 3/1 twill, 40 ends and 22 picks a cm, unbrushed; "
+                                 "grey, its colour the garment's own"},
     "jersey_heather_grey": {"title": "Cotton jersey, heather grey", "maps": jersey_maps, "spec": JERSEY,
                             "why": "a 160 g/m2 single jersey: 12.8 wales and 16 courses a cm, V loops, a melange of "
                                    "a dark and a light grey fibre"},

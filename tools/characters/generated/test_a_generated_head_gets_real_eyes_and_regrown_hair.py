@@ -359,6 +359,15 @@ point (the dark hair lightened).
 A cheek the photo did not see wears its mirror image's beard across the face's midplane between the eyes, a seen bare
 cheek and a seen beard keep their own (`sides_read`, `mirror_share`); break (applied once, seen red, reverted,
 2026-11-30): the place's own reading alone (the hoodie man's left cheek drew bald in the three-quarter).
+Trousers and shoes (#223 foundation step 3): a trouser leg is drawn in under the knee to break over the shoe, its
+knee and its hem's shape kept (`worn.hems_to_shoes`); a garment has sleeves only where the arms are in it
+(`worn.covers_arms`); trousers are held at their waistband (`worn.held`); a shoe model is laid toe ahead, heel back,
+at its length (`shoes.oriented`); a drawn shoe point is skinned to its heaviest joints (`shoes.strongest`); a shoe
+fitted under the floor is raised onto it (`shoes.lifted`). Breaks (each applied once, seen red, reverted,
+2026-11-30): the share read off the floor, not the knee (the knee moved); the arm's skin share asked of one arm only
+(a one-sleeved cloth counted); the waistband read from the bottom (held at the hem); the heel taken as the lower end
+(the shoe laid backwards); the shares left as cut (a shoe point short of its foot's whole weight); the lift's floor
+not kept at nought (a shoe over the floor pushed down).
 """
 import ast
 import functools
@@ -372,7 +381,8 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         fibre, flow, head, head_swap, labels, lids, over_cloth, painted, person, scalp,
-                                        skin, strands, volume, worn)
+                                        shoes, skin, strands, volume, worn)
+from tools.characters.accessories import shoe_model
 from tools.characters.whole import hair
 
 NOSE_Y = 0.06
@@ -3115,6 +3125,110 @@ def worn_main_cloth():
     return [len(kept), len(kept_faces), int(kept_faces.max())]
 
 
+def worn_hems():
+    """[a trouser leg reaching 5 cm under the floor along a straight shin is drawn in to stand 4.5 cm over it under the
+    knee, its points over the knee kept and its hem ring's width kept]."""
+    names = ["LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot", "RightToeBase"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.1, 0.9, 0], [0.1, 0.5, 0], [0.1, 0.08, 0], [0.1, 0.02, 0.1],
+                        [-0.1, 0.9, 0], [-0.1, 0.5, 0], [-0.1, 0.08, 0], [-0.1, 0.02, 0.1]]
+    skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 46)])
+    weights = np.zeros((len(skin), len(names)))
+    weights[:46, 1], weights[46:, 5] = 1.0, 1.0
+    ring = [[0.1 + 0.06 * np.cos(angle), y, 0.06 * np.sin(angle)] for y in np.linspace(-0.05, 0.9, 20)
+            for angle in np.linspace(0, 2 * np.pi, 8, endpoint=False)]
+    leg = np.array(ring)
+    made, found = worn.hems_to_shoes(leg, skin, weights, joints, names)
+    over = leg[:, 1] >= 0.5
+    return [round(float(made[:, 1].min()), 3), bool(np.allclose(made[over], leg[over])),
+            bool(np.allclose(made[:, [0, 2]], leg[:, [0, 2]])), found["Left"]]
+
+
+def worn_sleeved():
+    """[a cloth round both arms has sleeves; one round the trunk and legs alone, or round one arm, has none]."""
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0, 1.0, 0], [0.2, 1.4, 0], [0.45, 1.2, 0], [0.7, 1.0, 0], [-0.2, 1.4, 0], [-0.45, 1.2, 0],
+                        [-0.7, 1.0, 0]]
+    arms = [[side * x, 1.4 - 0.8 * (x - 0.2), 0.0] for side in (1, -1) for x in np.linspace(0.2, 0.7, 30)]
+    trunk = [[x, y, 0.0] for x in np.linspace(-0.15, 0.15, 7) for y in np.linspace(0.2, 1.3, 30)]
+    skin = np.array(arms + trunk)
+    weights = np.zeros((len(skin), len(names)))
+    weights[:30, 2], weights[30:60, 5], weights[60:, 0] = 1.0, 1.0, 1.0
+    sleeves = skin[:60] + [0.0, 0.0, 0.03]
+    legs = skin[60:] + [0.0, 0.0, 0.03]
+    return [worn.covers_arms(np.r_[sleeves, legs], skin, weights, names, joints),
+            worn.covers_arms(legs, skin, weights, names, joints),
+            worn.covers_arms(np.r_[sleeves[:30], legs], skin, weights, names, joints)]
+
+
+def worn_held_trousers():
+    """[trousers 40 cm from waist to knee, reaching no shoulder: tethered 1.5 cm at the waistband, their longest, 3
+    cm, 40 cm down]."""
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0, 1.0, 0], [0.2, 1.4, 0], [0.4, 1.3, 0], [0.6, 1.2, 0], [-0.2, 1.4, 0], [-0.4, 1.3, 0],
+                        [-0.6, 1.2, 0]]
+    cloth, faces = flat_grid(count=41, step=0.01)
+    cloth = cloth + [-0.2, 0.6, 0.1]  # y from 0.6 up to 1.0
+    skin = cloth - [0.0, 0.0, 0.1]
+    weights = np.zeros((len(skin), len(names)))
+    weights[:, 0] = 1.0
+    _, tether = worn.held(cloth, faces, skin, np.zeros((0, 3), int), weights, joints, names, "trousers")
+    top, hem = (np.argmin(np.abs(cloth[:, 1] - level) + np.abs(cloth[:, 0])) for level in (1.0, 0.6))
+    return [round(float(tether[top]), 3), round(float(tether[hem]), 3)]
+
+
+def shoes_laid():
+    """[a toy shoe (its heel's end standing higher) turned 30 degrees about up and drawn heel first: laid toe ahead on
+    +x, 0.3 m long, its sole at nought]."""
+    along = np.linspace(0.0, 0.3, 31)
+    sole = [[x, 0.0, z] for x in along for z in (-0.05, 0.05)]
+    top = [[x, 0.06 + (0.06 if x < 0.08 else 0.0), z] for x in along for z in (-0.05, 0.05)]
+    shoe = np.array(sole + top)
+    turn = trimesh.transformations.rotation_matrix(np.radians(30.0), [0, 1, 0])[:3, :3]
+    given = shoe @ turn.T * 2.0 + [1.0, 3.0, -2.0]
+    rotation, scale, shift = shoes.oriented(given, 0.3)
+    laid = given @ rotation.T * scale + shift
+    heel = laid[np.argmax(laid[:, 1])]
+    return [round(float(np.ptp(laid[:, 0])), 3), round(float(laid[:, 1].min()), 3), bool(heel[0] < 0.1)]
+
+
+def shoes_skinned():
+    """[a drawn shoe point keeps its four heaviest joints, its shares summing to one: the foot's and the toes' at the
+    ball]."""
+    weights = np.array([[0.05, 0.5, 0.3, 0.1, 0.05], [0.0, 0.0, 1.0, 0.0, 0.0]])
+    joints, shares = shoes.strongest(weights)
+    return [sorted(joints[0].tolist()), shares.sum(axis=1).round(4).tolist(), int(joints[1, 0])]
+
+
+def shoes_lifted():
+    """[a shoe fitted a centimetre under the floor is raised onto it (the foot's lowest where it was fitted), its bind
+    points with it; one standing a centimetre over the floor stays]."""
+    names = ["LeftShin", "LeftFoot", "LeftToeEnd", "RightShin", "RightFoot", "RightToeEnd"]
+    places = [[0.1, 0.5, 0.0], [0.1, 0.08, 0.0], [0.1, 0.0, 0.18], [-0.1, 0.5, 0.0], [-0.1, 0.08, 0.0],
+              [-0.1, 0.0, 0.18]]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = places
+    foot = np.array([[side * x, y, z] for side in (1, -1) for x in (0.08, 0.12) for y in (0.0, 0.06)
+                     for z in np.linspace(-0.05, 0.15, 11)])
+    legs = {"names": np.array(names), "joints": joints, "worlds": np.repeat(joints[None], 2, axis=0),
+            "frames": np.repeat(foot[None], 2, axis=0), "clip_start": 0, "bind": foot}
+    model = np.array([[x, y, z] for x in (-0.06, 0.2) for y in (0.0, 0.1) for z in (-0.04, 0.04)])
+    steps = np.array([-0.06, 0.2])
+    found = []
+    for under in (0.01, -0.01):
+        frame = shoe_model.foot_frame(legs, "Left", 0)
+        place = {"shift": np.array([-0.04, -0.08 - under, 0.0]), "scale": np.ones(3), "mirror": 1.0, "frame": frame}
+        weights = np.zeros((len(model), len(names)))
+        weights[:, 1] = 1.0
+        made = {"place": place, "model": {"points": model, "top": (steps, np.array([0.1, 0.1]))},
+                "weights": weights, "fit moves": np.repeat(np.eye(4)[None], len(names), axis=0)}
+        lift = shoes.lifted(made, legs, "Left")
+        found += [round(lift, 4), round(float(made["points"][:, 1].min()), 4)]
+    return found
+
+
 def worn_held():
     """[a jacket's cloth hanging 30 cm from his yoke: tethered 1.5 cm at the yoke, a quarter of its way down the cloth
     10 cm under it (2.5 cm), and the jacket's longest, 3 cm, at its hem 30 cm down; its weights the trunk's, summing to
@@ -3360,6 +3474,14 @@ def worn_held():
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
+    ("a trouser leg is drawn in under the knee to break over the shoe, its knee and hem's shape kept", worn_hems,
+     [0.045, True, True, [-0.05, 0.045]]),
+    ("a garment has sleeves only where both arms are in it", worn_sleeved, [True, False, False]),
+    ("trousers are held at their waistband, longer down the legs", worn_held_trousers, [0.015, 0.03]),
+    ("a shoe model is laid toe ahead, heel back, at its length, its sole at nought", shoes_laid, [0.3, 0.0, True]),
+    ("a drawn shoe point is skinned to its four heaviest joints, its shares summing to one", shoes_skinned,
+     [[0, 1, 2, 3], [1.0, 1.0], 2]),
+    ("a shoe fitted under the floor is raised onto it, one over it stays", shoes_lifted, [0.01, 0.0, 0.0, 0.01]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

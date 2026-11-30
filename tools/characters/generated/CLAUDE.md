@@ -306,6 +306,21 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   <job.json> hoodie=jersey jacket=flannel`, the job on the cluster (`tools/cloud/people_cloud.py`, engine newton,
   script `../garments/inside/worn.py`), `... worn draw <body.npz> <body.json> <fit> <run.npz> <folder> <name>=<photo>=
   <mask>=<fabric>=<sheen> ...`, then blender_body.py with that folder.
+- **Trousers and shoes** (#223 step 3, 2026-11-30). The trousers are worn as the jacket and hoodie are (their own
+  TRELLIS.2 model, drawn alone legs apart by Nano Banana Pro from SAM 3's masks, placed on the full-person model's
+  `trousers` faces), innermost, the hoodie and jacket over them: a garment with no sleeves (`covers_arms`) is never
+  arm-posed (its found arm pose turned the arms onto the thighs), its legs are brought to `--hem` over the floor
+  under the knee (`hems_to_shoes`; the placed trousers' own 6.7 cm is the person model's break over his shoes), and
+  it hangs from its waistband (`held`'s yoke: its top WAIST_BAND_M). Its cloth is data/physics/cloth.json's `twill`
+  (Wang 2011's 11 oz denim, the database's cotton twill), its tile fabrics.py's `twill_cotton_grey`. **Shoes are no
+  cloth** (`shoes.py`): the shoe's own TRELLIS.2 model (one left shoe, three-quarter, no logo or text) fitted to each
+  of SOMA's feet by the library shoe's fit (`../accessories/shoe_model.py`), at most 1.08 of its own height and width
+  over its length (the library's 1.3 made a boot), lifted onto the floor (TRELLIS.2's shoe is a closed solid, so its
+  insole is its outsole's underside), carried by the foot and toe bones' weights so it bends at the ball; the body's
+  skin under its top is left undrawn (`blender_worn.body_hidden`) and the cloth meets its outside (`shod.npz`,
+  `shoe_model.shell`). Run: `python -m tools.characters.generated.shoes <body.npz> <shoe glb> <out>` (2 min, under
+  10 GB), the fit and job on `<out>/shod.npz`, `worn draw ... --shoes <out>=<photo>=<mask>=<fabric>=<sheen>`; the
+  preview's close-ups by `PREVIEW_CLOSE` (`waist_front`, `knee`, `ankle`, `shoe_side`, `shoe_front`).
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
   (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the

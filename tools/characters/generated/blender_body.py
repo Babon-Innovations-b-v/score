@@ -48,8 +48,12 @@ CLOSE = {"face_front": ("Head", 0.36, 180.0), "face_three_quarter": ("Head", 0.3
 GARMENT_CLOSE = {"hem_front": ("Hips", 0.40, 200.0), "hem_back": ("Hips", 0.40, 20.0),
                  "chest_front": ("Chest", 0.35, 200.0),  # the pockets and buttons
                  "armpit_right": ("RightArm", 0.30, 250.0), "armpit_left": ("LeftArm", 0.30, 110.0),
-                 "cuff_right": ("RightHand", 0.30, 250.0), "cuff_left": ("LeftHand", 0.30, 110.0)}
-PREVIEW_CLOSE = ("neck_front", "neck_back", "chest_front", "cuff_right", "hem_front", "armpit_right")
+                 "cuff_right": ("RightHand", 0.30, 250.0), "cuff_left": ("LeftHand", 0.30, 110.0),
+                 "waist_front": ("Hips", 0.55, 180.0),  # the trousers' top under the hoodie's and jacket's hems
+                 "shoe_side": ("RightFoot", 0.24, 270.0), "shoe_front": ("RightFoot", 0.30, 200.0)}
+# a round's quick look may name its own close-ups (PREVIEW_CLOSE="waist_front,knee,ankle"; #223 step 3's trousers)
+PREVIEW_CLOSE = tuple(os.environ.get("PREVIEW_CLOSE", "neck_front,neck_back,chest_front,cuff_right,hem_front,"
+                                                      "armpit_right").split(","))
 FACE_UNDER_JOINT_M = -0.06  # the face's close-ups aimed this far over the Head joint
 CLOSE_FSTOP = 8.0
 FILM_FPS = 24

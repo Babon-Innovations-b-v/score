@@ -36,6 +36,15 @@
    "poisson": 0.2057,
    "bending": 3.59e-05,
    "source": "Wang H., O'Brien J. F., Ramamoorthi R. 2011, Data-Driven Elastic Models for Cloth: Modeling and Measurement, ACM TOG 30(4) 71: the authors' supplemental document (graphics.berkeley.edu/papers/Wang-DDE-2011-08/material_parameters.pdf, read 2026-11-30, not ARCSim's copies), 'Gray Interlock' (T-shirt, 60% cotton 40% polyester, the database's cotton-polyester knit and the nearest to a hoodie's cotton-polyester fleece; its other knits are 95% cotton rib with spandex, polyester-spandex sweat and ponte): density 0.187 kg/m2; c11 at 0 degrees 46.36, c22 at 90 degrees 405.87, c12 and c22 at 0 degrees 53.69 and 261.01 N/m; bending b0 at 0, 45, 90 degrees 23.19, 24.75, 14.27 e-6 (Bridson's k, N m). Read as: young the mean of c11 along 0 degrees and c22 along 90 degrees, each where the knit is pulled along it (a knit's origin, c11 16.6 and c22 34.5, is its toe region before the loops lock; Newton's membrane is linear, and the flannel note's tee at a 30 N/m membrane slid off a shoulder), poisson c12 / c22 at 0 degrees (at the origin it is negative); shear E / (2 (1 + nu)) as flannel's; bending 2 sqrt(3) B with B = k / 2, k the mean of the three biases, as flannel's. Its density is a jersey's: a hoodie's brushed fleece weighs more (about 0.28 to 0.34 kg/m2), a gap named here, not made up. Licence as flannel's row (citation in scholarly work; other users notify the authors)."
+  },
+  "twill": {
+   "is": "a cargo trousers' cotton twill (fabrics.py's twill_cotton_grey tile)",
+   "density": 0.324,
+   "young": 609.6,
+   "shear": 301.8,
+   "poisson": 0.0101,
+   "bending": 0.000135,
+   "source": "Wang H., O'Brien J. F., Ramamoorthi R. 2011, Data-Driven Elastic Models for Cloth: Modeling and Measurement, ACM TOG 30(4) 71: the authors' supplemental document (graphics.berkeley.edu/papers/Wang-DDE-2011-08/material_parameters.pdf, read 2026-11-30), '11oz Black Denim' (jeans, 99% cotton 1% spandex: the database's cotton twill; it holds no canvas and no lighter cotton twill, and its other cotton-rich woven, 'Royal target', is the flannel row's): density 0.324 kg/m2; at the origin c11 205.35, c22 1013.89, c12 10.23 N/m (sigma = C epsilon, Green strain); bending b0 at 0, 45, 90 degrees 64.20, 73.38, 96.95 e-6 (Bridson's k, N m). Read as flannel's row: young the mean of c11 and c22, poisson c12 / c22, shear E / (2 (1 + nu)), bending 2 sqrt(3) B with B = k / 2, k the mean of the three biases. An 11 oz denim is heavier than a cargo twill's 7 to 9 oz (about 0.24 to 0.31 kg/m2), a gap named here, not made up. Licence as flannel's row (citation in scholarly work; other users notify the authors)."
   }
  }
 }
