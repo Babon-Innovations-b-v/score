@@ -59,6 +59,7 @@ one command at a time and reads `compare.png` and the measures to choose the nex
   object's whole look then goes on every shape and every other part, so no baked colour shows anywhere.
 - **glTF-only entries** (our picture-made models and takes) are converted once at `put` (gltf.py): a part a material,
   each wearing its own bake and paint (base colour, metal-roughness and normal maps), a take's `-final` model first;
+  converted again when its glTF or the converter's own code changed (a fix to the converter reaches every place);
   `surface` puts a library surface over a part or the whole when a bake is wrong.
 - **Characters** are laid as their own SkelRoot (never an Xform over it), dressed in one body group (WORN) and held
   still in a clip with tools/characters/cast.py's own steps.

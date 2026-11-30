@@ -80,7 +80,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - gltf.part_name: the material's name dropped (`part_<n>` always) -> the glTF's parts lose their names
 - gltf.look: the maps left out -> the door part wears no base colour map (its bake is lost)
 - gltf.converted: a converted USD kept after its glTF is rewritten -> the hinged door laid again stands at its old
-  pivot (pad8's rebuilt tower frame laid its old strut across the crew arm, 2099 #161)
+  pivot (pad8's rebuilt tower frame laid its old strut across the crew arm, 2099 #161); one kept after the converter's
+  code changed (WRITER not compared) -> a door converted by an older converter keeps its old USD (#246: its texture
+  reader's token varname failed suite 1's usd check); converted again every time -> the unchanged door is rewritten
 - gltf.moving_node: never finding one (None) -> the made door is joined into the body's geo, no hinge to read (#177);
   gltf.in_part: the points left in the scene's frame -> the door's slab stands its pivot's offset off
 - place_build.finished_first: `-final` not ranked first -> the take's raw model is laid
@@ -1717,6 +1719,12 @@ def hinged_converted(folder):
         Usd.TimeCode.Default()).ExtractTranslation()
     written = (folder / "made.usdc").stat().st_mtime_ns
     assert np.allclose(moved, (-0.5, 0.0, 0.8)) and gltf.converted(folder / "made.glb").stat().st_mtime_ns == written
+    # a USD an older converter wrote (its layer data naming other code) is converted again, by this one
+    older = Sdf.Layer.FindOrOpen(str(folder / "made.usdc"))
+    older.customLayerData = {**older.customLayerData, gltf.WRITER: "an older converter"}
+    older.Save()
+    again = Sdf.Layer.OpenAsAnonymous(str(gltf.converted(folder / "made.glb")))
+    assert again.customLayerData[gltf.WRITER] == gltf.writer()
 
 
 def footprinted(tmp_path):

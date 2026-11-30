@@ -7,7 +7,7 @@ flat factors where it has no map. `surface` still puts a library surface over a 
 node named `<part>__<joint>_<axis>[n]`, score/stages/props/moving_parts' interface; a made model's door or drawer,
 maker/parts.py, #177) is its own Xform of that name at its node's place, holding its own `geo`, so the motion layer
 (from_design.parts_of) and the physics layer (tools/usd/physics.write_parted) find its pivot. Converted once, beside
-the glTF in the place's assets, and again when the glTF beside it is rewritten.
+the glTF in the place's assets, and again when the glTF beside it is rewritten or this converter's code changed.
 
     converted(path) -> <path>.usdc
 """
@@ -19,6 +19,13 @@ import numpy as np
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt
 
 FROM = "score:from_sha256"  # the glTF bytes a converted USD was written from (its layer data)
+WRITER = "score:writer_sha256"  # this module's code a converted USD was written by (its layer data)
+
+
+def writer():
+    """The sha256 of this converter's code: a USD it wrote before a change to it is converted again (#246: a door
+    converted before its texture reader's varname became a string kept the token, failing suite 1's usd check)."""
+    return hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()
 
 
 def part_name(material, number):
@@ -167,12 +174,15 @@ def converted(path):
     part (a node named `<part>__<joint>_<axis>[n]`, #177) an Xform of that name where its node stands (its origin the
     pivot the motion and physics layers turn it about) holding its own `geo`; written beside it, again only when the
     glTF's bytes are not the ones it was written from (FROM: pad8's tower frame, rebuilt with raised doorways into the
-    same entry version, laid its old USD with the strut still across the crew arm, 2099 #161); its path."""
+    same entry version, laid its old USD with the strut still across the crew arm, 2099 #161) or this converter's code
+    is not the one that wrote it (WRITER); its path."""
     path = pathlib.Path(path)
     target = path.with_suffix(".usdc")
     source = hashlib.sha256(path.read_bytes()).hexdigest()
-    if target.exists() and Sdf.Layer.OpenAsAnonymous(str(target)).customLayerData.get(FROM) == source:
-        return target
+    if target.exists():
+        written_by = Sdf.Layer.OpenAsAnonymous(str(target)).customLayerData
+        if (written_by.get(FROM), written_by.get(WRITER)) == (source, writer()):
+            return target
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
     UsdGeom.SetStageMetersPerUnit(stage, 1.0)
@@ -189,7 +199,7 @@ def converted(path):
         part.MakeMatrixXform().Set(Gf.Matrix4d(matrix.T.tolist()))  # USD's matrices act on row vectors
         written_mesh(stage, f"/model/{node}/geo", in_part([piece for piece in found if piece[6] == node], matrix),
                      path, looked)
-    stage.GetRootLayer().customLayerData = {FROM: source}
+    stage.GetRootLayer().customLayerData = {FROM: source, WRITER: writer()}
     stage.GetRootLayer().Export(str(target))
     opened = Sdf.Layer.Find(str(target))
     if opened is not None:
