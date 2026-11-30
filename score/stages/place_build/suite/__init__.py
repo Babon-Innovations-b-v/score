@@ -1,0 +1,582 @@
+"""Suite 1 (#246, PRD #243): the one template suite every place passes in SCORE before take-in to score_lib, and the
+take-in it gates. The owner's 11-30 playtest found dozens of faults in places that had passed SCORE's checks: every
+shipped version was checked with no plan and no settle, behind role and mark exemptions and loose limits (#244). The
+suite runs every check, always; nothing is skipped, and a check that cannot run is a failure, never a pass.
+
+    suite(folder, neighbours=None, plans=None) -> <folder>/suite.json {"pass", "failures": [{"check", "object", "why"}],
+                                                  "ran": [check names], "scene_sha", "place"}
+    take_in(folder) -> the place version's address    refused without a passing suite.json of the scene as it is
+
+The checks (`ran`, CHECKS):
+- `plan`: the place's plan taken in (`plan`); no plan, no pass. Its strays (plan_fit/) are failures.
+- `physics`: ready/'s whole check with the settle (ready.check: floating, tips, tilted, penetration within
+  ready.PENETRATION, door in an opening and its fit, people's feet and bodies, walkway at the game player's step and
+  height, connectors, open to the outside), its finishes (finished/) and shapes (shapes/).
+- `settle`: the MuJoCo let-go; a settle that could not run (no physics trial Python) is a failure.
+- `doubled door`: two door leaves in one doorway (#244's 19a, two identical doors side by side): leaves facing the
+  same way within DOUBLED_TURN, their planes within DOUBLED apart and their edges within DOUBLED of each other.
+- `footprint`: a structure or fixed piece standing on its support over less than FOOTPRINT of its foot (the outline of
+  the points it is held at against the outline of its lowest points: #244's 17, the lattice hung on the rocket by one
+  touching point).
+- `drop edge`: the floor a player walks (player_floor: the game's step, height and radius, ready.PLAYER_*) ending in a
+  fall of over DROP with nothing standing at its edge (no rail, wall or floor at or above DROP under it).
+- `ridge`: a strip of built floor (ground, structure, shell, connector) standing over the player's step and under
+  RIDGE_HIGH across the walked floor, the floor beyond it back within a step (#244's 13: the pad's ridges to jump).
+- `outside the plan`: walked floor standing past the plan's floor (PLAN_MARGIN round it) and past DOORWAY_REACH of
+  every planned or joined doorway: an opening leading where walkers must not get (#244's 9 and 14).
+- `plan row`: a laid piece no row of the plan names: its `score:plan_row` (written by the relation step) naming an item
+  or row of the plan; until that is written, by its name's words against the plan's rows (plan_fit.named_by), told
+  as read by name. The ground, lights, people, scenery, effects and dressings (`score:dress`) are the plan's own.
+- `area joins`: a place joined to a neighbour (place.json `joins`) is judged among each joined neighbour, seated
+  (`--among`), with area/'s joins check over the kept plans (`--plans`, else {home}/design/plans): a join not judged is
+  a failure, so a joined leaf's far side is never left unjudged.
+- `library`: complete/library's trace of the scene (SCORE_LIB_ROOT required).
+- `usd`: complete/usd's rule set on the scene; its errors fail, its warnings do not.
+
+Kept escape hatches, each re-judged (#246): an outside place's looks judge only its built rooms, and an open frame
+(`score:lattice`) or a stair's marked ways (`score:ways`) is no room for a look (a look through a frame's bars is no
+fault); the walking faults those marks hid are judged by `drop edge` and `outside the plan`, which honour no mark. A
+seat door's seat side is judged by ready's seat check. A bedded piece (fixed, structure) may sink into its support;
+`footprint` judges how much of it stands. A joined leaf's far side is judged only by `area joins`.
+"""
+import hashlib
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+import numpy as np
+from scipy.spatial import ConvexHull, QhullError
+
+from score.stages import place_build
+from score.stages.place_build import plan_fit, ready
+from score.stages.place_build.ready import reach
+
+SUITE = "suite.json"
+SCRIPT = "script.json"  # the version's build script (place_build build), stored with the version at take-in
+CHECKS = ("plan", "physics", "settle", "doubled door", "footprint", "drop edge", "ridge", "outside the plan",
+          "plan row", "area joins", "library", "usd")
+DROP = 1.0  # metres of fall past which an edge needs a rail (Bouwbesluit 2012, art. 2.16: a floor more than 1 m over
+# what lies beside it is guarded)
+RIDGE_HIGH = 1.0  # metres over the walked floor under which a built strip is a ridge to jump, not a wall
+RIDGE_WIDE = 1.0  # metres across a ridge at most: the floor beyond it within a step again
+FOOTPRINT = 0.5  # of an object's foot it stands on at least (its held points' outline against its lowest points')
+INWARD = 0.01  # metres a foot's point is moved in before it is cast down (`inward`)
+DOUBLED = 0.15  # metres: two leaves' planes, and their edges, this near stand in one doorway
+DOUBLED_TURN = 10.0  # degrees two leaves in one doorway may turn off facing the same way
+PLAN_MARGIN = 0.5  # metres past the plan's floor the walked floor may reach (a sill, a reveal)
+DOORWAY_REACH = 2.0  # metres past a planned or joined doorway the walked floor may reach (area.INSIDE: a hall stub)
+OWNED = 0.1  # metres down from a fault's spot (5 cm over its floor) its floor's owner is looked for
+SHOWN = 6  # spots shown a fault (the rest counted)
+PLAN_OWN = ("ground", "light", "character", "scenery", "effect")  # roles that are the plan's floor, light or cast
+BUILT_FLOOR = ("ground", "structure", "shell", "connector")  # what a ridge is built of (a crate is in the way, no ridge)
+
+
+def failure(check, name, why):
+    return {"check": check, "object": name, "why": why}
+
+
+def scene_sha(folder):
+    """The scene's digest: scene.usda, place.json and plan.json by their bytes, every file under assets/ and layers/
+    by its path, size and time, so a re-laid scene is never taken for the one the suite judged."""
+    folder = pathlib.Path(folder)
+    digest = hashlib.sha256()
+    for name in ("scene.usda", "place.json", plan_fit.PLAN):
+        path = folder / name
+        digest.update(name.encode() + (path.read_bytes() if path.exists() else b"\0missing"))
+    for part in ("assets", "layers"):
+        for path in sorted((folder / part).rglob("*")) if (folder / part).is_dir() else ():
+            if path.is_file():
+                stat = path.stat()
+                digest.update(f"{path.relative_to(folder)}:{stat.st_size}:{stat.st_mtime_ns}".encode())
+    return digest.hexdigest()
+
+
+# --- the physics check, whole -------------------------------------------------------------------------------------
+
+def physics_failures(folder, neighbours):
+    """ready.check with the settle, its ready.json read as failures: (failures, the settle's engine)."""
+    answer = ready.check(folder, True, neighbours)
+    record = json.loads(pathlib.Path(answer["file"]).read_text())
+    found = [failure(fault["fault"], name, fault["why"]) for name, faults in record["objects"].items()
+             for fault in faults]
+    found += [failure(fault["fault"], fault.get("object") or record["place"], fault.get("why") or fault["fault"])
+              for fault in record["open"]]
+    found += [failure(check, name, fault.get("why") or fault.get("fault") or json.dumps(fault))
+              for check in ("finishes", "shapes") for name, faults in record[check].items() for fault in faults]
+    found += [failure("plan", fault.get("item") or fault.get("object") or record["place"], fault["why"])
+              for fault in record["plan"] or []]
+    return found, record["settle"]
+
+
+def settle_failures(engine):
+    """The settle's own failure: one that did not run is no pass."""
+    if str(engine).startswith("not run"):
+        return [failure("settle", None, f"the MuJoCo settle did not run ({engine})")]
+    return []
+
+
+# --- doors and footprints -----------------------------------------------------------------------------------------
+
+def doubled_doors(laid):
+    """Each two door leaves standing in one doorway (DOUBLED, DOUBLED_TURN)."""
+    doors = laid.with_role("door")
+    frames = {name: ready.frame_of(laid, name) for name in doors}
+    found = []
+    for index, name in enumerate(doors):
+        middle, axes, half = frames[name]
+        for other in doors[index + 1:]:
+            other_middle, other_axes, other_half = frames[other]
+            facing = abs(float(axes[2] @ other_axes[2])) >= np.cos(np.radians(DOUBLED_TURN))
+            off = other_middle - middle
+            apart = abs(float(off @ axes[2]))
+            edges = abs(float(off @ axes[0])) - half[0] - other_half[0]
+            level = abs(float(off[1])) < max(half[1], other_half[1])
+            if facing and level and apart <= DOUBLED and edges <= DOUBLED:
+                found.append(failure("doubled door", other, f"its leaf stands in {name}'s doorway beside it "
+                                     f"({max(edges, 0.0) * 100:.0f} cm apart): one leaf a doorway"))
+    return found
+
+
+def outline_area(points):
+    """The area of the outline (convex hull) of plan points (x, z); a line of points has none."""
+    if len(points) < 3:
+        return 0.0
+    try:
+        return float(ConvexHull(points).volume)
+    except QhullError:
+        return 0.0
+
+
+def held_share(lowest, held):
+    """The share of an object's foot (its lowest points, x z) its held points' outline covers: by area, or along its
+    longest side when its foot is a line (a rail's posts)."""
+    foot = outline_area(lowest)
+    if foot > 1e-4:
+        return outline_area(held) / foot
+    spread = np.ptp(lowest, axis=0)
+    axis = int(np.argmax(spread))
+    return float(np.ptp(held[:, axis])) / float(spread[axis]) if len(held) and spread[axis] > 0 else 1.0
+
+
+def inward(points, by=INWARD):
+    """The points moved `by` toward their middle on the plan (at most to it), so one on an edge of a foot is cast
+    down inside its face, never along a side face that a ray running along misses."""
+    toward = points[:, [0, 2]].mean(axis=0) - points[:, [0, 2]]
+    length = np.linalg.norm(toward, axis=1)
+    moved = points.copy()
+    moved[:, [0, 2]] += toward * (np.minimum(by, length) / np.maximum(length, 1e-9))[:, None]
+    return moved
+
+
+def footprint_faults(laid):
+    """Each structure or fixed piece held over less than FOOTPRINT of its foot (its rays cast as ready's bedded
+    support's are: from its own top, so a sunk footing is held); one held nowhere is ready's `floating`."""
+    found = []
+    for name in laid.with_role("structure", "fixed"):
+        mesh = laid.meshes[name]
+        lowest = inward(ready.lowest_points(mesh))
+        others = [other for other in laid.names if other != name]  # its own faces never cast: its bottom flush on
+        gaps, _ = ready.gaps_down(laid, name, lowest, others, float(np.ptp(mesh.bounds[:, 1])))  # its support hides it
+        held = gaps <= ready.TOLERANCE
+        if not held.any():
+            continue
+        share = held_share(lowest[:, [0, 2]], lowest[held][:, [0, 2]])
+        if share < FOOTPRINT:
+            found.append(failure("footprint", name, f"it stands on {share * 100:.0f}% of its foot (at least "
+                                 f"{FOOTPRINT * 100:.0f}%): it hangs off what holds it"))
+    return found
+
+
+# --- the player's floor -------------------------------------------------------------------------------------------
+
+def player_floor(laid):
+    """The floor the game's player walks, its doors as they stand for the walkers (shut, or opened when marked): the
+    grid, every span's cell and height, which spans are clear for the player's height, and the steps between spans
+    no higher than its step (ready.PLAYER_STEP)."""
+    grid, meshes, span_cells, span_heights = ready.floor_spans(laid, ready.doors_standing(laid))
+    clear = reach.clear_overhead(grid, meshes, span_cells, span_heights, ready.PLAYER_HEIGHT)
+    steps = reach.steps_between(grid, span_cells, span_heights, ready.PLAYER_STEP)
+    return grid, span_cells, span_heights, clear, steps
+
+
+def grown(mask, steps, within, times):
+    """`mask` grown `times` steps over the spans `within`."""
+    starts, ends, _ = steps
+    for _ in range(times):
+        more = mask.copy()
+        more[ends[mask[starts] & within[ends]]] = True
+        more[starts[mask[ends] & within[starts]]] = True
+        mask = more
+    return mask
+
+
+def seeds(laid, plan, joins):
+    """Where walkers are sent: ready's walkway targets (door sides, joined doorways, marked ways), the plan's person
+    spots and a body's depth in from each planned doorway, as (x, y, z)."""
+    spots = list(ready.walkway_targets(laid, joins)[0].values())
+    spots += [np.array([spot["at"][0], spot["level"], spot["at"][1]]) for spot in plan.get("standing") or []]
+    for doorway in plan.get("doorways") or []:
+        inward = np.asarray(doorway["inward"], float)
+        spots.append(np.asarray(doorway["middle"], float) + inward / (np.linalg.norm(inward) or 1.0) * 0.6)
+    return spots
+
+
+def walked(laid, floor, plan, joins):
+    """The spans the player gets to: (standing, its centre's spans in every piece a seed stands in, eroded by
+    ready.PLAYER_RADIUS; near, those and the clear spans its body reaches past them)."""
+    grid, span_cells, span_heights, clear, steps = floor
+    cells = int(np.ceil(ready.PLAYER_RADIUS / reach.CELL - 0.5))  # 2: reach.room_for_body's own erosion
+    standing = reach.room_for_body(len(span_cells), steps, clear)
+    pieces = reach.components(len(span_cells), steps, standing)
+    hit = set()
+    for spot in seeds(laid, plan, joins):
+        hit.update(pieces[ready.spans_near(grid, span_cells, span_heights, standing, spot)].tolist())
+    if not hit and standing.any():
+        hit = {int(np.bincount(pieces[standing]).argmax())}
+    reached = standing & np.isin(pieces, sorted(hit))
+    return reached, grown(reached, steps, clear, cells)
+
+
+def cell_lookup(grid, span_cells):
+    """(first, count): each cell's first span's index and how many spans it holds."""
+    total = grid.shape[0] * grid.shape[1]
+    first = np.searchsorted(span_cells, np.arange(total), side="left")
+    return first, np.searchsorted(span_cells, np.arange(total), side="right") - first
+
+
+def neighbour_cells(grid, span_cells, picked, step_x, step_z, times=1):
+    """Each picked span's cell `times` cells along (step_x, step_z), -1 past the grid."""
+    columns, rows = np.unravel_index(span_cells[picked], grid.shape)
+    columns, rows = columns + step_x * times, rows + step_z * times
+    inside = (columns >= 0) & (columns < grid.shape[0]) & (rows >= 0) & (rows < grid.shape[1])
+    cells = np.full(len(picked), -1)
+    cells[inside] = np.ravel_multi_index((columns[inside], rows[inside]), grid.shape)
+    return cells
+
+
+WAYS4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+
+def drop_edges(floor, near):
+    """Spots of the walked floor (`near`, each its span's middle) beside a cell whose highest surface lies over DROP under it (a fall with no
+    rail, wall or floor at its edge): (spots (x, y, z), each fall in metres; inf over nothing)."""
+    grid, span_cells, span_heights, _, _ = floor
+    first, count = cell_lookup(grid, span_cells)
+    picked = np.flatnonzero(near)
+    middles = grid.middles()
+    spots, falls = [], []
+    for step_x, step_z in WAYS4:
+        cells = neighbour_cells(grid, span_cells, picked, step_x, step_z)
+        inside = cells >= 0
+        here, cells = picked[inside], cells[inside]
+        top = np.where(count[cells] > 0, span_heights[np.maximum(first[cells] + count[cells] - 1, 0)], -np.inf)
+        fall = span_heights[here] - top
+        over = fall > DROP
+        edge = middles[span_cells[here[over]]]  # the walked span's own middle, on what it stands on
+        spots.append(np.column_stack([edge[:, 0], span_heights[here[over]], edge[:, 1]]))
+        falls.append(fall[over])
+    return np.concatenate(spots) if spots else np.zeros((0, 3)), np.concatenate(falls) if falls else np.zeros(0)
+
+
+def clear_within(span_cells, span_heights, clear, cells, heights):
+    """Whether each cell holds a clear span within a step (ready.PLAYER_STEP) of its height."""
+    kept = np.flatnonzero(clear)
+    bottom = float(span_heights.min(initial=0.0)) - 10.0
+    stride = float(span_heights.max(initial=0.0)) - bottom + 10.0
+    keys = span_cells[kept] * stride + (span_heights[kept] - bottom)
+    low = np.searchsorted(keys, cells * stride + (heights - ready.PLAYER_STEP - bottom), side="left")
+    high = np.searchsorted(keys, cells * stride + (heights + ready.PLAYER_STEP - bottom), side="right")
+    return (high > low) & (cells >= 0)
+
+
+def ridges(floor, walked_spans):
+    """Spots where a strip over a step (ready.PLAYER_STEP) and under RIDGE_HIGH stands across the walked floor, the
+    floor within a step again past it within RIDGE_WIDE: (spots on the strip's top (x, y, z), its heights over the
+    floor)."""
+    grid, span_cells, span_heights, clear, _ = floor
+    first, count = cell_lookup(grid, span_cells)
+    middles = grid.middles()
+    widest = int(round(RIDGE_WIDE / reach.CELL))
+    spots, heights = [], []
+    for step_x, step_z in WAYS4:
+        alive = np.flatnonzero(walked_spans)
+        ridge_tops = None
+        for times in range(1, widest + 2):
+            cells = neighbour_cells(grid, span_cells, alive, step_x, step_z, times)
+            floor_again = clear_within(span_cells, span_heights, clear, cells, span_heights[alive])
+            if times > 1:
+                ended = floor_again
+                spots.append(ridge_tops[ended])
+                heights.append(ridge_tops[ended][:, 1] - span_heights[alive[ended]])
+                alive, ridge_tops = alive[~ended], ridge_tops[~ended]
+                cells, floor_again = cells[~ended], floor_again[~ended]
+            top = np.where((cells >= 0) & (count[np.maximum(cells, 0)] > 0),
+                           span_heights[np.maximum(first[np.maximum(cells, 0)] + count[np.maximum(cells, 0)] - 1, 0)],
+                           -np.inf)
+            rise = top - span_heights[alive]
+            raised = (cells >= 0) & ~floor_again & (rise > ready.PLAYER_STEP) & (rise <= RIDGE_HIGH)
+            if times == 1:
+                ridge_tops = np.column_stack([middles[np.maximum(cells, 0), 0], top, middles[np.maximum(cells, 0), 1]])
+            alive, ridge_tops = alive[raised], ridge_tops[raised]
+            if not len(alive):
+                break
+    return (np.concatenate(spots) if spots else np.zeros((0, 3)),
+            np.concatenate(heights) if heights else np.zeros(0))
+
+
+def outside_plan(floor, reached, plan, joins):
+    """Spots of the walked floor past the plan's floor (PLAN_MARGIN round it) and DOORWAY_REACH of every planned and
+    joined doorway: (x, y, z)."""
+    grid, span_cells, span_heights, _, _ = floor
+    middles = grid.middles()[span_cells[reached]]
+    heights = span_heights[reached]
+    (x0, z0), (x1, z1) = np.asarray(plan["floor"], float)
+    inside = (middles[:, 0] >= x0 - PLAN_MARGIN) & (middles[:, 0] <= x1 + PLAN_MARGIN) \
+        & (middles[:, 1] >= z0 - PLAN_MARGIN) & (middles[:, 1] <= z1 + PLAN_MARGIN)
+    doorways = [doorway["middle"] for doorway in plan.get("doorways") or []] \
+        + [joined["middle"] for joined in (joins or {}).values()]
+    for middle in doorways:
+        inside |= np.hypot(middles[:, 0] - middle[0], middles[:, 1] - middle[2]) <= DOORWAY_REACH
+    return np.column_stack([middles[~inside, 0], heights[~inside], middles[~inside, 1]])
+
+
+def owners(laid, spots):
+    """The object whose surface each spot stands on (the first straight under it within OWNED, looked for at the
+    spot and half a cell round it: a surface on a cell's edge counts in both cells, reach.Grid.cells_touched), or
+    None."""
+    named = [None] * len(spots)
+    for off_x, off_z in ((0.0, 0.0),) + tuple((way_x * reach.CELL / 2, way_z * reach.CELL / 2)
+                                              for way_x, way_z in WAYS4):
+        left = [index for index, owner in enumerate(named) if owner is None]
+        if not left:
+            break
+        found = ready.nearest_owners(laid, np.asarray(spots)[left] + [off_x, 0.05, off_z],
+                                     np.tile([0.0, -1.0, 0.0], (len(left), 1)), OWNED)
+        for index, owner in zip(left, found):
+            named[index] = owner
+    return named
+
+
+def told_by_owner(check, spots, measures, named, said, kept=None):
+    """The spots of one check as failures, one an owner: how many spots, the worst measure and a few of them."""
+    by_owner = {}
+    for spot, measure, owner in zip(spots, measures, named):
+        if kept is not None and not kept(owner):
+            continue
+        by_owner.setdefault(owner, []).append((float(measure), [round(float(value), 2) for value in spot]))
+    found = []
+    for owner, items in sorted(by_owner.items(), key=lambda item: str(item[0])):
+        worst = max(measure for measure, _ in items)
+        shown = [spot for _, spot in items[:SHOWN]]
+        found.append(failure(check, owner, f"{said(worst)} at {len(items)} spots, e.g. {shown}"))
+    return found
+
+
+def floor_failures(laid, plan, joins, lent):
+    """The player's floor judged: drop edges, ridges and floor outside the plan, each told by the object it stands on
+    (a neighbour's own, `lent`, left to its own suite)."""
+    floor = player_floor(laid)
+    reached, near = walked(laid, floor, plan, joins)
+    own = lambda owner: owner is not None and owner not in lent  # noqa: E731
+    spots, falls = drop_edges(floor, near)
+    found = told_by_owner("drop edge", spots, falls, owners(laid, spots),
+                          lambda worst: f"a fall of {'over' if np.isinf(worst) else ''} "
+                                        f"{DROP if np.isinf(worst) else worst:.1f} m with no rail or wall",
+                          lambda owner: owner not in lent)
+    spots, rises = ridges(floor, near)
+    named = owners(laid, spots)
+    found += told_by_owner("ridge", spots, rises, named,
+                           lambda worst: f"a ridge {worst:.2f} m high across the floor (the player steps "
+                                         f"{ready.PLAYER_STEP} m)",
+                           lambda owner: own(owner) and laid.roles[owner] in BUILT_FLOOR)
+    if plan.get("floor") is None:
+        return found + [failure("outside the plan", None, "the plan has no floor to judge the walked floor by")]
+    spots = outside_plan(floor, reached, plan, joins)
+    found += told_by_owner("outside the plan", spots, np.zeros(len(spots)), owners(laid, spots),
+                           lambda worst: "walked floor outside the plan's floor and doorways", own)
+    return found
+
+
+# --- the plan's rows ----------------------------------------------------------------------------------------------
+
+def plan_names(plan):
+    """Every item name and inventory row the plan names."""
+    return {item["name"] for item in plan.get("items") or []} | {
+        row for item in plan.get("items") or [] for row in item.get("rows") or []}
+
+
+def plan_row_failures(stage, place, plan, backdrop):
+    """Each laid piece no row of the plan names (its `score:plan_row`, else its name's words: plan_fit.named_by)."""
+    names = plan_names(plan)
+    found = []
+    for each in plan_fit.laid_objects(stage, place, ready.role_of, backdrop):
+        if each["role"] in PLAN_OWN or each["dress"]:
+            continue
+        prim = stage.GetPrimAtPath(f"/{place}/Objects/{each['name']}")
+        row = ready.text_of(prim, "score:plan_row")
+        if row is not None:
+            if row not in names:
+                found.append(failure("plan row", each["name"], f"its plan row {row} is none of the plan's"))
+            continue
+        if each["role"] in ("structure", "shell", "connector") and plan.get("walls"):
+            continue  # the plan's walls (no row ids yet: by role)
+        if each["role"] == "door" and (plan.get("doors") or plan.get("doorways")):
+            continue  # the plan's doors
+        if not any(plan_fit.named_by(item, each) for item in plan.get("items") or []):
+            found.append(failure("plan row", each["name"], "no row of the plan names it (read by name: no "
+                                 "score:plan_row written yet)"))
+    return found
+
+
+# --- the area, library and USD checks ------------------------------------------------------------------------------
+
+def area_failures(folder, record, neighbours, plans):
+    """A joined place's joins judged among its neighbours (area.area over the kept plans); a join not judged fails."""
+    joins = record.get("joins") or {}
+    if not joins:
+        return []
+    missing = sorted({joined.get("to") for joined in joins.values()} - set(neighbours or {}))
+    if missing:
+        return [failure("area joins", None, f"joined to {', '.join(map(str, missing))}, not judged among it: give "
+                        "--among <place>=<folder> for each")]
+    seat = record.get("seat") or {}
+    if not seat.get("area"):
+        return [failure("area joins", None, "not seated in its area (area --seat)")]
+    plans = plans or default_plans()
+    if plans is None or not pathlib.Path(plans).is_dir():
+        return [failure("area joins", None, f"no kept plans to judge the joins by ({plans}): give --plans")]
+    from score.stages.place_build import area
+    place = record["place"]
+    judged = area.area(plans, seat["area"], {place: str(folder), **neighbours},
+                       pathlib.Path(folder) / "suite-area.json")
+    return [failure("area joins", fault.get("place") or fault.get("doorway"), fault.get("why") or json.dumps(fault))
+            for fault in judged["faults"]]
+
+
+def default_plans():
+    """The kept plans' folder ({home}/design/plans), None when the home is not known."""
+    from score.store import PROPS_HOME
+    return pathlib.Path(PROPS_HOME) / "design/plans" if PROPS_HOME else None
+
+
+def library_failures(folder):
+    """complete/library's trace of the scene: each finding a failure; no library configured is one."""
+    from score.stages.complete.library import __main__ as library_check
+    from score.stages.complete.library import entries, exceptions
+    shelf = entries.from_environment()
+    if shelf is None:
+        return [failure("library", None, "SCORE_LIB_ROOT is not set: nothing to trace the scene to")]
+    written = library_check.scene_judged(pathlib.Path(folder), shelf, exceptions.read(),
+                                         pathlib.Path(folder) / "suite-library")
+    if written["answer"] == "pass":
+        return []
+    return [failure("library", item.get("name") or item.get("prim"), item.get("sentence") or item.get("rule"))
+            for item in written["findings"]] or [failure("library", None, written["reason"])]
+
+
+def usd_failures(folder):
+    """complete/usd's rule set on the scene: each error group a failure."""
+    from score.stages.complete.usd import judged
+    found = judged.issues(judged.opened(place_build.scene_path(folder)))
+    return [failure("usd", group["prim"], group["sentence"]) for group in judged.grouped(found)
+            if group["severity"] == "error"]
+
+
+# --- the suite and the take-in ------------------------------------------------------------------------------------
+
+def suite(folder, neighbours=None, plans=None):
+    """Every check of CHECKS on the place at `folder` (among `neighbours`, {place: folder}, seated), written to
+    <folder>/suite.json; that record."""
+    folder = pathlib.Path(folder)
+    sha = scene_sha(folder)
+    record = place_build.record_of(folder)
+    plan = plan_fit.plan_of(folder)
+    found = [] if plan is not None else [failure("plan", None, "no plan taken in (`plan <folder> <plan.json>`)")]
+    physics, engine = physics_failures(folder, neighbours)
+    found += physics + settle_failures(engine)
+    stage, place = place_build.opened(folder)
+    lent = set()
+    if neighbours:
+        stage, place, lent = ready.seated_among(folder, neighbours)
+    laid = ready.Place(stage, place)
+    found += [item for item in doubled_doors(laid) + footprint_faults(laid) if item["object"] not in lent]
+    if plan is not None:
+        found += floor_failures(laid, plan, ready.unseated_joins(record.get("joins"), neighbours), lent)
+        own_stage, own_place = place_build.opened(folder)
+        found += plan_row_failures(own_stage, own_place, plan, set(record.get("backdrop") or []))
+    else:
+        found += [failure(check, None, "no plan: nothing to judge it by")
+                  for check in ("drop edge", "ridge", "outside the plan", "plan row")]
+    found += area_failures(folder, record, neighbours, plans) + library_failures(folder) + usd_failures(folder)
+    written = {"place": record.get("place"), "pass": not found, "failures": found, "ran": list(CHECKS),
+               "scene_sha": sha, "among": sorted(neighbours or {})}
+    if scene_sha(folder) != sha:
+        raise place_build.Refused("the scene changed while the suite ran: run it again")
+    (folder / SUITE).write_text(json.dumps(written, indent=1))
+    return written
+
+
+def take_in_refused(folder):
+    """Why the place at `folder` may not be taken in: no build script, no suite.json, a failing one, or one older
+    than the scene as it is now; None when it may."""
+    folder = pathlib.Path(folder)
+    path = folder / SUITE
+    if not (folder / SCRIPT).is_file():
+        return f"no {SCRIPT}: a version is built from its script and kept with it (place_build build)"
+    if not path.is_file():
+        return f"no {SUITE}: run `suite {folder}` first"
+    record = json.loads(path.read_text())
+    if not record.get("pass"):
+        return f"its suite failed ({len(record.get('failures') or [])} failures): fix the script and build again"
+    if record.get("scene_sha") != scene_sha(folder):
+        return "its suite judged another scene: the scene changed since, run the suite again"
+    return None
+
+
+def take_in(folder):
+    """The place at `folder` taken into score_lib as its next place version (score-lib take-in --place, its
+    script.json and suite.json with it), refused without a passing suite of the scene as it is; its address."""
+    why = take_in_refused(folder)
+    if why:
+        raise place_build.Refused(why)
+    from score.stages.place_build import maker
+    sys.path.insert(0, str(ready.REPO / "tools/library"))
+    import fcntl
+    import library_files
+    values = library_files.settings()
+    root = values.get("SCORE_LIB_ROOT")
+    if not root:
+        raise place_build.Refused("no library is configured (SCORE_LIB_ROOT)")
+    with open(maker.lock_file(root), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # one take-in at a time a library checkout (one commit, one push each)
+        return taken_in(values, root, pathlib.Path(folder).resolve())
+
+
+def taken_in(values, root, folder):
+    """score-lib take-in --place --save under the caller's lock: the new version, or the version an unchanged place
+    already is; refused when nothing reached the library's main."""
+    import pixal_takes
+    from score.stages.place_build import maker
+    maker.brought_forward(root)
+    commit = subprocess.run(["git", "-C", str(ready.REPO), "rev-parse", "HEAD"], capture_output=True,
+                            text=True).stdout.strip()
+    report = folder / "take-in-report.json"
+    report.unlink(missing_ok=True)
+    done = pixal_takes.library_command(values, "take-in", "--place", str(folder), "--commit", commit, "--world",
+                                       os.environ.get("SCORE_WORLD", "world1"), "--without-package", "--report",
+                                       str(report), "--save")
+    if not report.is_file():
+        raise place_build.Refused(f"score-lib take-in exited {done.returncode}: {(done.stderr or done.stdout)[-600:]}")
+    answer = json.loads(report.read_text())
+    if answer.get("refused"):
+        raise place_build.Refused(f"score-lib refused the place: {answer['refused']}")
+    written = answer.get("new version") or answer.get("new") or []
+    if not written:
+        if answer.get("unchanged"):
+            return answer["unchanged"][0]
+        raise place_build.Refused(f"score-lib wrote nothing: {answer}")
+    if not (answer.get("saved") or {}).get("pushed"):
+        raise place_build.Refused(f"score-lib wrote {written[0]} but did not push it: {answer.get('saved')}")
+    return written[0]

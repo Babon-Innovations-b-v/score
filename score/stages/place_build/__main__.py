@@ -46,6 +46,8 @@
     python -m score.stages.place_build on <folder> <name> <floor|object|wall:object> [--level n] [--height m]
                                        [--upright]
     python -m score.stages.place_build check <folder> [--no-settle] [--among <place>=<folder> ...]
+    python -m score.stages.place_build suite <folder> [--among <place>=<folder> ...] [--plans <folder>]
+    python -m score.stages.place_build take-in <folder>
     python -m score.stages.place_build film <folder> [--through 'stop;stop'] [--seconds s] [--eye m] [--seed n]
     python -m score.stages.place_build film-render <folder> [--every n] [--final] [--out dir]
     python -m score.stages.place_build make <folder> <name> <take/<take>|concept/<n>|like|picture.png> --material class
@@ -136,6 +138,7 @@ small untextured GLBs, each copy's parts' looks.
 """
 import argparse
 import json
+import pathlib
 import sys
 
 from score.stages import place_build
@@ -173,7 +176,6 @@ def scale_of(text):
 def this_pc_environment():
     """The free route for SAM 3, tools/cloud/this_pc.py's own: this PC's card as the runners' one machine, free only,
     in this PC's run home (its runner key and books; the pilot's split was refused for the PC's home having no key)."""
-    import pathlib
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "tools" / "cloud"))
     import this_pc
     return this_pc.run_environment(this_pc.prepared(this_pc.HOME))
@@ -198,7 +200,6 @@ def split(concept, folder, nouns=None, under="split", boxes=None):
     """The concept split into objects by SAM 3 on this PC's card (free), asked `nouns` (a comma list; the generic
     probes when neither nouns nor boxes are given) and the one thing in each of `boxes` ({word: pixel box}), its
     answer written as <folder>/<under>/objects.json."""
-    import pathlib
     import subprocess
     path = f"{folder}/{under}/objects.json"
     done = subprocess.run([sys.executable, "-c", SPLIT, str(concept), f"{folder}/{under}", path, nouns or "",
@@ -216,7 +217,6 @@ def run(args):
             record = place_build.start_objects(args.folder, split(args.concept, args.folder, args.nouns))
         return record
     if args.step == "split":
-        import pathlib
         under = f"split-{len(list(pathlib.Path(args.folder).glob('split*')))}"
         if not args.nouns and not args.box:
             raise place_build.Refused("split asks SAM 3 something: give --nouns or --box")
@@ -322,6 +322,15 @@ def run(args):
     if args.step == "check":
         from score.stages.place_build import ready
         return ready.check(args.folder, not args.no_settle, dict(given.split("=", 1) for given in args.among or []))
+    if args.step == "suite":
+        from score.stages.place_build import suite
+        record = suite.suite(args.folder, dict(given.split("=", 1) for given in args.among or []), args.plans)
+        return {"pass": record["pass"], "failures": len(record["failures"]),
+                "checks": sorted({failure["check"] for failure in record["failures"]}),
+                "file": str(pathlib.Path(args.folder) / suite.SUITE)}
+    if args.step == "take-in":
+        from score.stages.place_build import suite
+        return {"taken_in": suite.take_in(args.folder)}
     if args.step == "finish":
         from score.stages.place_build.finished import route
         return route.finish(args.folder, args.name, args.source)
@@ -570,6 +579,13 @@ def parser():
     step.add_argument("--no-settle", action="store_true")
     step.add_argument("--among", action="append", help="place=folder: a neighbour the area seats it beside (both "
                       "`area --seat`ed), read in as the game lays it; again for each")
+    step = steps.add_parser("suite", help="suite 1: every check, always, before take-in (suite/); <folder>/suite.json")
+    step.add_argument("folder")
+    step.add_argument("--among", action="append", help="place=folder: a neighbour it is seated and judged among")
+    step.add_argument("--plans", help="the kept plans' folder the area's joins are judged by ({home}/design/plans)")
+    step = steps.add_parser("take-in", help="the place taken into score_lib, refused without a passing suite.json "
+                            "of the scene as it is and its script.json")
+    step.add_argument("folder")
     step = steps.add_parser("finish")
     step.add_argument("folder")
     step.add_argument("name")
@@ -677,7 +693,7 @@ def main():
     except RuntimeError as why:  # a render that wrote no picture (render.RenderFailed)
         print(json.dumps({"failed": str(why)}))
         sys.exit(1)
-    if args.step == "check" and not answer.get("ready"):
+    if (args.step == "check" and not answer.get("ready")) or (args.step == "suite" and not answer.get("pass")):
         sys.exit(NOT_READY)
 
 

@@ -1,0 +1,164 @@
+"""Invariant: suite 1 passes a place only when every check ran on it and none failed, and take-in refuses a place
+without that pass for the scene as it is. Each row lays a small place and reads one check's failures by (check,
+object): a strip 0.45 m high across the walked floor is a ridge, one 0.30 m high (under the game player's 0.32 m step)
+is not; a platform 1.5 m up with open edges is a drop edge, the same with rails round it is not; floor walked past the
+plan's floor is outside the plan, none inside a plan covering it; two door leaves side by side in one doorway are a
+doubled door, one leaf is not; a frame held on one corner post stands on under FOOTPRINT of its foot, one on four
+corner posts does not; a crate the plan's rows name traces, and so does a keg its score:plan_row ties to the crate
+row, while a barrel none names and a lamp whose score:plan_row is none of the plan's do not. The whole suite on a place with no plan, no library and no settle runs every check, fails
+on each and never passes; take-in refuses no script, no suite, a failing suite and a suite of an older scene, and lets
+a passing suite of the scene as it is through.
+
+Breaks that turn this red (each applied once, seen red, reverted):
+- ready.PLAYER_STEP taken as 0.5 -> the 0.45 m ridge passes
+- suite.drop_edges: `fall > DROP` made `fall > 2.0` -> the platform's 1.5 m open edge passes
+- suite.drop_edges: the neighbour's highest surface taken as its lowest -> the railed platform is told
+- suite.outside_plan: PLAN_MARGIN taken as 100 -> the floor past the plan passes
+- suite.doubled_doors: `edges <= DOUBLED` made `edges <= -1` -> the doubled leaves pass
+- suite.footprint_faults: FOOTPRINT taken as 0 -> the frame held on one post passes
+- suite.plan_row_failures: score:plan_row unread -> the keg, read by name, traces to no row
+- suite.suite: the plan's absence not told -> the whole suite's `plan` failure is missing
+- suite.settle_failures: returning [] -> the suite with no settle run has no `settle` failure
+- suite.take_in_refused: the scene_sha compare left out -> the older suite lets take-in through
+"""
+import json
+
+import numpy as np
+import pytest
+from PIL import Image
+from pxr import Gf, Sdf, UsdGeom
+
+from score.stages import place_build
+from score.stages.place_build import ready, suite
+
+
+def box(stage, place, name, size, low, role=None, row=None):
+    """An object of one cube `size` (x, y, z) whose lowest corner is `low`: a library model named for itself, or with
+    a role a code-made piece of that role; `row` its score:plan_row."""
+    holder = UsdGeom.Xform.Define(stage, f"/{place}/Objects/{name}")
+    holder.AddTranslateOp().Set(Gf.Vec3d(*(np.asarray(low) + np.asarray(size) / 2)))
+    cube = UsdGeom.Cube.Define(stage, f"/{place}/Objects/{name}/geo")
+    cube.CreateSizeAttr(1.0)
+    cube.AddScaleOp().Set(Gf.Vec3f(*size))
+    prim = holder.GetPrim()
+    prim.CreateAttribute("score:kind", Sdf.ValueTypeNames.String).Set("algorithm" if role else "model")
+    prim.CreateAttribute("score:library", Sdf.ValueTypeNames.String).Set(
+        "algorithm/blocks" if role else f"model/{name}")
+    if role:
+        prim.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set(role)
+    if row:
+        prim.CreateAttribute("score:plan_row", Sdf.ValueTypeNames.String).Set(row)
+
+
+def laid_place(tmp_path, pieces):
+    """A place on a ground disc 9 m across holding `pieces` ([(name, size, low, role, row)]); its folder."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    concept = tmp_path / "concept.png"
+    Image.new("RGB", (8, 8)).save(concept)
+    place_build.start(tmp_path / "place", "yard", concept)
+    folder = tmp_path / "place"
+    place_build.ground(folder, "ground", 9.0)
+    stage, place = place_build.opened(folder)
+    for name, size, low, role, row in pieces:
+        box(stage, place, name, size, low, role, row)
+    stage.GetRootLayer().Save()
+    return folder
+
+
+def rails(height):
+    """Rails 1 m high round a platform 3 x 3 m standing `height` up at x -6..-3, z -1.5..1.5."""
+    return [(f"rail_{side}", size, low, "structure", None) for side, size, low in (
+        ("w", (0.05, 1.0, 3.0), (-6.0, height, -1.5)), ("e", (0.05, 1.0, 3.0), (-3.05, height, -1.5)),
+        ("s", (3.0, 1.0, 0.05), (-6.0, height, -1.5)), ("n", (3.0, 1.0, 0.05), (-6.0, height, 1.45)))]
+
+
+PLATFORM = [("platform", (3.0, 1.5, 3.0), (-6.0, 0.0, -1.5), "structure", None)]
+POSTS = {"one": [(-1.0, 1.0)], "four": [(-1.0, 1.0), (0.8, 1.0), (-1.0, 2.8), (0.8, 2.8)]}
+OPEN = {"floor": [[-9.0, -9.0], [9.0, 9.0]], "standing": [{"at": [-4.5, 0.0], "level": 1.5},
+                                                         {"at": [2.0, 0.0], "level": 0.0}]}
+SCENES = {
+    "ridge": [("ridge", (0.5, 0.45, 4.0), (3.0, 0.0, -2.0), "structure", None)],
+    "kerb": [("kerb", (0.5, 0.30, 4.0), (3.0, 0.0, -2.0), "structure", None)],
+    "open platform": PLATFORM,
+    "railed platform": PLATFORM + rails(1.5),
+    "doubled door": [("door_a", (1.0, 2.1, 0.05), (0.0, 0.0, 3.0), None, None),
+                     ("door_b", (1.0, 2.1, 0.05), (1.05, 0.0, 3.0), None, None)],
+    "one door": [("door_a", (1.0, 2.1, 0.05), (0.0, 0.0, 3.0), None, None)],
+    **{f"frame on {count} posts": [("frame", (2.0, 0.2, 2.0), (-1.0, 1.0, 1.0), "structure", None)]
+       + [(f"post_{number}", (0.2, 1.0, 0.2), (x, 0.0, z), "structure", None)
+          for number, (x, z) in enumerate(posts)] for count, posts in POSTS.items()},
+    "rows": [("crate_1", (0.5, 0.5, 0.5), (1.0, 0.0, 1.0), None, None),
+             ("barrel", (0.5, 0.5, 0.5), (2.0, 0.0, 1.0), None, None),
+             ("lamp", (0.3, 0.3, 0.3), (3.0, 0.0, 1.0), None, "lamp_row"),
+             ("keg", (0.3, 0.3, 0.3), (4.0, 0.0, 1.0), None, "crate")],
+}
+ROWS_PLAN = {"items": [{"name": "crates", "kind": "item", "rows": ["crate"], "box": [0.5, 0.5, 1.5, 1.5]}],
+             "walls": []}
+
+
+def told(found, checks):
+    return sorted({(item["check"], item["object"]) for item in found if item["check"] in checks})
+
+
+def judged(folder, scene, plan):
+    """The failures a row's scene gives: its floor, doors, footprints and plan rows judged."""
+    stage, place = place_build.opened(folder)
+    laid = ready.Place(stage, place)
+    if scene == "rows":
+        return suite.plan_row_failures(stage, place, plan, set())
+    return suite.floor_failures(laid, plan, {}, set()) + suite.doubled_doors(laid) + suite.footprint_faults(laid)
+
+
+def whole_suite(tmp_path, monkeypatch):
+    """The suite on a place with a crate, no plan, no library and no settle: (its record, suite.json, its folder)."""
+    folder = laid_place(tmp_path / "whole", SCENES["rows"][:1])
+    monkeypatch.delenv("SCORE_LIB_ROOT", raising=False)
+    monkeypatch.setattr(ready, "SETTLE_ENV", tmp_path / "no-settle")
+    return suite.suite(folder), json.loads((folder / suite.SUITE).read_text()), folder
+
+
+def take_in_answers(folder):
+    """take_in_refused through a version's states: no script, no suite, a failing suite, a suite of an older scene and
+    a passing one of the scene as it is."""
+    answers = []
+    (folder / suite.SUITE).unlink()
+    answers.append(suite.take_in_refused(folder))
+    (folder / suite.SCRIPT).write_text(json.dumps({"place": "yard", "steps": []}))
+    answers.append(suite.take_in_refused(folder))
+    sha = suite.scene_sha(folder)
+    for passed, scene_sha in ((False, sha), (True, "older"), (True, sha)):
+        (folder / suite.SUITE).write_text(json.dumps({"pass": passed, "failures": [], "scene_sha": scene_sha}))
+        answers.append(suite.take_in_refused(folder))
+    return answers
+
+
+FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "doubled door", "footprint")
+
+
+@pytest.mark.parametrize("scene, plan, expected", [
+    ("ridge", OPEN, [("ridge", "ridge")]),
+    ("kerb", OPEN, []),
+    ("open platform", OPEN, [("drop edge", "platform")]),
+    ("railed platform", OPEN, []),
+    ("ridge", {**OPEN, "floor": [[-1.0, -1.0], [9.0, 1.0]]}, [("outside the plan", "ground"), ("ridge", "ridge")]),
+    ("doubled door", OPEN, [("doubled door", "door_b")]),
+    ("one door", OPEN, []),
+    ("frame on one posts", OPEN, [("footprint", "frame")]),
+    ("frame on four posts", OPEN, []),
+    ("rows", ROWS_PLAN, [("plan row", "barrel"), ("plan row", "lamp")]),
+    ("whole", None, None),
+], ids=lambda value: value if isinstance(value, str) else None)
+def test_a_place_passes_suite_one_only_with_every_check_run_and_clean(tmp_path, monkeypatch, scene, plan, expected):
+    if scene == "whole":
+        record, written, folder = whole_suite(tmp_path, monkeypatch)
+        checks = {item["check"] for item in record["failures"]}
+        assert written == record and record["ran"] == list(suite.CHECKS) and not record["pass"], record
+        assert {"plan", "settle", "library", "drop edge", "ridge", "outside the plan", "plan row"} <= checks, checks
+        assert record["scene_sha"] == suite.scene_sha(folder)
+        answers = take_in_answers(folder)
+        assert [bool(answer) for answer in answers] == [True, True, True, True, False], answers
+        assert "no script.json" in answers[0] and "no suite.json" in answers[1] and "failed" in answers[2] \
+            and "another scene" in answers[3], answers
+        return
+    folder = laid_place(tmp_path, SCENES[scene])
+    assert told(judged(folder, scene, plan), FLOOR_CHECKS + ("plan row",)) == expected

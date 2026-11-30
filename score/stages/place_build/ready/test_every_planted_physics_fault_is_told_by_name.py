@@ -57,6 +57,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.support_faults: `bedded` taken as False -> the rock sunk 30 cm reads as standing on nothing; a structure left
   out of `bedded` -> the footing sunk 0.4 m reads as standing on nothing (2099 #161: the square's plaza read floating)
 - ready.crossing_depths: `% 2 == 1` made `% 2 == 0` -> the overlapping crates pass
+- ready.penetration_faults: PENETRATION taken as TOLERANCE (3 cm) -> the hob sunk 2 cm into its counter passes
+- ready.stands_level: a prop alone -> the crate laid fixed, 3 degrees off level, passes
 - ready.crossing_depths: the piece's middle inside the other left out (`odd` alone) -> the stud whose middle lies in
   the key passes; and with its every-way test left out too, the panel plate round the key seated in its cut-out, its
   middle in the key, reads lying 14 cm inside it (2099 #246: the capsule's panel plates)
@@ -734,7 +736,7 @@ def seated_key():
     """A panel plate (a ring 0.4 m across, 1 cm thick, its cut-out 12 cm across) round a key seated in its cut-out
     (a cylinder 11.8 cm across, 14 cm tall through it: the plate's middle lies inside the key), a stud 10 cm long
     over the plate, its middle in the key, and a sheet with no inside (one quad) across the stud 3.5 cm from its end,
-    its middle off the stud; a hob (a box 1 x 0.1 x 1 with no bottom) sunk 2 cm into a counter; a unit mounted on a
+    its middle off the stud; a hob (a box 1 x 0.1 x 1 with no bottom) sunk 2 cm into a solid counter (told); a unit mounted on a
     wall, its back plate 4 mm thick, the plate's middle 0.5 mm into the wall; a shell laid as an open mesh (a floor
     and a ceiling, one sheet each 20 m across, 3 m apart) round a lamp between them, the lamp's middle read inside it
     every way: each one's penetration faults."""
@@ -1082,14 +1084,22 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     assert "floating" in told["crate_float"], found["crate_float"]
     assert "footing" not in told and "floating" in told["slab_float"], (found.get("footing"), found.get("slab_float"))
     assert told["crate_tilted"] == {"tilted"}, found["crate_tilted"]
+    stage, place = place_build.opened(folder)  # the same crate laid fixed (an inventory row's fixed piece) still stands
+    marked = stage.GetPrimAtPath(f"/{place}/Objects/crate_tilted")  # level: the library reads it a prop (#244: the
+    marked.CreateAttribute("score:fixed", Sdf.ValueTypeNames.Bool).Set(True)  # stove counter laid fixed, at an angle)
+    fixed = ready.Place(stage, place)
+    assert fixed.roles["crate_tilted"] == "fixed" \
+        and [fault["fault"] for fault in ready.support_faults(fixed, "crate_tilted")] == ["tilted"]
+    marked.RemoveProperty("score:fixed")
     ready.on(folder, "crate_tilted", "floor", upright=True)  # stood level on its base, then laid at rest
     assert ready.support_faults(ready.Place(*place_build.opened(folder)), "crate_tilted") == []
     assert "penetration" in told["crate_a"] and "penetration" in told["crate_b"], (found.get("crate_a"))
     seated = seated_key()  # a plate round the key in its cut-out passes, a stud 5 cm into the key is told, a sheet not
     assert seated["plate"] == [] and seated["key"] == [] and seated["sheet"] == [] \
         and [(fault["other"], fault["depth"]) for fault in seated["stud"]] == [("key", 0.05)], seated
-    assert all(seated[name] == [] for name in ("counter", "hob", "wall", "unit", "slabs", "lamp")), seated  # a hob,
-    # a flush unit, a lamp in an open shell
+    assert all(seated[name] == [] for name in ("counter", "wall", "unit", "slabs", "lamp")), seated  # a flush unit,
+    # a lamp in an open shell; a hob sunk 2 cm into a solid counter lies past PENETRATION (1 cm, #246)
+    assert [(fault["other"], fault["depth"]) for fault in seated["hob"]] == [("counter", 0.02)], seated["hob"]
     assert "door not in an opening" in told["hatch_free"], found.get("hatch_free")
     assert any(fault.get("end") == "end" for fault in found["tunnel"]) \
         and not any(fault.get("end") == "start" for fault in found["tunnel"]), found["tunnel"]

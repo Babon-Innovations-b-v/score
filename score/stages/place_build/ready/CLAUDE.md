@@ -45,6 +45,9 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
 - **Standing at a wrong angle** (`tilted`, owner 2026-11-26: objects "stand at wrong angles in every place"): a prop's
   base (`base_of`) turned past TILT off level; an object with no flat base is not judged. The fix is `on ... --upright`,
   never a wider TILT.
+- **The game's player sets the walkers' limits** (#246): the walkers' floor climbs PLAYER_STEP (0.32 m, 2099's
+  Walker.cs StepHeight) and needs PLAYER_HEIGHT (its capsule); a surface may lie PENETRATION (1 cm) inside another,
+  a mount into its own wall TOLERANCE; a library prop laid fixed still stands level (`stands_level`).
 - **A planted fault per measure** is in the test fixture; a new measure gets its fault there, seen caught.
 - Test: `test_every_planted_physics_fault_is_told_by_name.py` (its MuJoCo part prints skipped in a sandbox home with
   no newton_env; link `$PROPS_HOME/envs/newton_env` to run it whole).

@@ -135,6 +135,10 @@ one command at a time and reads `compare.png` and the measures to choose the nex
 - **A block giving way** (`hollow <folder> <name> --region x0,y0,z0,x1,y1,z1`): a blocks object re-laid without what
   stands in each region (where the area seats a neighbour), with what stands wholly in a region and fittings left
   with no wall within FITTING_REACH; a door leaf never, nor a neighbouring block. A ground stays the ground.
+- **Suite 1 before take-in** (suite/, its own overlay; #246): `suite <folder>` runs every check, always (plan, the
+  physics check with the settle, doors, footprints, the player's floor, plan rows, area joins, library, USD) into
+  suite.json; `take-in <folder>` takes a place into score_lib only with a passing suite of the scene as it is and
+  its script.json.
 - **Places of one area** (area/, its own overlay): `join` marks the doorway leading to a neighbour place, `area` seats
   the places at the plans' storey heights with their joined doors meeting and checks every join (seats.json).
 - **A physical sky from where and when** (`sky-at`, #154; every library sky dome is withdrawn): an airless or dusty

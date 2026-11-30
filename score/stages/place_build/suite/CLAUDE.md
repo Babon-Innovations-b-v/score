@@ -1,0 +1,18 @@
+# score/stages/place_build/suite/
+
+Suite 1 (#246, PRD #243): the one template suite every place passes in SCORE before take-in to score_lib, and the
+`take-in` it gates. CLI: `suite <folder> [--among place=folder ...] [--plans <folder>]` writes `<folder>/suite.json`
+{"pass", "failures": [{"check", "object", "why"}], "ran", "scene_sha", "among"} (exit 3 on a fail); `take-in <folder>`
+refuses a folder whose suite.json is missing, failing or of another scene (`scene_sha`), or that has no script.json.
+
+- **Nothing is skipped.** Every check of CHECKS runs on every place; a check that cannot run (no plan, no settle
+  Python, no SCORE_LIB_ROOT, a join with no neighbour given) is a failure, never a pass. Never add a switch that turns
+  one off; `check --no-settle` stays a quick tool, the suite is the gate.
+- **The game's limits count** (ready.PLAYER_STEP, PLAYER_HEIGHT, PLAYER_RADIUS from 2099's Walker.cs and walker.tscn):
+  change them only when the game's player changes.
+- **No marks exempt a walking fault**: drop edges, ridges and floor outside the plan honour no `score:lattice`,
+  `score:ways` or role; a new exemption needs the owner's yes on #243, with the fault it was proven right on.
+- A fault is told by the object it stands on (`owners`), a neighbour's (`--among`) left to its own suite.
+- `plan row` reads `score:plan_row` (the relation step's); by name only until every step writes it.
+- Test: `test_a_place_passes_suite_one_only_with_every_check_run_and_clean.py` (one function, a row a check; small
+  laid places, no Blender, no library).

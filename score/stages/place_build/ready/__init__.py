@@ -22,13 +22,15 @@ left out of every measure, `out_of_reach`). The faults, each with its measure:
 - `no collision geometry`: an object with no triangles to collide by.
 - `floating`: a prop, fixed piece, structure or door whose lowest points clear what is under them by over TOLERANCE
   (the gap and the support named); `no support`: nothing at all under it; `tips`: its weight (the middle of its
-  surface) falls over BALANCE outside what it touches (resting.py's measures); `tilted`: a prop whose base (the largest
+  surface) falls over BALANCE outside what it touches (resting.py's measures); `tilted`: a prop (or a piece the
+  library reads as one laid fixed, `stands_level`) whose base (the largest
   flat face of its convex hull looking down, holding its lowest point: a crate's bottom, the face its legs' ends span)
   turns more than TILT degrees off level.
 - `penetration`: a sample of an object's surface lies inside another (a ray from the middle of its piece to the
   point crosses the other's surface an odd number of times, an even one when that middle lies inside the other, never
   a HOLLOW shell or connector, whose open walls read a middle inside by noise, and rays from the point every way of
-  INSIDE_WAYS cross it an odd number of times; the depth is how far past its last crossing), or its middle lies
+  INSIDE_WAYS cross it an odd number of times; the depth is how far past its last crossing, told past PENETRATION,
+  a mount into its own wall past TOLERANCE), or its middle lies
   inside another closed object some of its surface lies inside too, more than ON_SURFACE past its surface (a plate's
   middle in the key seated in its cut-out is no fault; a wall mount's back plate whose middle lies on its wall's face
   touches it); joined structure and a rock bedded in the ground are not faults.
@@ -46,7 +48,8 @@ left out of every measure, `out_of_reach`). The faults, each with its measure:
   (a PointInstancer of laid people) is judged copy by copy, each named as the package names it (`<crowd>_<n>`).
 - `broken body`: a person's skin torn by its skinning, a missing head, hand or foot, or a height or proportions no
   person has (people.shape_faults).
-- `walkway`: the walkers' floor (reach.py's Recast-style spans of every surface, doors open, eroded by half of WALKWAY)
+- `walkway`: the walkers' floor (reach.py's Recast-style spans of every surface, doors open, eroded by half of WALKWAY,
+  climbed by the game player's step and needing its height: PLAYER_STEP, PLAYER_HEIGHT)
   does not join both sides of every door, and every shell and connector, in one walkable piece WALKWAY wide. A door
   marked as opening onto a seat (SEAT, place_build.door --seat: a crew capsule's hatch, climbed through into the pilot's
   seat, no corridor behind it) needs that seat within SEAT_REACH of its side nearer the seat, not floor there; its
@@ -96,7 +99,12 @@ import physics as usd_physics  # noqa: E402  (tools/usd/physics.py: an adopted a
 import reach  # noqa: E402
 import resting  # noqa: E402
 
-TOLERANCE = resting.TOLERANCE  # metres off a support, or into another, that still rests
+TOLERANCE = resting.TOLERANCE  # metres off a support that still rests
+PENETRATION = 0.01  # metres one object's surface may lie inside another's (#244: 3 cm was more than a switch is deep,
+# so toggles sunk in their labels passed); a mount into its own wall (`score:support` wall:<it>) keeps TOLERANCE
+PLAYER_STEP = 0.32  # metres the game's player climbs (2099 game/player/Walker.cs StepHeight): the walkers' knee (#246)
+PLAYER_HEIGHT = 1.8  # metres of room the game's player needs over its floor (2099 game/player/walker.tscn capsule)
+PLAYER_RADIUS = 0.3  # metres: the game's player capsule's radius (walker.tscn)
 BALANCE = resting.BALANCE
 RAY_START = 0.1  # rays down start this far over each point, so a point bedded a little still finds its support's top
 FOOT = 300  # how many of an object's lowest points look down for its support
@@ -687,7 +695,15 @@ def support_faults(laid, name):
     if outside > BALANCE and laid.roles[name] == "prop":
         return [{"fault": "tips", "outside": round(float(outside), 3), "support": support,
                  "why": f"its weight falls {outside * 100:.0f} cm outside what it stands on ({support})"}]
-    return tilt_faults(laid, name, support) if laid.roles[name] == "prop" else []
+    return tilt_faults(laid, name, support) if stands_level(laid, name) else []
+
+
+def stands_level(laid, name):
+    """Whether an object must stand level (tilt_faults): a prop, or a piece the library reads as a prop laid fixed
+    (#244: flat@43's stove counter, laid fixed, stood at an angle unjudged)."""
+    prim = laid.prims[name]
+    own = library_role(text_of(prim, "score:kind"), text_of(prim, "score:library"))
+    return laid.roles[name] == "prop" or (laid.roles[name] == "fixed" and own == "prop")
 
 
 def base_of(mesh):
@@ -824,9 +840,11 @@ def penetration_faults(laid, name):
     if not others:
         return []
     depths = crossing_depths(laid, name, others)
+    wall = (text_of(laid.prims[name], "score:support") or "").removeprefix("wall:")
     faults = [{"fault": "penetration", "other": other, "depth": round(depth, 3),
                "why": f"lies {depth * 100:.1f} cm inside {other}"}
-              for other, depth in sorted(depths.items()) if depth > TOLERANCE]
+              for other, depth in sorted(depths.items())
+              if depth > (TOLERANCE if laid.roles[name] == "mount" and other == wall else PENETRATION)]
     named = {fault["other"] for fault in faults}
     faults += [{"fault": "penetration", "other": other, "depth": None, "why": f"its middle lies inside {other}"}
                for other in middle_inside(laid, name, sorted(depths)) if other not in named]
@@ -1079,14 +1097,10 @@ def leaf_fitted(laid, name, fittings=None):
     return trimesh.util.concatenate([laid.meshes[name], *carried]) if carried else laid.meshes[name]
 
 
-def walkers_floor(laid, doors=None, near=None):
-    """Where a walker WALKWAY wide stands: the grid, each span's cell and height, which spans it stands on, and each
-    span's piece (spans joined by steps no higher than a knee). `doors`: each door's mesh as it stands for the walkers
-    (doors_standing, its fittings in it: leaf_fitted); None, every door open (the walkway check's: is every doorway a
-    way). A door's fittings stand only as its mesh in `doors` holds them, so a door left out goes with them
-    (door_fittings: a peephole on its leaf stood alone in the doorway, 2099 #161: the flat's front door) and an opened
-    one carries them (flat@47's balcony glass stood in its doorway with the leaf slid away).
-    `near`: a door's name, the floor only round it (door_window)."""
+def floor_spans(laid, doors=None, near=None):
+    """The walkers' grid, the meshes its floor is read from and every span of it (each span's cell and height):
+    every object but a door's fittings, and each door's mesh as `doors` holds it (walkers_floor's); `near` a door's
+    name, the floor only round it (door_window)."""
     bounds, grid = walkers_grid(laid, near)
     carried = set(door_fittings(laid))
     solid = [laid.meshes[name] for name in laid.names if laid.roles[name] != "door" and name not in carried] \
@@ -1097,8 +1111,21 @@ def walkers_floor(laid, doors=None, near=None):
                                        f"{count:,} floor heights on the walkers' grid")
     span_cells, span_heights = reach.spans(*reach.floor_points(grid, meshes, no_ground, room))
     within_memory(len(span_cells) * SPAN_BYTES, f"the walkers' floor's {len(span_cells):,} spans")
-    clear = reach.clear_overhead(grid, meshes, span_cells, span_heights)
-    steps = reach.steps_between(grid, span_cells, span_heights)
+    return grid, meshes, span_cells, span_heights
+
+
+def walkers_floor(laid, doors=None, near=None):
+    """Where a walker WALKWAY wide stands: the grid, each span's cell and height, which spans it stands on, and each
+    span's piece (spans joined by steps no higher than a knee). `doors`: each door's mesh as it stands for the walkers
+    (doors_standing, its fittings in it: leaf_fitted); None, every door open (the walkway check's: is every doorway a
+    way). A door's fittings stand only as its mesh in `doors` holds them, so a door left out goes with them
+    (door_fittings: a peephole on its leaf stood alone in the doorway, 2099 #161: the flat's front door) and an opened
+    one carries them (flat@47's balcony glass stood in its doorway with the leaf slid away).
+    `near`: a door's name, the floor only round it (door_window). A walker climbs the game player's step and needs
+    its height (PLAYER_STEP, PLAYER_HEIGHT: the game's limits are the ones that count, #246)."""
+    grid, meshes, span_cells, span_heights = floor_spans(laid, doors, near)
+    clear = reach.clear_overhead(grid, meshes, span_cells, span_heights, PLAYER_HEIGHT)
+    steps = reach.steps_between(grid, span_cells, span_heights, PLAYER_STEP)
     crouched = in_hatches(laid, grid, span_cells, span_heights)
     if crouched.any():  # through a hatch the walker crouches and steps over its sill (crouched_through)
         clear, steps = crouched_through(grid, meshes, span_cells, span_heights, crouched, clear, steps)
