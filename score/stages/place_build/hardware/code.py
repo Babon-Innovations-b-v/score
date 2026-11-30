@@ -36,8 +36,14 @@ DOME_SIZES = ("radius", "meridians", "rings", "rib", "openings", "base", "oculus
 
 
 def key(source, piece, sizes, role):
-    """The hash of what makes the model (`made_key`): its source, piece, sizes and role."""
-    return hashlib.sha256(json.dumps([source, piece, sizes, role], sort_keys=True).encode()).hexdigest()[:16]
+    """The hash of what makes the model (`made_key`): its source, piece, sizes and role, and the code that builds it
+    (place_build.kit_code of its kit, or of the shell algorithm for blocks and a dome), so a piece whose code changed
+    is made again, never kept as the older code made it (#243: the pad's skirted launch ring given its pit's lid)."""
+    from score.stages import place_build
+    from score.stages.place_build import dome_shell
+    maker = dome_shell if source in ("blocks", "dome") else kit_module(source)
+    made_by = place_build.kit_code(pathlib.Path(maker.__file__))
+    return hashlib.sha256(json.dumps([source, piece, sizes, role, made_by], sort_keys=True).encode()).hexdigest()[:16]
 
 
 def kit_module(source):

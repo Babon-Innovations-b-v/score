@@ -34,9 +34,11 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   the door wall a prop; its doorways left unwritten -> place_build.file_doorways finds no door wall's doorway
 - code.listed: no `usd` root -> put converts the GLB and loses the stated role; its tags without the key -> `kept`
   never finds the entry made from the same parameters
-- code.key: the sizes left out -> two stairs of other levels share one key
+- code.key: the sizes left out -> two stairs of other levels share one key; the kit's code left out -> a stair whose
+  kit changed keeps the key of the one made before, so it is never made again
 """
 import json
+import pathlib
 
 import numpy as np
 import pytest
@@ -135,6 +137,12 @@ def code_checked(size, sizes, names, whole, tmp_path):
     if piece == "switchback":  # a stair of other levels is another entry
         assert code.key(source, piece, sizes, role) == code.key(source, piece, dict(sizes), role)
         assert code.key(source, piece, {"levels": [3.0, 7.0]}, role) != code.key(source, piece, sizes, role)
+        before = code.key(source, piece, sizes, role)
+        with pytest.MonkeyPatch.context() as patched:  # the kit's code changed: the stair is made again
+            reading = pathlib.Path.read_bytes
+            patched.setattr(pathlib.Path, "read_bytes", lambda path: reading(path) + (
+                b"#" if path.name == "launch_kit.py" else b""))
+            assert code.key(source, piece, sizes, role) != before
     if not whole:
         return
     answer = json.dumps({"parts": [{"part": number, "kg": 1.0} for number in range(len(names))]})
