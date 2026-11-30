@@ -32,7 +32,8 @@ The checks (`ran`, CHECKS):
   (relation/, the batch step `place`); the plan's own roles, walls and dressings excepted.
 - `area joins`: a place joined to a neighbour (place.json `joins`) is judged among each joined neighbour, seated
   (`--among`), with area/'s joins check over the kept plans (`--plans`, else {home}/design/plans): a join not judged is
-  a failure, so a joined leaf's far side is never left unjudged.
+  a failure, so a joined leaf's far side is never left unjudged. Each area fault naming the place is told on the
+  place's object it names; one between two neighbours alone is left to their suites.
 - `library`: complete/library's trace of the scene (SCORE_LIB_ROOT required).
 - `usd`: complete/usd's rule set on the scene; its errors fail, its warnings do not.
 
@@ -46,6 +47,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -444,8 +446,21 @@ def area_failures(folder, record, neighbours, plans):
     place = record["place"]
     judged = area.area(plans, seat["area"], {place: str(folder), **neighbours},
                        pathlib.Path(folder) / "suite-area.json")
-    return [failure("area joins", fault.get("place") or fault.get("doorway"), fault.get("why") or json.dumps(fault))
-            for fault in judged["faults"]]
+    return area_told(place, judged["faults"])
+
+
+def area_told(place, faults):
+    """The area's faults (area.area's sentences) that name `place`, each a failure on the place's object it names
+    (`<place>'s <object>`), else on none; a fault between two neighbours alone is left to their own suites."""
+    named = re.compile(rf"(?<![\w.-]){re.escape(place)}(?![\w-])")
+    owned = re.compile(rf"(?<![\w.-]){re.escape(place)}'s ([\w.-]+)")
+    told = []
+    for fault in faults:
+        if not named.search(fault):
+            continue
+        found = owned.search(fault)
+        told.append(failure("area joins", found.group(1) if found else None, fault))
+    return told
 
 
 def default_plans():
