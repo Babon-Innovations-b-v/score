@@ -83,6 +83,10 @@ one command at a time and reads `compare.png` and the measures to choose the nex
 - **The tunnel** (`tube`): the dome shell algorithm's ribbed glass tube between two domes (parts shell, ribs, deck);
   an end wall's rim is drawn in to the tube's circle, never stepped. A tube's file is cached under the place's
   `assets/algorithm/` by its sizes: delete it there after changing dome_shell.py, or the old one is laid.
+- **Placing by relation** (relation/, its own overlay; #248): the batch step `place` lays a piece on, in, against,
+  hung from, along, in a doorway of or on the floor at its target (a laid object, a recorded doorway, a plan row),
+  its pose worked out and refused when it cannot be met; `on` is a batch step too. A `put` with a hand `at` is for
+  what has no target (the first structure, the ground) and is marked `score:relation` `put`.
 - **Standing on things**: `put --rest` lays a piece's lowest point at the given height (a floor, a table top);
   `--on-ground` reads that height over the laid ground there (a rock on a terrain's relief).
 - **Doors are marked, never guessed** (`door`, #148): `--opens` the walkers open it, `--slide` it slides aside along

@@ -500,6 +500,7 @@ def put(folder, name, address, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), scale=(
     if rest and not fitted:
         laid["at"] = rested(stage, path, at, turn, scale)
     marked(stage.GetPrimAtPath(path), role, support)
+    stage.GetPrimAtPath(path).CreateAttribute("score:relation", Sdf.ValueTypeNames.String).Set("put")  # a hand pose
     if fitted:
         laid["at"] = at
         laid["footprint"] = dict(fitted["footprint"], reset=set_back(stage, place, name, fitted["riders"]))
@@ -2570,7 +2571,19 @@ def refinish(folder, name, glow=None, kind=None):
     return finished.refinish(folder, name, glow, kind)
 
 
-STEPS = {"put": put, "palette": palette, "dome": dome, "ground": ground, "terrain": terrain, "tube": tube, "stairs": stairs, "surface": surface, "light": light, "snap": snap, "remove": remove,
+def on(folder, name, support, level=None, height=None, upright=False):
+    """The laid object set at rest on its support (ready.on): the floor, an object's top or level, or wall:<object>."""
+    from score.stages.place_build import ready
+    return ready.on(folder, name, support, level, height, upright)
+
+
+def place(folder, name, address, relation, target, **options):
+    """The library entry laid by its relation to a laid object, a doorway or a plan row (relation.place)."""
+    from score.stages.place_build import relation as relations
+    return relations.place(folder, name, address, relation, target, **options)
+
+
+STEPS = {"put": put, "place": place, "on": on, "palette": palette, "dome": dome, "ground": ground, "terrain": terrain, "tube": tube, "stairs": stairs, "surface": surface, "light": light, "snap": snap, "remove": remove,
          "cut": camera_cut, "backdrop": backdrop, "hollow": hollow, "kind": kind, "door": door, "lattice": lattice,
          "camera": camera, "sky": sky, "sky-at": sky_at, "view": view, "blocks": blocks, "kit": kit, "pipe": pipe, "night": night,
          "haze": haze, "shaft": shaft, "refinish": refinish, "hold": hold, "plan": plan, "dress": dress}

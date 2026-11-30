@@ -1,0 +1,210 @@
+"""Invariant: a piece placed by relation (the batch step `place`) lands where its relation says, from the target's laid
+geometry or the plan, carrying `score:relation` and `score:plan_row`; a relation it cannot meet is refused by name and
+leaves nothing laid; `on` is a batch step and a hand `put` is marked `put`.
+
+Each row is one batch on a small scene of boxes (no Blender, no real library). The break that turns a row red:
+- on: relation.on_pose's placed_on left out -> the cup hangs at the slab's middle, not on its top
+- on off its top: the holders.inside check left out -> a cup set beside the slab is laid
+- in: in_pose's level 0 replaced by the top (-1) -> the cup stands on the bin's rim, not its bottom
+- against: ready.mounted left out -> the lamp stays START_OFF off the wall
+- against facing: relation.facing left out -> the lamp's front (+z) is not turned away from the wall (-x way)
+- hung: hung_pose's underside read as the target's top -> the lamp's top stands 0.2 m over the ceiling's underside
+- floor: floor_pose ignoring the plan item's box -> the crate stands at the scene's middle, not the item's
+- floor off its item: the box check left out -> a spot outside the plan item is laid
+- doorway: doorway_pose's sill lift left out -> the leaf hangs at its laid start, not on the sill
+- doorway too wide: the width check left out -> a 1.5 m leaf is laid in a 0.9 m doorway
+- along: plan_fit.runs / the count's spread left out -> the copies stand at one spot
+- collides: clear_of_others left out -> a cup laid inside the post on the slab is kept
+- on as a batch step: "on" left out of STEPS -> the batch refuses the step
+- put marked: put's score:relation left out -> a hand-laid piece reads as placed by relation
+- a plan row target: object_named's score:plan_row lookup left out -> a cup on "table_row" is refused
+"""
+import json
+
+import numpy as np
+import pytest
+from PIL import Image
+from pxr import Gf, Usd, UsdGeom
+
+from score.stages import place_build
+
+SIZES = {"ground": (10.0, 0.1, 10.0), "slab": (2.0, 1.0, 2.0), "cup": (0.2, 0.2, 0.2), "wall": (0.2, 3.0, 4.0),
+         "lamp": (0.3, 0.3, 0.3), "ceiling": (2.0, 0.2, 2.0), "leaf": (0.9, 2.0, 0.05), "wide_leaf": (1.5, 2.0, 0.05),
+         "post": (0.4, 1.0, 0.4)}
+# A bin: a 2 x 1 x 2 m box open at its top, its bottom 0.05 m thick (each [x0, y0, z0, x1, y1, z1] of its frame).
+BIN = [[-1, 0, -1, 1, 0.05, 1], [-1, 0, -1, -0.95, 1, 1], [0.95, 0, -1, 1, 1, 1], [-1, 0, -1, 1, 1, -0.95],
+       [-1, 0, 0.95, 1, 1, 1]]
+
+
+def boxes_usda(boxes):
+    """A kit piece of solid boxes standing on its origin: each [x0, y0, z0, x1, y1, z1]."""
+    piece = Usd.Stage.CreateInMemory()
+    UsdGeom.SetStageUpAxis(piece, UsdGeom.Tokens.y)
+    piece.SetDefaultPrim(UsdGeom.Xform.Define(piece, "/piece").GetPrim())
+    for number, box in enumerate(boxes):
+        low, high = np.array(box[:3], dtype=float), np.array(box[3:], dtype=float)
+        cube = UsdGeom.Cube.Define(piece, f"/piece/geo{number}")
+        cube.AddTranslateOp().Set(Gf.Vec3d(*((low + high) / 2.0)))
+        cube.AddScaleOp().Set(Gf.Vec3f(*((high - low) / 2.0)))
+    return piece.GetRootLayer().ExportToString()
+
+
+def library(root, files):
+    """Kit entries of boxes: SIZES' each centred on its foot, and the open bin."""
+    pieces = {name: boxes_usda([[-wide / 2, 0, -deep / 2, wide / 2, tall, deep / 2]])
+              for name, (wide, tall, deep) in SIZES.items()}
+    pieces["bin"] = boxes_usda(BIN)
+    for entry_id, text in pieces.items():
+        folder = root / "entries" / "kit" / entry_id / "1"
+        folder.mkdir(parents=True)
+        folder.joinpath("entry.json").write_text(json.dumps({
+            "schema": "score-lib-entry/1", "address": f"kit/{entry_id}@1", "kind": "kit", "id": entry_id,
+            "version": 1, "files": {"piece.usda": {"role": "usd"}, "piece.json": {"role": "record"}},
+            "provenance": {}}))
+        target = files / f"kit/{entry_id}@1"
+        target.mkdir(parents=True)
+        (target / "piece.usda").write_text(text)
+        (target / "piece.json").write_text("{}")
+
+
+def scene(tmp_path, monkeypatch):
+    """A place of a ground, a slab (its plan row table_row), a wall at x 3, a ceiling 3 m up over (-3, -3), a bin at
+    (-3, 3), a recorded doorway at (0, 4) and a plan with the item crate_spot (row crate)."""
+    root, files, folder = tmp_path / "lib", tmp_path / "files", tmp_path / "place"
+    library(root, files)
+    monkeypatch.setenv("SCORE_LIB_ROOT", str(root))
+    monkeypatch.setenv("SCORE_LIB_FILES", str(files))
+    Image.new("RGB", (8, 4)).save(tmp_path / "concept.png")
+    place_build.start(folder, "yard", tmp_path / "concept.png")
+    answers = place_build.batch(folder, [
+        {"step": "put", "name": "ground", "address": "kit/ground", "at": [0, -0.1, 0], "ground": True},
+        {"step": "put", "name": "slab", "address": "kit/slab", "at": [0, 0, 0]},
+        {"step": "put", "name": "wall", "address": "kit/wall", "at": [3.1, 0, 0]},
+        {"step": "put", "name": "ceiling", "address": "kit/ceiling", "at": [-3, 3, -3]},
+        {"step": "put", "name": "bin", "address": "kit/bin", "at": [-3, 0, 3]}])
+    assert not [answer for answer in answers if "refused" in answer], answers
+    stage = Usd.Stage.Open(str(folder / "scene.usda"))
+    stage.GetPrimAtPath("/yard/Objects/slab").CreateAttribute("score:plan_row", place_build.Sdf.ValueTypeNames.String) \
+        .Set("table_row")
+    stage.GetRootLayer().Save()
+    record = place_build.record_of(folder)
+    record["doorways"] = {"door1": {"middle": [0.0, 0.0, 4.0], "inward": [0.0, 0.0, -1.0], "wide": 0.9, "sill": 0.0,
+                                    "head": 2.1}}
+    place_build.write_record(folder, record)
+    (folder / "plan.json").write_text(json.dumps({"floor": [[-5, -5], [5, 5]], "items": [
+        {"name": "crate_spot", "box": [2.0, -3.0, 2.6, -2.4], "facing": "E", "kind": "item", "rows": ["crate"]}]}))
+    return folder
+
+
+def laid(folder, name):
+    """The laid object's world box (low, high), its relation and plan row; None when it is not laid."""
+    stage = Usd.Stage.Open(str(folder / "scene.usda"))
+    prim = stage.GetPrimAtPath(f"/yard/Objects/{name}")
+    if not prim:
+        return None
+    box = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_]).ComputeWorldBound(prim) \
+        .ComputeAlignedRange()
+    attribute = {key: prim.GetAttribute(key).Get() if prim.HasAttribute(key) else None
+                 for key in ("score:relation", "score:plan_row", "score:role")}
+    return np.array(box.GetMin()), np.array(box.GetMax()), attribute
+
+
+def place(name, address, relation, target, **options):
+    return {"step": "place", "name": name, "address": f"kit/{address}", "relation": relation, "target": target,
+            **options}
+
+
+def near(value, wanted, within=0.03):
+    return abs(float(value) - wanted) <= within
+
+
+def on_top(folder, answers):
+    low, high, marks = laid(folder, "cup")
+    return near(low[1], 1.0) and near((low[0] + high[0]) / 2, 0.0) and marks["score:relation"] == "on slab"
+
+
+def on_row(folder, answers):
+    low, _, marks = laid(folder, "cup")
+    return near(low[1], 1.0) and marks["score:relation"] == "on table_row"
+
+
+def in_bin(folder, answers):
+    low, high, marks = laid(folder, "cup")
+    return near(low[1], 0.05) and near((low[0] + high[0]) / 2, -3.0) and marks["score:relation"] == "in bin"
+
+
+def against_wall(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(high[0], 3.0) and near((low[1] + high[1]) / 2, 1.5) and marks["score:role"] == "mount"
+
+
+def turned_from_wall(folder, answers):
+    stage = Usd.Stage.Open(str(folder / "scene.usda"))
+    turn = place_build.pose_of(stage.GetPrimAtPath("/yard/Objects/lamp"))[1]
+    return near(turn[1] % 360.0, 270.0, 0.5)  # its +z front turned to -x, away from the wall
+
+
+def hung_under(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(high[1], 3.0) and near((low[2] + high[2]) / 2, -3.0) and marks["score:relation"] == "hung ceiling"
+
+
+def on_floor(folder, answers):
+    low, high, marks = laid(folder, "crate")
+    return near(low[1], 0.0) and near((low[0] + high[0]) / 2, 2.3) and near((low[2] + high[2]) / 2, -2.7) \
+        and marks["score:plan_row"] == "crate"
+
+
+def in_doorway(folder, answers):
+    low, high, marks = laid(folder, "door")
+    return near(low[1], 0.0) and near((low[2] + high[2]) / 2, 4.0) and near(high[0] - low[0], 0.9)
+
+
+def along_slab(folder, answers):
+    spots = sorted(round(float((laid(folder, f"cups_{number}")[0][0] + laid(folder, f"cups_{number}")[1][0]) / 2), 2)
+                   for number in range(3))
+    return spots == [-0.9, 0.0, 0.9] and all(near(laid(folder, f"cups_{number}")[0][1], 1.0) for number in range(3))
+
+
+def on_step(folder, answers):
+    low, _, _ = laid(folder, "box")
+    return "refused" not in answers[-1] and near(low[1], 1.0)
+
+
+def put_marked(folder, answers):
+    return laid(folder, "slab")[2]["score:relation"] == "put"
+
+
+def refused(name, words):
+    def told(folder, answers):
+        return laid(folder, name) is None and words in answers[-1].get("refused", "")
+    return told
+
+
+CASES = {
+    "on": ([place("cup", "cup", "on", "slab")], on_top),
+    "on off its top": ([place("cup", "cup", "on", "slab", spot=[1.05, 0.0])], refused("cup", "off slab")),
+    "in": ([place("cup", "cup", "in", "bin")], in_bin),
+    "against": ([place("lamp", "lamp", "against", "wall", side="W")], against_wall),
+    "against facing": ([place("lamp", "lamp", "against", "wall", side="W")], turned_from_wall),
+    "hung": ([place("lamp", "lamp", "hung", "ceiling")], hung_under),
+    "floor": ([place("crate", "post", "floor", "crate")], on_floor),
+    "floor off its item": ([place("crate", "post", "floor", "crate", spot=[0.0, 0.0])],
+                           refused("crate", "outside plan item")),
+    "doorway": ([place("door", "leaf", "doorway", "door1")], in_doorway),
+    "doorway too wide": ([place("door", "wide_leaf", "doorway", "door1")], refused("door", "wider than")),
+    "along": ([place("cups", "cup", "along", "slab", count=3)], along_slab),
+    "collides": ([place("post", "post", "on", "slab"), place("cup", "cup", "on", "slab")], refused("cup", "collides")),
+    "on as a batch step": ([{"step": "put", "name": "box", "address": "kit/cup", "at": [0.5, 2.0, 0.5]},
+                            {"step": "on", "name": "box", "support": "slab"}], on_step),
+    "put marked": ([], put_marked),
+    "a plan row target": ([place("cup", "cup", "on", "table_row")], on_row),
+}
+
+
+@pytest.mark.parametrize("case", list(CASES))
+def test_a_piece_placed_by_relation_lands_where_its_relation_says(case, tmp_path, monkeypatch):
+    steps, holds = CASES[case]
+    folder = scene(tmp_path, monkeypatch)
+    answers = place_build.batch(folder, steps) if steps else []
+    assert holds(folder, answers), (case, answers)
