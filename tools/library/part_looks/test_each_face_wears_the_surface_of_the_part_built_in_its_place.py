@@ -12,7 +12,8 @@ runs_of giving each triangle a run of its own, not its part's stretch (the squar
 so the made cases are refused); faces_off without its edge_balance check (the square's one half twice is made);
 SAME_CORNER set to 0 (the collapsed face whose corners are rounded apart is refused); refinished binding every subset to
 the first look (a face wears another part's surface); refinished leaving the baked look and `st` on (the atlas is still
-there); library_place returning the model's own place, not its surface data's `library` (the flat's models finished in a
+there); refinished taking the mesh's own binding off with UnbindAllBindings (a binding with no target is left on it,
+which USD's binding validator fails: shop_shutter_1/2.street@2 in 2099's street); library_place returning the model's own place, not its surface data's `library` (the flat's models finished in a
 place the old library does not hold); laid_of reading the piece's `laid` (empty in the kit rooms: the room's dome
 gore built with no arc, every row red); content_coordinates taking the face's first corner for every corner (the
 printed plate's st is not its builder's); looks_written without picture_wired (the printed look shows no picture);
@@ -188,6 +189,8 @@ def test_each_face_wears_the_surface_of_the_part_built_in_its_place(tmp_path, ca
         first += len(faces)
         mesh = part_looks.mesh_of(stage)
         assert not stage.GetPrimAtPath(stage.GetDefaultPrim().GetPath().AppendPath("Looks/baked")), case
+        own = mesh.GetPrim().GetRelationship("material:binding")
+        assert not own or own.GetTargets(), case  # no binding left with no target
         st = UsdGeom.PrimvarsAPI(mesh.GetPrim()).GetPrimvar("st")
         body_faces = [index for index, part in enumerate(faces.tolist()) if PARTS[part][0] == "body"]
         if printed and body_faces:

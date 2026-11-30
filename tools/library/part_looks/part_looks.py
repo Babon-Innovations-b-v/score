@@ -569,7 +569,9 @@ def refinished(stage, parts, faces, specs, surfaces, coordinates=None):
     root = stage.GetDefaultPrim().GetPath()
     mesh = mesh_of(stage)
     stage.RemovePrim(root.AppendChild("Looks"))
-    UsdShade.MaterialBindingAPI(mesh.GetPrim()).UnbindAllBindings()
+    for binding in [name for name in mesh.GetPrim().GetPropertyNames() if name.startswith("material:binding")]:
+        mesh.GetPrim().RemoveProperty(binding)  # taken off, never left as a binding with no target (USD's validator
+        # fails one: shop_shutter_1/2.street@2's geo, 2099's street suite 2026-11-30)
     UsdGeom.PrimvarsAPI(mesh.GetPrim()).RemovePrimvar("st")
     used = sorted(set(faces.tolist()))
     if any(specs[parts[index][1]].get("decal") for index in used):
