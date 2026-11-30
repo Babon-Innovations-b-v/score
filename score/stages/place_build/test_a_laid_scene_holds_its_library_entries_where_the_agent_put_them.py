@@ -298,6 +298,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - rainfall.falling: the lean left out of the slide -> the streaks fall straight down across their own lean
 - rainfall.landings: ceil taken as floor -> a splash shows a frame before its drop reaches the ground
 - rainfall.shown: the frame's mesh left at the ground -> splashes stand where no drop has landed
+- place_build.surface_under: every solid under the rain's box held at once as one mesh -> the rain's ground holds
+  more than one object's triangles at a time (the street's rain ran its build out of 20 GB)
 - scene_package.rains_of: the laid rain's sizes not read (or place_build.rain not keeping them) -> the package has no rain to fall
 - ground_tracks.rut_rows: LIFT left off -> the ruts' floor sinks into the ground
 - place_build.remove: Effects not looked in -> the removed ruts stay laid
@@ -1942,7 +1944,27 @@ def rained(folder):
     tracks' ruts and prints stand over the laid ground, the ruts between their berms."""
     from score.stages.place_build import ground_tracks, rainfall, ready
     laid = place_build.rain(folder, "rain", [60.0, 60.0], [64.0, 64.0], 3.0, 2.0, seed=1)
-    floor = place_build.surface_under(ready.solids(folder), 3.0)  # the ground the rain was laid on, before the ruts
+    before = ready.solids(folder)
+    floor = place_build.surface_under(lambda: before.items(), 3.0)  # the ground the rain was laid on, before the ruts
+    import gc
+    import weakref
+    held, most = [], [0]
+    own_solids_over = place_build.solids_over
+
+    def watched(*given):
+        """solids_over, counting the objects' triangles still alive as each next one is read."""
+        for name, tris in own_solids_over(*given):
+            held.append(weakref.ref(tris))
+            gc.collect()  # what is still held, not what waits for the collector
+            most[0] = max(most[0], sum(ref() is not None for ref in held))
+            yield name, tris
+    place_build.solids_over = watched
+    try:  # a wide rain over every solid of the yard: its ground reads one object's triangles at a time
+        place_build.rain(folder, "wide", [-12.0, -12.0], [12.0, 12.0], 6.0, 0.005, seed=2)
+    finally:
+        place_build.solids_over = own_solids_over
+    place_build.remove(folder, "wide")
+    assert len(held) >= 3 and most[0] <= 2, (len(held), most[0])
     tracked = place_build.tracks(folder, "ruts", rover=[[[60.5, 62.0], [63.5, 62.0]]],
                                  boots=[[[61.0, 61.0], [63.0, 61.0]]])
     place_build.surface(folder, "ruts", "surface/sand", colour="#8e4a2e")

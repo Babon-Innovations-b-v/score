@@ -977,8 +977,8 @@ def rain(folder, name, low, high, height, density, seed=0, address=RAIN):
     if not target.exists():
         try:
             counts = rainfall.rain_file(target, low, high, float(height), float(density), seed=int(seed),
-                                        ground=surface_under(dict(solids_over(ready.each_solid(folder), low, high,
-                                                                              float(height))), float(height)))
+                                        ground=surface_under(lambda: solids_over(ready.each_solid(folder), low, high,
+                                                                                   float(height)), float(height)))
         except ValueError as why:
             raise Refused(str(why)) from why
     stage, place = opened(folder)
@@ -1013,25 +1013,37 @@ def solids_over(pairs, low, high, top):
             yield name, kept
 
 
-def surface_under(solids, top):
-    """The highest face of `solids` ({name: triangles n x 3 x 3}, the scene's frame) under each spot, as a function of
-    arrays of x and z: rays cast down from `top`, nan where none is."""
-    import trimesh
-    found = [tris for tris in solids.values() if len(tris)]
-    if not found:
-        return lambda xs, zs: np.full(len(np.asarray(xs)), np.nan)
-    corners = np.concatenate(found).reshape(-1, 3)
-    mesh = trimesh.Trimesh(corners, np.arange(len(corners)).reshape(-1, 3), process=False)
-
+def surface_under(pairs, top):
+    """The highest face under each spot, as a function of arrays of x and z: rays cast down from `top` onto each
+    object's triangles in turn (`pairs()` gives (name, triangles n x 3 x 3) pairs, the scene's frame, one object at a
+    time, as ready.each_solid does), the highest hit kept, nan where none is. One object's triangles are held at a
+    time, never the whole place's as one mesh (the street's 2099 rain, 2026-11-30: its solids under the rain's box
+    as one mesh and its ray tree ran its build out of 20 GB)."""
     def height_at(xs, zs):
         xs, zs = np.asarray(xs, float), np.asarray(zs, float)
-        starts = np.column_stack([xs, np.full(len(xs), top), zs])
-        hits, rays, _ = mesh.ray.intersects_location(starts, np.tile([0.0, -1.0, 0.0], (len(xs), 1)),
-                                                     multiple_hits=False)
         heights = np.full(len(xs), np.nan)
-        heights[rays] = hits[:, 1]
+        for _, tris in pairs():
+            spots, found = highest_hits(tris, xs, zs, top)
+            heights[spots] = np.fmax(heights[spots], found)
         return heights
     return height_at
+
+
+def highest_hits(tris, xs, zs, top):
+    """Of the spots (arrays of x and z), the ones a ray cast straight down from `top` hits `tris` (n x 3 x 3) at, and
+    the height of its first hit at each."""
+    import trimesh
+    if not len(tris):
+        return np.zeros(0, dtype=int), np.zeros(0)
+    least, most = tris.min(axis=(0, 1)), tris.max(axis=(0, 1))
+    over = np.flatnonzero((xs >= least[0]) & (xs <= most[0]) & (zs >= least[2]) & (zs <= most[2]))
+    if not len(over):
+        return over, np.zeros(0)
+    mesh = trimesh.Trimesh(tris.reshape(-1, 3), np.arange(3 * len(tris)).reshape(-1, 3), process=False)
+    starts = np.column_stack([xs[over], np.full(len(over), top), zs[over]])
+    hits, rays, _ = mesh.ray.intersects_location(starts, np.tile([0.0, -1.0, 0.0], (len(over), 1)),
+                                                 multiple_hits=False)
+    return over[rays], hits[:, 1]
 
 
 def surface_below(solids, over):
