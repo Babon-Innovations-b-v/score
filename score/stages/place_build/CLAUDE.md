@@ -60,7 +60,9 @@ one command at a time and reads `compare.png` and the measures to choose the nex
 - **glTF-only entries** (our picture-made models and takes) are converted once at `put` (gltf.py): a part a material,
   each wearing its own bake and paint (base colour, metal-roughness and normal maps), a take's `-final` model first;
   converted again when its glTF or the converter's own code changed (a fix to the converter reaches every place);
-  `surface` puts a library surface over a part or the whole when a bake is wrong.
+  `surface` puts a library surface over a part or the whole when a bake is wrong. Its role is its take-in record's
+  (tags `role` with its reason `role_why`: the pad's rocket, held down by its launch clamps, fixed), stated on the
+  converted USD (`entry_role`) and read by ready as the library's; never a role set in the scene.
 - **Characters** are laid as their own SkelRoot (never an Xform over it), dressed in one body group (WORN) and held
   still in a clip with tools/characters/cast.py's own steps.
 - **A held prop** (`hold`, #152): a character entry's `pose.json` (tools/props/smoke_beat/hold/) sets a laid,

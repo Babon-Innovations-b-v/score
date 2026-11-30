@@ -83,6 +83,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   pivot (pad8's rebuilt tower frame laid its old strut across the crew arm, 2099 #161); one kept after the converter's
   code changed (WRITER not compared) -> a door converted by an older converter keeps its old USD (#246: its texture
   reader's token varname failed suite 1's usd check); converted again every time -> the unchanged door is rewritten
+- place_build.entry_role: the record's role tag left unread -> the made door whose entry states fixed converts stating
+  none; gltf.converted: the stated role left out of what keeps a USD -> the door's role dropped from its record still
+  reads fixed
 - gltf.moving_node: never finding one (None) -> the made door is joined into the body's geo, no hinge to read (#177);
   gltf.in_part: the points left in the scene's frame -> the door's slab stands its pivot's offset off
 - place_build.finished_first: `-final` not ranked first -> the take's raw model is laid
@@ -1737,6 +1740,13 @@ def hinged_converted(folder):
     older.Save()
     again = Sdf.Layer.OpenAsAnonymous(str(gltf.converted(folder / "made.glb")))
     assert again.customLayerData[gltf.WRITER] == gltf.writer()
+    # a glTF-only entry's take-in record states its role (a rocket held by its clamps, fixed): its converted USD says so
+    from score.stages.place_build import ready
+    record = {"kind": "model", "address": "model/made@1", "usd": None, "files": {"made.glb": {"role": "gltf"}},
+              "tags": {"role": ["fixed"], "role_why": ["held down by its launch clamps"]}}
+    assert ready.file_role(place_build.usd_file(record, {"made.glb": folder / "made.glb"})) == "fixed"
+    record["tags"] = {}
+    assert ready.file_role(place_build.usd_file(record, {"made.glb": folder / "made.glb"})) is None
 
 
 def footprinted(tmp_path):

@@ -7,9 +7,13 @@ flat factors where it has no map. `surface` still puts a library surface over a 
 node named `<part>__<joint>_<axis>[n]`, score/stages/props/moving_parts' interface; a made model's door or drawer,
 maker/parts.py, #177) is its own Xform of that name at its node's place, holding its own `geo`, so the motion layer
 (from_design.parts_of) and the physics layer (tools/usd/physics.write_parted) find its pivot. Converted once, beside
-the glTF in the place's assets, and again when the glTF beside it is rewritten or this converter's code changed.
+the glTF in the place's assets, and again when the glTF beside it is rewritten, this converter's code changed or the
+role its entry states changed. A glTF-only entry has no file of its own to state its role in (a code-built model's
+does, hardware/code.py): its take-in record states it (tags `role`, with its reason `role_why`; the rocket held down by
+its launch clamps is fixed), and the converted USD states that role on its default prim (ready.MADE_ROLE) as the
+library's, never the scene's.
 
-    converted(path) -> <path>.usdc
+    converted(path, role=None) -> <path>.usdc
 """
 import hashlib
 import pathlib
@@ -20,6 +24,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt
 
 FROM = "score:from_sha256"  # the glTF bytes a converted USD was written from (its layer data)
 WRITER = "score:writer_sha256"  # this module's code a converted USD was written by (its layer data)
+STATED = "score:stated_role"  # the role its entry stated when a converted USD was written (its layer data; "" none)
 
 
 def writer():
@@ -169,19 +174,20 @@ def in_part(pieces, matrix):
             for name, material, points, normals, uv, triangles, node in pieces]
 
 
-def converted(path):
+def converted(path, role=None):
     """The glTF at `path` as one USD mesh `geo` with a part a material, each part in its own bake, and each moving
     part (a node named `<part>__<joint>_<axis>[n]`, #177) an Xform of that name where its node stands (its origin the
     pivot the motion and physics layers turn it about) holding its own `geo`; written beside it, again only when the
     glTF's bytes are not the ones it was written from (FROM: pad8's tower frame, rebuilt with raised doorways into the
     same entry version, laid its old USD with the strut still across the crew arm, 2099 #161) or this converter's code
-    is not the one that wrote it (WRITER); its path."""
+    is not the one that wrote it (WRITER) or its entry states another `role` (STATED); its default prim states `role`
+    (ready.MADE_ROLE) when one is given; its path."""
     path = pathlib.Path(path)
     target = path.with_suffix(".usdc")
     source = hashlib.sha256(path.read_bytes()).hexdigest()
     if target.exists():
         written_by = Sdf.Layer.OpenAsAnonymous(str(target)).customLayerData
-        if (written_by.get(FROM), written_by.get(WRITER)) == (source, writer()):
+        if (written_by.get(FROM), written_by.get(WRITER), written_by.get(STATED, "")) == (source, writer(), role or ""):
             return target
     stage = Usd.Stage.CreateInMemory()
     UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y)
@@ -199,7 +205,10 @@ def converted(path):
         part.MakeMatrixXform().Set(Gf.Matrix4d(matrix.T.tolist()))  # USD's matrices act on row vectors
         written_mesh(stage, f"/model/{node}/geo", in_part([piece for piece in found if piece[6] == node], matrix),
                      path, looked)
-    stage.GetRootLayer().customLayerData = {FROM: source, WRITER: writer()}
+    if role:
+        from score.stages.place_build import ready
+        root.GetPrim().CreateAttribute(ready.MADE_ROLE, Sdf.ValueTypeNames.String).Set(role)
+    stage.GetRootLayer().customLayerData = {FROM: source, WRITER: writer(), STATED: role or ""}
     stage.GetRootLayer().Export(str(target))
     opened = Sdf.Layer.Find(str(target))
     if opened is not None:

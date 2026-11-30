@@ -379,7 +379,7 @@ def finished_first(name):
 def usd_file(record, copied):
     """The entry's USD file to lay (an effect's the emitter file its record's `usd` names, not the clip it plays; a
     model's its root too, an adopted model's base file and not a payload beside it; a glTF-only entry's converted once
-    beside it, gltf.py), or Refused naming what it holds instead."""
+    beside it, gltf.py, stating the role its record states, `entry_role`), or Refused naming what it holds instead."""
     root = (record.get("usd") or {}).get("root")
     if record["kind"] in ROOTED_KINDS and root in copied:
         return copied[root]
@@ -391,9 +391,18 @@ def usd_file(record, copied):
               if info.get("role") in GLTF_ROLES and pathlib.Path(name).suffix in (".glb", ".gltf")]
     if models:
         from score.stages.place_build import gltf
-        return gltf.converted(copied[min(models, key=finished_first)])
+        return gltf.converted(copied[min(models, key=finished_first)], entry_role(record))
     roles = sorted({info.get("role") for info in record["files"].values()})
     raise Refused(f"{record['address']}: no USD file to lay (its files are {', '.join(roles)})")
+
+
+def entry_role(record):
+    """The role a model entry's take-in record states (its tags' one `role`, its reason `role_why` beside it: score_lib
+    take-in), for a glTF-only model with no file of its own to state it in; None when it states none or one no library
+    model may take (ready.MADE_ROLES)."""
+    from score.stages.place_build import ready
+    stated = (record.get("tags") or {}).get("role") or []
+    return stated[0] if record["kind"] == "model" and len(stated) == 1 and stated[0] in ready.MADE_ROLES else None
 
 
 HELD = {}  # {scene path: its open stage} while a batch runs, so its steps compose the scene once
