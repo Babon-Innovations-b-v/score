@@ -7,6 +7,8 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - on off its top: the holders.inside check left out -> a cup set beside the slab is laid
 - in: in_pose's level 0 replaced by the top (-1) -> the cup stands on the bin's rim, not its bottom
 - against: ready.mounted left out -> the lamp stays START_OFF off the wall
+- against by a heading: relation.side_way reading only holders.FACES' letters -> a side given as the heading 270
+  (west, as a porthole on the capsule's round wall names its way) is refused
 - against facing: relation.facing left out -> the lamp's front (+z) is not turned away from the wall (-x way)
 - hung: hung_pose's underside read as the target's top -> the lamp's top stands 0.2 m over the ceiling's underside
 - floor: floor_pose ignoring the plan item's box -> the crate stands at the scene's middle, not the item's
@@ -33,6 +35,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against a leaning wall: ready.floor_under taking any face under the piece (not only one that looks up) -> the
   lamp started at its panel's middle reads the hull leaning in over it as its floor and is lifted into the hull (#250:
   the capsule's fire extinguisher under its hull)
+- against from its own origin: relation.level_with left out -> the lamp whose origin stands 2 m under it starts
+  over the shelf (put at the wall's middle by its origin), reads the shelf's top as its floor and hangs 0.5 m over
+  it, not over the ground (the capsule's porthole read its hull's hole sill, 2026-11-30)
 - against under an overhang: ready.floor_under taking a face that looks down (its normal's height read unsigned) ->
   the lamp started inside the overhang reads its underside as its floor and is lifted into it (#243: the street's
   shutters started inside bld_l1_bays)
@@ -70,6 +75,8 @@ BIN = [[-1, 0, -1, 1, 0.05, 1], [-1, 0, -1, -0.95, 1, 1], [0.95, 0, -1, 1, 1, 1]
 # A lamp hung by a knob: a 0.6 x 0.4 x 0.6 m body with a 0.1 m knob on its top's middle (a lantern and its hook).
 HOOK_LAMP = [[-0.3, 0, -0.3, 0.3, 0.4, 0.3], [-0.05, 0.4, -0.05, 0.05, 0.5, 0.05]]
 # A wall 3 m tall with a ledge 0.6 m out from its west face at 1.4 to 1.6 m (a landing slab against a stair core's wall).
+# A lamp whose origin stands 2 m under it (a code-built model kept in its kit step's frame).
+RAISED_LAMP = [[-0.15, 2.0, -0.15, 0.15, 2.3, 0.15]]
 LEDGE_WALL = [[-0.1, 0, -0.5, 0.1, 3, 0.5], [-0.7, 1.4, -0.5, -0.1, 1.6, 0.5]]
 
 
@@ -93,6 +100,7 @@ def library(root, files):
     pieces["bin"] = boxes_usda(BIN)
     pieces["ledge_wall"] = boxes_usda(LEDGE_WALL)
     pieces["hook_lamp"] = boxes_usda(HOOK_LAMP)
+    pieces["raised_lamp"] = boxes_usda(RAISED_LAMP)
     for entry_id, text in pieces.items():
         folder = root / "entries" / "kit" / entry_id / "1"
         folder.mkdir(parents=True)
@@ -221,6 +229,11 @@ def label_against(folder, answers):
     return marks["score:relation"] == "against wall" and marks["score:role"] == "mount"
 
 
+def under_the_shelf(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(low[1], 0.5) and near(high[0], 3.0) and marks["score:relation"] == "against wall"
+
+
 def under_the_overhang(folder, answers):
     low, high, marks = laid(folder, "lamp")
     return near(low[1], 0.3) and near(high[0], 3.0) and marks["score:relation"] == "against bay_wall"
@@ -310,6 +323,7 @@ CASES = {
     "on off its top": ([place("cup", "cup", "on", "slab", spot=[1.05, 0.0])], refused("cup", "off slab")),
     "in": ([place("cup", "cup", "in", "bin")], in_bin),
     "against": ([place("lamp", "lamp", "against", "wall", side="W")], against_wall),
+    "against by a heading": ([place("lamp", "lamp", "against", "wall", side=270.0)], against_wall),
     "against by its spot": ([place("lamp", "lamp", "against", "wall", spot=[3.6, 0.0])], east_of_wall),
     "against facing": ([place("lamp", "lamp", "against", "wall", side="W")], turned_from_wall),
     "hung": ([place("lamp", "lamp", "hung", "ceiling")], hung_under),
@@ -350,6 +364,10 @@ CASES = {
                                  "turn": [0, 0, 15.0]},  # leaning in over the panel, its face under the lamp's start
                                 place("lamp", "lamp", "against", "panel_wall", side="W", spot=[2.85, -4.0],
                                       height=0.3)], by_the_leaning_hull),
+    "against from its own origin": ([{"step": "put", "name": "shelf", "address": "kit/band_frame",
+                                      "at": [2.0, 2.5, 1.5]},
+                                     place("lamp", "raised_lamp", "against", "wall", side="W", spot=[2.0, 1.5],
+                                           height=0.5)], under_the_shelf),
     "against under an overhang": ([{"step": "put", "name": "bay_wall", "address": "kit/wall", "at": [3.1, 0, 4.5]},
                                    {"step": "blocks", "name": "bay", "boxes": [[2.0, 1.0, 3.5, 3.0, 2.0, 5.5, "bay"]],
                                     "role": "structure"},  # a bay window standing out of the wall, 1 to 2 m up

@@ -11,7 +11,8 @@ The relations, each with what its target is and how the pose is found:
     in       a laid object (a room, a cabinet): stood on its lowest level under `spot`, else on the floor there, and
              refused when the piece sticks out of the target's box
     against  a laid object (a wall, a holder's side): turned with its front away from the target, `height` metres
-             over the floor (its middle at holders.EYE_MOUNT by default) on its `side` (N, E, S or W, holders.FACES;
+             over the floor (its middle at holders.EYE_MOUNT by default) on its `side` (N, E, S or W, holders.FACES,
+             or a heading in degrees, 0 toward +z and 90 toward +x, for a wall round a curve;
              by default the side toward the plan floor's middle, else toward the scene's middle: holders.side_toward)
              and slid straight on until its back touches (ready.mounted: role mount, support wall:<target>)
     hung     a laid object (a ceiling, a roof, a run): its top at the target's underside straight over `spot`
@@ -179,9 +180,12 @@ def facing(stage, place_name, name, address, found, relation, side):
 
 
 def side_way(stage, place_name, found, side):
-    """The way (x, z) from the target out to the side a piece stands against: `side` (holders.FACES), else the
-    target's side toward the plan floor's middle, else toward the scene's middle (holders.side_toward)."""
+    """The way (x, z) from the target out to the side a piece stands against: `side` (holders.FACES, or a heading in
+    degrees, 0 toward +z and 90 toward +x: a porthole on a round cabin's wall), else the target's side toward the plan
+    floor's middle, else toward the scene's middle (holders.side_toward)."""
     from score.review import holders
+    if isinstance(side, (int, float)) and not isinstance(side, bool):  # a heading: a wall round a curve
+        return np.array([np.sin(np.radians(side)), np.cos(np.radians(side))])
     if side is not None:
         if side not in holders.FACES:
             raise place_build.Refused(f"a side is {', '.join(holders.FACES)}, not {side}")
@@ -251,6 +255,18 @@ def in_pose(stage, place_name, name, found, spot, side, height, level):
     return answer["at"]
 
 
+def level_with(stage, place_name, name, target):
+    """The piece raised or lowered so its box's middle stands at the target's middle height: where it reads the floor
+    under it from, whatever its own origin (a code-built model keeps its kit step's frame, its origin metres off it:
+    the capsule's porthole, started 1.3 m over its wall's middle, read the hull's hole sill there as its floor)."""
+    prim = stage.GetPrimAtPath(f"/{place_name}/Objects/{name}")
+    at, turn, scale = place_build.pose_of(prim)
+    low, high = world_box(stage, place_name, name)
+    target_low, target_high = world_box(stage, place_name, target)
+    rise = float(target_low[1] + target_high[1]) / 2.0 - float(low[1] + high[1]) / 2.0
+    place_build.posed(prim, [at[0], at[1] + rise, at[2]], turn, scale)
+
+
 def against_pose(stage, place_name, name, found, spot, side, height, level):
     """`height` over the floor (its middle at holders.EYE_MOUNT when none), started START_OFF clear of the target's
     side (or at `spot`) and slid straight on until it touches (ready.mounted)."""
@@ -263,6 +279,7 @@ def against_pose(stage, place_name, name, found, spot, side, height, level):
         own_low, own_high = world_box(stage, place_name, name)
         reach = float(np.abs(way) @ ((high - low)[[0, 2]] + (own_high - own_low)[[0, 2]])) / 2.0 + START_OFF
         spot = ((low + high) / 2.0)[[0, 2]] + way * reach
+    level_with(stage, place_name, name, target)
     pose = moved_to(stage, place_name, name, spot)
     if height is None:
         low, high = world_box(stage, place_name, name)
