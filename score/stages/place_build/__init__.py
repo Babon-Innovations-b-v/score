@@ -2594,7 +2594,7 @@ STEPS = {"put": put, "place": place, "on": on, "palette": palette, "dome": dome,
          "cut": camera_cut, "backdrop": backdrop, "hollow": hollow, "kind": kind, "door": door, "lattice": lattice,
          "camera": camera, "sky": sky, "sky-at": sky_at, "view": view, "blocks": blocks, "kit": kit, "pipe": pipe, "night": night,
          "haze": haze, "shaft": shaft, "refinish": refinish, "hold": hold, "plan": plan, "dress": dress,
-         "crowd": crowd_faced}
+         "crowd": crowd_faced, "rain": rain}
 
 
 
