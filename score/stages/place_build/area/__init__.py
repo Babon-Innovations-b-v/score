@@ -51,6 +51,7 @@ STEP = 0.1  # metres between the points the crossed volume is counted at
 POINTS = 200_000  # points counted at most in one pair of solids' common box (STEP grown to keep within it)
 FLOOR_LEVEL = 0.01  # metres two seated places' upward faces may stand apart in height and still lie at one height
 FLOOR_CELL = 0.1  # metres a side of the cells a floor's ground is counted in
+CELLS_AT_ONCE = 2_000_000  # a floor's faces' cells tested at once at most (floor_cells; a larger face alone)
 FLOORS_MET = 0.5  # square metres two seated places' floors may cover at one height (a threshold's sliver)
 UPWARD = 0.99  # a face's normal's share up for it to be a floor
 
@@ -440,35 +441,43 @@ def shells_crossed(folders, seats):
 def floor_cells(triangles, low=None, high=None):
     """{height in FLOOR_LEVEL steps: {(x, z) cell}} of the upward faces among `triangles` (n x 3 x 3): each FLOOR_CELL
     cell whose middle one covers, at its height; only the cells within the (x, z) box from `low` to `high` when given
-    (a plaza's one face celled where a neighbour lies over it, never across the plaza)."""
+    (a plaza's one face celled where a neighbour lies over it, never across the plaza). The faces' cells are tested
+    CELLS_AT_ONCE at a time, never one face a step (the stairwell and the square, millions of faces over each other's
+    ground, ran 20 minutes celling them one by one: 2026-11-30)."""
     triangles = np.asarray(triangles, dtype=float).reshape(-1, 3, 3)
     normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
-    upward = normals[:, 1] > UPWARD * (np.linalg.norm(normals, axis=1) + 1e-12)
+    faces = triangles[normals[:, 1] > UPWARD * (np.linalg.norm(normals, axis=1) + 1e-12)]
+    flat = faces[:, :, [0, 2]]
+    first = np.floor(flat.min(axis=1) / FLOOR_CELL).astype(np.int64)
+    last = np.floor(flat.max(axis=1) / FLOOR_CELL).astype(np.int64)
+    if low is not None:
+        first = np.maximum(first, np.floor(np.asarray(low) / FLOOR_CELL).astype(np.int64) - 1)
+        last = np.minimum(last, np.floor(np.asarray(high) / FLOOR_CELL).astype(np.int64) + 1)
+    kept = np.all(last >= first, axis=1)
+    faces, flat, first, last = faces[kept], flat[kept], first[kept], last[kept]
+    spans = last - first + 1
+    counts = spans.prod(axis=1)
+    levels = np.round(faces[:, :, 1].mean(axis=1) / FLOOR_LEVEL).astype(np.int64)
     found = {}
-    for face in triangles[upward]:
-        flat = face[:, [0, 2]]
-        first = np.floor(flat.min(axis=0) / FLOOR_CELL).astype(int)
-        last = np.floor(flat.max(axis=0) / FLOOR_CELL).astype(int)
-        if low is not None:
-            first = np.maximum(first, np.floor(np.asarray(low) / FLOOR_CELL).astype(int) - 1)
-            last = np.minimum(last, np.floor(np.asarray(high) / FLOOR_CELL).astype(int) + 1)
-            if np.any(last < first):
-                continue
-        cells = np.stack(np.meshgrid(np.arange(first[0], last[0] + 1), np.arange(first[1], last[1] + 1),
-                                     indexing="ij"), axis=-1).reshape(-1, 2)
-        middles = (cells + 0.5) * FLOOR_CELL
-        inside = covered(flat, middles)
-        if inside.any():
-            level = int(round(float(face[:, 1].mean()) / FLOOR_LEVEL))
-            found.setdefault(level, set()).update(map(tuple, cells[inside]))
+    start = 0
+    while start < len(faces):
+        end = start + max(1, int(np.searchsorted(np.cumsum(counts[start:]), CELLS_AT_ONCE, side="right")))
+        which = np.repeat(np.arange(start, end), counts[start:end])
+        offset = np.arange(len(which)) - np.repeat(np.cumsum(counts[start:end]) - counts[start:end], counts[start:end])
+        cells = np.column_stack([first[which, 0] + offset // spans[which, 1], first[which, 1] + offset % spans[which, 1]])
+        inside = covered_each(flat[which], (cells + 0.5) * FLOOR_CELL)
+        for level in np.unique(levels[which[inside]]):
+            found.setdefault(int(level), set()).update(map(tuple, cells[inside & (levels[which] == level)].tolist()))
+        start = end
     return found
 
 
-def covered(corners, points):
-    """Which `points` (m x 2) the triangle of `corners` (3 x 2) covers, its edges included."""
-    edges = [(corners[(at + 1) % 3] - corners[at], points - corners[at]) for at in range(3)]
-    sides = [edge[0] * to[:, 1] - edge[1] * to[:, 0] for edge, to in edges]
-    sides = np.stack(sides, axis=1)
+def covered_each(corners, points):
+    """Which of `points` (m x 2) each triangle of `corners` (m x 3 x 2) covers, its edges included (one triangle a
+    point)."""
+    sides = np.stack([(corners[:, (at + 1) % 3, 0] - corners[:, at, 0]) * (points[:, 1] - corners[:, at, 1])
+                      - (corners[:, (at + 1) % 3, 1] - corners[:, at, 1]) * (points[:, 0] - corners[:, at, 0])
+                      for at in range(3)], axis=1)
     return np.all(sides >= -1e-9, axis=1) | np.all(sides <= 1e-9, axis=1)
 
 

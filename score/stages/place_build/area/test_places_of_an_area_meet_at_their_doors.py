@@ -38,7 +38,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   own 2
 - area.area: shells_crossed unread -> the flat's block standing in the stairwell's core passes
 - area.area: floors_met unread -> the flat's slab on the core's landing passes; area.within: the faces outside the
-  two places' common ground kept and those inside it dropped -> the slab passes
+  two places' common ground kept and those inside it dropped -> the slab passes; area.covered_each: a face's cells
+  taken only on its edges (both side tests at once) -> the slab passes
 - place_build.STEPS: `join` left out -> the flat's script records no join back (a batch has no step join)
 - area.join: the leaf's half depth left out of leaf_inward -> the flat's door at its room's edge (its walls ending
   1.5 cm short of the leaf's middle) reads no room, and its join is refused
