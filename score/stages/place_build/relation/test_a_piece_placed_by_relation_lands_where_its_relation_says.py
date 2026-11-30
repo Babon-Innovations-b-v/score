@@ -33,6 +33,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against a leaning wall: ready.floor_under taking any face under the piece (not only one that looks up) -> the
   lamp started at its panel's middle reads the hull leaning in over it as its floor and is lifted into the hull (#250:
   the capsule's fire extinguisher under its hull)
+- against under an overhang: ready.floor_under taking a face that looks down (its normal's height read unsigned) ->
+  the lamp started inside the overhang reads its underside as its floor and is lifted into it (#243: the street's
+  shutters started inside bld_l1_bays)
 - blocks against: place_build.touching left out of blocks -> the label set on the wall reads as set by hand (no
   score:relation); its gap check left out -> the label 5 cm off the wall is laid (blocks off their wall)
 """
@@ -201,6 +204,11 @@ def label_against(folder, answers):
     return marks["score:relation"] == "against wall" and marks["score:role"] == "mount"
 
 
+def under_the_overhang(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(low[1], 0.3) and near(high[0], 3.0) and marks["score:relation"] == "against bay_wall"
+
+
 def turned_from_wall(folder, answers):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     turn = place_build.pose_of(stage.GetPrimAtPath("/yard/Objects/lamp"))[1]
@@ -292,6 +300,12 @@ CASES = {
                                  "turn": [0, 0, 15.0]},  # leaning in over the panel, its face under the lamp's start
                                 place("lamp", "lamp", "against", "panel_wall", side="W", spot=[2.85, -4.0],
                                       height=0.3)], by_the_leaning_hull),
+    "against under an overhang": ([{"step": "put", "name": "bay_wall", "address": "kit/wall", "at": [3.1, 0, 4.5]},
+                                   {"step": "blocks", "name": "bay", "boxes": [[2.0, 1.0, 3.5, 3.0, 2.0, 5.5, "bay"]],
+                                    "role": "structure"},  # a bay window standing out of the wall, 1 to 2 m up
+                                   # the lamp starts at the wall's middle height, 1.5 m: inside the bay over it
+                                   place("lamp", "lamp", "against", "bay_wall", side="W", spot=[2.6, 4.5],
+                                         height=0.3)], under_the_overhang),
     "blocks against": ([{"step": "blocks", "name": "label", "boxes": [[2.98, 1.0, -0.2, 3.0, 1.1, 0.2, "plate"]],
                          "role": "mount", "support": "wall:wall", "against": "wall"}], label_against),
     "blocks off their wall": ([{"step": "blocks", "name": "label", "boxes": [[2.93, 1.0, -0.2, 2.95, 1.1, 0.2, "plate"]],

@@ -2316,7 +2316,9 @@ def floor_under(laid, name, wall):
     for triangles, _ in laid.parts_in(*ray_box(origin, down), among=among):
         where, _, faces = cast(triangles, origin, down)
         normals = np.cross(triangles[faces, 1] - triangles[faces, 0], triangles[faces, 2] - triangles[faces, 0])
-        level = np.abs(normals[:, 1]) >= np.linalg.norm(normals, axis=1) * np.cos(np.radians(reach.MAX_SLOPE))
+        # looks up: a face that looks down (an overhang's or a bay's underside over a piece started inside it) is no
+        # floor (#243: the street's shutters, started inside bld_l1_bays, read its underside at 4.2 m as their floor)
+        level = normals[:, 1] >= np.linalg.norm(normals, axis=1) * np.cos(np.radians(reach.MAX_SLOPE))
         tops += where[level, 1].tolist()
     return max(tops) if tops else 0.0
 
