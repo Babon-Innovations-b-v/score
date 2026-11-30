@@ -10,7 +10,8 @@ named support.
     slide_of(laid, door) -> {by}                how a door marked `score:move` slide slides open for them
 
 Each object of /<place>/Objects has a role, from its `score:role` where the library lets it (`relabel_allowed`: a
-library entry's own role, `library_role`, or a prop, mount or door for anything but a door), else from what it is: `ground` (a
+library entry's own role, `library_role`: the role a code-built model states in its file, else read from its name; or
+a prop, mount or door for anything but a door), else from what it is: `ground` (a
 laid ground or terrain), `shell` and `connector` (the dome shell algorithm's domes and tubes), `door` (a door, hatch or
 airlock), `structure` (a wall, bulkhead, frame), `fixed` (a rock bedded in the ground, or `score:fixed`), `mount` (on a
 wall: `on ... wall:<object>`), `character` (a person, posed as the renderer poses it: people.py), `light` (a sky dome
@@ -318,13 +319,42 @@ def name_words(address):
             else word for word in words}
 
 
-def library_role(kind, address):
-    """The role the library gives an entry laid from it (#242): from its kind and its address's own name's words
-    (`name_words`; a door's fitting, DOOR_PARTS, no door), never from the name or mark the laying agent gives it; None
-    for no library entry or a piece made in code (kind algorithm, an effect, a place), whose role its step's own list
-    gives (place_build.BLOCK_ROLES, PIPE_ROLES, a dome's)."""
+MADE_ROLE = "score:made_role"  # the role a code-built library model states on its own file's default prim
+MADE_ROLES = ("structure", "door", "fixed", "mount", "prop")  # (hardware/code.py: a kit piece, a dome, blocks)
+
+
+def stated_role(prim):
+    """The role a code-built library model states in its own file (MADE_ROLE on its default prim, written by
+    hardware/code.py), None when it states none; an opinion the scene's own layers write on the laid object never
+    counts (a step cannot state a role for the library)."""
+    attribute = prim.GetAttribute(MADE_ROLE)
+    if not attribute:
+        return None
+    scene = prim.GetStage().GetLayerStack()
+    own = [spec for spec in attribute.GetPropertyStack(Usd.TimeCode.Default()) if spec.layer not in scene]
+    value = own[0].default if own else None
+    return value if value in MADE_ROLES else None
+
+
+def file_role(path):
+    """The role the USD file at `path` states for itself (MADE_ROLE on its default prim), None when it states none."""
+    layer = Sdf.Layer.FindOrOpen(str(path))
+    spec = layer.GetPrimAtPath(f"/{layer.defaultPrim}") if layer and layer.defaultPrim else None
+    held = spec.attributes.get(MADE_ROLE) if spec else None
+    value = held.default if held else None
+    return value if value in MADE_ROLES else None
+
+
+def library_role(kind, address, stated=None):
+    """The role the library gives an entry laid from it (#242): the role a code-built model states in its own file
+    (`stated`, MADE_ROLES), else from its kind and its address's own name's words (`name_words`; a door's fitting,
+    DOOR_PARTS, no door), never from the name or mark the laying agent gives it; None for no library entry or a piece
+    made in code (kind algorithm, an effect, a place), whose role its step's own list gives (place_build.BLOCK_ROLES,
+    PIPE_ROLES, a dome's)."""
     if not address or kind in (None, "algorithm", "effect", "place"):
         return None
+    if kind == "model" and stated in MADE_ROLES:
+        return stated
     if kind in ("character", "light"):
         return kind
     words = name_words(address)
@@ -341,9 +371,10 @@ def relabel_allowed(own, given):
     return own is None or given == own or (own != "door" and given in RELABELS)
 
 
-def role_refused(name, kind, address, given):
-    """Why a step may not call the laid entry `name` (of `kind`, from `address`) a `given`; None when it may."""
-    own = library_role(kind, address)
+def role_refused(name, kind, address, given, stated=None):
+    """Why a step may not call the laid entry `name` (of `kind`, from `address`, its file stating `stated`) a `given`;
+    None when it may."""
+    own = library_role(kind, address, stated)
     if not given or relabel_allowed(own, given):
         return None
     other = "" if own == "door" else f" or as a {', '.join(RELABELS)}"
@@ -354,7 +385,7 @@ def role_of(prim):
     """An object's role (ROLES): its `score:role` where the library allows it (`relabel_allowed`), else read from its
     marks and kind, for a library entry from its address alone (`library_role`), for anything else from its name."""
     kind = text_of(prim, "score:kind")
-    own = library_role(kind, text_of(prim, "score:library"))
+    own = library_role(kind, text_of(prim, "score:library"), stated_role(prim))
     given = text_of(prim, "score:role")
     if given and relabel_allowed(own, given):
         return given
@@ -801,7 +832,7 @@ def stands_level(laid, name):
     """Whether an object must stand level (tilt_faults): a prop, or a piece the library reads as a prop laid fixed
     (#244: flat@43's stove counter, laid fixed, stood at an angle unjudged)."""
     prim = laid.prims[name]
-    own = library_role(text_of(prim, "score:kind"), text_of(prim, "score:library"))
+    own = library_role(text_of(prim, "score:kind"), text_of(prim, "score:library"), stated_role(prim))
     return laid.roles[name] == "prop" or (laid.roles[name] == "fixed" and own == "prop")
 
 
@@ -2443,7 +2474,7 @@ def mounted(laid, name, wall, height, pose, toward=None):
     if wall not in laid.meshes or laid.meshes[wall] is None:
         raise place_build.Refused(f"no wall {wall} in the scene")
     refused = role_refused(name, text_of(laid.prims[name], "score:kind"), text_of(laid.prims[name], "score:library"),
-                           "mount")
+                           "mount", stated_role(laid.prims[name]))
     if refused:
         raise place_build.Refused(refused)
     at, turn, scale = pose

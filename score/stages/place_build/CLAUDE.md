@@ -162,7 +162,8 @@ one command at a time and reads `compare.png` and the measures to choose the nex
   quilted padding), launch_kit.py (`algorithm/place_build`: the launch ring, railing, flood head, water, coast, door
   wall, switchback stair) and ground_field.py (`algorithm/ground_field`: a shaped outside ground by height and slope).
   Each module's docstring says what each piece is. A kit piece is not a place's content where an inventory row covers
-  it (ADR-0008): that row is remade by the route.
+  it (ADR-0008): that row is remade by the route, or the piece is made once and taken into score_lib as a model
+  (`hardware code`, hardware/'s overlay) and laid with `put`/`place` like any library model, the role its file states.
   - Every part takes its look from `looks`; a part with none is refused, so no part is left in its placeholder grey.
   - Every piece is closed, nothing in it shares a face with another and no face is collapsed (a reader drops it and
     every later part's face numbers slip); a hole is cut only within THROUGH of its wall.

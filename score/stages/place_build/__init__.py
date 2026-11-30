@@ -469,14 +469,16 @@ def put(folder, name, address, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), scale=(
     not allow for the entry (ready.role_refused: a door laid a mount, a prop laid fixed) is refused, nothing laid. An effect entry (a smoke's
     emitter) is laid as Effects/<name>, role "effect": no solid, as the rain is. A model or kit piece laid as the
     replacement of the withdrawn entry asked for is laid in that one's footprint (`in_footprint`), and what rested on
-    the old one is set back on it."""
+    the old one is set back on it. A code-built model (hardware/code.py) is the role its own file states
+    (ready.file_role), and the doorways its file holds (`file_doorways`: a door wall's) are recorded in place.json
+    `doorways` as the kit step records a kit piece's."""
     from score.stages.place_build import ready
     asked = address
     address, record, copied = fetch(folder, address)
-    refused = None if ground else ready.role_refused(name, record["kind"], address, role)
+    asset = usd_file(record, copied)
+    refused = None if ground else ready.role_refused(name, record["kind"], address, role, ready.file_role(asset))
     if refused:
         raise Refused(refused)
-    asset = usd_file(record, copied)
     stage, place = opened(folder)
     path = f"/{place}/Objects/{name}"
     if record["kind"] == "effect":
@@ -501,12 +503,16 @@ def put(folder, name, address, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), scale=(
         laid["at"] = rested(stage, path, at, turn, scale)
     marked(stage.GetPrimAtPath(path), role, support)
     stage.GetPrimAtPath(path).CreateAttribute("score:relation", Sdf.ValueTypeNames.String).Set("put")  # a hand pose
+    held = file_doorways(asset)
+    if held:  # a code-built model holding a doorway (a door wall's): recorded as a kit piece's is
+        laid["doorways"] = sorted(f"{name}_{key}" for key in held)
     if fitted:
         laid["at"] = at
         laid["footprint"] = dict(fitted["footprint"], reset=set_back(stage, place, name, fitted["riders"]))
     elif footprint:
         laid["footprint"] = footprint["footprint"]
     saved(stage)
+    recorded_doorways(folder, name, laid_doorways(stage.GetPrimAtPath(path), held))
     finish = own_paint_finished(folder, stage, place, name) if record["kind"] != "effect" else None
     if finish:
         laid["finish"] = finish
@@ -1458,6 +1464,30 @@ def touching(folder, name, target):
     saved(stage)
 
 
+DOORWAYS = "score:doorways"  # the doorways a code-built library model holds, its own frame (hardware/code.py)
+
+
+def file_doorways(path):
+    """The doorways the USD file at `path` states it holds (DOORWAYS on its default prim, JSON: {key: {middle, inward,
+    wide, sill, head}} in its own frame, as launch_kit.doorways gives a door wall's); {} when it states none."""
+    layer = Sdf.Layer.FindOrOpen(str(path))
+    spec = layer.GetPrimAtPath(f"/{layer.defaultPrim}") if layer and layer.defaultPrim else None
+    held = spec.attributes.get(DOORWAYS) if spec else None
+    return json.loads(held.default) if held and held.default else {}
+
+
+def recorded_doorways(folder, name, laid):
+    """place.json `doorways` with the object `name`'s own replaced by `laid` (laid_doorways: {key: spot} in the
+    scene's frame), each `<name>_<key>`, `of` it, so a neighbour place joins it there (area/); written only when
+    it changes."""
+    record = record_of(folder)
+    if not laid and not any(spot.get("of") == name for spot in (record.get("doorways") or {}).values()):
+        return
+    record["doorways"] = {**{key: spot for key, spot in (record.get("doorways") or {}).items() if spot.get("of") != name},
+                          **{f"{name}_{key}": {**spot, "of": name} for key, spot in laid.items()}}
+    write_record(folder, record)
+
+
 def kit_code(maker):
     """The hash of a kit maker's file and of every place_build module it imports, at any depth (cabin_shell builds on
     cockpit_kit's Cone, ground_field on launch_kit's coast_heights), so a change in any of them moves a piece's
@@ -1544,12 +1574,7 @@ def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0
             surface(folder, name, look["address"], colour=look.get("colour"), part=part)
         else:
             surface(folder, name, look, part=part)
-    record = record_of(folder)
-    if held or any(spot.get("of") == name for spot in (record.get("doorways") or {}).values()):
-        record["doorways"] = {**{key: spot for key, spot in (record.get("doorways") or {}).items()
-                                 if spot.get("of") != name},
-                              **{f"{name}_{key}": {**spot, "of": name} for key, spot in laid.items()}}
-        write_record(folder, record)
+    recorded_doorways(folder, name, laid)
     if against:
         touching(folder, name, against)
     return {"name": name, "address": address, "usd": relative, "piece": piece, "parts": parts,

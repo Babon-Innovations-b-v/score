@@ -14,7 +14,8 @@ outline (`tube --cap_door`), a person laid at rest on the ground though its Skel
 reaches 40 cm under its feet); and `on` lays an object in contact with its support, `upright` standing a leaning one level first,
 but never mounts a door leaf on a wall; a role a step gives a library entry holds only where the library lets it (a
 crate laid fixed or structure is refused and judged a prop, a door leaf laid a mount or fixed is refused and judged a door,
-while a crate, an outdoor unit, a door's knob or a wall socket laid a mount is one);
+while a crate, an outdoor unit, a door's knob or a wall socket laid a mount is one; a code-built model is what its own
+file states, a stair a structure and a door wall a door, never what the scene writes on it);
 and a walker's route goes round a crate in its way on that same floor and through every spot it is sent through, every point of it standing there, and is refused
 where no floor is (the walkers' ground, `solids`, holds the wall and the shut door, a solid in its doorway); a knob
 mounted on a hatch's leaf swings open with it, so the walkers' floor still joins through the hatch, while the same
@@ -121,6 +122,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.role_of: a given `score:role` taken as it stands (`relabel_allowed` left out) -> the crate laid fixed reads
   fixed and the door leaf laid a mount a mount; ready.role_refused: `relabel_allowed` taken as True -> neither is
   refused; ready.mounted: its role_refused left out -> the door leaf is mounted on the wall (#242)
+- ready.library_role: the stated role left unread -> the code-built stair laid a structure reads a prop and is refused,
+  the door wall stating door laid a mount is let; ready.stated_role: the scene's own opinion counted -> the crate whose
+  laid object states structure reads a structure
 - ready.name_words: the name read whole (`door` in `outdoor`) -> the outdoor unit laid a mount is refused as a door;
   DOOR_PARTS left out -> the door's knob laid a mount is refused as a door; its hinge and latch left out, or
   name_words' plural `es` read as `e` -> the hatch's hinge arm or its dogs' latches laid a mount are refused as a door
@@ -989,23 +993,36 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
         refused = str(why)
     assert "reads model/door as a door" in str(refused), refused
     stage, place = place_build.opened(folder)  # a role a step gives a library entry counts only where the library lets it
-    for address, given, judged in (("model/crate@1", "fixed", "prop"), ("model/crate@1", "structure", "prop"),
-                                   ("model/crate@1", "mount", "mount"), ("model/crate@1", None, "prop"),
-                                   ("model/door_unmarked_1.walkway@1", "mount", "door"),
-                                   ("model/door_unmarked_1.walkway@1", "fixed", "door"),
-                                   ("model/hatch_cover@1", None, "door"), ("model/rock_big@1", "structure", "fixed"),
-                                   ("model/split_ac_outdoor_unit.street@1", "mount", "mount"),  # no door in outdoor
-                                   ("model/door_knob_trellis.flat@1", "mount", "mount"),  # a door's fitting
-                                   ("model/hatch_hinge_arm_trellis.capsule@1", "mount", "mount"),  # the hatch's own
-                                   ("model/hatch_dog_latches_trellis.capsule@1", "mount", "mount"),  # fittings
-                                   ("model/wall_socket.flat@1", "mount", "mount"),
-                                   ("algorithm/blocks", "fixed", "fixed")):
+    for row in (("model/crate@1", "fixed", "prop"), ("model/crate@1", "structure", "prop"),
+                ("model/crate@1", "mount", "mount"), ("model/crate@1", None, "prop"),
+                ("model/door_unmarked_1.walkway@1", "mount", "door"),
+                ("model/door_unmarked_1.walkway@1", "fixed", "door"),
+                ("model/hatch_cover@1", None, "door"), ("model/rock_big@1", "structure", "fixed"),
+                ("model/split_ac_outdoor_unit.street@1", "mount", "mount"),  # no door in outdoor
+                ("model/door_knob_trellis.flat@1", "mount", "mount"),  # a door's fitting
+                ("model/hatch_hinge_arm_trellis.capsule@1", "mount", "mount"),  # the hatch's own
+                ("model/hatch_dog_latches_trellis.capsule@1", "mount", "mount"),  # fittings
+                ("model/wall_socket.flat@1", "mount", "mount"),
+                ("algorithm/blocks", "fixed", "fixed"),
+                # a code-built model states its role in its own file (hardware/code.py)
+                ("model/tower_stair.pad@1", "structure", "structure", ("file", "structure")),
+                ("model/arm_end.pad@1", "mount", "door", ("file", "door")),
+                ("model/crate@1", "structure", "prop", ("scene", "structure"))):
+        address, given, judged, stated = (*row, None)[:4]
         kind = address.split("/")[0]
         piece = box(stage, place, "relabelled", (0.3, 0.3, 0.3), (9.0, 0.0, -9.0), kind)
         piece.GetAttribute("score:library").Set(address)
         if given:
             piece.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set(given)
-        refused = ready.role_refused("relabelled", kind, address, given)
+        if stated and stated[0] == "file":  # its own file, referenced
+            made = Sdf.Layer.CreateAnonymous(".usda")
+            spec = Sdf.CreatePrimInLayer(made, "/piece")
+            made.defaultPrim = "piece"
+            Sdf.AttributeSpec(spec, ready.MADE_ROLE, Sdf.ValueTypeNames.String).default = stated[1]
+            piece.GetReferences().AddReference(made.identifier)
+        elif stated:  # the scene's own opinion: never the library's
+            piece.CreateAttribute(ready.MADE_ROLE, Sdf.ValueTypeNames.String).Set(stated[1])
+        refused = ready.role_refused("relabelled", kind, address, given, ready.stated_role(piece))
         assert ready.role_of(piece) == judged and (refused is None) == (given in (None, judged)), (address, refused)
         stage.RemovePrim(piece.GetPath())
     stage, place = place_build.opened(folder)  # a hatch modelled lying down, stood up by its turn

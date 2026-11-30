@@ -1,6 +1,9 @@
 """A built product fills its row's box as the maker lays a model (y up, front +z, stood on y = 0, centred), every part
 a closed solid under its own name, its GLB keeps those parts and their hard edges, and its record and take-in listing
-carry its mass and its maker (never TRELLIS.2).
+carry its mass and its maker (never TRELLIS.2). A code-built piece (code.py: a kit piece, blocks, a dome) is written as
+its step writes it, its own file stating its role (a stair laid a structure is one, a hatch's leaf a door), the
+doorways it holds and its walker's ways; its listing lays that file as the model's USD root, tagged score_code with
+its role and the key of its parameters, one key for the same parameters and another for others.
 
 Breaks that turn this red (each applied once and seen red, then reverted):
 - hardware.parts: the centring shift dropped -> the knob stands off y = 0 and off its centre
@@ -27,6 +30,11 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   its crew arm at 41.75 m, 2099 #161) or its sill read as the bottom bay -> a part stands in the arm's way through the
   -x face's two panels under their head
 - rooms.oil_can: the mouth's profile left off the axis -> the tin is no closed solid
+- code.stamped: its role left unwritten -> the laid stair reads a prop, the hatch's leaf a door only by its name and
+  the door wall a prop; its doorways left unwritten -> place_build.file_doorways finds no door wall's doorway
+- code.listed: no `usd` root -> put converts the GLB and loses the stated role; its tags without the key -> `kept`
+  never finds the entry made from the same parameters
+- code.key: the sizes left out -> two stairs of other levels share one key
 """
 import json
 
@@ -35,8 +43,11 @@ import pytest
 import trimesh
 from PIL import Image
 
-from score.stages.place_build import gltf, hardware
-from score.stages.place_build.hardware import cockpit
+from pxr import Sdf, Usd, UsdGeom
+
+from score.stages import place_build
+from score.stages.place_build import gltf, hardware, ready
+from score.stages.place_build.hardware import cockpit, code
 
 # kind, size (wide, deep, tall), options, the parts it must hold, whether it is made whole (hulls and mass) here
 ROWS = [
@@ -91,11 +102,55 @@ ROWS = [
     ("folded_quilt", (0.75, 0.55, 0.25), {}, {"cloth"}, False),
     ("oil_can", (0.07, 0.07, 0.17), {}, {"tin", "lug", "handle"}, False),
     ("phone", (0.07, 0.01, 0.15), {}, {"body", "screen", "speaker", "button"}, False),
+    # code-built pieces: kind "code", size (source, piece, role), options its sizes
+    ("code", ("launch_kit", "switchback", "structure"), {"levels": [3.0, 6.0]}, {"landing", "rail", "stringer", "tread"},
+     False),
+    ("code", ("launch_kit", "door_wall", "structure"), {}, {"frame"}, False),
+    ("code", ("cabin_shell", "hatch_door", "door"), {}, {"glass", "handle", "leaf", "rim"}, False),
+    ("code", ("blocks", "blocks", "structure"), {"boxes": [[0, 0, 0, 1, 2, 0.2, "wall"], [0, 0, 0.2, 0.2, 2, 1, "post"]]},
+     {"post", "wall"}, True),
 ]
+
+
+def code_checked(size, sizes, names, whole, tmp_path):
+    """A code-built row: its file as its step writes it, stating its role, doorways and ways; laid, it is what it
+    states; its listing lays that file as the model's root; with `whole`, made with its hulls and mass."""
+    source, piece, role = size
+    path = tmp_path / f"{piece}.usda"
+    parts = code.piece_file(source, piece, sizes, path)
+    assert set(parts) == names
+    doorways, ways = code.held_by(source, piece, sizes)
+    code.stamped(path, role, doorways, ways, code.key(source, piece, sizes, role))
+    assert ready.file_role(path) == role and place_build.file_doorways(path) == json.loads(json.dumps(doorways))
+    assert bool(doorways) == (piece == "door_wall") and bool(ways) == (piece == "switchback")
+    assert set(code.read_parts(path)) == names
+    stage = Usd.Stage.CreateInMemory()
+    laid = stage.DefinePrim("/place/Objects/laid")
+    laid.GetReferences().AddReference(str(path))
+    laid.CreateAttribute("score:library", Sdf.ValueTypeNames.String).Set(f"model/{piece}.test@1")
+    laid.CreateAttribute("score:kind", Sdf.ValueTypeNames.String).Set("model")
+    laid.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set(role)
+    assert ready.role_of(laid) == role and ready.stated_role(laid) == role
+    assert UsdGeom.Mesh(stage.GetPrimAtPath("/place/Objects/laid/geo"))
+    if piece == "switchback":  # a stair of other levels is another entry
+        assert code.key(source, piece, sizes, role) == code.key(source, piece, dict(sizes), role)
+        assert code.key(source, piece, {"levels": [3.0, 7.0]}, role) != code.key(source, piece, sizes, role)
+    if not whole:
+        return
+    answer = json.dumps({"parts": [{"part": number, "kg": 1.0} for number in range(len(names))]})
+    record = code.made(source, piece, sizes, role, tmp_path / "made", f"{piece}.test", piece, "metal",
+                       weigh=lambda body: answer)
+    assert record["role"] == role and record["physics"]["mass_kg"] == pytest.approx(len(names))
+    entry = code.listing([(f"{piece}.test", record, "Blocks (built, test)", tmp_path / "made")], "0" * 40)["entries"][0]
+    assert set(entry["files"]) == {f"{piece}.test{end}" for end in (".usda", "-final.glb", "-hulls.glb", ".json")}
+    assert entry["usd"]["root"] == f"{piece}.test.usda" and entry["usd"]["default_prim"] == "/blocks"
+    assert entry["tags"] == {"maker": ["score_code"], "role": [role], "code_key": [record["key"]]}
 
 
 @pytest.mark.parametrize("kind, size, options, names, whole", ROWS, ids=[row[0] for row in ROWS])
 def test_a_built_product_fills_its_row_in_closed_named_parts(kind, size, options, names, whole, tmp_path):
+    if kind == "code":
+        return code_checked(size, options, names, whole, tmp_path)
     built = hardware.parts(kind, size, **options)
     assert set(built) == names
     assert all(hardware.closed(built).values()), hardware.closed(built)

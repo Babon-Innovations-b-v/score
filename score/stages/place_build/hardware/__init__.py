@@ -620,10 +620,27 @@ def made(kind, size, out, entry, words, material, picture=None, options=None, we
     """The product built and written for the library under `out`: `<entry>-final.glb` (its parts), `<entry>-hulls.glb`
     (CoACD's) and `<entry>.json` (kind, size, options, parts, its physics as the maker's record holds it, so the scene
     package reads its mass alike); the record. `weigh` answers the mass ask (a test's), else Claude's."""
+    out = pathlib.Path(out)
+    product, notes = built(kind, size, **(options or {}))
+    laid, physics = weighed_files(product, out, entry, words, material, picture, weigh)
+    record = {"maker": "score hardware", "kind": kind, "size_m": [round(side, 4) for side in laid],
+              "row_size_m": [float(side) for side in size], "options": options or {}, "parts": sorted(product),
+              "closed": closed(product), "physics": physics, "hulls_file": f"{entry}-hulls.glb",
+              "faces": int(sum(len(mesh.faces) for mesh in product.values()))}
+    if kind in cockpit.KINDS:
+        record["notes"] = {key: value for key, value in notes.items() if key != "finishes"}
+        record["finishes"] = cockpit.finishes_of(product, notes)
+    (out / f"{entry}.json").write_text(json.dumps(record, indent=1))
+    return {**record, "files": files_of(out, entry)}
+
+
+def weighed_files(product, out, entry, words, material, picture=None, weigh=None):
+    """`product` ({part: mesh}) written under `out` as `<entry>-final.glb` (its parts) and `<entry>-hulls.glb`
+    (CoACD's), each part weighed (Claude's ask, or `weigh`'s); (its size [wide, deep, tall], its physics as the
+    maker's record holds it, so the scene package reads its mass alike)."""
     from score.stages.place_build.maker import sim
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    product, notes = built(kind, size, **(options or {}))
     written(product, out / f"{entry}-final.glb")
     whole = trimesh.util.concatenate(list(product.values()))
     hulls = sim.hulls_of(whole.vertices, whole.faces)
@@ -639,16 +656,7 @@ def made(kind, size, out, entry, words, material, picture=None, options=None, we
     masses = sim.weighed(words, laid, rows, picture, ask=weigh)
     for row, mass in zip(rows, masses):
         row["kg"] = round(mass, 4)
-    physics = sim.physical(hulls, [material] * len(hulls), rows, laid)
-    record = {"maker": "score hardware", "kind": kind, "size_m": [round(side, 4) for side in laid],
-              "row_size_m": [float(side) for side in size], "options": options or {}, "parts": sorted(product),
-              "closed": closed(product), "physics": physics, "hulls_file": f"{entry}-hulls.glb",
-              "faces": int(sum(len(mesh.faces) for mesh in product.values()))}
-    if kind in cockpit.KINDS:
-        record["notes"] = {key: value for key, value in notes.items() if key != "finishes"}
-        record["finishes"] = cockpit.finishes_of(product, notes)
-    (out / f"{entry}.json").write_text(json.dumps(record, indent=1))
-    return {**record, "files": files_of(out, entry)}
+    return laid, sim.physical(hulls, [material] * len(hulls), rows, laid)
 
 
 def files_of(out, entry):

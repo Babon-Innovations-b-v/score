@@ -59,4 +59,17 @@ draft `model/<row>.<place>` (never `_trellis`), tagged `maker: score_hardware`.
   edge a roll, the top quilted into puffed squares; one part `cloth` for the palette's quilted recipe), `oil_can` (a
   milk-churn tin turned up y, open mouth, lugs and a wire bail; built upright whatever its close-up's lean) and
   `phone` (a slab body, its `screen` part for a glowing finish, earpiece, side keys).
+- **Code-built structure as library models** (`code.py`, 2099 ADR-0008 and suite 1: a kit, blocks or dome piece
+  filling a plan row is kit-made content; the pad's tower frame, `model/tower_lattice_frame_portal.pad`, the
+  precedent): `python -m score.stages.place_build.hardware code <rows.json> <work> [--take-in] [--jobs N]`, each row
+  {source (cockpit_kit, launch_kit, cabin_shell, blocks, dome), piece, entry, sizes, role, words, material, title}.
+  The piece is written once as its step writes it, **in its step's own frame** (never re-centred: a hull sector or a
+  stair is `put` at the pose its kit step took, and `place` works by its box), as `<entry>.usda` (one mesh, a
+  GeomSubset a part on placeholders, so `surface --part` dresses it as it dressed the kit piece; the listing's `usd`
+  root, so `put` lays this file) beside `<entry>-final.glb`, CoACD hulls and the maker's record (`physics.mass_kg`
+  by Claude's ask). Its file's default prim states `score:made_role` (the role the library reads, ready.stated_role:
+  a stair or ring a structure, a hatch's leaf a door; the scene's own opinion never counts), `score:doorways` (a door
+  wall's, recorded in place.json when laid) and `score:ways` (a switchback's foot and levels). Tagged `maker:
+  score_code`, its `role` and `code_key` (the hash of source, piece, sizes and role): the same parameters given again
+  are the library's entry (`kept`), never a second make, so its version stays; other sizes are another entry.
 - Test: `test_a_built_product_fills_its_row_in_closed_named_parts.py` (no Blender, no library; CoACD on one row).

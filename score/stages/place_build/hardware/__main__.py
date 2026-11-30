@@ -4,14 +4,18 @@
 python -m score.stages.place_build.hardware take-in <work> <out folder>=<title> ...: products built before (each
 folder named for its entry) committed to score_lib in one take-in; one line of their addresses.
 python -m score.stages.place_build.hardware decals <out> <entry>=<words> ... [--cap M] [--take-in]: stencil decals
-(cockpit.decal_listed: Jost, white ink) drawn under <out>, with --take-in committed as draft `surface/<entry>`."""
+(cockpit.decal_listed: Jost, white ink) drawn under <out>, with --take-in committed as draft `surface/<entry>`.
+python -m score.stages.place_build.hardware code <rows.json> <work> [--take-in] [--jobs N]: code-built pieces
+(code.py: a kit piece, blocks or a dome, each row {source, piece, entry, sizes, role, words, material, title}) made
+under <work>/<entry> side by side, with --take-in committed in one take-in as draft `model/<entry>`; a row whose
+parameters the library already holds (code.kept) is its entry, made again never; one line of their addresses."""
 import argparse
 import json
 import pathlib
 import sys
 
 from score.stages.place_build import hardware
-from score.stages.place_build.hardware import cockpit
+from score.stages.place_build.hardware import cockpit, code
 
 
 def options_of(pairs):
@@ -24,6 +28,29 @@ def options_of(pairs):
         except json.JSONDecodeError:
             found[key] = value
     return found
+
+
+def code_row(row, work):
+    """One row of `code` made under <work>/<entry>; (entry, record, title, folder)."""
+    folder = work / row["entry"]
+    record = code.made(row["source"], row["piece"], row.get("sizes") or {}, row["role"], folder, row["entry"],
+                       row["words"], row["material"])
+    return row["entry"], record, row["title"], folder
+
+
+def code_made(rows, work, take_in, jobs):
+    """The rows' pieces made side by side (`jobs` at once), those whose parameters the library holds kept; with
+    `take_in` the made ones committed in one take-in. {entry: address (None untaken), ...} and the counts."""
+    import concurrent.futures
+    held = {row["entry"]: code.kept(row["entry"], code.key(row["source"], row["piece"], row.get("sizes") or {},
+                                                          row["role"])) for row in rows}
+    asked = [row for row in rows if held[row["entry"]] is None]
+    with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, jobs)) as pool:
+        items = list(pool.map(code_row, asked, [work] * len(asked)))
+    made = dict(zip([item[0] for item in items], code.taken_in(items, work) if take_in and items else
+                    [None] * len(items)))
+    return {"addresses": {row["entry"]: held[row["entry"]] or made[row["entry"]] for row in rows},
+            "made": len(items), "kept": len(rows) - len(asked)}
 
 
 def main(argv=None):
@@ -48,7 +75,16 @@ def main(argv=None):
     drawing.add_argument("words", nargs="+")
     drawing.add_argument("--cap", type=float, default=0.004)
     drawing.add_argument("--take-in", action="store_true")
+    coding = steps.add_parser("code")
+    coding.add_argument("rows")
+    coding.add_argument("work")
+    coding.add_argument("--take-in", action="store_true")
+    coding.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args(argv)
+    if args.step == "code":
+        print(json.dumps(code_made(json.loads(pathlib.Path(args.rows).read_text()), pathlib.Path(args.work),
+                                   args.take_in, args.jobs)))
+        return 0
     if args.step == "decals":
         rows = [(pair.partition("=")[0], pair.partition("=")[2].replace("|", "\n"), args.cap) for pair in args.words]
         out = pathlib.Path(args.out)
