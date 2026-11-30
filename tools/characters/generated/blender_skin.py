@@ -72,7 +72,7 @@ def attributes(head, skin):
 def skin_marked(head, centres, least=0.99):
     """The painted skin's faces marked (the face attribute `painted_skin`) by their middles, before the eyes step moves
     any point (the mark rides through its removal); refused when under `least` of them are found (a head cut at the
-    neck, body.py's, holds fewer). How many were marked."""
+    neck is given the middles its cut keeps as it laid them, body.py's `skin_on_head`). How many were marked."""
     mesh = head.data
     tree = KDTree(len(mesh.polygons))
     for polygon in mesh.polygons:

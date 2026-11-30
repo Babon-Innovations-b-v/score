@@ -216,13 +216,16 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   "neck" under the jaw, behind the ears and at the nape was the hood, torn and two-layered. Its cut lies under the
   full model's collar line in front (`collar_line`, CUT_UNDER_COLLAR) rising CUT_RISE to the nape (`cut_height`),
   within NECK_REACH of the neck (the close-up's cropped shoulders go), its ragged edge worn down (`edge_smoothed`);
-  SOMA's faces it covers go but those within 1.5 cm of its edge, and its edge is laid on SOMA's neck with the head
+  SOMA's faces it covers go (a head neck thinner than SOMA's covers too: COVER_INSIDE) but those within 1.5 cm of its
+  edge, and its edge is laid on SOMA's neck with the head
   round it eased along its own surface. **No strip is zipped between the edges**: zipped by their turn round the
   neck, the hood head's edge rising under the hood's place and
   doubling back tore the strip into slivers across the face. Its weights are SOMA's at the edge, eased to the Head
-  alone at the chin; the faces under the chin wear one baked tile (neck.png, its rows the height over the edge), and
-  the body wears the neck's own skin at its foot (`edge_skin`: the face photo's skin made it a pinker mannequin), the
-  tile eased to it over its last TONE_BAND only. Run: `python -m tools.characters.generated.body <name> <A-pose model.glb> <labels.npz> <head out>
+  alone at the chin; the neck wears the head's own paint on its own atlas (a tile unrolled round the neck and baked
+  from it was a quarter written, the rest bled into streaks), the body the neck's own skin at its foot (`edge_skin`:
+  the face photo's skin made it a pinker mannequin), the head's paint eased to it over FADE_BAND at its edge. The
+  head's painted skin faces go into body.npz as laid (`skin_on_head`): matched by skin.npz's middles, the faces eased
+  onto the body lost the skin's material, and the cut's shoulders were asked of the head. Run: `python -m tools.characters.generated.body <name> <A-pose model.glb> <labels.npz> <head out>
   <out>` (20 s), then `blender -b --python blender_body.py -- <repo> <out> <head out> <library> <renders> <samples>
   <size> <film samples> <film size> <film frames> <height m>` (the card; the stills undenoised). Look at the
   full-size close-ups of the neck from the front, side and back: the measures (edge laid, its gap) never pass it.

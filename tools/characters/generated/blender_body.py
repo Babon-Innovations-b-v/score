@@ -9,13 +9,16 @@ score_lib's skin (`blender_cloth.hands_skinned`'s finish: its light under the su
 and spots on the rest points) over the photo's skin colour; the head (part `head`) laid in the head model's own frame
 so the head step's pieces lie on it as on head.glb (`blender_skin`'s face texture on its planar UV and library skin,
 the eyeballs in the photo's iris, the cornea and wet line, the lashes; its hair and other faces in the head's own
-paint); the neck under the chin (part `helmet`) in the library skin over its one baked tile (<body out>/neck.png).
+paint, its neck too).
 The light, lens and development are the generated route's (`blender_cloth`: the park sky, 85 mm, plain sRGB).
 
 Writes <renders>/standing_<view>.png, walk_<view>_<point>.png, walk_back_passing.png, close_<part>.png and
-film/<frame>.png (<film frames> at FILM_FPS, the walk looped, from three quarters).
+film/<frame>.png (<film frames> at FILM_FPS, the walk looped, from three quarters). Under SCORE_SHARE="k/n" (card pods
+side by side, tools/cloud/people_cloud.py) only every n-th picture from the k-th (`in_share`).
 """
+import itertools
 import math
+import os
 import pathlib
 import sys
 import types
@@ -29,7 +32,7 @@ REPO, MADE, HEAD, LIBRARY, OUT, SAMPLES, SIZE, FILM_SAMPLES, FILM_SIZE, FILM_FRA
 MADE, HEAD, OUT = pathlib.Path(MADE), pathlib.Path(HEAD), pathlib.Path(OUT)
 HERE = pathlib.Path(__file__).resolve().parent
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # glTF (y up) to Blender (z up)
-PARTS = {"own_suit": "body", "own_head": "head", "own_helmet": "neck"}  # still_rig's part materials, body.py's parts
+PARTS = {"own_suit": "body", "own_head": "head"}  # still_rig's part materials, body.py's parts
 STANDING = {"front": 180.0, "three_quarter": 215.0, "side": 270.0, "back": 0.0}
 # The close-ups: (the joint they are aimed at, the frame's height in metres, the turn); the hands and the near knee
 # and ankle from the side the walk is seen from.
@@ -40,8 +43,6 @@ CLOSE = {"face_front": ("Head", 0.36, 180.0), "face_three_quarter": ("Head", 0.3
 FACE_UNDER_JOINT_M = -0.06  # the face's close-ups aimed this far over the Head joint
 CLOSE_FSTOP = 8.0
 FILM_FPS = 24
-SKIN_FOUND = 0.7  # the head's painted skin faces found on the cut head at least (the throat and nape under the
-# cut go: 76% of the hoodie man's are kept)
 
 
 def loaded_with(arguments, loader):
@@ -130,9 +131,8 @@ def own_paint(item, image_path):
     tree.links.new(node.outputs["Color"], principled.inputs["Base Color"])
 
 
-def skin_finished(item, colour=None, image_path=None):
-    """The part in the library skin (blender_cloth.hands_skinned's finish, on its rest points) over `colour` (sRGB)
-    or the picture at `image_path` on its first UV (repeating: the neck's tile wraps round)."""
+def skin_finished(item, colour):
+    """The part in the library skin (blender_cloth.hands_skinned's finish, on its rest points) over `colour` (sRGB)."""
     material = item.data.materials[0]
     material.name = cloth.HAND + "_" + item.name
     principled = blender_face.principled_of(material)
@@ -141,13 +141,8 @@ def skin_finished(item, colour=None, image_path=None):
         tree.links.remove(link)
     for link in list(principled.inputs["Roughness"].links):
         tree.links.remove(link)
-    if image_path is None:
-        linear = [((value + 0.055) / 1.055) ** 2.4 if value > 0.04045 else value / 12.92 for value in colour]
-        principled.inputs["Base Color"].default_value = (*linear, 1.0)
-    else:
-        node = blender_skin.textured(tree, bpy.data.images.load(str(image_path)), item.data.uv_layers[0].name, "sRGB")
-        node.extension = "REPEAT"
-        tree.links.new(node.outputs["Color"], principled.inputs["Base Color"])
+    linear = [((value + 0.055) / 1.055) ** 2.4 if value > 0.04045 else value / 12.92 for value in colour]
+    principled.inputs["Base Color"].default_value = (*linear, 1.0)
     return cloth.hands_skinned(item)
 
 
@@ -193,8 +188,9 @@ def head_dressed(armature, head, record):
     own_paint(head, HEAD / "skin/paint.png")
     blender_skin.attributes(head, skin)
     blender_skin.face_uv(head, skin["box"])
-    marked = blender_skin.skin_marked(head, skin["skin_centres"], SKIN_FOUND)
-    print(f"painted skin faces on the cut head: {marked} of {len(skin['skin_centres'])}", flush=True)
+    kept = record["skin_on_head"]  # body.py's: those the cut keeps, where the head was laid
+    marked = blender_skin.skin_marked(head, kept)
+    print(f"painted skin faces on the cut head: {marked} of the {len(kept)} it keeps", flush=True)
     frame = riding(armature, rest)
     space = bpy.data.objects.new("skin_metres", None)
     bpy.context.scene.collection.objects.link(space)
@@ -238,6 +234,13 @@ def close_drawn(scene, camera, turntable, armature, name, joint, frame_m, degree
     print(f"drew close_{name}", flush=True)
 
 
+def in_share(index):
+    """Whether picture `index` (the stills in drawing order, then the film's frames) is this run's under
+    SCORE_SHARE="k/n": when its index % n is k; every picture with none set."""
+    mine, count = (int(word) for word in os.environ.get("SCORE_SHARE", "0/1").split("/"))
+    return index % count == mine
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     record = dict(np.load(MADE / "body.npz"))
@@ -250,9 +253,7 @@ def main():
     parts = parts_apart(work)
     frame, space, eyes = head_dressed(armature, parts["head"], record)
     skin_colour = [float(value) for value in record["skin_srgb"]]
-    necked = skin_finished(parts["neck"], image_path=MADE / "neck.png") if "neck" in parts else 0  # a head cut at
-    # its chin has no faces under it
-    print(f"skin materials: body {skin_finished(parts['body'], colour=skin_colour)}, neck {necked}", flush=True)
+    print(f"skin materials: body {skin_finished(parts['body'], skin_colour)}", flush=True)
     armature.data.pose_position = "POSE"
     scale = float(HEIGHT) / float(record["height"])
     holder, turntable = cloth.staged(scale)
@@ -277,25 +278,30 @@ def main():
     scene.render.resolution_percentage = 100
     camera = render.camera_made(scene)
     OUT.mkdir(parents=True, exist_ok=True)
+    picture = itertools.count()
     for view, degrees in STANDING.items():
         render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
-        render.drawn(scene, turntable, degrees, OUT, f"standing_{view}")
+        if in_share(next(picture)):
+            render.drawn(scene, turntable, degrees, OUT, f"standing_{view}")
     scene.render.resolution_x = int(SIZE) * 4 // 5
     for name, (joint, frame_m, degrees) in CLOSE.items():
-        close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees)
+        if in_share(next(picture)):
+            close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees)
     walking = cloth.playing(armature, "walking")
     cloth.at(armature, walking, {}, data, "walking/passing", 0, holder)
     for name, (joint, frame_m, degrees) in CLOSE.items():
-        if not name.startswith("face"):
+        if not name.startswith("face") and in_share(next(picture)):
             close_drawn(scene, camera, turntable, armature, f"walking_{name}", joint, frame_m, degrees)
     scene.render.resolution_x = int(SIZE) * 2 // 3
     render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
     for view, degrees in cloth.VIEWS:
         for point in ("left_ahead", "passing", "right_ahead"):
             cloth.at(armature, walking, {}, data, f"walking/{point}", 0, holder)
-            render.drawn(scene, turntable, degrees, OUT, f"walk_{view}_{point}")
+            if in_share(next(picture)):
+                render.drawn(scene, turntable, degrees, OUT, f"walk_{view}_{point}")
     cloth.at(armature, walking, {}, data, "walking/passing", 0, holder)
-    render.drawn(scene, turntable, 0.0, OUT, "walk_back_passing")
+    if in_share(next(picture)):
+        render.drawn(scene, turntable, 0.0, OUT, "walk_back_passing")
     print("SHEET RENDER DONE", flush=True)
     if not int(FILM_FRAMES):
         return
@@ -307,7 +313,7 @@ def main():
     seconds = (end - start) / (scene.render.fps / scene.render.fps_base)
     for index in range(int(FILM_FRAMES)):
         path = film / f"{index:03d}.png"
-        if path.exists():
+        if not in_share(next(picture)) or path.exists():
             continue
         data["walking/film/time"] = [(index / FILM_FPS) % seconds]  # real time, the clip looped
         cloth.at(armature, walking, {}, data, "walking/film", 0, holder)

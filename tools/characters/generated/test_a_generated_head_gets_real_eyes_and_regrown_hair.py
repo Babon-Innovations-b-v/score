@@ -321,10 +321,18 @@ own weights there (`barycentric_weights`) and rides the Head alone at the chin (
 their rows red (each applied once, seen red, reverted, 2026-11-30): BOUND_WEIGHT 0 (the ball 9 mm through the
 garment); `eased_onto` returning the points unmoved (the edge 1 cm off the neck);
 `barycentric_weights` reading the nearest triangle's first corner only (the edge's weights off the neck's).
-The bare neck's skin (2026-11-30, on a toy tile whose foot is lighter than the neck over it): the body wears the
-tile's own skin at its foot (`edge_skin`) and the tile is eased to it over TONE_BAND only (`toned_down`). Breaks
-(each applied once, seen red, reverted, 2026-11-30): `edge_skin` reading the whole tile (the neck's paint); TONE_BAND
-eased over the tile's whole span (the neck's rows toned).
+The bare neck's skin (2026-11-30, on a toy paint whose foot faces are lighter than the neck's over them): the body
+wears the neck's own paint at its foot (`edge_skin`). Break (applied once, seen red, reverted, 2026-11-30):
+`edge_skin` reading every face (the neck's paint).
+The painted skin the render must find on the cut head (`painted_faces`, `skin_on_head`, 2026-11-30, on a strip of
+four triangles, two painted, the head laid moved and scaled): the painted faces' middles come back in the model's own
+frame however the head was laid, the unpainted ones not, and skin painted on no triangle of the model is refused.
+Breaks (each applied once, seen red, reverted, 2026-11-30): `skin_on_head` returning every face's middle (the cut's
+shoulders asked of the head: the render refused the bare-neck hoodie man with 240523 of 351358 found); its middles
+left where the head was laid (the faces eased onto the body lost the skin's material).
+SOMA's neck under a thinner head's neck goes (`covered`, on a cylinder with a head cylinder 5 mm inside it over the
+cut). Break (applied once, seen red, reverted, 2026-11-30): COVER_INSIDE 0 (the body's neck showed through the bare
+neck's sides and nape).
 """
 import ast
 import functools
@@ -2686,16 +2694,46 @@ def head_welded():
 
 
 def body_neck_skin():
-    """[the body's skin is the neck tile's own at its foot, the tile's foot row is that skin, its rows over
-    TONE_BAND keep the neck's own paint]."""
-    span, rows = 0.08, 64
-    heights = body.tile_heights(rows, span)
+    """the body's skin read off the head's paint at the neck's foot (its faces within EDGE_SKIN_BAND of the edge)."""
     neck_paint, foot_paint = np.array([0.62, 0.45, 0.38]), np.array([0.70, 0.52, 0.44])
-    tile = np.where((heights < body.EDGE_SKIN_BAND)[:, None, None], foot_paint, neck_paint) * np.ones((rows, 8, 3))
-    skin = body.edge_skin(tile, np.ones((rows, 8), bool), span)
-    toned = body.toned_down(tile, skin, span)
-    return [bool(np.allclose(skin, foot_paint, atol=0.01)), bool(np.allclose(toned[-1], skin, atol=0.01)),
-            bool(np.allclose(toned[heights > body.TONE_BAND], tile[heights > body.TONE_BAND]))]
+    picture = np.ones((8, 8, 3)) * neck_paint
+    picture[:, :4] = foot_paint  # u under a half: the foot's paint
+    heights = np.r_[np.full(10, 0.01), np.full(30, 0.05)]
+    u = np.where(heights < body.EDGE_SKIN_BAND, 0.25, 0.75)
+    face_uv = np.stack([np.c_[u, np.full(len(u), 0.5)]] * 3, 1)
+    skin = body.edge_skin(picture, face_uv, np.stack([heights] * 3, 1))
+    return bool(np.allclose(skin, foot_paint, atol=0.01))
+
+
+def skin_marks_laid():
+    """(the painted faces' middles in the model's frame, as laid, the one whose painted centre is off the model)."""
+    points = np.array([[x, y, 0.0] for y in (0.0, 1.0) for x in range(5)], float)
+    faces = np.array([[0, 1, 5], [1, 6, 5], [2, 3, 7], [3, 8, 7]])
+    middles = points[faces].mean(1)
+    painted = body.painted_faces(middles, middles[[0, 2]])
+    turn = trimesh.transformations.rotation_matrix(0.4, [0, 1, 0])[:3, :3]
+    laid = head_swap.moved(points, 0.5, turn, np.array([0.1, 1.5, 0.0]))
+    back = body.skin_on_head(laid, faces, painted, (0.5, turn, np.array([0.1, 1.5, 0.0])))
+    try:
+        body.painted_faces(middles, middles[[0]] + 0.01)
+    except SystemExit:
+        return painted.tolist(), bool(np.allclose(back, middles[[0, 2]], atol=1e-6)), "refused"
+    return painted.tolist(), bool(np.allclose(back, middles[[0, 2]], atol=1e-6)), "taken"
+
+
+def thin_head_covers():
+    """(the body's faces over the cut under a head 5 mm inside them taken, those under the cut kept)."""
+    body_neck = trimesh.creation.cylinder(radius=0.05, height=0.2, sections=48)
+    body_neck = trimesh.Trimesh(body_neck.vertices[:, [0, 2, 1]], body_neck.faces[:, ::-1]).subdivide().subdivide()
+    head = trimesh.creation.cylinder(radius=0.045, height=0.08, sections=48)
+    head = trimesh.Trimesh(head.vertices[:, [0, 2, 1]] + [0.0, 0.06, 0.0], head.faces[:, ::-1])
+    faces = body_neck.faces
+    middles = body_neck.vertices[faces].mean(1)
+    side = np.abs(body_neck.face_normals[:, 1]) < 0.5
+    gone = body.covered(body_neck.vertices, faces, head, 0.02, np.array([[10.0, 10.0, 10.0]]))
+    over = side & (middles[:, 1] > 0.03) & (middles[:, 1] < 0.09)
+    under = side & (middles[:, 1] < -0.05)
+    return bool(gone[over].mean() > 0.95), bool(not gone[under].any())
 
 
 @pytest.mark.parametrize("case, made_value, wanted", [
@@ -2878,8 +2916,10 @@ def body_neck_skin():
     ("strands hanging through a garment lie on and over it on their roots' side, their steps kept, the rest untouched",
      hair_over_plate, [5, True, True, True, True]),
     ("the body is fitted to the skin and stays inside every garment", body_fitted_inside, [True, True]),
-    ("the body wears the neck's own skin at its foot, the neck eased to it only there", body_neck_skin,
-     [True, True, True]),
+    ("the body wears the neck's own skin at its foot", body_neck_skin, True),
+    ("the painted skin faces come back in the model's frame as the head was laid, skin off the model refused",
+     skin_marks_laid, ([True, False, True, False], True, "refused")),
+    ("SOMA's neck under a thinner head's neck goes, under the cut it stays", thin_head_covers, (True, True)),
     ("the head's edge is welded to the neck with the neck's own weights, the Head alone at the chin", head_welded,
      [True, True, True]),
 ])
