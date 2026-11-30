@@ -7,6 +7,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - on off its top: the holders.inside check left out -> a cup set beside the slab is laid
 - in: in_pose's level 0 replaced by the top (-1) -> the cup stands on the bin's rim, not its bottom
 - against: ready.mounted left out -> the lamp stays START_OFF off the wall
+- against from inside its wall: ready.mounted casting from the piece where it was set, not backed off clear of the
+  wall first -> the lamp set at a spot inside the wall slides on through it to its far face (the capsule's screens,
+  set at their kit pose sunk into their plate, went 2 mm deeper and its middle read inside them, 2026-11-30)
 - against by a heading: relation.side_way reading only holders.FACES' letters -> a side given as the heading 270
   (west, as a porthole on the capsule's round wall names its way) is refused
 - against facing: relation.facing left out -> the lamp's front (+z) is not turned away from the wall (-x way)
@@ -338,6 +341,8 @@ CASES = {
     "on off its top": ([place("cup", "cup", "on", "slab", spot=[1.05, 0.0])], refused("cup", "off slab")),
     "in": ([place("cup", "cup", "in", "bin")], in_bin),
     "against": ([place("lamp", "lamp", "against", "wall", side="W")], against_wall),
+    "against from inside its wall": ([place("lamp", "lamp", "against", "wall", side="W", spot=[3.05, 0.0])],
+                                     against_wall),
     "against by a heading": ([place("lamp", "lamp", "against", "wall", side=270.0)], against_wall),
     "against by its spot": ([place("lamp", "lamp", "against", "wall", spot=[3.6, 0.0])], east_of_wall),
     "against facing": ([place("lamp", "lamp", "against", "wall", side="W")], turned_from_wall),

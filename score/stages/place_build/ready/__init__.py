@@ -122,6 +122,7 @@ PIECE = 0.01  # a connected part with less of an object's surface is no piece of
 INSIDE_WAYS = ((0.37, 0.81, 0.45), (-0.52, 0.29, -0.8), (0.61, -0.55, -0.57), (-0.48, -0.66, 0.58))  # odd ways,
 # off any axis and in no one half-space (every plane has one leaving it by 15 degrees or more), so a shell open on one
 # side (a counter's open bottom) has a way out of it: three upward ways read a counter under its hob inside it (#238)
+MOUNT_CLEAR = 0.01  # metres a mounted piece is backed off past its own depth before it slides on to its wall
 ON_SURFACE = 0.001  # metres from another's surface a piece's middle lies on it, not inside (a ray from a point on a
 # face counts that face or not; 2099's street read 11 wall mounts flush on their wall inside it, #238)
 MAX_SPLIT = 200_000  # an object with more faces is taken whole, not split into its pieces
@@ -2537,11 +2538,13 @@ def mounted(laid, name, wall, height, pose, toward=None):
     towards[1] = 0.0
     towards /= max(np.linalg.norm(towards), 1e-9)
     points = surface_samples(mesh, 300) + [0.0, lift, 0.0]
+    back = float(np.ptp(points @ towards)) + MOUNT_CLEAR  # cast from a piece backed off clear of the wall, so one
+    points = points - towards * back  # laid already sunk into its wall comes out onto its face, not further in
     _, rays, owners, along = laid.hits(points, np.tile(towards, (len(points), 1)), among=[wall])
     hit = owners == laid.number[wall]
     if not hit.any():
         raise place_build.Refused(f"{wall} lies in no straight line from {name}")
-    move = float(along[hit].min())
+    move = float(along[hit].min()) - back
     spot = [at[0] + towards[0] * move, at[1] + lift, at[2] + towards[2] * move]
     prim = laid.prims[name]
     place_build.posed(prim, spot, turn, scale)
