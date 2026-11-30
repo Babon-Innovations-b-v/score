@@ -2744,11 +2744,11 @@ def crowd_faced(folder, toward, prefix="person"):
     return crowd.crowd(folder, toward, prefix)
 
 
-def joined_to(folder, doorway, to, inward=None):
+def joined_to(folder, doorway, to, inward=None, reveal=0.0):
     """The doorway (or door leaf) marked as the one leading to place `to` (area.join), as a batch step, so a version's
     script records its joins as it lays its doors."""
     from score.stages.place_build import area
-    return area.join(folder, doorway, to, inward)
+    return area.join(folder, doorway, to, inward, reveal)
 
 
 def place(folder, name, address, relation, target, **options):

@@ -82,10 +82,13 @@ def leaf_inward(folder, middle, through, depth=0.0):
     return ready.inward(ready.Place(stage, place), np.asarray(middle, float), through, depth)
 
 
-def join(folder, doorway, to, inward=None):
+def join(folder, doorway, to, inward=None, reveal=0.0):
     """`doorway` of the place in `folder` marked as the one leading to place `to` (place.json `joins`): a doorway the
     stair core recorded (place.json `doorways`), else a door leaf of the scene, its inward way (x, z) given or read
-    from the shell it is set in (Refused when none holds it: give `inward`)."""
+    from the shell it is set in (Refused when none holds it: give `inward`). A leaf set back `reveal` metres in its
+    reveal is joined at the reveal's mouth, that far out along its outward way, where a neighbour's doorway meets the
+    place's outside (2099's capsule: its hatch leaf stands in the hull's bore, and the pad's crew arm seated on the
+    leaf itself stood 2.4 cm into the hull round it)."""
     record = place_build.record_of(folder)
     recorded = (record.get("doorways") or {}).get(doorway)
     if recorded:
@@ -109,6 +112,10 @@ def join(folder, doorway, to, inward=None):
         spot = {"middle": np.round(leaf["middle"], 4).tolist(),
                 "inward": np.round(leaf["through"] * side, 6).tolist(), "wide": leaf["wide"], "sill": leaf["sill"],
                 "head": leaf["head"], "from": f"the door leaf {doorway}"}
+    if reveal:
+        spot["middle"] = np.round(np.asarray(spot["middle"], float) - np.asarray(spot["inward"], float) * reveal,
+                                  4).tolist()
+        spot["reveal"] = reveal
     record.setdefault("joins", {})[doorway] = {**spot, "to": to}
     planned = plan_fit.plan_of(folder)
     if planned is not None:

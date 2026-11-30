@@ -54,14 +54,18 @@ def stood(pieces, offset=(0.0, 0.0, 0.0)):
     return moved(pieces, UP, offset)
 
 
-def launch_ring(outer=6.2, inner=3.4, top=6.0, thick=1.3, legs=6, clamps=12, hoses=3, column=1.3, skirt=False):
+def launch_ring(outer=6.2, inner=3.4, top=6.0, thick=1.3, legs=6, clamps=12, hoses=3, column=1.3, skirt=False,
+                pads=()):
     """The launch mount (2099 #161: the concept's heavy steel table under the ship, where slanted round legs read as a
     lander): a ring `outer` x `inner` with its top at `top` on `legs` upright square columns `column` across, tied by a
     ring girder at half height, over a round plinth with the flame diverter's steel cone under the ring's opening,
     `clamps` clamps on its top, its rim's hardware boxes lit orange, and `hoses` hoses down to the deck. With `skirt`
     the girder is a closed wall from the plinth up to the ring (the flame pit's wall, #243: suite 1 found the pit under
     the pad's ring walkable and open to the outside under its girder, 2026-11-30), and a lid closes the pit under the
-    ring's opening (the pad's pit looked out past the ship's uneven base): no one walks or sees into the pit."""
+    ring's opening (the pad's pit looked out past the ship's uneven base): no one walks or sees into the pit. Each of
+    `pads` ([x0, z0, x1, z1, rise]) is a hold-down plate on the ring's top, `rise` metres high, under a ship's leg
+    standing higher than the rest (2099's pad: the made rocket's leg at 52 degrees stands 3 cm over the ring's top, so
+    it stood on 27% of its foot)."""
     low = top - thick
     found = stood(turned("ring", [(inner, low), (outer, low), (outer, top), (inner, top), (inner, low)], segments=96))
     found += stood(turned("plinth", [(0.0, 0.0), (outer + 3.0, 0.0), (outer + 2.8, 0.35), (0.0, 0.35)], segments=96))
@@ -81,6 +85,8 @@ def launch_ring(outer=6.2, inner=3.4, top=6.0, thick=1.3, legs=6, clamps=12, hos
                        about("y", -angle))
         found += moved(box("clamp", (middle - half - 0.15, 0.35, -half - 0.15), (middle + half + 0.15, 1.1, half + 0.15),
                            0.04), about("y", -angle))
+    for x0, z0, x1, z1, rise in pads:
+        found += box("clamp", (x0, top, z0), (x1, top + rise, z1), min(0.004, rise / 4))
     for number in range(clamps):
         angle = 2 * math.pi * number / clamps
         clamp = box("clamp", (-0.35, top, inner + 0.45), (0.35, top + 0.8, inner + 1.35), 0.04)

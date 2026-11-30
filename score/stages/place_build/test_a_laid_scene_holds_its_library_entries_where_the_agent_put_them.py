@@ -152,7 +152,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - launch_kit.water: shaded smooth -> the harbour's top normals lean off straight up
 - launch_kit.launch_ring: `skirt` unread -> a level look out of the ring's flame pit passes under its girder; its lid
   left out -> a look straight up from the pit leaves through the ring's opening (the pad's pit open to the outside,
-  suite 1 2026-11-30)
+  suite 1 2026-11-30); `pads` unread -> the ring's top under a ship's raised leg stands at the ring's 6 m, the leg's
+  plate missing
 - place_build.kit: a switchback's ways left unmarked -> the laid stair carries no `score:ways` for the check's walkway
 - launch_kit.switchback: `open` unread -> its top landing's end keeps the rail a flush deck meets (the pad's cabin,
   2099 #161); `feet` unread -> the stair's points on the ground are its first step's alone (the pad's stair held over
@@ -1505,6 +1506,11 @@ def launched(folder):
                                      for piece in launch_kit.launch_ring(clamps=0, hoses=0, skirt=True)])
     assert ring.ray.intersects_any([[3.8, 1.5, 0.0], [3.25, 1.5, 0.0]], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]).all(), \
         "the ring's pit looks out under its girder or up through its opening"
+    padded = trimesh.util.concatenate([trimesh.Trimesh(piece[1], piece[2], process=False) for piece in
+                                       launch_kit.launch_ring(clamps=0, hoses=0, pads=[[3.6, -0.5, 4.4, 0.5, 0.03]])])
+    tops, _, _ = padded.ray.intersects_location([[4.0, 9.0, 0.0], [-4.0, 9.0, 0.0]], [[0.0, -1.0, 0.0]] * 2,
+                                                multiple_hits=False)
+    assert np.allclose(sorted(tops[:, 1]), [6.0, 6.03]), tops  # the plate under the raised leg, the bare top beside
     coast = launch_kit.coast(wide=400.0, deep=200.0, sea=100.0, rise=20.0, shore=10.0, cell=5.0,
                              sites=[[0.0, -100.0, 20.0, 3.0]])  # land, a shore, the sea bed, a launch site levelled
     assert [piece[0] for piece in coast] == ["land", "shore"], coast

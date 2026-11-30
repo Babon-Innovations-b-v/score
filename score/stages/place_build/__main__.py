@@ -350,7 +350,8 @@ def run(args):
         return {"route": points, "metres": length}
     if args.step == "join":
         from score.stages.place_build import area
-        return area.join(args.folder, args.doorway, args.to, numbers(args.inward) if args.inward else None)
+        return area.join(args.folder, args.doorway, args.to, numbers(args.inward) if args.inward else None,
+                         args.reveal)
     if args.step == "area":
         from score.stages.place_build import area
         folders = dict(given.split("=", 1) for given in args.place)
@@ -623,6 +624,8 @@ def parser():
     for name in ("folder", "doorway", "to"):
         step.add_argument(name)
     step.add_argument("--inward", help="x,z: the way into this place through the doorway (a leaf set in no shell)")
+    step.add_argument("--reveal", type=float, default=0.0, help="metres a leaf stands back in its reveal: joined at "
+                      "the reveal's mouth")
     step = steps.add_parser("area")
     step.add_argument("plans", help="the kept plans' folder ({home}/design/plans)")
     step.add_argument("outside", help="the area's outside place, whose plan holds the rest")

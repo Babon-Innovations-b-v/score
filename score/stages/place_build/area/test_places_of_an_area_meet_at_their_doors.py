@@ -18,7 +18,9 @@ backdrop block standing across the way in from the flat's door walls no walker o
 the flat's flush with its floor, reaching through its door onto the core's landing, is told (two seated places' floors
 may not lie at one height over each other: 2099 #161's street kerb under the stairwell's lobby). A flat whose door
 stands at its room's edge (its walls ending just short of the leaf's middle) is joined with its inward read from the
-leaf, into its own room (2099's flat@49: its front door's join read into the stairwell).
+leaf, into its own room (2099's flat@49: its front door's join read into the stairwell). A flat whose leaf stands
+0.3 m back in its reveal, joined at the reveal's mouth, is seated with its leaf 0.3 m in past the stairwell's doorway
+(2099's capsule: its hatch in the hull's bore, the pad's crew arm seated on the leaf itself stood in the hull).
 
 Breaks that turn this red (each applied once and seen red, then reverted):
 - area.seat_onto: `rise` left out of the seat's height -> the flat sits at the street's level, 3 m under its doorway
@@ -47,6 +49,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   (an engine's camera stands where the place stood unseated, #222 run 9)
 - scene_package.written_scene: the backdrop packaged when seated -> the flat's block is packaged beside its front door
 - area.joined_stage: the backdrop laid on the join's stage -> the backdrop block across the flat's way in walls it off
+- area.join: `reveal` unread -> the flat set back in its reveal is seated with its leaf on the stairwell's doorway
 """
 import json
 import math
@@ -105,11 +108,12 @@ def stairwell(folder, joined):
     return folder
 
 
-def flat(folder, joined_back, wide, backdrop, block, edge=False):
+def flat(folder, joined_back, wide, backdrop, block, edge=False, reveal=0.0):
     """A room 4 x 4 m on its own floor at 0, its front door's leaf `wide` metres (marked to open) on its north edge,
     and its concept's `block` (low corner, size): beyond that door beside the way in, where the stairwell is seated,
     or across the way in; listed as its backdrop (a neighbour place stands for it) when `backdrop`. At the room's
-    `edge`, its room's walls end 1.5 cm short of the leaf's middle and its join reads the leaf's inward itself."""
+    `edge`, its room's walls end 1.5 cm short of the leaf's middle and its join reads the leaf's inward itself; its leaf
+    joined `reveal` metres in from the reveal's mouth."""
     folder = started(folder, "flat")
     stage, place = place_build.opened(folder)
     box(stage, place, "floor", (4.0, 0.2, 4.1), (-2.0, -0.2, -4.0), "structure")
@@ -124,7 +128,7 @@ def flat(folder, joined_back, wide, backdrop, block, edge=False):
         place_build.backdrop(folder, "block")
     if joined_back:
         place_build.batch(folder, [{"step": "join", "doorway": "front_door", "to": "stairwell",
-                                    "inward": None if edge else [0.0, -1.0]}])
+                                    "inward": None if edge else [0.0, -1.0], "reveal": reveal}])
         if edge:
             assert place_build.record_of(folder)["joins"]["front_door"]["inward"] == [0.0, 0.0, -1.0], \
                 place_build.record_of(folder)["joins"]
@@ -133,13 +137,15 @@ def flat(folder, joined_back, wide, backdrop, block, edge=False):
 
 BLOCK = ((1.0, -0.5, 0.2), (3.0, 3.5, 4.0))  # the flat's concept block (low corner, size): in the core, off the way
 ACROSS = ((-2.0, 0.0, -1.3), (4.0, 2.5, 0.3))  # the flat's concept block across its way in, 1 m in from its door
-LANDING = ((-0.5, -0.2, 0.05), (1.0, 0.2, 1.4))  # a slab of the flat's, flush with its floor, on the core's landing
+LANDING = ((-0.5, -0.2, 0.05), (1.0, 0.2, 1.4))
+REVEAL = 0.3  # metres the flat's leaf stands back in its reveal (its join at the reveal's mouth)  # a slab of the flat's, flush with its floor, on the core's landing
 
 
 ROWS = [  # (case, the core's joined storeys, the stairwell's flat door sill on the plans, the flat joins back, its
     # leaf's width, metres the town's plan holds the flat apart, the place given to stand, the flat's block its
     # backdrop and where it stands, the area's outside, told)
     ("they meet", [1], 3.0, True, 0.96, 0.0, None, True, "town", None),
+    ("the flat's leaf stands back in its reveal", [1], 3.0, True, 0.96, 0.0, None, True, "town", "reveal"),
     ("the flat's door stands at its room's edge", [1], 3.0, True, 0.96, 0.0, None, True, "town", None),
     ("the flat's backdrop stands across its way in", [1], 3.0, True, 0.96, 0.0, None, True, "town", None),
     ("the flat stands as laid", [1], 3.0, True, 0.96, 0.0, "flat", True, "town", "stands"),
@@ -166,7 +172,8 @@ def test_places_of_an_area_meet_at_their_doors(tmp_path, case, joined, sill, joi
     from score.stages.place_build import scene_package
     block = ACROSS if "across its way in" in case else LANDING if "landing" in case else BLOCK
     folders = {"stairwell": stairwell(tmp_path / "stairwell", joined),
-               "flat": flat(tmp_path / "flat", joined_back, wide, backdrop, block, edge="room's edge" in case)}
+               "flat": flat(tmp_path / "flat", joined_back, wide, backdrop, block, edge="room's edge" in case,
+                            reveal=REVEAL if told == "reveal" else 0.0)}
     if told == "holder":  # the outside drawn at 0.5, the flat at 2 by a 100 W bulb
         moon = {"elevation": 38.0, "heading": 112.0, "strength": 0.04, "colour": [0.5, 0.6, 1.0]}
         place_build.night(folders["stairwell"], [0.01, 0.02, 0.04], [0.0, 0.0, 0.01], 0.5, moon)
@@ -191,7 +198,7 @@ def test_places_of_an_area_meet_at_their_doors(tmp_path, case, joined, sill, joi
         seats = {name: np.asarray(record["seats"][name]["matrix"]).reshape(4, 4) for name in folders}
         assert np.allclose(seats["flat"][:3, :3], np.eye(3)) and abs(seats["flat"][3, 1] - 3.0) < 1e-6, seats
         assert abs(seats["stairwell"][3, 1]) < 1e-6 and record["faults"] == [], (seats, record["faults"])
-    elif told is None:
+    elif told in (None, "reveal"):
         assert record["faults"] == [], record["faults"]
         seat = np.asarray(record["seats"]["flat"]["matrix"]).reshape(4, 4)
         door = place_build.record_of(folders["stairwell"])["doorways"]["core_door1"]
@@ -201,7 +208,11 @@ def test_places_of_an_area_meet_at_their_doors(tmp_path, case, joined, sill, joi
         assert abs(seat[3, 1] - 3.0) < 1e-6, seat
         assert np.allclose(seat[:3, :3].T @ [0.0, 0.0, -1.0], [0.0, 0.0, 1.0], atol=1e-6), seat
         assert record["joins"][0]["walked"] > 1.5, record["joins"]
-        assert np.allclose(seat[:3, :3].T @ [0.0, 0.0, -0.025] + seat[3, :3], door["middle"], atol=0.03), seat
+        back = REVEAL if told == "reveal" else 0.0  # the leaf's middle that far in past the doorway (+z in the town)
+        assert np.allclose(seat[:3, :3].T @ [0.0, 0.0, -0.025] + seat[3, :3], door["middle"] + [0.0, 0.0, back],
+                           atol=0.03), seat
+        if told == "reveal":
+            return
         scene = scene_package.write(folders["flat"], tmp_path / "flat_package")
         [leaf] = [copy for copy in scene["instances"] if copy["name"] == "front_door"]
         assert scene["seat"] == record["seats"]["flat"]["matrix"], scene.get("seat")  # what lays its film path
