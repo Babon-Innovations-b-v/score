@@ -39,6 +39,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against over a tile seam: ready.floor_under reading only straight under the piece's middle -> the lamp started 2 mm
   onto a tile's chamfer (no face there looks up) reads the ground's 0 under the 0.2 m tiles and hangs 0.3 m up, not
   0.5 m (#243: the street's shutters read the road under their pavement)
+- on a ground called floor: relation.on_pose's lift over the target's top left out -> the cup starts at the 1 m
+  slab's middle, and its target's name read as `floor` (any ground under it) it rests on the slab's underside, inside
+  it (the capsule's console on its cabin floor sank 12 cm to the joists, 2026-11-30)
 - on what moved: ready.Kept not told of the stage's changes (its ObjectsChanged listener left out, or a change under
   an object not letting that object go) -> the batch's kept solid of the box still stands where it was put, 2 m up,
   so the cup placed on it after `on` moved it down onto the slab is laid at 2.2 m, not 1.2 m (a kept Place, 2026-11-30)
@@ -164,6 +167,11 @@ def near(value, wanted, within=0.03):
 def on_top(folder, answers):
     low, high, marks = laid(folder, "cup")
     return near(low[1], 1.0) and near((low[0] + high[0]) / 2, 0.0) and marks["score:relation"] == "on slab"
+
+
+def on_ground_floor(folder, answers):
+    low, high, marks = laid(folder, "cup")
+    return near(low[1], 1.0) and near((low[0] + high[0]) / 2, 3.0) and marks["score:relation"] == "on floor"
 
 
 def on_row(folder, answers):
@@ -320,6 +328,9 @@ CASES = {
                        place("cup", "cup", "on", "box")], on_moved),
     "put marked": ([], put_marked),
     "a plan row target": ([place("cup", "cup", "on", "table_row")], on_row),
+    "on a ground called floor": ([{"step": "put", "name": "floor", "address": "kit/slab", "at": [3.0, 0.0, -3.0],
+                                   "ground": True},
+                                  place("cup", "cup", "on", "floor", spot=[3.0, -3.0])], on_ground_floor),
     "against over a ledge": ([{"step": "put", "name": "ledge_wall", "address": "kit/ledge_wall", "at": [3.1, 0, -4.0]},
                               place("lamp", "bulkhead_lamp", "against", "ledge_wall", side="W", spot=[2.7, -4.0],
                                     height=2.2)], over_the_ledge),

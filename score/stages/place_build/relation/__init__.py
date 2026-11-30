@@ -47,6 +47,7 @@ ALONG_EACH = ("on", "hung", "against", "floor")  # how each copy of an `along` i
 RELATION = "score:relation"  # "<relation> <target>" on a piece placed by relation, "put" on one laid by hand
 PLAN_ROW = "score:plan_row"  # the plan or inventory row a piece was placed for
 START_OFF = 0.5  # metres a piece set against a target starts clear of its side, before it slides on to touch it
+START_OVER = 0.02  # metres over its target's top a piece set `on` it starts, before it comes down to rest
 FIT = 0.05  # metres a doorway's leaf may be wider or taller than its opening, or leave of it open across
 
 
@@ -219,7 +220,12 @@ def on_pose(stage, place_name, name, found, spot, side, height, level):
     from score.review import holders
     from score.stages.place_build import ready
     target = found["object"]
-    moved_to(stage, place_name, name, target_spot(stage, place_name, target, spot))
+    at, turn, scale = moved_to(stage, place_name, name, target_spot(stage, place_name, target, spot))
+    # started over the target's top, so it comes down onto it, never from inside it (a ground called `floor` is read
+    # as any floor under the piece, with no level to lift it to: the capsule's console sank to its deck's joists)
+    low, _ = world_box(stage, place_name, name)
+    lift = float(world_box(stage, place_name, target)[1][1]) + START_OVER - float(low[1])
+    place_build.posed(stage.GetPrimAtPath(f"/{place_name}/Objects/{name}"), [at[0], at[1] + lift, at[2]], turn, scale)
     answer = ready.placed_on(stage, place_name, name, target, level)
     low, high = world_box(stage, place_name, name)
     under_low, under_high = world_box(stage, place_name, target)
