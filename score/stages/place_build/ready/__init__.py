@@ -245,12 +245,15 @@ def within_memory(needed, what):
 # --- the scene as solids ----------------------------------------------------------------------------------------
 
 def fans(counts, indices):
-    """A mesh's faces (`counts` corners each, `indices` in a row) as triangles fanned from each face's first corner."""
-    triangles, at = [], 0
-    for count in counts:
-        triangles += [(indices[at], indices[at + corner], indices[at + corner + 1]) for corner in range(1, count - 1)]
-        at += count
-    return np.asarray(triangles, dtype=np.int64).reshape(-1, 3)
+    """A mesh's faces (`counts` corners each, `indices` in a row) as triangles fanned from each face's first corner,
+    in face order (worked out in arrays: a corner at a time took 12 of a 21 s Place over the street's 102 objects)."""
+    counts = np.asarray(counts, dtype=np.int64)
+    indices = np.asarray(indices, dtype=np.int64)
+    fanned = np.maximum(counts - 2, 0)  # triangles each face fans into
+    face = np.repeat(np.arange(len(counts)), fanned)
+    first = (np.cumsum(counts) - counts)[face]  # each triangle's face's first corner, in `indices`
+    corner = np.arange(int(fanned.sum())) - np.repeat(np.cumsum(fanned) - fanned, fanned) + 1
+    return np.stack([indices[first], indices[first + corner], indices[first + corner + 1]], axis=1).reshape(-1, 3)
 
 
 def gprim_triangles(prim):
