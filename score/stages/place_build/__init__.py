@@ -1489,15 +1489,17 @@ PIPE_ROLES = ("prop", "fixed", "mount")  # what a pipe run may be: a loose cord,
 
 
 def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fixed", support=None, looks=None,
-         ground=False):
+         ground=False, ends=None):
     """A long thin run (pipe_run.py: its `spec`'s path, profile, sag, fittings and brackets) laid as Objects/<name>
     of `role` (PIPE_ROLES; a mount with its `support`, wall:<object>), or with `ground` walked on (a cable ramp), its
     file written once under the place's assets by its spec and the algorithm's code; each of its parts then wears its
     look from `looks` ({part: surface address, `palette/<variant>` too, or {address, colour} for a recipe in a
     palette colour, as `kit` takes}), refused when a part has none or its look is refused (the run then laid not at
-    all); a flexible run with no sag and no wall draped over what is under it (pipe_run.draped). Its answer
-    names its parts, its centreline's length and its `hang` spots in the scene's frame (where a string's lanterns
-    are laid)."""
+    all); a flexible run with no sag and no wall draped over what is under it (pipe_run.draped). Given `ends`
+    [first, last] (laid objects), it is placed between them (#243: by relation, never raw coordinates): each end of
+    its centreline must lie within ready.TOLERANCE of its object's surface, else it is refused and laid not at all;
+    it is marked `score:relation` "between <first> <last>". Its answer names its parts, its centreline's length and
+    its `hang` spots in the scene's frame (where a string's lanterns are laid)."""
     if role not in PIPE_ROLES and not ground:
         raise Refused(f"a pipe run is a {', '.join(PIPE_ROLES)}, not {role}")
     import hashlib
@@ -1523,7 +1525,11 @@ def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fix
     marked(prim, None if ground else role, None if ground else support)
     frame = UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
     spots = [[round(value, 4) for value in frame.Transform(Gf.Vec3d(*spot))] for spot in made["spots"]]
+    if ends:
+        prim.CreateAttribute("score:relation", Sdf.ValueTypeNames.String).Set("between " + " ".join(ends))
     saved(stage)
+    if ends:
+        between_ends(folder, name, spec, frame, ends)
     try:
         for part in made["parts"]:
             look = looks[part]
@@ -1536,6 +1542,23 @@ def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fix
         raise Refused(f"{name}: {why}; laid nothing") from why
     return {"name": name, "address": PIPE, "usd": relative, "parts": made["parts"], "length": made["length"],
             **({"spots": spots} if spots else {})}
+
+
+def between_ends(folder, name, spec, frame, ends):
+    """Refused (the run taken out again) unless each end of the run's centreline lies within ready.TOLERANCE of the
+    surface of its object in `ends` [first, last]."""
+    from score.stages.place_build import ready
+    stage, place = opened(folder)
+    laid = ready.Place(stage, place)
+    for end, target in zip((spec["path"][0], spec["path"][-1]), ends):
+        mesh = laid.meshes.get(target)
+        spot = [float(value) for value in frame.Transform(Gf.Vec3d(*end))]
+        gap = None if mesh is None else ready.nearest_to_surface(mesh, [spot])
+        if gap is None or gap > ready.TOLERANCE:
+            remove(folder, name)
+            raise Refused(f"{name}'s end at {[round(value, 2) for value in spot]} " + (
+                f"lies {gap * 100:.0f} cm off {target}" if gap is not None else f"meets no laid object {target}")
+                + ": it does not run between its ends")
 
 
 def draped_spec(folder, name, spec, at, turn):

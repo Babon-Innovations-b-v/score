@@ -26,6 +26,8 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
   is refused ("lies in no straight line"; the pad's streaks round its silo, 2026-11-30)
 - against over a band: ready.floor_under reading a band mounted on the wall (support wall:<wall>, a cornice) as the
   floor -> the lamp hangs its height over the band's top, not the ground's (the square's shop sign, 2026-11-30)
+- a pipe between its ends: place_build.pipe's `ends` unread (no score:relation written) -> the cord from the slab to
+  the wall reads as set by hand; place_build.between_ends left out -> the cord ending 0.3 m short of the slab is laid
 - hung under a slope: relation.hung_pose setting the piece's top at the target's lowest underside over its whole
   width -> the hook lamp's knob hangs short of a sloping ceiling (the square's lanterns along a string, 2026-11-30)
 """
@@ -82,6 +84,13 @@ def library(root, files):
         target.mkdir(parents=True)
         (target / "piece.usda").write_text(text)
         (target / "piece.json").write_text("{}")
+    folder = root / "entries" / "surface" / "rope" / "1"  # a pipe run's look
+    folder.mkdir(parents=True)
+    folder.joinpath("entry.json").write_text(json.dumps({
+        "schema": "score-lib-entry/1", "address": "surface/rope@1", "kind": "surface", "id": "rope", "version": 1,
+        "files": {"surface.json": {"role": "record"}}, "provenance": {}}))
+    (files / "surface/rope@1").mkdir(parents=True)
+    (files / "surface/rope@1" / "surface.json").write_text(json.dumps({"settings": {"roughness": 0.7}}))
 
 
 def scene(tmp_path, monkeypatch):
@@ -214,6 +223,18 @@ def put_marked(folder, answers):
     return laid(folder, "slab")[2]["score:relation"] == "put"
 
 
+def cord(start, ends):
+    """A sagging cord from `start` to the wall's west face at (3.0, 0.5, 0), its ends named."""
+    return {"step": "pipe", "name": "cord", "spec": {"profile": "cord", "radius": 0.005, "sag": 0.1,
+                                                     "path": [start, [2.995, 0.5, 0.0]]},
+            "role": "mount", "support": "wall:wall", "looks": {"cable": {"address": "surface/rope", "colour": "#5f6066"}}, "ends": ends}
+
+
+def between_slab_and_wall(folder, answers):
+    low, high, marks = laid(folder, "cord")
+    return near(low[0], 1.0) and near(high[0], 3.0) and marks["score:relation"] == "between slab wall"
+
+
 def refused(name, words):
     def told(folder, answers):
         return laid(folder, name) is None and words in answers[-1].get("refused", "")
@@ -246,6 +267,8 @@ CASES = {
                               "at": [2.0, 1.0, 0.0], "role": "structure", "support": "wall:wall"},
                              place("lamp", "bulkhead_lamp", "against", "wall", side="W", spot=[2.8, 0.0],
                                    height=0.5)], over_the_band),
+    "a pipe between its ends": ([cord([1.005, 0.5, 0.0], ["slab", "wall"])], between_slab_and_wall),
+    "a pipe off its end": ([cord([1.3, 0.5, 0.0], ["slab", "wall"])], refused("cord", "off slab")),
     "hung under a slope": ([{"step": "put", "name": "slope", "address": "kit/ceiling", "at": [-3, 3, 3],
                              "turn": [0, 0, 20]},
                             place("lamp", "hook_lamp", "hung", "slope", spot=[-3.0, 3.0])], hung_by_its_hook),

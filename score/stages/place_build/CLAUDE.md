@@ -175,7 +175,8 @@ one command at a time and reads `compare.png` and the measures to choose the nex
   (pipes, cables, hoses, straps, rails, trays, railings, bunting) from the library, never a picture's model of a pipe;
   one section all along (never a sausage), every piece closed, each part its look from `looks` (refused when one has
   none). Its spec is pipe_run's docstring; its answer gives the run's `hang` spots, where a string's lanterns are
-  `put`. Cached by spec and code under `assets/algorithm/pipe_run/`.
+  `put`. `ends` [first, last] places it between two laid objects (#243): each end of its centreline on its object's
+  surface, else refused; marked `score:relation` "between <first> <last>", so suite 1 reads it as placed by relation. Cached by spec and code under `assets/algorithm/pipe_run/`.
 - **A night** (`night`, batch only): no sky picture; the night's physics (score/stages/light/night.py worked out for
   the place: the moonlit and city-lit air, the moon) passed in as the Environment's light, background and exposure
   and a moon light; its `sky` names what of the night is drawn, each a library surface (refused for another kind or
