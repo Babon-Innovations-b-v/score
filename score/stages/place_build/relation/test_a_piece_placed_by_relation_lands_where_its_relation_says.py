@@ -24,6 +24,8 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against by its spot: relation.against_pose sliding a piece set at a spot with no side named along the guessed
   side's way (the wall's west, toward the plan's middle) instead of to the nearest face -> the lamp east of the wall
   is refused ("lies in no straight line"; the pad's streaks round its silo, 2026-11-30)
+- against over a band: ready.floor_under reading a band mounted on the wall (support wall:<wall>, a cornice) as the
+  floor -> the lamp hangs its height over the band's top, not the ground's (the square's shop sign, 2026-11-30)
 """
 import json
 
@@ -36,7 +38,8 @@ from score.stages import place_build
 
 SIZES = {"ground": (10.0, 0.1, 10.0), "slab": (2.0, 1.0, 2.0), "cup": (0.2, 0.2, 0.2), "wall": (0.2, 3.0, 4.0),
          "lamp": (0.3, 0.3, 0.3), "ceiling": (2.0, 0.2, 2.0), "leaf": (0.9, 2.0, 0.05), "wide_leaf": (1.5, 2.0, 0.05),
-         "post": (0.4, 1.0, 0.4), "bulkhead_lamp": (0.3, 0.3, 0.3)}
+         "post": (0.4, 1.0, 0.4), "bulkhead_lamp": (0.3, 0.3, 0.3),
+         "band_frame": (2.0, 0.2, 2.0)}
 # A bin: a 2 x 1 x 2 m box open at its top, its bottom 0.05 m thick (each [x0, y0, z0, x1, y1, z1] of its frame).
 BIN = [[-1, 0, -1, 1, 0.05, 1], [-1, 0, -1, -0.95, 1, 1], [0.95, 0, -1, 1, 1, 1], [-1, 0, -1, 1, 1, -0.95],
        [-1, 0, 0.95, 1, 1, 1]]
@@ -157,6 +160,11 @@ def east_of_wall(folder, answers):
     return near(low[0], 3.2) and near((low[2] + high[2]) / 2, 0.0) and marks["score:relation"] == "against wall"
 
 
+def over_the_band(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(high[0], 3.0) and near(low[1], 0.5) and marks["score:relation"] == "against wall"
+
+
 def turned_from_wall(folder, answers):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     turn = place_build.pose_of(stage.GetPrimAtPath("/yard/Objects/lamp"))[1]
@@ -222,6 +230,10 @@ CASES = {
     "against over a ledge": ([{"step": "put", "name": "ledge_wall", "address": "kit/ledge_wall", "at": [3.1, 0, -4.0]},
                               place("lamp", "bulkhead_lamp", "against", "ledge_wall", side="W", spot=[2.7, -4.0],
                                     height=2.2)], over_the_ledge),
+    "against over a band": ([{"step": "put", "name": "band", "address": "kit/band_frame",
+                              "at": [2.0, 1.0, 0.0], "role": "structure", "support": "wall:wall"},
+                             place("lamp", "bulkhead_lamp", "against", "wall", side="W", spot=[2.8, 0.0],
+                                   height=0.5)], over_the_band),
 }
 
 

@@ -2297,12 +2297,15 @@ def placed_on(stage, place, name, support, level=None, height=None, upright=Fals
 
 def floor_under(laid, name, wall):
     """The height of the floor under the object's middle (the ground, a shell's, a connector's or a structure's deck,
-    the wall it is mounted on left out), else 0."""
+    the wall it is mounted on and what is mounted on that wall left out: a cornice band or a sill ledge is no floor),
+    else 0."""
     mesh = laid.meshes[name]
     middle = mesh.bounds.mean(axis=0)
     floor_gap, _ = gaps_down(laid, name, mesh.bounds[0][None] * [0, 1, 0] + [middle[0], 0, middle[2]],
                              only=[other for other in laid.with_role("ground", "shell", "connector", "structure")
-                                   if other not in (wall, name)])  # a blocks-built deck is a structure (#154:
+                                   if other not in (wall, name)
+                                   and text_of(laid.prims[other], "score:support") != f"wall:{wall}"])
+    # a blocks-built deck is a structure (#154:
     # airlock@2's 0.42 m); never the piece's own faces (a lamp the library calls a structure read its own top as floor)
     return mesh.bounds[0][1] - float(floor_gap[0]) if np.isfinite(floor_gap[0]) else 0.0
 
