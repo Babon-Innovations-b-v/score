@@ -76,6 +76,8 @@ dressing the plan names left bare; null when no plan was taken in). The place is
 import ast
 import collections.abc
 import contextlib
+import ctypes
+import ctypes.util
 import gc
 import json
 import os
@@ -173,7 +175,8 @@ FACES_AT_ONCE = 2_000_000  # faces one ray structure is built over at most, a la
 # one structure past 20 GB)
 RAYS = 32  # rays the exact intersector casts at once (each holds every face its box meets: 30 000 in the hangar)
 PAST = 1e-3  # metres past a ray's last kept hit embree is asked again whether it meets anything more
-NEAR = 0.15  # how far past a loose object's box its statics reach in the settle (metres)
+NEAR = 0.15  # how far past a loose object's hull its statics reach in the settle (metres)
+HULL_CHUNK = 100_000  # triangles weighed against a hull's planes at once (about 40 MB with 16 planes)
 ROLES = ("ground", "shell", "connector", "door", "structure", "fixed", "mount", "character", "light", "prop",
          "scenery")
 UNSOLID = ("character", "light")  # roles that are no solid of their own (a person is posed apart: people.py)
@@ -234,10 +237,22 @@ def in_use():
 
 
 def told(stage, done=None, total=None):
-    """One progress line on stderr: the check's stage, the objects it has done of `total`, the memory it holds, so a
-    long check is never silent (2099's square, 2026-11-29: two hours with no word of where it stood)."""
+    """One progress line on stderr: the check's stage, the objects it has done of `total`, the memory it holds and the
+    time, so a long check is never silent and its stages' times read from its log (2099's square, 2026-11-29: two hours with no word of where it stood)."""
     count = "" if done is None else f" {done}/{total} objects" if total is not None else f" {done} objects"
-    print(f"check: {stage}{count}, rss {in_use() / 2 ** 30:.1f} GB", file=sys.stderr, flush=True)
+    print(f"check: {stage}{count}, rss {in_use() / 2 ** 30:.1f} GB, {time.strftime('%H:%M:%S')}", file=sys.stderr,
+          flush=True)
+
+
+LIBC = ctypes.CDLL(ctypes.util.find_library("c"))
+
+
+def trimmed():
+    """The heap's freed pages handed back to the system (glibc's malloc_trim; none where the C library lacks it), so
+    the resident set `in_use` reads is what is held, not what was freed (2099's square, 2026-11-30: 16 GB read at the
+    settle after the people's and looks' caches were let go)."""
+    if hasattr(LIBC, "malloc_trim"):
+        LIBC.malloc_trim(0)
 
 
 def within_memory(needed, what):
@@ -743,16 +758,18 @@ class Place:
         self.held = in_use() if self.kept is None else self.kept.base + self.kept.bytes  # what the solids hold:
         # the measures' caches past it are let go at CACHE_ROOM (kept ones' caches too, grown over earlier steps)
 
-    def forget(self):
+    def forget(self, whole=False):
         """Lets go of what the measures worked out and kept (each mesh's trimesh cache, the face boxes), all worked
-        out again when asked, once they hold CACHE_ROOM past the solids."""
-        if in_use() <= self.held + CACHE_ROOM:
+        out again when asked, once they hold CACHE_ROOM past the solids (`whole`: whatever they hold, before a phase
+        that needs the room, the settle), the freed heap handed back (`trimmed`)."""
+        if not whole and in_use() <= self.held + CACHE_ROOM:
             return
         for mesh in self.meshes.values() if self.kept is None else self.meshes.held():
             if mesh is not None:
                 mesh._cache.clear()
         self.face_boxes, self.boxes_held = {}, 0
         gc.collect()
+        trimmed()
         self.held = min(self.held, in_use()) if self.kept is None else in_use()  # kept: every cache just let go
         if self.kept is not None:
             self.kept.base = self.held - self.kept.bytes
@@ -2130,21 +2147,41 @@ def held_by(laid, name):
     return held
 
 
-def statics_near(laid, name, colliders):
-    """The triangles near a loose object that its settle model holds still: every other object's whose box meets its
-    own grown by NEAR, an adopted object's (`colliders`, #155) as its own MuJoCo physics collides, the object and what
-    it holds left out."""
+def statics_near(laid, name, colliders, hull):
+    """The triangles near a loose object that its settle model holds still: every other object's within NEAR of its
+    `hull` (the points MuJoCo collides it by, `near_hull`), an adopted object's (`colliders`, #155) as its own MuJoCo
+    physics collides, the object and what it holds left out. Only faces near the body: a face in its box but past
+    NEAR of its hull is none it rests on or meets as it settles (2099's square, 2026-11-30: palm_q2's box met two
+    flags' 959,000 faces, its hull 25,569, a model of 15 GB)."""
     low, high = colliders.get(name, laid.meshes[name]).bounds
     low, high = low - NEAR, high + NEAR
     left_out = {laid.number[other] for other in [name, *held_by(laid, name)]}
-    found = [laid.triangles_in(low, high, without=left_out | {laid.number[other] for other in colliders})[0]]
+    found = [near_hull(triangles, hull) for triangles, _ in
+             laid.parts_in(low, high, without=left_out | {laid.number[other] for other in colliders})]
     for other, collider in colliders.items():
         if laid.number[other] in left_out:
             continue
         triangles = collider.triangles
         meets = np.all(triangles.max(axis=1) >= low, axis=1) & np.all(triangles.min(axis=1) <= high, axis=1)
-        found.append(triangles[meets])
-    return np.concatenate(found)
+        found.append(near_hull(triangles[meets], hull))
+    return np.concatenate(found) if found else np.zeros((0, 3, 3))
+
+
+def near_hull(triangles, hull):
+    """The triangles (n, 3, 3) not wholly past NEAR of the convex hull of the points `hull` along one of its faces'
+    normals (each plane at the hull's own farthest point along it, so a flat hull's turned normals hold too): every
+    face within NEAR of the hull is kept, HULL_CHUNK at a time."""
+    normals = trimesh.convex.convex_hull(hull).face_normals
+    limits = (hull @ normals.T).max(axis=0) + NEAR
+    kept = []
+    for start in range(0, len(triangles), HULL_CHUNK):
+        part = triangles[start:start + HULL_CHUNK]
+        past = np.zeros(len(part), bool)
+        for first in range(0, len(normals), 16):
+            along = np.einsum("tcj,fj->tcf", part, normals[first:first + 16])
+            past |= np.any(np.all(along > limits[first:first + 16], axis=1), axis=1)
+        kept.append(part[~past])
+    return np.concatenate(kept) if kept else np.zeros((0, 3, 3))
 
 
 @contextlib.contextmanager
@@ -2226,7 +2263,7 @@ def settle_faults(laid, folder):
     arrays, colliders = {"names": np.array(loose)}, settle_colliders(laid)
     for name in loose:
         vertices = np.asarray(colliders.get(name, laid.meshes[name]).convex_hull.vertices)
-        arrays[f"hull_{name}"], arrays[f"statics_{name}"] = vertices, statics_near(laid, name, colliders)
+        arrays[f"hull_{name}"], arrays[f"statics_{name}"] = vertices, statics_near(laid, name, colliders, vertices)
         arrays[f"mass_{name}"] = np.array(settle_mass(laid, name))
     workers = settle_workers({name: len(arrays[f"statics_{name}"]) for name in loose},
                              sum(array.nbytes for array in arrays.values()))
@@ -2455,6 +2492,7 @@ def check(folder, settle=True, neighbours=None, laid=None):
     told("objects", len(laid.names), len(laid.names))
     for name in laid.people:
         faults = person_faults(laid, name)
+        laid.forget()  # 2099's square's 1,764 people grew the caches 5.4 GB past the solids, never let go
         if faults:
             found.setdefault(name, []).extend(faults)
     told("people", len(laid.people))
@@ -2474,6 +2512,7 @@ def check(folder, settle=True, neighbours=None, laid=None):
     laid.forget()
     gaps, seeing = open_faults(laid, record.get("kind") == "outside", record.get("joins"), lent)
     told("looks")
+    laid.forget(whole=True)  # the settle's models get the room the measures' caches held
     settled, engine = settle_faults(laid, folder) if settle else ({}, "not asked")
     told("settle", len(settled))
     for name, faults in settled.items():

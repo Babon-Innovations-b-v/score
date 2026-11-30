@@ -21,7 +21,9 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   neighbours both sides are judged.
 - **The ground is read near the place** (`near_ground`, GROUND_REACH), so a terrain to the horizon fits the check.
 - **A query reaches only what lies near it** (`Place.triangles_in`, `ray_box`): never one ray structure of the whole
-  scene; only props are free bodies in the settle. A sky dome laid as an object (`score:kind` light) is no solid.
+  scene; only props are free bodies in the settle, each held against only the faces within NEAR of its hull
+  (`near_hull`), never every face its box meets (2099's square: a palm's box met two flags' 959,000 faces, a 15 GB
+  model; its hull 25,569). A sky dome laid as an object (`score:kind` light) is no solid.
 - **Every ray goes through `cast`**: embree drops a ray whose first face lies along it, so `cast` casts again with
   trimesh's exact ray_triangle past its last kept hit; ray_triangle alone is the fallback, never the pass (too slow).
 - **Far scenery is no physics prop**: a solid wholly past GROUND_REACH of every walker's reach (the place's plan's
@@ -44,7 +46,8 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   walkers' floor and the settle refused past MEMORY (`within_memory`, naming what stretches it), nearest-surface
   measures at most PAIRS point and face pairs at once (`nearest_to_surface`, `surface_gaps`; never trimesh's
   closest_point over a whole set), rays CAST_AT_ONCE a batch against the faces its box meets, ray structures over
-  COLLECTED faces freed at once, first-hit looks through `Place.nearest`. The check prints one progress line a stage
+  COLLECTED faces freed at once, first-hit looks through `Place.nearest`; the measures' caches let go and the freed
+  heap handed back (`forget`, `trimmed`) through the people and wholly before the settle, so `in_use` reads what is held. The check prints one progress line a stage
   to stderr (`told`). A new phase that grows with the scene gets its estimate there; never loosen a measure to fit.
 - **A batch keeps its solids** (`Kept`, 2099's street 2026-11-30: a `place` step spent 7-11 s making every object's
   solid again): while place_build.HELD holds the stage, each Place takes every object's role and mesh from the one

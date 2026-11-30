@@ -218,7 +218,11 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.settle_colliders: mujoco_chosen left out (the default variant read) -> the adopted bench collides by its
   triangles, so the block over its gap has nothing under it in its statics (#155)
 - ready.collider_of: the `convexHull` approximation unread (every collider its triangles) -> the same
-- ready.statics_near: the adopted objects' colliders unread (their drawn triangles taken) -> the same
+- ready.statics_near: the adopted objects' colliders unread (their drawn triangles taken) -> the same; every face
+  in its box taken (near_hull left out) -> the post half a metre off the aslant stick's hull is in its statics (2099's
+  square: palm_q2's box met two flags' 959,000 faces, a settle model of 15 GB)
+- ready.check: the caches let go only past CACHE_ROOM before the settle (`forget(whole=True)` left out) -> the
+  measures' caches are held into the settle (2099's square held 16 GB at its start)
 - ready.solid_of: its walk without Usd.TraverseInstanceProxies() -> the adopted desk whose top stands under an
   instanceable prim (a SimReady model's) reads no solid, and `on` refuses "no support" (#155)
 """
@@ -786,12 +790,31 @@ def adopted_settle_colliders():
     box(stage, "p", "block", (0.1, 0.1, 0.1), (-0.05, 0.5, -0.05))
     laid = ready.Place(stage, "p")
     colliders = ready.settle_colliders(laid)
-    statics = ready.statics_near(laid, "block", colliders)
+    statics = ready.statics_near(laid, "block", colliders, laid.meshes["block"].convex_hull.vertices)
     under = trimesh.Trimesh(statics.reshape(-1, 3), np.arange(len(statics) * 3).reshape(-1, 3), process=False)
     held = under.ray.intersects_any([[0.0, 0.55, 0.0]], [[0.0, -1.0, 0.0]])
     drawn = laid.meshes["bench"].ray.intersects_any([[0.0, 0.55, 0.0]], [[0.0, -1.0, 0.0]])
     assert list(colliders) == ["bench"] and held[0] and not drawn[0], (list(colliders), held, drawn)
     assert laid.prims["bench"].GetVariantSets().GetVariantSelection("MuJoCo") == "Disabled"
+
+
+def settle_statics_near_body():
+    """A stick laid aslant (1.4 m, turned 45 degrees) on a floor, a post standing in its box half a metre off its
+    hull: the settle holds the floor under the stick still, never the post's faces, which its box alone would take
+    (2099's square: palm_q2's box met two flags' 959,000 faces, a model of 15 GB)."""
+    stage = Usd.Stage.CreateInMemory()
+    stick = box(stage, "p", "stick", (1.4, 0.05, 0.05), (-0.2, 0.475, -0.025))
+    UsdGeom.Xformable(stick).GetOrderedXformOps()[1].Set(Gf.Vec3f(0, 0, 45))
+    for name, size, low in (("floor", (3.0, 0.1, 3.0), (-1.5, -0.1, -1.5)), ("post", (0.1, 0.1, 0.1),
+                                                                              (0.8, 0.05, -0.05))):
+        box(stage, "p", name, size, low, kind="algorithm").CreateAttribute(
+            "score:role", Sdf.ValueTypeNames.String).Set("structure")
+    laid = ready.Place(stage, "p")
+    statics = ready.statics_near(laid, "stick", {}, laid.meshes["stick"].convex_hull.vertices)
+    post, floor = laid.meshes["post"].bounds, laid.meshes["floor"].bounds
+    inside = lambda bounds: np.all((statics.min(axis=1) >= bounds[0] - 1e-9)  # noqa: E731
+                                   & (statics.max(axis=1) <= bounds[1] + 1e-9), axis=1)
+    assert inside(floor).any() and not inside(post).any(), (inside(floor).sum(), inside(post).sum())
 
 
 def seated_key():
@@ -1143,7 +1166,14 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     unbounded = []  # no measure weighs points against a surface by trimesh's closest_point (every pair at once)
     monkeypatch.setattr(trimesh.proximity, "closest_point", lambda *given, **named: unbounded.append(1) or
                         held_point(*given, **named))
+    settling = ready.settle_faults  # the settle starts with the measures' caches let go
+    at_settle = []
+    monkeypatch.setattr(ready, "settle_faults", lambda laid, *given: at_settle.append(
+        bool(laid.face_boxes) or any(mesh._cache.cache for mesh in laid.meshes.values() if mesh is not None))
+        or settling(laid, *given))
     summary = ready.check(folder)
+    monkeypatch.setattr(ready, "settle_faults", settling)
+    assert at_settle == [False], f"the measures' caches held into the settle: {at_settle}"
     monkeypatch.setattr(trimesh.proximity, "closest_point", held_point)
     assert not unbounded, f"{len(unbounded)} searches held every point and face pair at once"
     found = json.loads(pathlib.Path(summary["file"]).read_text())["objects"]
@@ -1277,6 +1307,7 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     assert ready.memory_budget(tmp_path / "none", tmp_path / "fs") == ready.MEMORY_FLOOR
     adopted_settle_mass()
     adopted_settle_colliders()
+    settle_statics_near_body()
     instanced_solid()
     if summary["settle"].startswith("not run"):
         print("skipped: the MuJoCo settle (" + summary["settle"] + ")")
