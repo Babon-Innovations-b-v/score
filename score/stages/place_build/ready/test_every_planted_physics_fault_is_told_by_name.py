@@ -88,6 +88,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   middle inside the wall (#238: 2099's street read 11 wall mounts flush on their wall inside it)
 - ready.penetration_faults: middle_inside asked of every other (not only those its surface lies in) -> the plate's
   middle reads inside the key
+- ready.mounted_pair: only the mount's own side asked (its wall) -> the window reads 2 cm inside the box mounted on it
+  (#243: the street's windows read 1.3 cm inside their window units); either side taken for any pair -> the box 4 cm
+  into its window passes
 - ready.door_faults: the `open_sides` list left empty -> the free-standing door passes
 - ready.room_for_walkway: ERODED made 0 -> the blocked door's far side reads reached
 - ready.seat_faults: `gap > SEAT_REACH` made `gap > 10.0` -> the door opening onto crate_ok, 4 m off, passes
@@ -825,7 +828,8 @@ def seated_key():
     its middle off the stud; a hob (a box 1 x 0.1 x 1 with no bottom) sunk 2 cm into a solid counter (told); a unit mounted on a
     wall, its back plate 4 mm thick, the plate's middle 0.5 mm into the wall; a shell laid as an open mesh (a floor
     and a ceiling, one sheet each 20 m across, 3 m apart) round a lamp between them, the lamp's middle read inside it
-    every way: each one's penetration faults."""
+    every way; a box mounted on a window (its support wall:<the window>) 2 cm into it, and another 4 cm into its own: each
+    one's penetration faults."""
     moved = trimesh.transformations.translation_matrix
     hob = trimesh.creation.box((1.0, 0.1, 1.0), moved((10.0, 0.23, 0.0)))
     hob.update_faces(hob.face_normals[:, 1] > -0.5)  # its bottom left open
@@ -847,9 +851,14 @@ def seated_key():
                                         (12.0, 3.0, -10.0), (32.0, 3.0, -10.0), (32.0, 3.0, 10.0), (12.0, 3.0, 10.0)],
                                        [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7)]),
               "lamp": trimesh.creation.box((0.2, 0.2, 0.2), moved((22.0, 1.5, 0.0)))}
+    for sink, at in ((2, 40.0), (4, 44.0)):  # a box mounted on a window `sink` cm into it (its support says so)
+        shapes[f"window_{sink}"] = trimesh.creation.box((0.2, 1.0, 1.0), moved((at, 1.0, 0.0)))
+        shapes[f"box_{sink}"] = trimesh.creation.box((0.4, 0.4, 0.4), moved((at + 0.1 + 0.2 - sink / 100, 1.0, 0.0)))
     for name, shape in shapes.items():
         holder = UsdGeom.Xform.Define(stage, f"/p/Objects/{name}").GetPrim()
         holder.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("shell" if name == "slabs" else "mount")
+        if name.startswith("box_"):
+            holder.CreateAttribute("score:support", Sdf.ValueTypeNames.String).Set(f"wall:window_{name[4:]}")
         mesh = UsdGeom.Mesh.Define(stage, f"/p/Objects/{name}/geo")
         mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(np.asarray(shape.vertices, np.float32)))
         mesh.CreateFaceVertexCountsAttr([3] * len(shape.faces))
@@ -1241,6 +1250,11 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     # into its key (2099's capsule: its screen seated in its panel plate's cut-out), a flush unit,
     # a lamp in an open shell; a hob sunk 2 cm into a solid counter lies past PENETRATION (1 cm, #246)
     assert [(fault["other"], fault["depth"]) for fault in seated["hob"]] == [("counter", 0.02)], seated["hob"]
+    # a box mounted 2 cm into its window passes from both sides (TOLERANCE, the mount's), 4 cm is told from both
+    assert seated["window_2"] == [] and seated["box_2"] == [], (seated["window_2"], seated["box_2"])
+    assert [fault["other"] for fault in seated["window_4"]] == ["box_4"] \
+        and [fault["other"] for fault in seated["box_4"]] == ["window_4"], (seated["window_4"],
+                                                                                 seated["box_4"])
     assert "door not in an opening" in told["hatch_free"], found.get("hatch_free")
     assert any(fault.get("end") == "end" for fault in found["tunnel"]) \
         and not any(fault.get("end") == "start" for fault in found["tunnel"]), found["tunnel"]

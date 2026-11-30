@@ -1077,16 +1077,23 @@ def middle_past_surface(laid, middles, other):
     return bool(len(inside)) and bool((surface_gaps(laid.meshes[other], inside) > ON_SURFACE).any())
 
 
+def mounted_pair(laid, name, other):
+    """Whether one of the two is a mount on the other (its `score:support` wall:<the other>): their crossing is judged
+    by TOLERANCE from either side, so a window unit slid on to its window reads the same from the window as from
+    the unit (#243: the street's windows read 1.3 cm inside the units mounted on them, the units within it)."""
+    return any(laid.roles[mount] == "mount" and text_of(laid.prims[mount], "score:support") == f"wall:{wall}"
+               for mount, wall in ((name, other), (other, name)))
+
+
 def penetration_faults(laid, name):
     others = judged_others(laid, name)
     if not others:
         return []
     depths = crossing_depths(laid, name, others)
-    wall = (text_of(laid.prims[name], "score:support") or "").removeprefix("wall:")
     faults = [{"fault": "penetration", "other": other, "depth": round(depth, 3),
                "why": f"lies {depth * 100:.1f} cm inside {other}"}
               for other, depth in sorted(depths.items())
-              if depth > (TOLERANCE if laid.roles[name] == "mount" and other == wall else PENETRATION)]
+              if depth > (TOLERANCE if mounted_pair(laid, name, other) else PENETRATION)]
     named = {fault["other"] for fault in faults}
     # its surface in another past what the crossing itself lets pass (PENETRATION), so a key seated in a plate's
     # cut-out with a few mm of interference at its rim (2099's capsule: screen_flight in plate_2) is no fault
