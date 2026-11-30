@@ -206,5 +206,8 @@ CASES = {
 def test_a_piece_placed_by_relation_lands_where_its_relation_says(case, tmp_path, monkeypatch):
     steps, holds = CASES[case]
     folder = scene(tmp_path, monkeypatch)
-    answers = place_build.batch(folder, steps) if steps else []
+    try:
+        answers = place_build.batch(folder, steps) if steps else []
+    except place_build.Refused as why:  # a batch is all or nothing: its refusal stands for its last answer
+        answers = [{"refused": str(why)}]
     assert holds(folder, answers), (case, answers)

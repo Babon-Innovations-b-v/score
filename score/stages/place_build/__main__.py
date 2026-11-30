@@ -22,6 +22,7 @@
                                        --time iso) [--height m] [--turn degrees] [--exposure x]
     python -m score.stages.place_build view <folder> <name> --eye x,y,z --aim x,y,z --fov degrees
     python -m score.stages.place_build batch <folder> <steps.json>
+    python -m score.stages.place_build build <script.json> <out>
     python -m score.stages.place_build snap <folder> <name> [--grid metres]
     python -m score.stages.place_build palette <folder> <materials.json> --wear w --dirt d
     python -m score.stages.place_build surface <folder> <name> <surface/id[@version]|palette/variant>
@@ -100,7 +101,9 @@ scene as one compressed GLB for a browser viewer.
 with `--prop`, lays that object (the cigarette) at the pose's hold frame of the posed hand. A `put` effect entry (the
 cigarette's wisp) is laid under Effects, no solid.
 `batch` runs a JSON list of steps ([{"step": "put", "name", "address", "at", ...}], each its function's arguments by
-name) in one process, the scene composed once; it prints each step's answer.
+name) in one process, the scene composed once; it prints each step's answer. All or nothing: a refused step stops it,
+named by its number, and leaves the folder as it was. `build` makes a place version from empty out of its one script
+(script.py: place, concept, plan, steps), copied into `out`; a new version is the script edited and built again.
 `on` lays an object at rest in contact on its support: `floor`, an object's top (or its `--level` n-th surface that
 looks up, a shelf), or `wall:<object>` at `--height` over the floor (ready/). `check` tells, per object, everything that
 keeps the place from being physics ready (floating, penetration, no support, tipping, a door in no opening, a walkway
@@ -261,6 +264,9 @@ def run(args):
     if args.step == "batch":
         with open(args.steps) as given:
             return place_build.batch(args.folder, json.load(given))
+    if args.step == "build":
+        from score.stages.place_build import script
+        return script.build(args.script, args.out)
     if args.step == "snap":
         return place_build.snap(args.folder, args.name, args.grid)
     if args.step == "palette":
@@ -500,6 +506,9 @@ def parser():
     step = steps.add_parser("batch")
     step.add_argument("folder")
     step.add_argument("steps")
+    step = steps.add_parser("build")
+    step.add_argument("script")
+    step.add_argument("out")
     step = steps.add_parser("snap")
     step.add_argument("folder")
     step.add_argument("name")

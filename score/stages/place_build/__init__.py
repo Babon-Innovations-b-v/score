@@ -2590,28 +2590,67 @@ STEPS = {"put": put, "place": place, "on": on, "palette": palette, "dome": dome,
 
 
 
+def folder_state(folder):
+    """What a batch may have to put back: every file and folder under the folder by its path, and the bytes of each file at its
+    top (place.json, plan.json, copies.json, palette.json, the scene); a step writes the folder's records there and
+    every other file new (an asset copied, a piece's cached file), or again as its name keys it."""
+    folder = pathlib.Path(folder)
+    return {"files": {path for path in folder.rglob("*") if path.is_file()},
+            "folders": {path for path in folder.rglob("*") if path.is_dir()},
+            "top": {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}}
+
+
+def undone(folder, before, stage):
+    """The folder put back as `before` (folder_state) found it: the stage's layers edited in memory read again from
+    their files once every file and folder made since is removed and each top file is as it
+    was."""
+    folder = pathlib.Path(folder)
+    made = {path for path in folder.rglob("*") if path.is_file()} - before["files"]
+    for path in made:
+        path.unlink()
+    made_folders = {path for path in folder.rglob("*") if path.is_dir()} - before["folders"]
+    for path in sorted(made_folders, key=lambda path: len(path.parts), reverse=True):
+        if not any(path.iterdir()):
+            path.rmdir()
+    for name, held in before["top"].items():
+        target = folder / name
+        if not target.is_file() or target.read_bytes() != held:
+            target.write_bytes(held)
+    for layer in stage.GetUsedLayers():  # a reload may let go of a layer only another held: its handle expires
+        if layer and not layer.anonymous and pathlib.Path(layer.realPath).is_file():
+            layer.Reload()  # only one edited in memory or changed on disk
+
+
+def batch_step(folder, number, given):
+    """One step of a batch run (`given`: {"step": <one of STEPS>, its arguments by name}, a single scale number for
+    all three axes); its answer, Refused naming its number, its kind and why."""
+    given = dict(given)
+    step = given.pop("step", None)
+    if step not in STEPS:
+        raise Refused(f"step {number}: no step {step!r} (steps are {', '.join(STEPS)})")
+    if isinstance(given.get("scale"), (int, float)):
+        given["scale"] = [float(given["scale"])] * 3
+    try:
+        return STEPS[step](folder, **given)
+    except (Refused, TypeError) as why:
+        raise Refused(f"step {number} ({step}): {why}") from why
+
+
 def batch(folder, steps):
     """Many steps in one process, the scene composed once (`steps`: [{"step": <one of STEPS>, its arguments by name}],
-    points as lists, a single scale number for all three axes); each step's answer in order, a refused one as
-    {"refused": why, "step": its number} while the rest go on."""
+    points as lists); each step's answer in order. All or nothing (#242): a refused step stops the batch and leaves
+    the folder as it was (its scene unsaved, its records as they were, every file the batch made removed), Refused
+    naming the step's number and why; any other fault leaves it so too."""
     path = str(scene_path(folder).resolve())
+    before = folder_state(folder)
     HELD[path] = Usd.Stage.Open(path)
-    answers = []
     try:
-        for number, given in enumerate(steps):
-            given = dict(given)
-            step = given.pop("step", None)
-            if step not in STEPS:
-                answers.append({"refused": f"no step {step!r} (steps are {', '.join(STEPS)})", "step": number})
-                continue
-            if isinstance(given.get("scale"), (int, float)):
-                given["scale"] = [float(given["scale"])] * 3
-            try:
-                answers.append(STEPS[step](folder, **given))
-            except (Refused, TypeError) as why:
-                answers.append({"refused": str(why), "step": number})
+        answers = [batch_step(folder, number, given) for number, given in enumerate(steps)]
+    except BaseException:
+        undone(folder, before, HELD.pop(path))
+        raise
     finally:
-        held = HELD.pop(path)
-        held.GetRootLayer().Save()
         GROUND_POINTS.clear()
+    held = HELD.pop(path)  # kept while it saves: a stage let go drops its root layer
+    held.GetRootLayer().Save()
     return answers

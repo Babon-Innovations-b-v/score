@@ -5,7 +5,7 @@ refused without one), or on one named part alone while the rest keeps the whole 
 part a material, each wearing its own bake (its base colour map beside it, read by the mesh's texture coordinates),
 a take's finished model laid before its raw one; a ground disc laid as the ground; a character dressed in its made body (its far one hidden) and held still in its clip, its own
 SkelRoot kept; a ground marked as the ground; the dome shell's glass skin, curved ribs and deck as three parts at its radius, a far one marked fixed;
-a batch of steps run in one call, a refused one named while the rest go on; a lamp where it is laid; an entry with no
+a batch of steps run in one call, all or nothing (a refused one stops it by its number, the folder left as it was); a lamp where it is laid; an entry with no
 USD refused by name, a removed object gone; a real terrain's heightfield (fine posts near its centre, wider out, its gaps
 filled) laid as the ground with its building pads levelled to the laid height and the ground beyond untouched; a sky
 laid as the place's own Environment with a sun shining from where it is asked; the place's palette (a scene's surface
@@ -95,7 +95,11 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - place_build.ground_height: the nearest point's x read for its height -> the stone floats far off the slope
 - place_build.ground_height: no face searched (the nearest points' weighted height) -> the stone stands off the
   slope's plane by more than a millimetre
-- place_build.batch: a refused step stops the batch -> the step after it is never laid
+- place_build.batch: a refused step's batch saved (the old `finally`) or its records and new files kept -> the
+  refused batch's put box stands in the scene, its model's files in assets, place.json reads outside
+- script.build: its folder kept after a refused step, or the script not copied in -> the broken version's folder
+  stands half built, the first one holds no script.json
+- script.build: a folder holding anything built over -> the second build into the first folder is not refused
 - measure.coverage: `shape & silhouette` made `shape` -> the uncovered object reads covered
 - relief.graded_axis: FAR_GROWTH left off (every post 1 m) -> the far posts are not wider than the near ones
 - relief.filled: the gap left NaN -> the terrain holds a NaN height
@@ -456,7 +460,7 @@ from PIL import Image
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, UsdSkel, Vt
 
 from score.stages import place_build
-from score.stages.place_build import cockpit_kit, film, launch_kit, measure, pipe_run, ready, relief, render, review, stair_core
+from score.stages.place_build import cockpit_kit, film, launch_kit, measure, pipe_run, ready, relief, render, review, script, stair_core
 
 
 def library(root, files):
@@ -786,6 +790,13 @@ def pictures(folder):
                                                       "mask": str(folder / "left.png")}]))
 
 
+def refused_batch(folder, steps):
+    """Why place_build.batch refused `steps`; a batch that ran them all fails the test."""
+    with pytest.raises(place_build.Refused) as refused:
+        place_build.batch(folder, steps)
+    return str(refused.value)
+
+
 def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_path, monkeypatch):
     root, files, folder = tmp_path / "lib", tmp_path / "files", tmp_path / "place"
     library(root, files)
@@ -850,26 +861,34 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     place_build.put(folder, "redone", "kit/box_piece", at=(16, 0, 0))
     place_build.surface(folder, "redone", "palette/hull_paint")
     place_build.surface(folder, "redone", "surface/steel")  # a variant over a recipe's look: none of it stays
-    refused_recipe = place_build.batch(folder, [{"step": "surface", "name": "redone", "address": "surface/pane"},
-                                                {"step": "snap", "name": "redone", "grid": 0.5}])[0]
+    records = {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}
+    held_files = sorted(folder.rglob("*"))
+    refused_recipe = refused_batch(folder, [{"step": "kind", "kind": "outside"},
+                                            {"step": "put", "name": "fresh", "address": "model/cabinet"},
+                                            {"step": "surface", "name": "redone", "address": "surface/pane"},
+                                            {"step": "snap", "name": "redone", "grid": 0.5}])
     restaged = Usd.Stage.Open(str(folder / "scene.usda"))
     resurfaced = bound_colour(restaged, "/yard/Objects/redone/geo")
+    assert not restaged.GetPrimAtPath("/yard/Objects/fresh") and sorted(folder.rglob("*")) == held_files
+    assert records == {path.name: path.read_bytes() for path in folder.iterdir() if path.is_file()}  # all or nothing
     del restaged
     place_build.remove(folder, "redone")
     hull = "palette/hull_paint"  # pipe runs (pipe_run.py): a drainpipe on a wall, a sagging lantern string
     drain = {"profile": "round", "radius": 0.05, "path": [[0, 6, 0], [0, 0.3, 0], [0.4, 0, 0]], "wall": [0, 0, -1]}
+    pipe_refusals = [refused_batch(folder, [{"step": "pipe", "name": "bare", "spec": drain, "looks": {"pipe": hull}}]),
+                     refused_batch(folder, [{"step": "pipe", "name": "sagging", "spec": {**drain, "sag": 0.2},
+                                             "looks": {"pipe": hull}}]),
+                     refused_batch(folder, [{"step": "pipe", "name": "unlooked", "spec": drain,
+                                             "looks": {"pipe": "palette/no_such_paint", "fitting": hull,
+                                                       "bracket": hull}}])]
     piped = place_build.batch(folder, [
         {"step": "pipe", "name": "drain", "spec": drain, "at": [30, 0, 30], "role": "mount", "support": "wall:wall",
          "looks": {"pipe": hull, "fitting": hull, "bracket": {"address": "surface/steel", "colour": "#5f6066"}}},
         {"step": "pipe", "name": "string", "spec": {"profile": "cord", "radius": 0.005, "path": [[0, 5, 0], [10, 5, 0]],
                                                     "sag": 0.6, "hang": 2.0}, "at": [30, 0, 40], "looks": {"cable": hull}},
-        {"step": "pipe", "name": "bare", "spec": drain, "looks": {"pipe": hull}},
-        {"step": "pipe", "name": "sagging", "spec": {**drain, "sag": 0.2}, "looks": {"pipe": hull}},
         {"step": "pipe", "name": "lamp_cord", "spec": {"profile": "cord", "radius": 0.0035,
                                                        "path": [[0, 1, 0], [0, 1, 0.6], [0, 0.0035, 0.6]]},
-         "at": [50, 0, 50], "looks": {"cable": hull}},
-        {"step": "pipe", "name": "unlooked", "spec": drain, "looks": {"pipe": "palette/no_such_paint", "fitting": hull,
-                                                                      "bracket": hull}}])
+         "at": [50, 0, 50], "looks": {"cable": hull}}])
     pipe_stage = Usd.Stage.Open(str(folder / "scene.usda"))
     drain_prim = pipe_stage.GetPrimAtPath("/yard/Objects/drain")
     drain_mesh = UsdGeom.Mesh(pipe_stage.GetPrimAtPath(drain_prim.GetPath().AppendPath(Sdf.Path("geo"))))
@@ -887,9 +906,9 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     assert elbow and drain_points[:, 2].min() < -0.06  # an elbow at the bend, its brackets back to the wall at -z
     hung = np.asarray(piped[1]["spots"])
     assert len(hung) == 5 and np.allclose(hung[:, 2], 40) and abs(hung[2, 1] - 4.4) < 0.02 and hung[0, 1] > hung[2, 1]
-    assert "no look for its part(s) bracket, fitting" in piped[2]["refused"] and "rigid" in piped[3]["refused"]
-    assert 1.16 < piped[4]["length"] < 1.3  # laid draped: its corner in the air let fall, hung from its two ends
-    assert "laid nothing" in piped[5]["refused"]  # a refused look lays no run with a part in no finish
+    assert "no look for its part(s) bracket, fitting" in pipe_refusals[0] and "rigid" in pipe_refusals[1]
+    assert 1.16 < piped[2]["length"] < 1.3  # laid draped: its corner in the air let fall, hung from its two ends
+    assert "laid nothing" in pipe_refusals[2]  # a refused look lays no run with a part in no finish
     silo = pipe_run.write(tmp_path / "silo.usda", {"profile": "round", "radius": 0.1, "path": [[2.4, 0, 0], [2.4, 3, 0]],
                                                    "wall": {"axis": [0, 0], "side": "in"}, "stand": 0.4})
     silo_stage = Usd.Stage.Open(str(tmp_path / "silo.usda"))
@@ -935,7 +954,6 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     place_build.remove(folder, "lamp_cord")
     batched =place_build.batch(folder, [
         {"step": "put", "name": "floor", "address": "kit/box_piece", "at": [0, -2, 0], "scale": 4, "ground": True},
-        {"step": "put", "name": "missing", "address": "kit/plan_only"},
         {"step": "put", "name": "cabinet", "address": "model/cabinet"},
         {"step": "put", "name": "walker", "address": "character/walker", "at": [2, 0, 2]},
         {"step": "dome", "name": "dome", "radius": 5.0, "meridians": 8, "rings": 2, "rib": 0.1},
@@ -948,6 +966,7 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
         {"step": "tube", "name": "tunnel", "radius": 1.5, "length": 4.0, "at": [20, 0, 0], "hoops": 3},
         {"step": "put", "name": "shelf", "address": "model/cabinet", "at": [9, 0.75, 0], "rest": True},
         {"step": "stairs", "name": "stairwell", "storeys": 1, "mirror": True}])
+    missing = refused_batch(folder, [{"step": "put", "name": "missing", "address": "kit/plan_only"}])
     refusals = []
     for step in (lambda: place_build.put(folder, "plan", "kit/plan_only"),
                  lambda: place_build.surface(folder, "wall", "surface/boards")):
@@ -993,12 +1012,12 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     assert np.allclose(bound_colour(stage, "/yard/Objects/crate/lid/rim"), (1.0, 0.0, 0.0))
     tint = UsdShade.Shader(stage.GetPrimAtPath("/yard/Looks/dune/colour")).GetInput("scale").Get()
     assert np.allclose(tint, (1.0, 0.2158605, 0.0, 1.0), atol=1e-5)
-    assert ["no USD file" in answer.get("refused", "") for answer in batched] == [False, True] + [False] * 10
+    assert missing.startswith("step 0 (put): ") and "no USD file" in missing, missing
     door_look = UsdShade.MaterialBindingAPI(stage.GetPrimAtPath("/yard/Objects/cabinet/geo/door")).ComputeBoundMaterial()[0]
     door_map = UsdShade.Shader(stage.GetPrimAtPath(f"{door_look.GetPath()}/base")).GetInput("file").Get()
     assert np.allclose(Image.open(door_map.resolvedPath).getpixel((0, 0)), (200, 0, 0))
     assert UsdGeom.PrimvarsAPI(stage.GetPrimAtPath("/yard/Objects/cabinet/geo")).GetPrimvar("st").HasValue()
-    assert batched[8]["usd"].endswith("cup-final.usdc") and shown_ground(stage, shown) == (True, {"ground": None})
+    assert batched[7]["usd"].endswith("cup-final.usdc") and shown_ground(stage, shown) == (True, {"ground": None})
     assert stage.GetPrimAtPath("/yard/Objects/floor").GetAttribute("score:ground").Get() is True
     cabinet_parts = sorted(next(item for item in shown["objects"] if item["name"] == "cabinet")["parts"])
     assert cabinet_parts[0] == "door" and cabinet_parts[1].startswith("part_") and len(cabinet_parts) == 2
@@ -1019,7 +1038,7 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     assert np.allclose(stub.TransformDir(Gf.Vec3d(1, 0, 0)), (0.0, 0.0, -1.0), atol=1e-5)
     assert np.allclose(stub.TransformDir(Gf.Vec3d(0, 1, 0)), (1.0, 0.0, 0.0), atol=1e-5)  # held about x, then the hips
     assert (walker.GetTypeName(), shown_groups) == ("SkelRoot", {"far": "invisible", "made": "inherited"})
-    assert list(held.GetTranslationsAttr().Get()) == [Gf.Vec3f(0, 1, 0)] and batched[3]["clip"] == "standing"
+    assert list(held.GetTranslationsAttr().Get()) == [Gf.Vec3f(0, 1, 0)] and batched[2]["clip"] == "standing"
     spec = json.loads(stage.GetPrimAtPath("/yard/Looks/panel").GetAttribute("score:recipe:spec").Get())
     assert (spec["recipe"], spec["wear"], spec["dirt"], spec["dirt_colour"], spec["hex"]) == ("boards", 0.4, 0.3,
                                                                                                [0.0, 1.0, 0.0], "#ff0000")
@@ -1030,7 +1049,7 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     assert page_file and page_file.endswith("page/1/decal.png"), page_file  # the decal's page is its colour
     assert np.allclose(paper_colour, (1.0, 0.0, 0.0)) and not page_tinted  # its ink kept, laid on paper of the colour
     assert np.allclose(resurfaced, (0.3, 0.3, 0.4)), resurfaced  # a look laid before leaves nothing over the new one
-    assert "no colour of its own" in refused_recipe["refused"]  # and a refused one leaves the look as it was
+    assert refused_recipe.startswith("step 2 (surface): ") and "no colour of its own" in refused_recipe
     assert np.allclose(bound_colour(stage, "/yard/Objects/screen/glow/geo"), (1.0, 0.0, 0.0))
     assert np.allclose(bound_colour(stage, "/yard/Objects/screen/geo"), (0.0, 1.0, 0.0))
     assert stage.GetPrimAtPath("/yard/Objects/holed").GetAttribute("score:role").Get() == "fixed"  # far scenery
@@ -1108,7 +1127,7 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     treads, walls = part_facings(core, "steps"), part_bounds(core, "wall")
     up = treads[np.abs(treads[:, 4]) > 0.99]
     rises = np.diff(np.unique(np.round(up[up[:, 4] > 0, 1], 3)))
-    door = batched[11]["doorways"][1]  # the first floor's flat door, in the back wall
+    door = batched[10]["doorways"][1]  # the first floor's flat door, in the back wall
     middle = (stair_core.LONG - (door[1] + door[2]) / 2, (door[3] + door[4]) / 2, stair_core.DEEP + stair_core.WALL / 2)
     in_door = np.all((walls[:, 0, :2] <= middle[:2]) & (walls[:, 1, :2] >= middle[:2]), axis=1) \
         & (np.abs(walls[:, 0, 2] - middle[2]) <= stair_core.WALL / 2 + 1e-3)  # a wall face across the doorway
@@ -1236,6 +1255,39 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     crowded(tmp_path / "crowded")
     checked_exits()
     relaid_ground(tmp_path / "relaid")
+    scripted(tmp_path / "scripted")
+
+
+def scripted(tmp_path):
+    """A place version built from empty out of its one script (script.py, #250): the same script built twice gives the
+    same scene, its plan taken in and the script kept in the folder; a folder not empty refused; a refused step stops
+    the build by its number and leaves no folder behind."""
+    here = tmp_path / "version"
+    here.mkdir(parents=True)
+    Image.new("RGB", (8, 8)).save(here / "concept.png")
+    (here / "plan.json").write_text(json.dumps({"place": "built", "walls": {"wide": 4.0, "deep": 4.0}, "doors": [],
+                                                "floor": [[-2.0, -2.0], [2.0, 2.0]], "floor_height": 0.0,
+                                                "items": [], "standing": []}))
+    steps = [{"step": "put", "name": "crate", "address": "kit/box_piece", "at": [1.2, 0.0, 0.3]},
+             {"step": "snap", "name": "crate", "grid": 0.5}]
+    (here / "script.json").write_text(json.dumps({"place": "built", "concept": "concept.png", "plan": "plan.json",
+                                                  "steps": steps}))
+    built = [script.build(here / "script.json", tmp_path / name) for name in ("first", "second")]
+    scenes = {(tmp_path / name / "scene.usda").read_bytes() for name in ("first", "second")}
+    crate = place_build.listing(tmp_path / "first")["objects"][0]
+    assert len(scenes) == 1 and built[0]["steps"] == 2 and crate["at"] == [1.0, 0.0, 0.5], (built, crate)
+    assert (tmp_path / "first" / "script.json").read_bytes() == (here / "script.json").read_bytes()
+    assert (tmp_path / "first" / "plan.json").is_file()
+    (here / "broken.json").write_text(json.dumps({"place": "built", "concept": "concept.png", "plan": "plan.json",
+                                                  "steps": steps + [{"step": "put", "name": "missing",
+                                                                     "address": "kit/plan_only"}]}))
+    refusals = []
+    for given, out in ((here / "script.json", tmp_path / "first"), (here / "broken.json", tmp_path / "third")):
+        with pytest.raises(place_build.Refused) as refused:
+            script.build(given, out)
+        refusals.append(str(refused.value))
+    assert "not empty" in refusals[0] and refusals[1].startswith("step 2 (put): "), refusals
+    assert not (tmp_path / "third").exists()
 
 
 def kitted(tmp_path):

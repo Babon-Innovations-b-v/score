@@ -182,6 +182,14 @@ one command at a time and reads `compare.png` and the measures to choose the nex
   lamp's cone of lit air (scene.py's write_shafts under Haze/<name>: a floodlight's beam, never a box of haze, whose
   straight edge cut the pad's near water off from the rest).
 - **`batch`** runs many steps in one process on one open stage: a full relayout in seconds, never one call a step.
+  All or nothing (#242): a refused step stops it, named by its number, and the folder is left as it was (scene
+  unsaved, top records restored, every file and folder it made removed).
+- **One script a version** (script.py, `build <script.json> <out>`, #250; owner after the 11-30 playtest): a place
+  version is its one script (place, concept, plan, steps as `batch` takes them), built from an empty folder: start
+  from the concept, the plan taken in, every step in order as one batch, script.json copied in; a refused step stops
+  the build by its number and removes the folder. A new version is made by editing the script and building it again
+  from empty, never by fix rounds, chains of batches or hand steps on an old folder; take-in keeps script.json with
+  the version. Paths in a script are read from its own folder; the same script builds the same scene.
 - **`review`** (review.py, review_views.py; owner 2026-11-16: "were missing a tool that allow for quick ways to review
   a scene"): a region (the scene, `--box x0,z0,x1,z1` or `--prefix`) as one contact sheet from one Blender call on the
   card at 8 samples denoised, the ground's displacement as bump (a review never ships): a plan cut 2.4 m over the floor
