@@ -437,19 +437,25 @@ def shells_crossed(folders, seats):
     return faults
 
 
-def floor_cells(triangles):
+def floor_cells(triangles, low=None, high=None):
     """{height in FLOOR_LEVEL steps: {(x, z) cell}} of the upward faces among `triangles` (n x 3 x 3): each FLOOR_CELL
-    cell whose middle one covers, at its height."""
+    cell whose middle one covers, at its height; only the cells within the (x, z) box from `low` to `high` when given
+    (a plaza's one face celled where a neighbour lies over it, never across the plaza)."""
     triangles = np.asarray(triangles, dtype=float).reshape(-1, 3, 3)
     normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
     upward = normals[:, 1] > UPWARD * (np.linalg.norm(normals, axis=1) + 1e-12)
     found = {}
     for face in triangles[upward]:
         flat = face[:, [0, 2]]
-        low = np.floor(flat.min(axis=0) / FLOOR_CELL).astype(int)
-        high = np.floor(flat.max(axis=0) / FLOOR_CELL).astype(int)
-        cells = np.stack(np.meshgrid(np.arange(low[0], high[0] + 1), np.arange(low[1], high[1] + 1), indexing="ij"),
-                         axis=-1).reshape(-1, 2)
+        first = np.floor(flat.min(axis=0) / FLOOR_CELL).astype(int)
+        last = np.floor(flat.max(axis=0) / FLOOR_CELL).astype(int)
+        if low is not None:
+            first = np.maximum(first, np.floor(np.asarray(low) / FLOOR_CELL).astype(int) - 1)
+            last = np.minimum(last, np.floor(np.asarray(high) / FLOOR_CELL).astype(int) + 1)
+            if np.any(last < first):
+                continue
+        cells = np.stack(np.meshgrid(np.arange(first[0], last[0] + 1), np.arange(first[1], last[1] + 1),
+                                     indexing="ij"), axis=-1).reshape(-1, 2)
         middles = (cells + 0.5) * FLOOR_CELL
         inside = covered(flat, middles)
         if inside.any():
@@ -467,26 +473,61 @@ def covered(corners, points):
 
 
 def seated_floors(folder, seat):
-    """{object: floor_cells} of every solid the place's walkers meet (ready.solids), seated in the area; its place.json
-    `backdrop` (a neighbour place stands for it) left out."""
+    """{object: its upward faces (ready.solids, UPWARD), seated in the area (n x 3 x 3)} of every solid the place's
+    walkers meet; its place.json `backdrop` (a neighbour place stands for it) left out."""
     import trimesh
     neighbours = set(place_build.record_of(folder).get("backdrop") or [])
-    return {name: floor_cells(trimesh.transform_points(np.asarray(triangles).reshape(-1, 3), seat).reshape(-1, 3, 3))
-            for name, triangles in ready.solids(folder).items() if name not in neighbours and len(triangles)}
+    found = {}
+    for name, triangles in ready.solids(folder).items():
+        if name in neighbours or not len(triangles):
+            continue
+        triangles = trimesh.transform_points(np.asarray(triangles).reshape(-1, 3), seat).reshape(-1, 3, 3)
+        normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+        upward = normals[:, 1] > UPWARD * (np.linalg.norm(normals, axis=1) + 1e-12)
+        if upward.any():
+            found[name] = triangles[upward]
+    return found
+
+
+def floors_box(floors):
+    """The (x, z) box (low, high) of a place's seated upward faces; None when it has none."""
+    if not floors:
+        return None
+    flat = np.concatenate([faces[:, :, [0, 2]].reshape(-1, 2) for faces in floors.values()])
+    return flat.min(axis=0), flat.max(axis=0)
+
+
+def within(faces, low, high):
+    """The faces whose (x, z) box meets the box from `low` to `high`, a FLOOR_CELL round it."""
+    flat = faces[:, :, [0, 2]]
+    keep = np.all(flat.max(axis=1) >= low - FLOOR_CELL, axis=1) & np.all(flat.min(axis=1) <= high + FLOOR_CELL, axis=1)
+    return faces[keep]
 
 
 def floors_met(folders, seats):
     """A fault for each two seated places' objects whose upward faces lie at one height (within FLOOR_LEVEL) over
     more than FLOORS_MET square metres of the same ground (2099 #161: the street's kerb under the stairwell's lobby and
     the stairwell's slab under the street's pavement, all at 0, drew through each other in the game): one of them is
-    hollowed or ended where the other lies, never this loosened."""
+    hollowed or ended where the other lies, never this loosened. Each pair's floors are counted only where the two
+    places' floors overlap on the ground (the square's whole plaza, celled for the flat 9 m over one corner of it, held
+    past 22 GB: 2026-11-30)."""
     floors = {name: seated_floors(folder, seats[name]["matrix"]) for name, folder in sorted(folders.items())}
+    boxes = {name: floors_box(faces) for name, faces in floors.items()}
     faults = []
     names = sorted(floors)
     for number, name in enumerate(names):
         for other in names[number + 1:]:
-            for own, levels in floors[name].items():
-                for theirs, other_levels in floors[other].items():
+            if boxes[name] is None or boxes[other] is None:
+                continue
+            low = np.maximum(boxes[name][0], boxes[other][0])
+            high = np.minimum(boxes[name][1], boxes[other][1])
+            if np.any(high < low - FLOOR_CELL):
+                continue
+            own_cells = {own: floor_cells(within(faces, low, high), low, high) for own, faces in floors[name].items()}
+            other_cells = {theirs: floor_cells(within(faces, low, high), low, high)
+                           for theirs, faces in floors[other].items()}
+            for own, levels in own_cells.items():
+                for theirs, other_levels in other_cells.items():
                     shared = sum(len(cells & set().union(*(other_levels.get(level + step, set())
                                                            for step in (-1, 0, 1))))
                                  for level, cells in levels.items())
