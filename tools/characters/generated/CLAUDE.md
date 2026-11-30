@@ -295,8 +295,19 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   2026-11-30). VBD's self contact is off: on, it pushed apart the model's own layers lying within its gap (a flap on
   its pocket, a collar's fold) and threw the jacket off his shoulders into a heap within a second, capped or not;
   the garments keep their order by a projection each substep instead (`../garments/inside/worn.py` `Layer`: the
-  jacket GAP_M, 9 mm, out from the hoodie's surface (at 4 mm the drawn jacket's own inner wall, 2 to 5 mm under its
-  cloth, met the drawn hoodie, step 2f), the hood out from the jacket's). Small sim pieces (drawstrings, flaps,
+  jacket RUN_GAP_M out from the hoodie's drawn model, the hood out from the jacket's). Each sim surface carries its
+  model's drawn depth (`drawn_depth`, the deepest wall within 15 mm under it: the hoodie's inner wall 2.5 to 8 mm,
+  the jacket's lining 4.5 to 13.6 mm; #223 step 2g) and the drawn model is moved that much further out
+  (`drawn_out`, `<name>_drawn.glb`; moving the surface deform's binding in instead drew the cloth in spikes), so its
+  inner wall lies on the sim surface and the fit's GAP_M is between drawn cloth: on the outer walls, the drawn
+  jacket's inner wall took up the run's 4 mm and the hoodie showed through it in white patches. The run keeps that
+  depth only under a lying hood (kept between the garments, its projection fought the hold: 1200 to 2100 crossings
+  and a blow-up in 20 frames). The
+  sleeves are slimmed to the photo's width less twice that depth. A hood lying out over the jacket meets its collar
+  half way up (TRELLIS.2's hood folds out 2.5 cm over the neck joint, the collar stands 8 cm): the collar is turned
+  down outward under the hood's fold and laid on the jacket's back (`collar_turned`), so the hoodie leaves the
+  collar over its top; the hood's `over` is read before the turn. A shortened outer sleeve's last CUFF_M moves whole
+  (pressed with the sleeve, the drawn cuff crumpled). Small sim pieces (drawstrings, flaps,
   buttons) are dropped from the cloth (`main_cloth`: alone they hung on nothing and fell); their drawn detail rides
   the cloth by the surface deform. Each garment is held as the cloth code holds one (`held`, cloth_tether's max
   distance: within 1.5 cm of its skinned place at the yoke to 3 cm on the jacket, 1.5 cm on the hoodie under it;

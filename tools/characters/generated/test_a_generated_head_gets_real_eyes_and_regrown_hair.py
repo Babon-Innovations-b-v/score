@@ -55,6 +55,11 @@ left untoned (`worn.toned_paint` passing it through: its median 72 L off the pho
 its length (`worn.sleeves_to_wrists` ending 10 cm past the wrist: 0.85 m); the forearm never read (no weights on it:
 the face past the cuff kept) or nothing covered (`worn.first_hits` meeting nothing: the face through the jacket
 kept).
+Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
+zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
+1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
+apart over their sim surfaces alone (`layered_round` given no depths: no further apart); the model left where it lies
+(`worn.drawn_out` returning it: moved 0 mm).
 
 Round 2 of the hair (2026-11-26): the skin at the hole's edge is laid onto the scalp (`scalp.laid`, over the toy with
 its hair's foot raised 3 mm more into a lip, standing up to 11 mm); the layer runs from the scalp's side to the outer
@@ -3043,7 +3048,7 @@ def worn_layered():
     outer, faces = flat_grid(count=11, step=0.01)
     outer = outer + [0.0, 0.0, 0.01]
     inner = outer + [0.0, 0.0, 0.002]
-    inner, outer, record = worn.layered(inner, faces, outer, faces, np.asarray(skin.vertices),
+    inner, outer, record, _ = worn.layered(inner, faces, outer, faces, np.asarray(skin.vertices),
                                         np.asarray(skin.faces), lambda points: np.zeros(len(points), bool))
     return [bool(np.all(inner[:, 2] < outer[:, 2] - worn.GAP_M / 2)), record[-1]["crossings"],
             bool(inner[:, 2].min() > worn.CLEAR_M - 1e-4)]
@@ -3182,6 +3187,89 @@ def worn_hood_root():
     inner = np.array([[0.0, 0.05, 0.01], [0.3, 0.05, 0.01]])
     moves = worn.raised_root(inner, np.array([True, True]), outer, 0.004)
     return [rows, round(float(moves[0, 1]), 3), float(moves[1, 1])]
+
+
+def worn_drawn_depth():
+    """[a sim sheet on a model's outer wall, its inner wall 3 mm under on one half and a lining 8 mm under on the
+    other: the drawn depth read 3 and 8 mm (to half a millimetre) away from where they meet; a point past the model's
+    edge takes its neighbours' depth]."""
+    points, faces = flat_grid(count=21, step=0.005)
+    walls = []
+    for depth, low, high in ((0.0, 0.0, 0.1), (-0.003, 0.0, 0.05), (-0.003, 0.05, 0.1), (-0.008, 0.05, 0.1)):
+        wall = trimesh.creation.box(bounds=[[-0.01, low, depth - 0.0001], [0.09, high, depth + 0.0001]])
+        walls.append(wall)
+    model = trimesh.util.concatenate(walls)
+    depth = worn.drawn_depth(points, faces, np.asarray(model.vertices), np.asarray(model.faces))
+    thin, lined = (points[:, 1] < 0.03) & (points[:, 0] < 0.08), (points[:, 1] > 0.07) & (points[:, 0] < 0.08)
+    past = points[:, 0] > 0.095
+    return [bool(np.all(np.abs(depth[thin] - 0.003) < 0.0005)), bool(np.all(np.abs(depth[lined] - 0.008) < 0.0005)),
+            bool(np.all(depth[past & thin] > 0.002))]
+
+
+def worn_drawn_out():
+    """[a model lying on a flat sim sheet, the sheet's drawn depth 3 mm on one half and 8 mm on the other: its points
+    are moved 3 and 8 mm out along the sheet's normal, nothing across]."""
+    points, faces = flat_grid(count=11, step=0.01)
+    depth = np.where(points[:, 0] < 0.05, 0.003, 0.008)
+    model = np.array([[0.02, 0.05, -0.002], [0.08, 0.05, -0.002]])
+    moved = worn.drawn_out(model, points, faces, depth)
+    return [np.round(moved[:, 2] - model[:, 2], 4).tolist(), bool(np.allclose(moved[:, :2], model[:, :2]))]
+
+
+def worn_cuff_whole():
+    """[a sleeve running 10 cm past the wrist ends 1 cm past it with its last 7 cm (its cuff) moved whole, the points'
+    spacing there kept; with no cuff band the end's spacing is pressed]."""
+    names = ["LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.2, 1.4, 0], [0.5, 1.4, 0], [0.75, 1.4, 0], [-0.2, 1.4, 0], [-0.5, 1.4, 0], [-0.75, 1.4, 0]]
+    skin = np.array([[x, 1.4, 0.0] for x in np.linspace(0.2, 0.85, 40)])
+    weights = np.zeros((len(skin), len(names)))
+    weights[:, 1] = 1.0
+    sleeve = np.array([[x, 1.45, 0.0] for x in np.linspace(0.25, 0.85, 61)])
+    band = sleeve[:, 0] > 0.78 - 1e-9
+    made, _ = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names)
+    pressed, _ = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names, cuff=0.0)
+    return [round(float(made[:, 0].max()), 3), bool(np.allclose(np.diff(made[band, 0]), 0.01)),
+            bool(np.all(np.diff(pressed[band, 0]) < 0.009))]
+
+
+def worn_collar_turned():
+    """[a collar standing 10 cm round a neck, a hood lying out over it behind from 3 cm over the neck joint: behind,
+    the collar is turned down under the hood's fold (nothing over 1 cm, the fold less FOLD_UNDER_M) and lies out over
+    the collar's foot; in front, past the hood's side, it stands as it was]."""
+    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
+    heights = np.arange(-0.04, 0.061, 0.01)
+    ring = lambda radius, low, high, spread: np.array([  # noqa: E731
+        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
+        for height in heights if low <= height <= high])
+    collar = ring(0.08, -0.04, 0.06, np.pi)
+    hood = ring(0.12, 0.03, 0.06, np.radians(80.0))
+    made, count = worn.collar_turned(collar, hood, np.zeros(3))
+    angle, height, radius = worn.around_neck(made, np.zeros(3))
+    behind, front = np.abs(angle) < 60.0, np.abs(angle) > 120.0
+    return [count > 0, bool(height[behind].max() < 0.03 - worn.FOLD_UNDER_M + 1e-6),
+            bool(radius[behind & (height < -0.015)].max() > 0.08), bool(np.allclose(made[front], collar[front]))]
+
+
+def worn_layered_depth():
+    """[an inner cloth whose drawn model stands 3 mm out over it is laid under the outer one 2 mm or more further than
+    one drawn on it; a hood lying out over an outer cloth drawn 8 mm out over it is kept 3 mm or more further out
+    than over one drawn on it (one round of the fit's: its moves fall short of the whole)]."""
+    skin = trimesh.creation.box(extents=[0.2, 0.2, 0.2])
+    skin.apply_translation([0.05, 0.05, -0.1])
+    skin = skin.subdivide_to_size(0.005)
+    outer, faces = flat_grid(count=11, step=0.01)
+    outer = outer + [0.0, 0.0, 0.02]
+    middle = (np.abs(outer[:, 0] - 0.05) < 0.03) & (np.abs(outer[:, 1] - 0.05) < 0.03)
+    apart = []
+    for lift, band, inner_depth, outer_depth in ((0.002, False, 0.0, 0.0), (0.002, False, 0.003, 0.0),
+                                                 (0.006, True, 0.0, 0.0), (0.006, True, 0.0, 0.008)):
+        inner, outer_made, _, _ = worn.layered(
+            outer + [0.0, 0.0, lift], faces, outer, faces, np.asarray(skin.vertices), np.asarray(skin.faces),
+            lambda points, band=band: np.full(len(points), band),
+            depths=(np.full(len(outer), inner_depth), np.full(len(outer), outer_depth)))
+        apart.append(float(np.median(np.abs(outer_made[middle, 2] - inner[middle, 2]))))
+    return [apart[1] - apart[0] > 0.002, apart[3] - apart[2] > 0.003]
 
 
 def worn_main_cloth():
@@ -3547,6 +3635,13 @@ def worn_held():
      worn_sleeve_slimmed, [0.1, 0.09, True]),
     ("a hood's root rises over the outer cloth's top where it leaves the neckline", worn_hood_root,
      [[0.04, 0.05, 0.06, 0.07], 0.034, 0.0]),
+    ("a worn garment's drawn depth is read off its model's inner wall, a lining's too", worn_drawn_depth,
+     [True, True, True]),
+    ("a shortened sleeve's cuff band moves whole with its end", worn_cuff_whole, [0.76, True, True]),
+    ("a drawn model is moved out by its sim's drawn depth", worn_drawn_out, [[0.003, 0.008], True]),
+    ("the jacket's collar is turned down under a hood lying out over it, in front it stands", worn_collar_turned,
+     [True, True, True, True]),
+    ("layers are kept apart over the drawn depth of the model under them", worn_layered_depth, [True, True]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),

@@ -39,8 +39,9 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         sleeve width m>] ... [--hem <m>: a trouser leg's lowest over the floor, HEM_OVER_FLOOR_M]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
-        binding), <out>/<name>_sim.npz (fitted: the run's start and rest, and `over`, its points lying out over the
-        garment worn over it: a hood), <out>/fit.json.
+        binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
+        <out>/<name>_sim.npz (fitted: the run's start and rest, `over`, its points lying out over the garment worn
+        over it: a hood, and `thickness`, its drawn depth), <out>/fit.json.
     python -m tools.characters.generated.worn job <body.npz> <fit folder> <job.json> <name>=<cloth.json row> ...
         [--frames n]: the Newton job (tools/characters/garments/inside/worn.py), the cloth values the rows' own
         (`people_cloth.material_of`), the solver's and contact's the garments drape's (`garments.DRAPE`).
@@ -93,17 +94,23 @@ POSE_GAIN_M = 0.002  # a found pose is taken only when it sets the arm this much
 WEIGHT_ROUNDS = 10  # rounds the carried weights are averaged over the garment's neighbours
 STRETCH_MOST = 1.3  # a face whose edge carrying the sleeves onto the arms stretches past this many times is cut
 SLEEVE_PAST_M = 0.01  # a sleeve ends this far past the wrist joint (the photo's cuffs at the wrist, the hands out)
-UNDER_PAST_M = -0.02  # an under-garment's sleeve ends this far past the wrist joint, inside the outer cuff (its
-# ends past the jacket's cuffs were cut, and the drawn cloth bound to them left undrawn, 2026-11-30)
+UNDER_PAST_M = -0.06  # an under-garment's sleeve ends this far past the wrist joint, inside the outer cuff (its
+# ends past the jacket's cuffs were cut, and the drawn cloth bound to them left undrawn, 2026-11-30; ending 2 cm short
+# with its drawn depth kept under the jacket's slim cuff, it crossed it at 113 points, at 6 cm 14, step 2g)
+CUFF_M = 0.07  # a sleeve's last this much along the arm is its cuff: shortening moves it whole
 SLEEVE_SLICE_M = 0.01  # a sleeve's width is read in slices this thick along the arm
 SLEEVE_ROOM_M = 0.007  # a slimmed sleeve keeps this much room off the arm skin for each garment under it and itself
 UNDER_HOLD_ROUNDS = 4  # rounds the share of an inner point's hold taken from the outer cloth is eased over its cloth
 ARMHOLE_M = 0.08  # a sleeve is shortened only from this far down the arm from the shoulder joint
 CLEAR_M = 0.004  # the cloth's least room off the skin
-GAP_M = 0.009  # and off the cloth under it (at 4 mm the drawn jacket's own inner wall, 2 to 5 mm under its
-# cloth, met the drawn hoodie: it showed through in white streaks, step 2f round 1)
-RUN_GAP_M = 0.004  # the run keeps the layers this far apart (at the fit's 9 mm its projection fought the tethers: 1200
-# crossing points, stretch to 3 times, and the cloth blew up at the walk's end, step 2f round 2)
+DEPTH_MOST_M = 0.015  # a drawn wall this far under the sim surface is still the garment's own (its lining at 7 to 10 mm)
+DEPTH_BUMP_M = 0.003  # the most a point's drawn depth stands out of its neighbours' mean
+DEPTH_ROUNDS = 4  # rounds a point's drawn depth is averaged over its neighbours
+GAP_M = 0.006  # and the drawn cloth off the drawn cloth under it (each sim surface on its model's inner wall and
+# each gap over the inner model's drawn depth, `drawn_depth`; at 4 mm between sim surfaces on the models' outer walls
+# the drawn jacket's inner wall met the drawn hoodie: white streaks, step 2f round 1)
+RUN_GAP_M = 0.004  # the run keeps the drawn layers this far apart (at 9 mm between sim surfaces its projection fought
+# the tethers: 1200 crossing points, stretch to 3 times, and the cloth blew up at the walk's end, step 2f round 2)
 LAYER_REACH_M = 0.15  # an inner point is under the outer cloth when a ray out from its skin place meets it this near
 LAYER_ROUNDS = 16
 CONTRAST_MOST = 2.0  # the paint's lightness spread is widened toward the photo's at most this many times
@@ -114,6 +121,13 @@ HOOD_HALF_M = 0.20  # and this far either side of the neck
 HOOD_FRONT_M = 0.0  # and up to this far in front of the neck's base
 OVER_LEAST_M = 0.004  # an inner point in the hood band this far out over the outer cloth as worn lies on it
 OVER_ROUNDS = 8
+FOLD_STEP_DEG = 5.0  # the hood's fold over the collar is read at every this many degrees round the neck
+FOLD_SPAN_DEG = 10.0  # from the hood's points within this angle
+FOLD_LOW = 0.1  # its low edge: this share of them lie lower
+FOLD_MARGIN_DEG = 20.0  # the collar's turn eases to none this far past the hood's side
+FOLD_UNDER_M = 0.02  # the collar is turned this far under the hood's fold (the gap and the jacket's drawn depth)
+FOLD_BAND_M = 0.01  # the turning line is read off the collar within this much of the cap's height
+FOLD_OUT_M = 0.003  # a turned collar lies this far out over the cloth it comes down on (2 cm stood it out as a shelf)
 ROOT_RINGS = 2  # the hood's root: this many steps over the cloth either side of where over meets under
 ROOT_REACH_M = 0.03  # a root point rises over the outer cloth's highest point this near it across  # rounds of the neighbours' vote that settles which points lie over
 SPREAD_STIFFNESS = 30.0  # how much more a move's evenness between neighbours weighs than meeting a pushed point's own
@@ -357,6 +371,49 @@ def sim_mesh(points, faces, skins, skin_faces, edge=EDGE_M):
     return remeshed_points, outward(remeshed_points, remeshed_faces, skins[0], skin_normals(skins[0], skin_faces))
 
 
+def drawn_depth(points, faces, model, model_faces, most=DEPTH_MOST_M, rounds=DEPTH_ROUNDS):
+    """How deep the drawn model's innermost wall lies under the sim surface at each sim point (m): rays in along the
+    point's normal from `most` out, the deepest wall met within `most` under it (TRELLIS.2 draws a garment as two
+    walls 2 to 5 mm apart, a lined jacket a second shell 7 to 10 mm in; the sim surface lies on the outer wall,
+    `onto_model`), averaged over the point's neighbours, a point whose ray met nothing taking theirs. The drawing
+    binds the model this much further out (`fitted`'s binding), so its inner wall lies on the sim surface and the
+    layers' gap is a real gap (#223 step 2g: the drawn jacket's walls under its sim took up the run's 4 mm)."""
+    normals = np.asarray(trimesh.Trimesh(points, faces, process=False).vertex_normals)
+    start = points + most * normals
+    mesh = trimesh.Trimesh(model, model_faces, process=False)
+    located, ray, _ = mesh.ray.intersects_location(start, -normals, multiple_hits=True)
+    under = np.einsum("ij,ij->i", located - start[ray], -normals[ray]) - most
+    near = (under > -most) & (under < most)
+    depth = np.full(len(points), -np.inf)
+    np.maximum.at(depth, ray[near], under[near])
+    met = np.isfinite(depth)
+    raw = np.where(met, np.maximum(depth, 0.0), 0.0)
+    depth, neighbours = raw.copy(), adjacency(faces, len(points))
+    for _ in range(rounds):  # a miss takes its neighbours' mean, a met point keeps a share of its own
+        share = neighbours @ met.astype(float)
+        mean = (neighbours @ (depth * met)) / np.maximum(share, 1e-9)
+        depth = np.where(met, 0.5 * depth + 0.5 * np.where(share > 0, mean, depth), np.where(share > 0, mean, 0.0))
+        met = met | (share > 0)
+    # its own where deeper, by at most DEPTH_BUMP_M: averaged alone, the lining's deep spots stayed 3 mm under the sim;
+    # its own alone, a fold met deep pushed a point 1 cm out of its neighbours
+    return np.maximum(depth, np.minimum(raw, depth + DEPTH_BUMP_M))
+
+
+def drawn_out(model, points, faces, depth):
+    """The drawn model's points moved out by the sim's drawn depth (`drawn_depth`) along its normal, both read at the
+    nearest place on the sim surface (as carried, the model's binding), so the model's inner wall lies on the sim
+    surface. Moving the binding in instead, the surface deform drew the cloth in spikes (#223 step 2g round 1)."""
+    sim = trimesh.Trimesh(points, faces, process=False)
+    _, _, face = trimesh.proximity.closest_point(sim, model)
+    corners = faces[face]
+    shares = trimesh.triangles.points_to_barycentric(points[corners], model)
+    shares = np.clip(shares, 0.0, None)
+    shares /= np.maximum(shares.sum(axis=1, keepdims=True), 1e-12)
+    normals = np.einsum("pk,pka->pa", shares, np.asarray(sim.vertex_normals)[corners])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    return model + normals * np.einsum("pk,pk->p", shares, depth[corners])[:, None]
+
+
 def spread(moves, need, faces, stiffness=SPREAD_STIFFNESS, points=None):
     """Moves (points x 3) the `need` points must make, carried over the cloth smoothly: the moves d that keep
     SPREAD_NEED * sum over `need` |d - move|^2 + SPREAD_ANCHOR * sum |d|^2 + stiffness * sum over
@@ -557,13 +614,15 @@ def first_hits(origins, directions, points, faces, reach=LAYER_REACH_M):
 
 
 def sleeves_to_wrists(points, skin, skin_faces, weights, joints, names, past=SLEEVE_PAST_M, armhole=ARMHOLE_M,
-                      faces=None):
+                      faces=None, cuff=CUFF_M):
     """Each sleeve shortened along its arm so it ends `past` the wrist joint: the body's arm (SOMA's, step 1) is
     shorter than the full-person model's that the garment was placed on, and its sleeves covered half the hand
     (10.8 cm past the wrist). The sleeve's points past `armhole` along the arm from the shoulder joint are drawn in
     along the arm's line by one share, their offset round it kept, eased in by the arm's weight on the cloth (smoothed
-    over `faces` when given) from a quarter to three quarters: (points, {side: [sleeve end past the wrist before,
-    after, m]})."""
+    over `faces` when given) from a quarter to three quarters; the last `cuff` (the cuff's band, an outer garment's:
+    an under-sleeve's, hidden in it, moved whole beside the outer one pressed crossed it at 120 points) moved whole
+    with the end, never pressed (drawn in by the sleeve's share, the drawn cuff crumpled into a dark lump, step 2f): (points,
+    {side: [sleeve end past the wrist before, after, m]})."""
     tree, _ = skin_lookup(skin, skin_faces)
     places = joints[:, :3, 3]
     neighbours = adjacency(faces, len(points)) if faces is not None else None
@@ -579,8 +638,9 @@ def sleeves_to_wrists(points, skin, skin_faces, weights, joints, names, past=SLE
         if not sleeve.any():
             continue
         length, goal = float(along[sleeve].max()), float(np.linalg.norm(wrist - shoulder) + past)
-        share = (goal - armhole) / (length - armhole)
-        drawn = np.clip(along - armhole, 0.0, None) * (1.0 - share) * np.clip(2.0 * arm - 0.5, 0.0, 1.0)
+        cuff = min(cuff, 0.5 * (length - armhole))  # the cuff's band moved whole, the sleeve above it drawn in
+        drawn = np.clip((along - armhole) / (length - cuff - armhole), 0.0, 1.0) * (length - goal) \
+            * np.clip(2.0 * arm - 0.5, 0.0, 1.0)
         moved -= drawn[:, None] * axis
         found[side] = [round(length - goal + past, 3), past]
     return moved, found
@@ -700,6 +760,75 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood):
     return hood & (over > 0.5)
 
 
+def around_neck(points, neck):
+    """Each point's angle round the neck's upright axis (degrees, 0 behind, positive to the body's left), height over
+    the neck joint and distance off the axis."""
+    offset = points - neck
+    return np.degrees(np.arctan2(offset[:, 0], -offset[:, 2])), offset[:, 1], np.hypot(offset[:, 0], offset[:, 2])
+
+
+def fold_line(lying_points, neck, angles):
+    """The hood's fold over the collar at each of `angles` (degrees round the neck): the low edge (FOLD_LOW share) of
+    the points lying out over the outer cloth within FOLD_SPAN_DEG of it, its height over the neck joint, and how far
+    each angle lies inside the hood's reach (1 inside, falling to 0 FOLD_MARGIN_DEG past its last point): (heights,
+    shares)."""
+    angle, height, _ = around_neck(lying_points, neck)
+    heights = np.full(len(angles), np.nan)
+    for number, at in enumerate(angles):
+        near = np.abs((angle - at + 180.0) % 360.0 - 180.0) < FOLD_SPAN_DEG
+        if near.sum() >= 3:
+            heights[number] = np.quantile(height[near], FOLD_LOW)
+    found = np.isfinite(heights)
+    if not found.any():
+        return heights, np.zeros(len(angles))
+    gap = np.array([np.abs((angles[found] - at + 180.0) % 360.0 - 180.0).min() for at in angles])
+    nearest = np.array([np.flatnonzero(found)[np.argmin(np.abs((angles[found] - at + 180.0) % 360.0 - 180.0))]
+                        for at in angles])
+    return heights[nearest], np.clip(1.0 - gap / FOLD_MARGIN_DEG, 0.0, 1.0)
+
+
+def collar_turned(outer, lying_points, neck, under=FOLD_UNDER_M):
+    """The outer garment's collar turned down outward under the hood (#223 step 2g, his photo: the hood lies over the
+    jacket's collar and back): the hoodie leaves the jacket's neck inside the collar, so it can lie out over the collar
+    only above the collar's top; TRELLIS.2's hood folds out 2.5 cm over the neck joint, half way up the jacket's 8 cm
+    collar, and crossed it there at some 200 points. In the hood's reach round the neck (`fold_line`), the outer
+    cloth within HOOD_HALF_M of the neck's axis over the fold less `under` is turned down outward at the line where
+    it meets that height, as a shirt collar turns, each point as far down as it stood up and laid FOLD_OUT_M over the
+    outermost cloth there (eased back to the collar as it stands past the hood's side; turned about its line alone,
+    the collar's top, leaning in to the neck, stood out 4 cm as a shelf): (outer points, how many were turned)."""
+    angles = np.arange(-180.0, 180.0, FOLD_STEP_DEG)
+    heights, shares = fold_line(lying_points, neck, angles)
+    angle, height, radius = around_neck(outer, neck)
+    band = radius < HOOD_HALF_M
+    slot = np.round((angle + 180.0) / FOLD_STEP_DEG).astype(int) % len(angles)
+    cap = heights[slot] - under
+    turned = band & (shares[slot] > 0) & np.isfinite(cap) & (height > cap)
+    if not turned.any():
+        return outer, 0
+    stays = band & ~turned
+    pivot = radius.copy()
+    for number in np.unique(slot[turned]):  # each angle's turning line: where its cloth meets the cap's height
+        near = stays & (np.abs(slot - number) % len(angles) <= 1) & (np.abs(height - cap) < FOLD_BAND_M)
+        pivot[turned & (slot == number)] = np.median(radius[near]) if near.any() else \
+            np.median(radius[turned & (slot == number)])
+    length = np.hypot(radius - pivot, height - cap)  # how far up the collar from its turning line
+    laid_height, laid_radius = cap - length, pivot + FOLD_OUT_M
+    below = ~turned  # the cloth it comes down on: laid FOLD_OUT_M over the outermost there
+    tree = cKDTree(np.column_stack([angle[below] / FOLD_STEP_DEG * FOLD_BAND_M, height[below]]))
+    for index in np.flatnonzero(turned):
+        near = tree.query_ball_point([angle[index] / FOLD_STEP_DEG * FOLD_BAND_M, laid_height[index]], FOLD_BAND_M)
+        if near:
+            laid_radius[index] = float(radius[below][near].max()) + FOLD_OUT_M
+    share = shares[slot]  # past the hood's side eased back to the collar as it stands
+    new_radius = radius + share * (laid_radius - radius)
+    new_height = height + share * (laid_height - height)
+    made = outer.copy()
+    direction = np.column_stack([np.sin(np.radians(angle)), np.zeros(len(angle)), -np.cos(np.radians(angle))])
+    made[turned] = neck + direction[turned] * new_radius[turned, None]
+    made[turned, 1] = neck[1] + new_height[turned]
+    return made, int(turned.sum())
+
+
 def root_of(lying, faces, band):
     """The hood's root: the points of the hood's band within ROOT_RINGS steps over the cloth of where the points lying
     over the outer cloth meet those under it."""
@@ -710,7 +839,7 @@ def root_of(lying, faces, band):
     return band & (over > 0) & (under > 0)
 
 
-def raised_root(inner, root, outer, gap):
+def raised_root(inner, root, outer, gap, outer_depth=None):
     """Each hood root point's move up to `gap` over the outer cloth's highest point within ROOT_REACH_M of it across:
     the hood leaves its neckline inside the collar over the collar's top, never through it (the hoodie's hood root lay
     at the jacket collar's height and crossed it at 150 points)."""
@@ -718,41 +847,47 @@ def raised_root(inner, root, outer, gap):
     if not root.any():
         return moves
     across = cKDTree(outer[:, [0, 2]])
+    depth = np.zeros(len(outer)) if outer_depth is None else outer_depth
     for index in np.flatnonzero(root):
         near = across.query_ball_point(inner[index, [0, 2]], ROOT_REACH_M)
         if near:
-            moves[index, 1] = max(0.0, float(outer[near, 1].max()) + gap - inner[index, 1])
+            moves[index, 1] = max(0.0, float((outer[near, 1] + depth[near]).max()) + gap - inner[index, 1])
     return moves
 
 
-def layered_round(inner, inner_faces, outer, outer_faces, skin, skin_faces, lying, crossed, clear, gap, root=None):
+def layered_round(inner, inner_faces, outer, outer_faces, skin, skin_faces, lying, crossed, clear, gap, root=None,
+                  depths=None):
     """One round of `layered` (`lying`: the inner points lying out over the outer cloth, `lying_over`; `crossed`:
-    the inner points on an edge through the outer cloth, laid down to `clear` off the skin): (inner, outer,
-    counts)."""
+    the inner points on an edge through the outer cloth, laid down to `clear` off the skin; `depths`: each garment's
+    drawn depth, `drawn_depth`, which its drawn model stands out over its sim surface): (inner, outer, counts)."""
+    inner_depth, outer_depth = depths if depths is not None else (np.zeros(len(inner)), np.zeros(len(outer)))
     height, place, normal = signed_off(inner, skin, skin_faces)
     outer_height, met = first_hits(place + normal * 1e-4, normal, outer, outer_faces)
     covered = np.isfinite(outer_height)
+    room = gap + inner_depth  # under: the inner model's drawn depth and the gap under the outer sim surface
+    over_room = gap + outer_depth[outer_faces[np.maximum(met, 0)]].mean(axis=1)  # over: the outer model's and the gap
     over = covered & lying
-    under = covered & ~over & (height > outer_height - gap)
-    lifted_over = covered & over & (height < outer_height + gap)
-    goal = np.where(outer_height - gap >= clear, outer_height - gap, clear)
+    under = covered & ~over & (height > outer_height - room)
+    lifted_over = covered & over & (height < outer_height + over_room)
+    goal = np.where(outer_height - room >= clear, outer_height - room, clear)
     moves = np.zeros_like(inner)
     moves[under] = normal[under] * (goal[under] - height[under])[:, None]
-    moves[lifted_over] = normal[lifted_over] * (outer_height[lifted_over] + gap - height[lifted_over])[:, None]
+    moves[lifted_over] = normal[lifted_over] * (outer_height[lifted_over] + over_room[lifted_over]
+                                                - height[lifted_over])[:, None]
     down = crossed & ~over & (height > clear)
     moves[down] = normal[down] * (clear - height[down])[:, None]
     must = under | lifted_over | down
     if root is not None:
-        raised = raised_root(inner, root, outer, gap)
+        raised = raised_root(inner, root, outer, gap, outer_depth)
         rising = np.linalg.norm(raised, axis=1) > 0
         moves[rising] = raised[rising]
         must = must | rising
     inner = inner + spread(moves, must, inner_faces, points=inner)
-    tight = under & (outer_height - gap < clear)
+    tight = under & (outer_height - room < clear)
     lift = np.zeros(len(outer))
     if tight.any():
         corners = outer_faces[met[tight]]
-        need = np.repeat(clear + gap - outer_height[tight], 3)
+        need = np.repeat(clear + room[tight] - outer_height[tight], 3)
         np.maximum.at(lift, corners.ravel(), need)
     lifted = lift > 0
     outer_normals = np.asarray(trimesh.Trimesh(outer, outer_faces, process=False).vertex_normals)
@@ -763,22 +898,27 @@ def layered_round(inner, inner_faces, outer, outer_faces, skin, skin_faces, lyin
 
 
 def layered(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood, clear=CLEAR_M, gap=GAP_M,
-            rounds=LAYER_ROUNDS):
+            rounds=LAYER_ROUNDS, depths=None, neck=None):
     """The inner garment kept under the outer one (module docstring step 5), round after round until no inner edge
     passes through the outer cloth or `rounds` are run (the round with the fewest crossings kept): each inner point's
     height over the skin (along the skin's normal) against the outer cloth's on the same ray; one under or within
     `gap` of it is lowered to `gap` under it (never nearer the skin than `clear`: the outer cloth is lifted there
     instead), one standing OVER_LEAST_M or more over it in the hood's band (a hood on the jacket's back, `hood_band`)
     is kept `gap` over it, and the hood's root between the two raised over the outer cloth's top there (`root_of`);
-    both are then cleared off the skin again (a lowered point's neighbours are lowered with it): (inner, outer, record)."""
+    both are then cleared off the skin again (a lowered point's neighbours are lowered with it); the outer garment's
+    collar turned down under the hood first, given the `neck` joint's place (`collar_turned`): (inner, outer, record,
+    the inner points lying out over the outer cloth: the run keeps them over it)."""
     record, crossed = [], np.zeros(len(inner), bool)
     best = None
     band = hood(inner)
     lying = lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, band)
     root = root_of(lying, inner_faces, band)
+    if neck is not None and lying.any():  # the collar turned down under the hood before the rounds
+        outer, turned = collar_turned(outer, inner[lying], neck)
+        record.append({"collar_turned": turned})
     for _ in range(rounds):
         inner, outer, counts = layered_round(inner, inner_faces, outer, outer_faces, skin, skin_faces, lying,
-                                             crossed, clear, gap, root)
+                                             crossed, clear, gap, root, depths)
         inner = cleared(inner, inner_faces, skin, skin_faces, clear)[0]
         outer = cleared(outer, outer_faces, skin, skin_faces, clear + gap)[0]
         crossed = crossing_points(inner, inner_faces, outer, outer_faces)
@@ -788,7 +928,7 @@ def layered(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood, clea
             best = (counts["crossings"], inner, outer)
         if not crossed.any():
             break
-    return best[1], best[2], record
+    return best[1], best[2], record, lying
 
 
 def held(points, faces, skin, skin_faces, weights, joints, names, name):
@@ -971,8 +1111,9 @@ def drawn_folder(body, stride, fit, run, out, looks, shoes=None):
     out.mkdir(parents=True, exist_ok=True)
     listing = []
     for name, photo, mask, fabric, sheen in looks:
-        model = trimesh.load(fit / f"{name}_render.glb", force="mesh")
-        shutil.copy(fit / f"{name}_render.glb", out / f"{name}_render.glb")
+        drawn = fit / f"{name}_drawn.glb" if (fit / f"{name}_drawn.glb").exists() else fit / f"{name}_render.glb"
+        model = trimesh.load(drawn, force="mesh")
+        shutil.copy(drawn, out / f"{name}_render.glb")
         shutil.copy(fit / f"{name}_carried.npz", out / f"{name}_carried.npz")
         listing.append({**look_written(out, name, model, photo, mask, fabric, sheen), "render": f"{name}_render.glb",
                         "sim0": f"{name}_carried.npz"})
@@ -1033,17 +1174,22 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M):
             points, faces = sim_mesh(model, np.asarray(welded.faces), [skin, held_by], skin_faces)
             np.savez(out / f"{name}_sim0.npz", points=points, faces=faces)
         points, faces = main_cloth(points, faces)
+        drawn = trimesh.load(out / f"{name}_render.glb", force="mesh")
         if covers_arms(points, skin, body["weights"], names, body["joints"]):
             carried_points, points, faces, turns = unposed(points, faces, skin, body["weights"], body["joints"],
                                                            names)
-            if width:
+            depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
+            if width:  # the photo's width is the drawn sleeve's: the sim's less the model drawn out over it
                 points, turns["slimmed"] = sleeves_slimmed(points, faces, skin, skin_faces, body["weights"],
-                                                           body["joints"], names, float(width[0]), layer + 1)
-            past = SLEEVE_PAST_M if layer == len(garments_given) - 1 else UNDER_PAST_M  # under-sleeves in the cuffs
+                                                           body["joints"], names,
+                                                           float(width[0]) - 2.0 * float(np.median(depth)), layer + 1)
+            outermost = layer == len(garments_given) - 1
+            past = SLEEVE_PAST_M if outermost else UNDER_PAST_M  # under-sleeves in the cuffs
             points, turns["sleeves"] = sleeves_to_wrists(points, skin, skin_faces, body["weights"], body["joints"],
-                                                         names, past=past, faces=faces)
+                                                         names, past=past, faces=faces, cuff=CUFF_M if outermost else 0.0)
         else:  # no sleeves: trousers, their legs brought to the shoes
             carried_points, turns = points, {}
+            depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
             points, turns["hems"] = hems_to_shoes(points, skin, body["weights"], body["joints"], names, hem)
         points, most, count = cleared(points, faces, skin, skin_faces)
         record[name] = {"sim_points": len(points), "sim_faces": len(faces),
@@ -1051,15 +1197,16 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M):
                         "rims_m": sorted((round(float(np.linalg.norm(points[loop] - np.roll(points[loop], -1, 0),
                                                                      axis=1).sum()), 2)
                                           for loop in cloth_mesh.rims(faces)), reverse=True)[:8],
-                        "arm_pose": turns, "cleared": {"points": count, "most_m": round(most, 4)}}
-        made.append({"name": name, "points": points, "faces": faces, "carried": carried_points})
+                        "arm_pose": turns, "cleared": {"points": count, "most_m": round(most, 4)},
+                        "drawn_depth_m": [round(float(value), 4) for value in np.percentile(depth, [5, 50, 95])]}
+        made.append({"name": name, "points": points, "faces": faces, "carried": carried_points, "depth": depth})
         print(name, json.dumps(record[name]), flush=True)
     for inner, outer in zip(made[:-1], made[1:]):
         band = lambda points: hood_band(points, body["joints"], names)  # noqa: E731
-        inner["points"], outer["points"], rounds = layered(inner["points"], inner["faces"], outer["points"],
-                                                           outer["faces"], skin, skin_faces, band)
-        inner["over"] = lying_over(inner["points"], inner["faces"], outer["points"], outer["faces"], skin,
-                                   skin_faces, band(inner["points"]))
+        # `over`: the hood's points as read before the collar was turned under it (read after, none lay over it)
+        inner["points"], outer["points"], rounds, inner["over"] = layered(
+            inner["points"], inner["faces"], outer["points"], outer["faces"], skin, skin_faces, band,
+            depths=(inner["depth"], outer["depth"]), neck=body["joints"][names.index("Neck1")][:3, 3])
         record[f"{inner['name']} under {outer['name']}"] = {"rounds": rounds, "crossings": int(
             crossing_points(inner["points"], inner["faces"], outer["points"], outer["faces"]).sum())}
     for garment in made:
@@ -1075,8 +1222,12 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M):
         record[name]["inside_skin"] = int((off < 0).sum())
         record[name]["tether_m"] = [round(float(garment["tether"].min()), 3), round(float(garment["tether"].max()), 3)]
         np.savez(out / f"{name}_sim.npz", points=points, faces=faces, weights=garment["weights"],
-                 tether=garment["tether"], over=garment.get("over", np.zeros(len(points), bool)))
+                 tether=garment["tether"], over=garment.get("over", np.zeros(len(points), bool)),
+                 thickness=garment["depth"])
         np.savez(out / f"{name}_carried.npz", points=garment["carried"], faces=faces)  # the render model's binding
+        drawn = trimesh.load(out / f"{name}_render.glb", force="mesh", process=False)
+        drawn.vertices = drawn_out(np.asarray(drawn.vertices), garment["carried"], faces, garment["depth"])
+        drawn.export(out / f"{name}_drawn.glb")  # the model as drawn: its inner wall on the sim surface
     (out / "fit.json").write_text(json.dumps(record, indent=1))
     print(json.dumps(record))
     print("WORN FIT DONE")
