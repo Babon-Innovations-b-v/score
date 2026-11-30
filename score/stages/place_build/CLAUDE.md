@@ -195,7 +195,8 @@ one command at a time and reads `compare.png` and the measures to choose the nex
   from empty, never by fix rounds, chains of batches or hand steps on an old folder; take-in keeps script.json with
   the version. Paths in a script are read from its own folder; the same script builds the same scene. The kept script
   names the version's own concept.png and plan.json (the library entry keeps both), so a version builds from itself;
-  `refine` writes each change it keeps into the script.
+  `refine` writes each change it keeps into the script. A square's crowd is a step of it too (`crowd`, crowd.py's
+  facing, packing and walkers' lanes, last, after its people are laid).
 - **`review`** (review.py, review_views.py; owner 2026-11-16: "were missing a tool that allow for quick ways to review
   a scene"): a region (the scene, `--box x0,z0,x1,z1` or `--prefix`) as one contact sheet from one Blender call on the
   card at 8 samples denoised, the ground's displacement as bump (a review never ships): a plan cut 2.4 m over the floor

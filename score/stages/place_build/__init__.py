@@ -2577,6 +2577,13 @@ def on(folder, name, support, level=None, height=None, upright=False):
     return ready.on(folder, name, support, level, height, upright)
 
 
+def crowd_faced(folder, toward, prefix="person"):
+    """The laid crowd faced to `toward`, the floor round it packed and its walkers' lanes laid (crowd.crowd), as a batch
+    step, so a version's script lays its crowd as it lays its people."""
+    from score.stages.place_build import crowd
+    return crowd.crowd(folder, toward, prefix)
+
+
 def place(folder, name, address, relation, target, **options):
     """The library entry laid by its relation to a laid object, a doorway or a plan row (relation.place)."""
     from score.stages.place_build import relation as relations
@@ -2586,7 +2593,8 @@ def place(folder, name, address, relation, target, **options):
 STEPS = {"put": put, "place": place, "on": on, "palette": palette, "dome": dome, "ground": ground, "terrain": terrain, "tube": tube, "stairs": stairs, "surface": surface, "light": light, "snap": snap, "remove": remove,
          "cut": camera_cut, "backdrop": backdrop, "hollow": hollow, "kind": kind, "door": door, "lattice": lattice,
          "camera": camera, "sky": sky, "sky-at": sky_at, "view": view, "blocks": blocks, "kit": kit, "pipe": pipe, "night": night,
-         "haze": haze, "shaft": shaft, "refinish": refinish, "hold": hold, "plan": plan, "dress": dress}
+         "haze": haze, "shaft": shaft, "refinish": refinish, "hold": hold, "plan": plan, "dress": dress,
+         "crowd": crowd_faced}
 
 
 
