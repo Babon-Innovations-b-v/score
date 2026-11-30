@@ -3070,7 +3070,8 @@ def worn_main_cloth():
 
 def worn_held():
     """[a jacket's cloth hanging 30 cm from his yoke: tethered 1.5 cm at the yoke, a quarter of its way down the cloth
-    10 cm under it (2.5 cm), and 5 cm at its hem 30 cm down; its weights the trunk's, summing to one]."""
+    10 cm under it (2.5 cm), and the jacket's longest, 3 cm, at its hem 30 cm down; its weights the trunk's, summing to
+    one]."""
     names = ["Chest", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
     joints = np.repeat(np.eye(4)[None], len(names), axis=0)
     joints[:, :3, 3] = [[0, 1.3, 0], [0.2, 1.4, 0], [0.4, 1.3, 0], [0.6, 1.2, 0], [-0.2, 1.4, 0], [-0.4, 1.3, 0],
@@ -3320,7 +3321,7 @@ def worn_hidden():
      [[0.04, 0.05, 0.06, 0.07], 0.034, 0.0]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
-     [0.015, 0.025, 0.05, True]),
+     [0.015, 0.025, 0.03, True]),
     ("an inner garment's points hidden from every way out by the outer one are found, no others", worn_hidden,
      [True, False, False]),
 ])
