@@ -24,8 +24,10 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   scene; only props are free bodies in the settle. A sky dome laid as an object (`score:kind` light) is no solid.
 - **Every ray goes through `cast`**: embree drops a ray whose first face lies along it, so `cast` casts again with
   trimesh's exact ray_triangle past its last kept hit; ray_triangle alone is the fallback, never the pass (too slow).
-- **Far scenery is no physics prop**: a ground or fixed piece wholly past GROUND_REACH of every walker's reach is
-  `scenery` (`out_of_reach`), left out of every measure, read from where it lies, never from a mark the agent sets.
+- **Far scenery is no physics prop**: a solid wholly past GROUND_REACH of every walker's reach (the place's plan's
+  floor and its people; with no plan, everything a walker meets, so then only a ground or fixed piece) is `scenery`
+  (`out_of_reach`), left out of every measure, read from where it lies, never from a mark the agent sets: a skyline
+  tower a kilometre off never stretches the walkers' grid.
 - **A closed inside** (owner 2026-11-19: a concept's cut is the camera's, never the building's): `open_faults` looks
   from the walkers' floor (doors as laid for them, `look_floor`) and tells a look that meets nothing within SEES (or
   the place's diagonal, `sight`) as `open to the outside`. The fix is a wall built and, for a cut-away, a camera cut

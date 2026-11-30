@@ -24,7 +24,8 @@ a second ground passes, while a rock 30 cm over it floats and a crate laid into 
 support is cast against only the faces under it (camp's 660 rocks on a terrain ran the check out of 14 GB); a sky dome
 laid as an object (`score:kind` light) is no solid: never told, never stood on. Far scenery (two rocks laid into each
 other and a ground disc, over 200 m past every walker's reach) is scenery, never told, while the same two rocks 12 m
-past the reached objects still penetrate. A closed room (walls, roof, its door shut in its doorway) sees nothing
+past the reached objects still penetrate. A planned square's tower 1 km past its plan's floor is scenery, never
+stretching its walkers' grid, while a frame 12 m past that floor still does. A closed room (walls, roof, its door shut in its doorway) sees nothing
 outside from its walkers' floor (nor does one whose door's own frame stands 0.6 m out of its wall, its looks starting
 from the floor with that door shut, nor a closed hall 48 m long, its looks reaching its far wall), and a look past a
 face lying along it (which trimesh's embree drops) still meets the wall behind, while the same room with its front
@@ -196,6 +197,10 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   among the square's 848 objects ran its check past 12 GB)
 - ready.out_of_reach: the reached box taken without GROUND_REACH round it -> the field's rocks and the near rocks read
   scenery and pass
+- ready.out_of_reach: the plan's floor unread (walkable_of's floor left out, the reached objects' box taken) -> the
+  skyline's tower 1 km off is reached and stretches the walkers' grid to 1 km (2099's square: 667 x 1144 m, 9.4 GB
+  past its budget); the reach taken without the people's or GROUND_REACH round the floor -> the near frame 12 m past
+  the floor reads scenery and the grid stops at the floor
 - reach.surface_chunks: `lengths.bit_generator.advance(count)` left out -> the chunked points are not sample_surface's
 - reach.surface_chunks: `chunk` taken as 10 ** 12 (the whole surface at once) -> the floor holds 419 MB
 - ready.Place.forget: its caches never let go -> the place's caches past CACHE_ROOM are kept (2099's street held
@@ -435,6 +440,25 @@ def rock_field(folder):
         rock(stage, place, f"rock_{side}_b", (x + 0.5, 3.0, -8.0), 1.0)
     stage.GetRootLayer().Save()
     place_build.ground(folder, "far_shore", 10.0, (320.0, -0.02, 0.0))
+
+
+def skyline(folder):
+    """A planned square (plan.json's floor 4 m across) on a ground disc: a wall on its floor, a frame 12 m past its
+    edge (a near structure a walker reaches) and a tower 1 km off (a skyline's, only seen): its walkers' grid."""
+    concept = folder / "concept.png"
+    folder.mkdir()
+    Image.new("RGB", (8, 8)).save(concept)
+    place_build.start(folder / "place", "square", concept)
+    folder = folder / "place"
+    place_build.ground(folder, "ground", 6.0, (0.0, -0.02, 0.0))
+    (folder / "plan.json").write_text(json.dumps({"place": "square", "floor": [[-2.0, -2.0], [2.0, 2.0]]}))
+    stage, place = place_build.opened(folder)
+    box(stage, place, "wall_left", (0.2, 2.5, 4.0), (-2.2, 0.0, -2.0))
+    box(stage, place, "near_frame", (0.4, 3.0, 0.4), (14.0, 0.0, 0.0))
+    box(stage, place, "far_tower_wall", (20.0, 200.0, 20.0), (1000.0, 0.0, 1000.0))
+    stage.GetRootLayer().Save()
+    laid = ready.Place(*place_build.opened(folder))
+    return laid.roles["far_tower_wall"], ready.grid_rectangle(laid)
 
 
 def room(folder, cut, hood=0.0, length=4.0, roof=True, porch=0.0):
@@ -1223,6 +1247,8 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     tracemalloc.stop()
     assert held < 64 * 2 ** 20 and len(spans[0]) == grid.shape[0] * grid.shape[1] and clear.all(), \
         (held, len(spans[0]), grid.shape)
+    role, (_, _, east, north) = skyline(tmp_path / "skyline")  # a tower 1 km off never stretches the grid
+    assert role == "scenery" and 15.0 <= east < 20.0 and north < 20.0, (role, east, north)  # the near frame does
     far = ready.Place(*place_build.opened(folder))  # a post 300 m off stretches the walkers' grid past the budget
     far.meshes["far_post"] = trimesh.creation.box([0.3, 2.0, 0.3]).apply_translation([300.0, 1.0, 300.0])
     far.roles["far_post"], far.names = "structure", [*far.names, "far_post"]

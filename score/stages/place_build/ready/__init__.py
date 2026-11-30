@@ -16,9 +16,9 @@ laid ground or terrain), `shell` and `connector` (the dome shell algorithm's dom
 airlock), `structure` (a wall, bulkhead, frame), `fixed` (a rock bedded in the ground, or `score:fixed`), `mount` (on a
 wall: `on ... wall:<object>`), `character` (a person, posed as the renderer poses it: people.py), `light` (a sky dome
 laid as an object, `score:kind` light: light the renderer draws, never a solid, so left out of every measure), `prop`
-(everything else: it can be pushed) or `scenery` (a ground or fixed piece lying wholly more than GROUND_REACH past every
-walker's reach, the box of the people and of everything a walker meets: a far shore, the horizon's mesas; only seen, so
-left out of every measure, `out_of_reach`). The faults, each with its measure:
+(everything else: it can be pushed) or `scenery` (a solid lying wholly more than GROUND_REACH past every walker's
+reach, the box of the people and of the place's plan's floor, with no plan that of everything a walker meets: a far
+shore, the horizon's mesas, a skyline's towers; only seen, so left out of every measure, `out_of_reach`). The faults, each with its measure:
 
 - `no collision geometry`: an object with no triangles to collide by.
 - `floating`: a prop, fixed piece, structure or door whose lowest points clear what is under them by over TOLERANCE
@@ -414,24 +414,41 @@ def role_of(prim):
     return "prop"
 
 
-def out_of_reach(roles, bounds, bodies):
-    """The ground and fixed pieces lying wholly more than GROUND_REACH past every walker's reach on the plan (the box
-    of every object a walker meets, REACHED, and of the people): far scenery (a far shore, the horizon's mesas), only
-    seen, so no physics measure reads it; none when nothing is reached. `bounds`: each object's mesh's, None for none."""
-    boxes = [box for name, box in bounds.items() if roles[name] in REACHED and box is not None] \
-        + [body.mesh.bounds for body in bodies.values() if body is not None]
+def out_of_reach(roles, bounds, bodies, walkable=None):
+    """The solids lying wholly more than GROUND_REACH past every walker's reach on the plan: far scenery (a far shore,
+    the horizon's mesas, a skyline's towers a kilometre off), only seen, so no physics measure reads it; none when
+    nothing is reached. The reach is the box of the place's walkable ground (`walkable`, its plan's floor: walkable_of)
+    and of the people; with no plan, that of every object a walker meets (REACHED) and of the people, so then only a
+    ground or fixed piece can lie past it. A tower standing past its plan's floor never sets its own reach (2099's
+    square, 2026-11-30: its skyline_towers, skyline_spire and island_buildings, structures a kilometre off, stretched
+    the walkers' grid to 667 x 1144 m, 9.4 GB past its budget). `bounds`: each object's mesh's, None for none."""
+    boxes = [body.mesh.bounds[:, [0, 2]] for body in bodies.values() if body is not None]
+    if walkable is not None:
+        boxes.append(np.asarray(walkable, float))
+    else:
+        boxes += [box[:, [0, 2]] for name, box in bounds.items() if roles[name] in REACHED and box is not None]
     if not boxes:
         return []
-    low = np.min([box[0] for box in boxes], axis=0)[[0, 2]] - GROUND_REACH
-    high = np.max([box[1] for box in boxes], axis=0)[[0, 2]] + GROUND_REACH
+    low = np.min([box[0] for box in boxes], axis=0) - GROUND_REACH
+    high = np.max([box[1] for box in boxes], axis=0) + GROUND_REACH
     far = []
     for name, box in bounds.items():
-        if roles[name] not in SCENERY or box is None:
+        if box is None:
             continue
         plan = box[:, [0, 2]]
         if np.any(plan[0] > high) or np.any(plan[1] < low):
             far.append(name)
     return far
+
+
+def walkable_of(stage):
+    """The place's walkable ground on the plan ([[x, z] low, [x, z] high], the place's frame): its plan's floor
+    (plan.json beside its scene file, plan_fit.plan_of), past which its walkers may not go (plan_fit.keep_out); None
+    for a scene with no plan beside it."""
+    if not stage.GetRootLayer().realPath:
+        return None
+    plan = plan_fit.plan_of(pathlib.Path(stage.GetRootLayer().realPath).parent)
+    return None if plan is None or plan.get("floor") is None else np.asarray(plan["floor"], float)
 
 
 def near_ground(mesh, low, high, reach=None):
@@ -704,7 +721,7 @@ class Place:
             self.people.update(copies)
             if prim.HasAttribute("score:walks_to"):
                 self.walking.update(copies)
-        for name in out_of_reach(self.roles, bounds, self.people):
+        for name in out_of_reach(self.roles, bounds, self.people, walkable_of(stage)):
             self.roles[name] = "scenery"
             del self.meshes[name], bounds[name]
         laid = [box for name, box in bounds.items() if box is not None and self.roles[name] != "ground"]
