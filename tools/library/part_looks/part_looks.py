@@ -519,7 +519,7 @@ def picture_wired(stage, material, shader, variant, spec):
     """The look's colour (and a screen's light) read from the printed picture through the mesh's `st`."""
     reader = UsdShade.Shader.Define(stage, material.GetPath().AppendChild("st"))
     reader.CreateIdAttr("UsdPrimvarReader_float2")
-    reader.CreateInput("varname", Sdf.ValueTypeNames.Token).Set("st")
+    reader.CreateInput("varname", Sdf.ValueTypeNames.String).Set("st")  # Sdr types varname a string
     texture = UsdShade.Shader.Define(stage, material.GetPath().AppendChild("print"))
     texture.CreateIdAttr("UsdUVTexture")
     texture.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(picture_file(variant))

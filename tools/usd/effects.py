@@ -744,10 +744,10 @@ def effect_look(stage, root, emitter):
     surface.CreateIdAttr("UsdPreviewSurface")
     colour = UsdShade.Shader.Define(stage, f"{path}/colour")
     colour.CreateIdAttr("UsdPrimvarReader_float3")
-    colour.CreateInput("varname", Sdf.ValueTypeNames.Token).Set("displayColor")
+    colour.CreateInput("varname", Sdf.ValueTypeNames.String).Set("displayColor")  # Sdr types varname a string
     thickness = UsdShade.Shader.Define(stage, f"{path}/thickness")
     thickness.CreateIdAttr("UsdPrimvarReader_float")
-    thickness.CreateInput("varname", Sdf.ValueTypeNames.Token).Set("displayOpacity")
+    thickness.CreateInput("varname", Sdf.ValueTypeNames.String).Set("displayOpacity")
     lit_by = "diffuseColor" if emitter["look"] == "puff" else "emissiveColor"
     surface.CreateInput(lit_by, Sdf.ValueTypeNames.Color3f).ConnectToSource(
         colour.CreateOutput("result", Sdf.ValueTypeNames.Float3))
