@@ -5,7 +5,8 @@ output not here is named, and a spec expecting nothing is refused.
 Breaks (each applied once, seen red, reverted), in people_cloud.py: every pod given share "0/n" (items rendered n
 times, others never); the script's folder left out of the inputs (its sibling imports missing up there); the newton
 engine run in Blender's command (no newton-run); the kernel cache dropped from Blender's pods (a cold OptiX compile a
-pod); `missing` returning [] (a short return reported as done, the run of 2026-11-30 that was blamed for it).
+pod); `missing` returning [] (a short return reported as done, the run of 2026-11-30 that was blamed for it); `resume`
+bringing back no job's outputs (a finished run whose runner died, 2026-11-30, left short with its frames in the store).
 """
 import pathlib
 import sys
@@ -15,15 +16,44 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import people_cloud  # noqa: E402
+import cluster_jobs  # noqa: E402  (people_cloud put the door's folder on the path)
 
 
-@pytest.mark.parametrize("engine, pods, first_word, kernels, expect, made", [
+class FinishedRun:
+    """The door's runtime helper over a run whose jobs `done` finished: each done job's fetch writes its share's frame
+    (film/00<job>.png) into the folder its output comes back to."""
+
+    def __init__(self, done):
+        self.done = done
+
+    def cloud_store(self):
+        return None
+
+    def output_key(self, run, job, name):
+        return f"runs/{run}/{job}/out/{name}"
+
+    def state(self, store, run, job):
+        return "done" if job in self.done else "failed"
+
+    def failures(self, store, run, job):
+        return []
+
+    def fetch_outputs(self, store, run, job, destinations):
+        for local in destinations.values():
+            (pathlib.Path(local) / "film").mkdir(parents=True, exist_ok=True)
+            (pathlib.Path(local) / "film" / f"00{job}.png").write_bytes(b"made")
+
+
+@pytest.mark.parametrize("engine, pods, first_word, kernels, expect, made, resumed", [
     ("blender", 4, "/opt/blender/blender", True, ["out/a.png", "out/film/000.png", "out/film/001.png"],
-     ["out/film/000.png"]),
-    ("newton", 1, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"]),
-    ("blender", 2, "/opt/blender/blender", True, [], []),
+     ["out/film/000.png"], None),
+    ("newton", 1, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"], None),
+    ("blender", 2, "/opt/blender/blender", True, [], [], None),
+    ("blender", 3, "/opt/blender/blender", True, ["out/film/000.png", "out/film/001.png", "out/film/002.png"], [],
+     ["0", "2"]),
 ])
-def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, engine, pods, first_word, kernels, expect, made):
+def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, engine, pods, first_word, kernels,
+                                                         expect, made, resumed):
     script = tmp_path / "scripts" / "render.py"
     script.parent.mkdir()
     script.write_text("")
@@ -42,6 +72,12 @@ def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, engine, pods,
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"made")
     spec["expect"] = [str(tmp_path / name) for name in expect]
+    if resumed is not None:
+        monkeypatch.setattr(cluster_jobs.submitter, "runtime", lambda: FinishedRun(resumed))
+        spec["outputs"] = [str(tmp_path / "out")]
+        failed, run_name, _ = people_cloud.resume(spec, "people-blender-1")
+        assert run_name == "people-blender-1" and failed == [job for job in range(pods) if str(job) not in resumed]
+        made = [f"out/film/00{job}.png" for job in resumed]
     if not expect:
         with pytest.raises(SystemExit, match="expect"):
             people_cloud.missing(spec)

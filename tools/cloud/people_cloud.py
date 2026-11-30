@@ -4,7 +4,7 @@ frames split over several card pods side by side, or a Newton script on a card p
 job store (cluster_jobs: every file up once by its sha256), the outputs brought back to the paths they were named at.
 
     SCORE_SPEND_TICKET="override <name>" <the cluster's SCORE_K8S_* variables> \
-    .venv/bin/python tools/cloud/people_cloud.py <spec.json> --who "<session>" [--detach]
+    .venv/bin/python tools/cloud/people_cloud.py <spec.json> --who "<session>" [--detach] [--resume <run>]
 
 A spec:
     {"engine": "blender",                  blender: the blender image's Blender (5.0.1), Cycles on the card with its
@@ -22,7 +22,9 @@ Each pod runs the whole script with SCORE_SHARE="<k>/<n>" set (k from 0): a scri
 when i % n == k (`in_share`, copied into the script, which runs in Blender's own Python), and every pod's outputs
 come back into the same folders, so the shares' frames land side by side. A share that fails is said by its number;
 the others' outputs still come back. Every file in `expect` must be here after the run, else it fails naming the
-missing ones (a spec without `expect` is refused before anything runs): a short return is never a success. The one
+missing ones (a spec without `expect` is refused before anything runs): a short return is never a success.
+`--resume <run>` brings back an already finished run's outputs (its runner died before it did) through the door's
+own bring-back, no pod started, checked and summed up the same way. The one
 summary line gives the wall minutes, the pods and the euros the
 submitter booked for the run (its ledger rows). The cluster's nodes go when idle (its autoscaler); nothing here holds
 one after the run.
@@ -116,17 +118,32 @@ def run(spec, who):
     return failed, run_name, (time.time() - started) / 60
 
 
+def resume(spec, run_name):
+    """An already finished run's outputs brought back through the door's own bring-back, no pod started (its runner
+    died before bringing them, a PC restart of 2026-11-30); (the shares not done, the run's name, its wall minutes)."""
+    import cluster_jobs
+
+    helper = cluster_jobs.submitter.runtime()
+    store = helper.cloud_store()
+    started = time.time()
+    backs = {str(number): cluster_jobs.output_entries(helper, run_name, str(number), job["outputs"])[1]
+             for number, job in enumerate(jobs_of(spec))}
+    failed = cluster_jobs.bring_back(helper, store, run_name, backs, backs)
+    return failed, run_name, (time.time() - started) / 60
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("spec", type=pathlib.Path)
     parser.add_argument("--who", required=True, help="the session asking")
     parser.add_argument(detached.FLAG, action="store_true", help="progress to a log, one result line at the end")
+    parser.add_argument("--resume", metavar="RUN", help="bring back the outputs of this finished run; no pod starts")
     options = parser.parse_args()
     spec = json.loads(options.spec.read_text())
     expected(spec)
     if options.detach:
         detached.relaunch(sys.argv, "people-cloud", spec.get("outputs", []))
-    failed, run_name, minutes = run(spec, options.who)
+    failed, run_name, minutes = resume(spec, options.resume) if options.resume else run(spec, options.who)
     euros = booked_euros(run_name)
     money = f"EUR {euros:.2f}" if euros is not None else "EUR not booked"
     gone = missing(spec)
