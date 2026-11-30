@@ -25,11 +25,12 @@ left out of every measure, `out_of_reach`). The faults, each with its measure:
   flat face of its convex hull looking down, holding its lowest point: a crate's bottom, the face its legs' ends span)
   turns more than TILT degrees off level.
 - `penetration`: a sample of an object's surface lies inside another (a ray from the middle of its piece to the
-  point crosses the other's surface an odd number of times, an even one when that middle lies inside the other, and
-  rays from the point every way of INSIDE_WAYS cross it an odd number of times; the depth is how far past its last
-  crossing), or its middle lies inside another closed object some of its surface lies inside too, more than ON_SURFACE
-  past its surface (a plate's middle in the key seated in its cut-out is no fault; a wall mount's back plate whose
-  middle lies on its wall's face touches it); joined structure and a rock bedded in the ground are not faults.
+  point crosses the other's surface an odd number of times, an even one when that middle lies inside the other, never
+  a HOLLOW shell or connector, whose open walls read a middle inside by noise, and rays from the point every way of
+  INSIDE_WAYS cross it an odd number of times; the depth is how far past its last crossing), or its middle lies
+  inside another closed object some of its surface lies inside too, more than ON_SURFACE past its surface (a plate's
+  middle in the key seated in its cut-out is no fault; a wall mount's back plate whose middle lies on its wall's face
+  touches it); joined structure and a rock bedded in the ground are not faults.
 - `door not in an opening`: a door with no wall or shell round its sides and top within FRAME, or a wall straight
   behind it (no opening cut).
 - `door does not fit`: seen straight through the door's plane on a FIT_CELL grid, the opening round it (what no wall,
@@ -178,6 +179,7 @@ CONNECTOR_WORDS = ("tube", "tunnel", "corridor", "connector")
 BEDDED_WORDS = ("rock", "boulder", "stone")
 SUPPORTED = ("prop", "fixed", "structure", "door")
 JUDGED_INSIDE = ("prop", "fixed", "structure", "door", "mount")
+HOLLOW = ("shell", "connector")  # walls round a room, laid as open meshes: no piece's middle is told inside them
 SETTLE_ENV = pathlib.Path(os.environ.get("PROPS_HOME", pathlib.Path.home() / ".farm-factory-props")) / "envs/newton_env"
 SETTLE_SCRIPT = pathlib.Path(__file__).resolve().parent / "settle_mujoco.py"
 MEMORY_FLOOR = 8 * 2 ** 30  # bytes the check may hold with no cap of its own, the settle's models included
@@ -704,9 +706,10 @@ def crossing_depths(laid, name, others, mesh=None):
     """How deep this object's surface (or `mesh`, a person's skin) lies inside each other object it lies in at all:
     {other: the furthest such point's distance to the other's surface}. A point is a candidate where a ray from the
     middle of its piece to it crosses the other an odd number of times (an even one when that middle lies inside the
-    other: a plate's middle in the key seated in its cut-out, 2099 #246), and counted inside where rays from it every
-    way of INSIDE_WAYS cross the other an odd number of times too (a ray along an edge counts a face twice or not at
-    all)."""
+    other: a plate's middle in the key seated in its cut-out, 2099 #246; never in a HOLLOW one, whose open walls read
+    a middle inside by noise: 2099's stairwell core read its cable brackets 9.4 cm inside it), and counted inside
+    where rays from it every way of INSIDE_WAYS cross the other an odd number of times too (a ray along an edge counts
+    a face twice or not at all)."""
     points, middles = body_samples(laid.meshes[name] if mesh is None else mesh)
     lengths = np.linalg.norm(points - middles, axis=1)
     keep = lengths > 1e-6
@@ -719,7 +722,9 @@ def crossing_depths(laid, name, others, mesh=None):
     depths = {}
     for other in others:
         odd = np.bincount(rays[owners == laid.number[other]], minlength=len(points)) % 2 == 1
-        found = np.flatnonzero(odd ^ inside_every_way(laid, pieces, other)[piece_of.reshape(-1)])
+        flipped = inside_every_way(laid, pieces, other)[piece_of.reshape(-1)] if laid.roles[other] not in HOLLOW \
+            else np.zeros(len(points), dtype=bool)
+        found = np.flatnonzero(odd ^ flipped)
         found = found[inside_every_way(laid, points[found], other)]
         if len(found):
             depths[other] = float(surface_gaps(laid.meshes[other], points[found]).max())
@@ -2031,6 +2036,14 @@ def own_spots(laid, points, lent):
     return ~under & ~over
 
 
+def unseated_joins(joins, neighbours):
+    """The joins (place.json `joins`) whose far side the walkers leave to the area: those into a place not seated
+    among `neighbours` ({place: folder}). A seated neighbour's floor stands past a joined leaf, so it is walked; one
+    not seated is not there to walk (2099's stairwell checked among the flat and the square: its street door's front,
+    joined to the street, read no floor)."""
+    return {name: joined for name, joined in (joins or {}).items() if joined.get("to") not in (neighbours or {})}
+
+
 def check(folder, settle=True, neighbours=None):
     """Every reason the place is not physics ready, per object, written to <folder>/ready.json; the counts. With
     `neighbours` ({place: folder}) the place is read as its area seats it among them (seated_among): only its own
@@ -2068,9 +2081,9 @@ def check(folder, settle=True, neighbours=None):
             found.setdefault(name, []).extend(faults)
     told("people", len(laid.people))
     record = place_build.record_of(folder)
-    # Seated among its neighbours their floor stands past a joined leaf (and the joins are in the place's own frame).
     laid.forget()  # the walkers' floor is read with what the per-object measures kept let go
-    walkways, floor = walkway_faults(laid, None if neighbours else record.get("joins"))
+    # Seated among its neighbours their floor stands past a joined leaf (and the joins are in the place's own frame).
+    walkways, floor = walkway_faults(laid, unseated_joins(record.get("joins"), neighbours))
     told("walkways")
     for fault in walkways:
         if fault["target"].split(" (")[0] not in lent:

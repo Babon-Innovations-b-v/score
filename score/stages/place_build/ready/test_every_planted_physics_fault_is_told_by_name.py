@@ -57,6 +57,11 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.crossing_depths: the piece's middle inside the other left out (`odd` alone) -> the stud whose middle lies in
   the key passes; and with its every-way test left out too, the panel plate round the key seated in its cut-out, its
   middle in the key, reads lying 14 cm inside it (2099 #246: the capsule's panel plates)
+- ready.crossing_depths: HOLLOW left out (a piece's middle in a shell flips its parity) -> the lamp between the open
+  shell's floor and ceiling reads lying 1.4 m inside it (2099's stairwell core read its cable brackets 9.4 cm inside)
+- ready.check: seated among neighbours, the joins left out (`unseated_joins` not asked) -> the room's leaf joined to the
+  street, not seated, has its far side walked (2099's stairwell among the flat and the square: its street door's
+  front read no floor)
 - ready.crossing_depths: its every-way test left out -> the stud reads 3.5 cm inside the sheet, which has no inside
   (2099 #246: one ray along a switch's edges read a plate 7 cm inside it)
 - ready.INSIDE_WAYS: its three upward ways (0, 1, 0), (0.37, 0.81, 0.45), (-0.52, 0.29, -0.8) -> the counter under
@@ -679,7 +684,9 @@ def seated_key():
     (a cylinder 11.8 cm across, 14 cm tall through it: the plate's middle lies inside the key), a stud 10 cm long
     over the plate, its middle in the key, and a sheet with no inside (one quad) across the stud 3.5 cm from its end,
     its middle off the stud; a hob (a box 1 x 0.1 x 1 with no bottom) sunk 2 cm into a counter; a unit mounted on a
-    wall, its back plate 4 mm thick, the plate's middle 0.5 mm into the wall: each one's penetration faults."""
+    wall, its back plate 4 mm thick, the plate's middle 0.5 mm into the wall; a shell laid as an open mesh (a floor
+    and a ceiling, one sheet each 20 m across, 3 m apart) round a lamp between them, the lamp's middle read inside it
+    every way: each one's penetration faults."""
     moved = trimesh.transformations.translation_matrix
     hob = trimesh.creation.box((1.0, 0.1, 1.0), moved((10.0, 0.23, 0.0)))
     hob.update_faces(hob.face_normals[:, 1] > -0.5)  # its bottom left open
@@ -694,10 +701,14 @@ def seated_key():
               "wall": trimesh.creation.box((0.5, 2.0, 2.0), moved((4.75, 1.0, 0.0))),
               "unit": trimesh.util.concatenate([
                   trimesh.creation.box((0.004, 0.3, 0.3), moved((5.0 - 0.0005, 1.0, 0.0))),
-                  trimesh.creation.box((0.3, 0.2, 0.2), moved((5.0015 + 0.15, 1.0, 0.0)))])}
+                  trimesh.creation.box((0.3, 0.2, 0.2), moved((5.0015 + 0.15, 1.0, 0.0)))]),
+              "slabs": trimesh.Trimesh([(12.0, 0.0, -10.0), (32.0, 0.0, -10.0), (32.0, 0.0, 10.0), (12.0, 0.0, 10.0),
+                                        (12.0, 3.0, -10.0), (32.0, 3.0, -10.0), (32.0, 3.0, 10.0), (12.0, 3.0, 10.0)],
+                                       [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7)]),
+              "lamp": trimesh.creation.box((0.2, 0.2, 0.2), moved((22.0, 1.5, 0.0)))}
     for name, shape in shapes.items():
         holder = UsdGeom.Xform.Define(stage, f"/p/Objects/{name}").GetPrim()
-        holder.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("mount")
+        holder.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("shell" if name == "slabs" else "mount")
         mesh = UsdGeom.Mesh.Define(stage, f"/p/Objects/{name}/geo")
         mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(np.asarray(shape.vertices, np.float32)))
         mesh.CreateFaceVertexCountsAttr([3] * len(shape.faces))
@@ -769,6 +780,23 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
         assert among["counts"] == whole["counts"] and bool(among["open"]) == cut, (cut, among, whole)
         lent = ready.seated_among(own, {"hall": hall})[2]
         assert "hall__wall_back" in lent and "hall__far_post" not in lent, lent
+    record = place_build.record_of(own)  # seated among the hall alone, a leaf joined to the street keeps its far side
+    record["joins"] = {"door": {"inward": [0.0, 0.0, 1.0], "from": "the door leaf door", "to": "street"},  # the area's
+                       "back": {"inward": [0.0, 0.0, 1.0], "from": "the door leaf back", "to": "hall"}}
+    place_build.write_record(own, record)
+    walked = []
+
+    def walkways_asked(laid, joins=None):  # the joins the check walks by, the rest of its run left out
+        walked.append(joins)
+        raise StopIteration
+
+    monkeypatch.setattr(ready, "walkway_faults", walkways_asked)
+    try:
+        ready.check(own, settle=False, neighbours={"hall": hall})
+    except StopIteration:
+        pass
+    monkeypatch.undo()
+    assert [sorted(joins or {}) for joins in walked] == [["door"]], walked
     closed = ready.Place(*place_build.opened(tmp_path / "closed" / "place"))  # 50 looks cast 7 at a time
     origins = np.tile([0.3, 1.2, 0.4], (50, 1)) + np.linspace(0.0, 1.0, 50)[:, None] * [0.5, 0.0, 0.5]
     ways = np.array([[np.cos(turn), 0.3, np.sin(turn)] for turn in np.linspace(0.0, 6.0, 50)])
@@ -985,7 +1013,8 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     seated = seated_key()  # a plate round the key in its cut-out passes, a stud 5 cm into the key is told, a sheet not
     assert seated["plate"] == [] and seated["key"] == [] and seated["sheet"] == [] \
         and [(fault["other"], fault["depth"]) for fault in seated["stud"]] == [("key", 0.05)], seated
-    assert all(seated[name] == [] for name in ("counter", "hob", "wall", "unit")), seated  # a hob, a flush unit
+    assert all(seated[name] == [] for name in ("counter", "hob", "wall", "unit", "slabs", "lamp")), seated  # a hob,
+    # a flush unit, a lamp in an open shell
     assert "door not in an opening" in told["hatch_free"], found.get("hatch_free")
     assert any(fault.get("end") == "end" for fault in found["tunnel"]) \
         and not any(fault.get("end") == "start" for fault in found["tunnel"]), found["tunnel"]
