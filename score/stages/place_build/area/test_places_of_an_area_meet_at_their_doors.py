@@ -38,6 +38,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   own 2
 - area.area: shells_crossed unread -> the flat's block standing in the stairwell's core passes
 - area.area: floors_met unread -> the flat's slab on the core's landing passes
+- place_build.STEPS: `join` left out -> the flat's script records no join back (a batch has no step join)
 - area.join: the leaf's half depth left out of leaf_inward -> the flat's door at its room's edge (its walls ending
   1.5 cm short of the leaf's middle) reads no room, and its join is refused
 - scene_package.written_scene: the seat left out of scene.json -> the package carries no seat to lay its film path on
@@ -120,7 +121,8 @@ def flat(folder, joined_back, wide, backdrop, block, edge=False):
     if backdrop:
         place_build.backdrop(folder, "block")
     if joined_back:
-        area.join(folder, "front_door", "stairwell", inward=None if edge else (0.0, -1.0))
+        place_build.batch(folder, [{"step": "join", "doorway": "front_door", "to": "stairwell",
+                                    "inward": None if edge else [0.0, -1.0]}])
         if edge:
             assert place_build.record_of(folder)["joins"]["front_door"]["inward"] == [0.0, 0.0, -1.0], \
                 place_build.record_of(folder)["joins"]

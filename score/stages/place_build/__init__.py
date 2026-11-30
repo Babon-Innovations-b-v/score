@@ -2584,6 +2584,13 @@ def crowd_faced(folder, toward, prefix="person"):
     return crowd.crowd(folder, toward, prefix)
 
 
+def joined_to(folder, doorway, to, inward=None):
+    """The doorway (or door leaf) marked as the one leading to place `to` (area.join), as a batch step, so a version's
+    script records its joins as it lays its doors."""
+    from score.stages.place_build import area
+    return area.join(folder, doorway, to, inward)
+
+
 def place(folder, name, address, relation, target, **options):
     """The library entry laid by its relation to a laid object, a doorway or a plan row (relation.place)."""
     from score.stages.place_build import relation as relations
@@ -2594,7 +2601,7 @@ STEPS = {"put": put, "place": place, "on": on, "palette": palette, "dome": dome,
          "cut": camera_cut, "backdrop": backdrop, "hollow": hollow, "kind": kind, "door": door, "lattice": lattice,
          "camera": camera, "sky": sky, "sky-at": sky_at, "view": view, "blocks": blocks, "kit": kit, "pipe": pipe, "night": night,
          "haze": haze, "shaft": shaft, "refinish": refinish, "hold": hold, "plan": plan, "dress": dress,
-         "crowd": crowd_faced, "rain": rain}
+         "crowd": crowd_faced, "rain": rain, "join": joined_to}
 
 
 
