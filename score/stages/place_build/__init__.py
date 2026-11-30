@@ -968,7 +968,8 @@ def rain(folder, name, low, high, height, density, seed=0, address=RAIN):
     if not target.exists():
         try:
             counts = rainfall.rain_file(target, low, high, float(height), float(density), seed=int(seed),
-                                        ground=surface_under(ready.solids(folder), float(height)))
+                                        ground=surface_under(dict(solids_over(ready.each_solid(folder), low, high,
+                                                                              float(height))), float(height)))
         except ValueError as why:
             raise Refused(str(why)) from why
     stage, place = opened(folder)
@@ -985,6 +986,22 @@ def rain(folder, name, low, high, height, density, seed=0, address=RAIN):
         laid.CreateAttribute(f"score:rain:{key}", kind).Set(value)  # its sizes, for the package's rain (rains_of)
     saved(stage)
     return {"name": name, "address": address, "usd": relative, "counts": counts}
+
+
+def solids_over(pairs, low, high, top):
+    """Of `pairs` ((name, triangles n x 3 x 3) one object at a time, ready.each_solid), each object's triangles a ray
+    cast straight down from `top` over the box from `low` to `high` ([x, z]) can reach: those whose x and z reach into
+    the box and that are not wholly over `top`; objects with none left out. The rain's ground reads only these (the
+    whole street's solids as one mesh, 2099 #161 2026-11-30, ran its build out of 20 GB)."""
+    low, high = np.asarray(low, float), np.asarray(high, float)
+    for name, tris in pairs:
+        if not len(tris):
+            continue
+        least, most = tris.min(axis=1), tris.max(axis=1)
+        kept = tris[(most[:, 0] >= low[0]) & (least[:, 0] <= high[0]) & (most[:, 2] >= low[1])
+                    & (least[:, 2] <= high[1]) & (least[:, 1] <= top)]
+        if len(kept):
+            yield name, kept
 
 
 def surface_under(solids, top):
