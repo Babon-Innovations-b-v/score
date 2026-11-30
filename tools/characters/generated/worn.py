@@ -82,6 +82,7 @@ HOOD_UNDER_M = 0.02  # the hood's band reaches this far under the shoulder joint
 HOOD_HALF_M = 0.20  # and this far either side of the neck
 OVER_LEAST_M = 0.004  # an inner point in the hood band this far out over the outer cloth as worn lies on it
 OVER_ROUNDS = 8
+HIDDEN_LEAST_COS = 0.3  # the ways out a hidden point is looked along: this far or more along the skin's normal
 ROOT_RINGS = 2  # the hood's root: this many steps over the cloth either side of where over meets under
 ROOT_REACH_M = 0.03  # a root point rises over the outer cloth's highest point this near it across  # rounds of the neighbours' vote that settles which points lie over
 SPREAD_STIFFNESS = 30.0  # how much more a move's evenness between neighbours weighs than meeting a pushed point's own
@@ -572,6 +573,28 @@ def hidden_kept(inner, inner_faces, outer, outer_faces, skin, skin_faces, weight
     return kept, {"through": int((corners_through & hidden).sum()), "past_cuff": int(past_cuff.sum())}
 
 
+def hidden_under(inner, lying, outer, outer_faces, skin, skin_faces):
+    """The inner garment's points the outer one hides from every way out: each ray from the point over the skin's
+    outward half (HIDDEN_WAYS directions, HIDDEN_LEAST_COS or more along the skin's normal) meets the outer cloth,
+    never one lying out over it. Drawn, they could only show through it (the hoodie came through the jacket in patches
+    wherever the two cloths' sags differed, 2026-11-30); the cloth itself still runs whole."""
+    _, _, normal = signed_off(inner, skin, skin_faces)
+    mesh = trimesh.Trimesh(outer, outer_faces, process=False)
+    ways = np.array([[x, y, z] for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if (x, y, z) != (0, 0, 0)],
+                    float)
+    ways /= np.linalg.norm(ways, axis=1, keepdims=True)
+    hidden = ~lying.copy()
+    for way in ways:
+        looking = hidden & (normal @ way >= HIDDEN_LEAST_COS)
+        if not looking.any():
+            continue
+        origins = inner[looking] + way * 1e-4
+        met = mesh.ray.intersects_any(origins, np.repeat(way[None], len(origins), axis=0))
+        index = np.flatnonzero(looking)
+        hidden[index[~met]] = False
+    return hidden
+
+
 def compacted(garment, kept):
     """A garment's faces cut to `kept`, small pieces left by the cut dropped, its points (as worn and as carried)
     renumbered to those still used."""
@@ -806,8 +829,11 @@ def fitted(body_path, out, garments_given):
         compacted(inner, kept)
         inner["over"] = lying_over(inner["points"], inner["faces"], outer["points"], outer["faces"], skin,
                                    skin_faces, band(inner["points"]))
+        inner["hidden"] = hidden_under(inner["points"], inner["over"], outer["points"], outer["faces"], skin,
+                                       skin_faces)
         record[f"{inner['name']} under {outer['name']}"] = {"rounds": rounds, "cut": cut, "crossings_after_cut": int(
             crossing_points(inner["points"], inner["faces"], outer["points"], outer["faces"]).sum())}
+        record[f"{inner['name']} under {outer['name']}"]["hidden"] = int(inner["hidden"].sum())
     for garment in made:
         name, points, faces = garment["name"], garment["points"], garment["faces"]
         off, _, _ = signed_off(points, skin, skin_faces)
@@ -816,7 +842,8 @@ def fitted(body_path, out, garments_given):
         record[name]["tether_m"] = [round(float(tether.min()), 3), round(float(tether.max()), 3)]
         np.savez(out / f"{name}_sim.npz", points=points, faces=faces, weights=weights, tether=tether,
                  over=garment.get("over", np.zeros(len(points), bool)))  # lying out over the garment over it
-        np.savez(out / f"{name}_carried.npz", points=garment["carried"], faces=faces)  # the render model's binding
+        np.savez(out / f"{name}_carried.npz", points=garment["carried"], faces=faces,  # the render model's binding
+                 hidden=garment.get("hidden", np.zeros(len(points), bool)))
     (out / "fit.json").write_text(json.dumps(record, indent=1))
     print(json.dumps(record))
     print("WORN FIT DONE")

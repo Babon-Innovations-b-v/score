@@ -283,7 +283,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   the garments keep their order by a projection each substep instead (`../garments/inside/worn.py` `Layer`: the
   jacket 4 mm out from the hoodie's surface, the hood out from the jacket's). Small sim pieces (drawstrings, flaps,
   buttons) are dropped from the cloth (`main_cloth`: alone they hung on nothing and fell); their drawn detail rides
-  the cloth by the surface deform. The model is
+  the cloth by the surface deform. Each garment is held as the cloth code holds one (`held`, cloth_tether's max
+  distance: within 1.5 cm of its skinned place at the yoke to 3 cm on the jacket, 1.5 cm on the hoodie under it;
+  nothing pinned): free, the jacket fell to the floor and its sleeves stretched into poles (r7). The hoodie's points
+  the jacket hides from every way out are left undrawn (`hidden_under`): wherever the two cloths' sags differ the
+  hoodie would only show through. The model is
   bound by surface deform to its sim mesh as carried, so every fit move and the run carry its pockets, flaps, buttons,
   collar, hood and paint; its paint is toned onto the photo garment in CIELAB (`toned_paint`, one median move), the
   library fabric's normal laid on its atlas scaled to metres, the nap's sheen tinted by the paint.

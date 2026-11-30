@@ -15,7 +15,8 @@ this many frames on the still body only, each kept), "frames" (optional: the cli
 `points` (m, the worn shape on the bind), `faces`, and optionally `weights` (points x joints) and `tether` (m):
 the hold, `Tether`>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
 "radius" m}}], innermost first, "contact": {"mu", "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
-(optional, default true)}, "layer_gap" (m, the room each garment keeps off the one under it, `Layer`)}.
+(optional, default true)}, "layer_gap" (m, the room each garment keeps off the one under it, `Layer`),
+"layer_reach" (optional, m, how far through it a point is put back; LAYER_REACH_M)}.
 
 Garments are kept in their order by `Layer` (each substep, the outer one's points kept `layer_gap` out from the inner
 one's surface, a hood lying out over the outer one kept out from it); VBD's self contact is off unless the job's
@@ -41,7 +42,8 @@ import warp as wp
 import drape
 import laying
 
-LAYER_REACH_M = 0.06  # how far through the other garment's surface a point is still put back on its side
+LAYER_REACH_M = 0.016  # how far through the other garment's surface a point is still put back on its side (at 6 cm
+# the projection fought the hold: 1250 crossing points and stretch spikes to 12x in 20 frames; at 16 mm 800, 2026-11-30)
 WORN_SO_FAR = {}  # each garment's frames so far and the settled points: written when the cloth blows up
 
 
@@ -121,8 +123,8 @@ class Worn:
             particle_external_vertex_contact_filtering_map=points_to,
             particle_external_edge_contact_filtering_map=edges_to)
         self.model.set_gravity((0.0, -job["gravity"], 0.0))
-        self.layers = [Layer(under, over, job["layer_gap"]) for under, over in zip(self.garments[:-1],
-                                                                                    self.garments[1:])]
+        self.layers = [Layer(under, over, job["layer_gap"], job.get("layer_reach", LAYER_REACH_M))
+                       for under, over in zip(self.garments[:-1], self.garments[1:])]
 
     def frame(self, frame, moving=True, capped=False):
         """Every substep from `frame` to the next (not `moving`: the body held at `frame`; `capped`: the cloth's
@@ -207,13 +209,12 @@ def rim_faces(faces):
 class Layer:
     """Two garments worn one over the other, kept in that order each substep (VBD's self contact is off: it threw
     the jacket's own layers apart, 2026-11-30): the outer garment's points kept `gap` out from the inner one's surface,
-    looked for up to LAYER_REACH_M through it (a 16 mm reach left the jacket sagging 3 cm through the hoodie under it),
-    and the inner one's under the outer one's (a vertex alone kept out, the hoodie's own points still
+    looked for up to LAYER_REACH_M through it, and the inner one's under the outer one's (a vertex alone kept out, the hoodie's own points still
     came through the jacket between them), and the inner one's points lying out over it (a hood, its `over`) out from
     the outer one's."""
 
-    def __init__(self, under, over, gap):
-        self.gap, self.reach = gap, LAYER_REACH_M
+    def __init__(self, under, over, gap, reach):
+        self.gap, self.reach = gap, reach
         self.surfaces = []
         lying = np.asarray(under["over"], bool)
         hidden = under["faces"][~lying[under["faces"]].any(axis=1)]  # the inner surface under the outer garment

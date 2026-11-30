@@ -3086,6 +3086,19 @@ def worn_held():
             bool(np.allclose(made.sum(axis=1), 1.0))]
 
 
+def worn_hidden():
+    """[an inner point under the middle of a wide outer cloth is hidden, one past its edge and one lying out over it
+    are drawn]."""
+    skin = trimesh.creation.box(extents=[0.2, 0.2, 0.2])
+    skin.apply_translation([0.0, 0.0, -0.1])
+    skin = skin.subdivide_to_size(0.005)
+    outer = np.array([[-2.0, -2.0, 0.02], [0.05, -2.0, 0.02], [0.05, 2.0, 0.02], [-2.0, 2.0, 0.02]])
+    inner = np.array([[-0.05, 0.0, 0.01], [0.09, 0.0, 0.01], [-0.06, 0.02, 0.01]])
+    hidden = worn.hidden_under(inner, np.array([False, False, True]), outer, np.array([[0, 1, 2], [0, 2, 3]]),
+                               np.asarray(skin.vertices), np.asarray(skin.faces))
+    return hidden.tolist()
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -3308,6 +3321,8 @@ def worn_held():
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.05, True]),
+    ("an inner garment's points hidden from every way out by the outer one are found, no others", worn_hidden,
+     [True, False, False]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case
