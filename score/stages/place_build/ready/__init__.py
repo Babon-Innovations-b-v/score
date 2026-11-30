@@ -1769,14 +1769,23 @@ def opened_leaf(laid, name, how, leaf=None):
 def doors_standing(laid):
     """{door: its mesh as it stands for the walkers}: a shut door its own leaf (a solid in its doorway), one marked
     OPENS its leaf opened (opening: slid aside, or swung, a pressure door to its high-pressure side), so its doorway
-    is a way and the open leaf is walked round; each with the fittings on its leaf (leaf_fitted), moved with it."""
+    is a way and the open leaf is walked round; each with the fittings on its leaf (leaf_fitted), moved with it. A
+    neighbour's door lent in whose swing meets none of the place's own walkers' grid (in_own_grid) stands as laid: its
+    swing is its own place's, and it changes no floor here (2099's capsule among the pad: the tower's doors, 17 m off,
+    read an empty grid round them)."""
     fittings = door_fittings(laid)
     standing = {name: leaf_fitted(laid, name, fittings) for name in laid.with_role("door")}
-    opened = [name for name in standing if opens(laid, name)]
+    opened = [name for name in standing if opens(laid, name) and (name not in laid.lent or in_own_grid(laid, name))]
     toward = pressure_sides(laid) if opened else {}
     for name in opened:
         standing[name] = opened_leaf(laid, name, opening(laid, name, toward.get(name)), standing[name])
     return standing
+
+
+def in_own_grid(laid, name):
+    """Whether a door's window (door_window: its leaf and the reach round it) meets the place's own walkers' grid."""
+    low_x, low_z, high_x, high_z = door_window(laid, name)
+    return low_x < high_x and low_z < high_z
 
 
 def solids(folder):

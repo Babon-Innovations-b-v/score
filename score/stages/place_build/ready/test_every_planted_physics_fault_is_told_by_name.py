@@ -48,7 +48,8 @@ in its area beside a neighbour holding its back wall (the doorway its door fills
 alone, its door in no wall and open; seated among that neighbour (check's `neighbours`) it is told just what the
 room built whole is (nothing; the alcove on the neighbour's floor left to the neighbour's own check), the
 neighbour's post 150 m off, past the room's sight, never lent into it, its wall 300 m long within that sight lent but
-never stretching the room's own sight or walkers' grid (both what the room alone reads), and the same room cut open in
+never stretching the room's own sight or walkers' grid (both what the room alone reads), its opening door past the
+room's grid standing as laid while the room's own opening door swings open, and the same room cut open in
 front still open; its looks are cast a batch at a time (CAST_AT_ONCE), each batch meeting what
 all of them at once meet, the first-hit looks (rooms, walled, own_spots) keep one hit a ray a batch at a time, each
 ray's nearest of every hit, and a large cast's ray structures (embree's and its exact re-cast's) are freed when it
@@ -72,6 +73,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   middle in the key, reads lying 14 cm inside it (2099 #246: the capsule's panel plates)
 - ready.crossing_depths: HOLLOW left out (a piece's middle in a shell flips its parity) -> the lamp between the open
   shell's floor and ceiling reads lying 1.4 m inside it (2099's stairwell core read its cable brackets 9.4 cm inside)
+- ready.doors_standing: a lent door's swing read whatever its window (in_own_grid not asked) -> the hall's opening
+  door past the room's grid is swung open (2099's capsule among the pad: the tower's doors 17 m off read an empty
+  grid round them and the suite raised); every door left shut -> the room's own opening door stands as laid
 - ready.check: seated among neighbours, the joins left out (`unseated_joins` not asked) -> the room's leaf joined to the
   street, not seated, has its far side walked (2099's stairwell among the flat and the square: its street door's
   front read no floor)
@@ -896,6 +900,18 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
         pass
     monkeypatch.undo()
     assert [sorted(joins or {}) for joins in walked] == [["door"]], walked
+    stage, place = place_build.opened(hall)  # an opening door of the hall's 10 m past the room's grid, lent in
+    box(stage, place, "far_door", (1.0, 2.0, 0.05), (10.0, 0.0, -19.8), "algorithm")
+    stage.GetRootLayer().Save()
+    place_build.door(hall, "far_door", opens=True)
+    place_build.door(own, "door", opens=True)
+    stage, place, lent = ready.seated_among(own, {"hall": hall})
+    seated = ready.Place(stage, place, lent)
+    standing = ready.doors_standing(seated)  # the far door stands as laid; the room's own door swings open
+    assert "hall__far_door" in lent and np.allclose(standing["hall__far_door"].bounds,
+                                                    seated.meshes["hall__far_door"].bounds), standing
+    assert not np.allclose(standing["door"].bounds, seated.meshes["door"].bounds), standing["door"].bounds
+    del seated, stage
     closed = ready.Place(*place_build.opened(tmp_path / "closed" / "place"))  # 50 looks cast 7 at a time
     origins = np.tile([0.3, 1.2, 0.4], (50, 1)) + np.linspace(0.0, 1.0, 50)[:, None] * [0.5, 0.0, 0.5]
     ways = np.array([[np.cos(turn), 0.3, np.sin(turn)] for turn in np.linspace(0.0, 6.0, 50)])
