@@ -42,6 +42,11 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   closest_point over a whole set), rays CAST_AT_ONCE a batch against the faces its box meets, ray structures over
   COLLECTED faces freed at once, first-hit looks through `Place.nearest`. The check prints one progress line a stage
   to stderr (`told`). A new phase that grows with the scene gets its estimate there; never loosen a measure to fit.
+- **A batch keeps its solids** (`Kept`, 2099's street 2026-11-30: a `place` step spent 7-11 s making every object's
+  solid again): while place_build.HELD holds the stage, each Place takes every object's role and mesh from the one
+  Kept, which lets an object go on USD's ObjectsChanged notice for anything under it (added, moved, re-laid, removed,
+  its file reloaded) and every object on an ancestor's transform, visibility or purpose; the batch lets it go at its
+  end. A step's result is the same as from solids made anew; never key a kept solid on anything but that notice.
 - **Standing at a wrong angle** (`tilted`, owner 2026-11-26: objects "stand at wrong angles in every place"): a prop's
   base (`base_of`) turned past TILT off level; an object with no flat base is not judged. The fix is `on ... --upright`,
   never a wider TILT.

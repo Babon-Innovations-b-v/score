@@ -36,6 +36,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against under an overhang: ready.floor_under taking a face that looks down (its normal's height read unsigned) ->
   the lamp started inside the overhang reads its underside as its floor and is lifted into it (#243: the street's
   shutters started inside bld_l1_bays)
+- on what moved: ready.Kept not told of the stage's changes (its ObjectsChanged listener left out, or a change under
+  an object not letting that object go) -> the batch's kept solid of the box still stands where it was put, 2 m up,
+  so the cup placed on it after `on` moved it down onto the slab is laid at 2.2 m, not 1.2 m (a kept Place, 2026-11-30)
 - blocks against: place_build.touching left out of blocks -> the label set on the wall reads as set by hand (no
   score:relation); its gap check left out -> the label 5 cm off the wall is laid (blocks off their wall)
 """
@@ -242,6 +245,12 @@ def on_step(folder, answers):
     return "refused" not in answers[-1] and near(low[1], 1.0)
 
 
+def on_moved(folder, answers):
+    low, high, marks = laid(folder, "cup")
+    return "refused" not in answers[-1] and near(low[1], 1.2) and near((low[0] + high[0]) / 2, 0.5) \
+        and marks["score:relation"] == "on box"
+
+
 def put_marked(folder, answers):
     return laid(folder, "slab")[2]["score:relation"] == "put"
 
@@ -281,6 +290,10 @@ CASES = {
     "collides": ([place("post", "post", "on", "slab"), place("cup", "cup", "on", "slab")], refused("cup", "collides")),
     "on as a batch step": ([{"step": "put", "name": "box", "address": "kit/cup", "at": [0.5, 2.0, 0.5]},
                             {"step": "on", "name": "box", "support": "slab"}], on_step),
+    "on what moved": ([{"step": "put", "name": "box", "address": "kit/cup", "at": [0.5, 2.0, 0.5]},
+                       place("post", "post", "on", "slab", spot=[-0.5, -0.5]),
+                       {"step": "on", "name": "box", "support": "slab"},
+                       place("cup", "cup", "on", "box")], on_moved),
     "put marked": ([], put_marked),
     "a plan row target": ([place("cup", "cup", "on", "table_row")], on_row),
     "against over a ledge": ([{"step": "put", "name": "ledge_wall", "address": "kit/ledge_wall", "at": [3.1, 0, -4.0]},

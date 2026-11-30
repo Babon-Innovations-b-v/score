@@ -86,7 +86,7 @@ import time
 import numpy as np
 import trimesh
 from scipy import ndimage
-from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
+from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics
 
 from score.stages import place_build
 
@@ -489,17 +489,104 @@ def backdrop_of(stage):
     return set(place_build.record_of(folder).get("backdrop") or [])
 
 
+TRANSFORMING = ("xformOpOrder", "visibility", "purpose")  # with every xformOp:*, what an object's ancestor changes to
+# move, hide or show every solid under it
+
+
+class Kept:
+    """The solids of the stage a batch holds open (place_build.HELD), each object's role and mesh kept from one step's
+    Place to the next until a change to the stage touches that object (its own prim or anything under it, heard as
+    USD's ObjectsChanged notice: added, moved, re-laid, removed, its file reloaded), so a step costs what it changed,
+    never every object's solid again (2099's street, 2026-11-30: 7-11 s a `place` step, an hour a build). A change to
+    an ancestor's transform, visibility or purpose, or to any instance's prototype, lets every object go. `bytes` is
+    what the kept meshes hold, so a Place's caches are let go at CACHE_ROOM past the solids, as when made anew."""
+
+    def __init__(self, stage, place):
+        self.stage, self.place = stage, place
+        self.objects = Sdf.Path(f"/{place}/Objects")
+        self.solids = {}  # {name: (role, mesh)}
+        self.base = in_use()  # what the process held before the kept solids (moved down when caches are let go)
+        self.bytes = 0
+        self.listener = Tf.Notice.Register(Usd.Notice.ObjectsChanged, self.changed, stage)
+
+    def changed(self, notice, sender):
+        for path in notice.GetResyncedPaths():
+            self.touched(path, None)
+        for path in notice.GetChangedInfoOnlyPaths():
+            self.touched(path.GetPrimPath(), path if path.IsPropertyPath() else None)
+
+    def touched(self, prim_path, property_path):
+        """Lets go of the object a change at `prim_path` (its property `property_path`, None for the prim) touches."""
+        if prim_path.HasPrefix(self.objects) and prim_path != self.objects:
+            self.dropped(prim_path.GetPrefixes()[self.objects.pathElementCount].name)
+        elif self.objects.HasPrefix(prim_path) or prim_path.pathString.startswith("/__Prototype"):
+            name = property_path.name if property_path is not None else ""
+            if property_path is None or name.startswith("xformOp") or name in TRANSFORMING:
+                self.cleared()
+
+    def dropped(self, name):
+        role_mesh = self.solids.pop(name, None)
+        if role_mesh is not None:
+            self.bytes -= mesh_bytes(role_mesh[1])
+
+    def cleared(self):
+        self.solids, self.bytes = {}, 0
+
+    def solid(self, name, prim):
+        """The object's (role, mesh), kept, else made (role_of, solid_of: None for an unsolid role) and kept."""
+        if name not in self.solids:
+            role = role_of(prim)
+            mesh = None if role in UNSOLID else solid_of(prim)
+            self.solids[name] = (role, mesh)
+            self.bytes += mesh_bytes(mesh)
+        return self.solids[name]
+
+
+KEPT = {}  # {scene path: its Kept} while a batch holds the scene open
+
+
+def mesh_bytes(mesh):
+    return 0 if mesh is None else int(np.asarray(mesh.vertices).nbytes + np.asarray(mesh.faces).nbytes)
+
+
+def kept_for(stage, place):
+    """The Kept solids of `stage` when a batch holds it open (place_build.HELD), else None; a Kept of a stage no
+    longer held is let go."""
+    path = stage.GetRootLayer().realPath
+    for held in [held for held, kept in KEPT.items() if place_build.HELD.get(held) != kept.stage]:
+        KEPT.pop(held).listener.Revoke()
+    if not path or place_build.HELD.get(path) != stage:
+        return None
+    if path not in KEPT or KEPT[path].place != place:
+        KEPT[path] = Kept(stage, place)
+    return KEPT[path]
+
+
+def let_go(path):
+    """The Kept solids of the scene at `path` let go (a batch's end)."""
+    kept = KEPT.pop(path, None)
+    if kept is not None:
+        kept.listener.Revoke()
+
+
 class Place:
     """A place's objects as solids for rays: each one's role and mesh, and the faces a query reaches, gathered per
     query from the objects whose box meets it (never every face of the scene in one ray structure: 660 rocks on a
-    terrain are 7 million faces, which ran the check out of 14 GB)."""
+    terrain are 7 million faces, which ran the check out of 14 GB). Inside a batch the solids are the Kept ones."""
 
     def __init__(self, stage, place):
         self.stage = stage  # held, so its prims never expire while the Place reads them (2099's street, 2026-11-29: a
         # Place made from place_build.opened's stage alone read bld_l1_bays as an expired prim once the stage went)
         self.prims = {prim.GetName(): prim for prim in stage.GetPrimAtPath(f"/{place}/Objects").GetChildren()}
-        self.roles = {name: role_of(prim) for name, prim in self.prims.items()}
-        self.meshes = {name: solid_of(prim) for name, prim in self.prims.items() if self.roles[name] not in UNSOLID}
+        self.kept = kept_for(stage, place)
+        if self.kept is None:
+            self.roles = {name: role_of(prim) for name, prim in self.prims.items()}
+            self.meshes = {name: solid_of(prim) for name, prim in self.prims.items()
+                           if self.roles[name] not in UNSOLID}
+        else:
+            solids = {name: self.kept.solid(name, prim) for name, prim in self.prims.items()}
+            self.roles = {name: role for name, (role, _) in solids.items()}
+            self.meshes = {name: mesh for name, (role, mesh) in solids.items() if role not in UNSOLID}
         self.people, self.walking = {}, set()  # a crowd's copies by the package's names; those that walk (crowd.py)
         for name, prim in self.prims.items():
             if self.roles[name] != "character":
@@ -527,7 +614,8 @@ class Place:
         self.boxes = np.array([self.meshes[name].bounds for name in self.names])
         self.backdrop = backdrop_of(stage)
         self.face_boxes, self.boxes_held = {}, 0
-        self.held = in_use()  # what the solids hold: the measures' caches past it are let go at CACHE_ROOM
+        self.held = in_use() if self.kept is None else self.kept.base + self.kept.bytes  # what the solids hold:
+        # the measures' caches past it are let go at CACHE_ROOM (kept ones' caches too, grown over earlier steps)
 
     def forget(self):
         """Lets go of what the measures worked out and kept (each mesh's trimesh cache, the face boxes), all worked
@@ -539,7 +627,9 @@ class Place:
                 mesh._cache.clear()
         self.face_boxes, self.boxes_held = {}, 0
         gc.collect()
-        self.held = min(self.held, in_use())
+        self.held = min(self.held, in_use()) if self.kept is None else in_use()  # kept: every cache just let go
+        if self.kept is not None:
+            self.kept.base = self.held - self.kept.bytes
 
     def face_box_parts(self, number):
         """One object's face boxes FACES_AT_ONCE faces at a time: (its first face, lows, highs). Its triangles are

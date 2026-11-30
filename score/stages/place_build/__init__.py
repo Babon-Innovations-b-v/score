@@ -2771,6 +2771,8 @@ def batch(folder, steps):
         raise
     finally:
         GROUND_POINTS.clear()
+        from score.stages.place_build import ready
+        ready.let_go(path)  # the solids kept for its steps (ready.Kept)
     held = HELD.pop(path)  # kept while it saves: a stage let go drops its root layer
     held.GetRootLayer().Save()
     return answers
