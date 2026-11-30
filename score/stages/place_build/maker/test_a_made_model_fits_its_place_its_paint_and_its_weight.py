@@ -475,7 +475,7 @@ def test_a_made_model_fits_its_place_its_paint_and_its_weight(tmp_path, monkeypa
     _, said = maker.picture_of(tmp_path, str(tmp_path / "cut.png"), None, tmp_path)
     assert said == "the picture cut.png"  # a public record names a loose picture, never its path on this PC
     (tmp_path / "place.json").write_text(json.dumps({"place": "yard"}))
-    held, maker.generated = maker.generated, lambda picture, out, faces: {"make_s": 1.0, "card_peak_mib": 2}
+    held, maker.generated = maker.generated, lambda picture, out, faces, seed=None: {"make_s": 1.0, "card_peak_mib": 2}
     try:  # the card step alone: nothing set in the place from a model the card has not made
         carded = maker.make(tmp_path, "lever", str(tmp_path / "cut.png"), "metal", height=0.3, card_only=True)
     finally:

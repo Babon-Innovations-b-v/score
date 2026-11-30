@@ -52,6 +52,8 @@
     python -m score.stages.place_build route <folder> --through x,y,z --through x,y,z [--through x,y,z ...]
     python -m score.stages.place_build crowd <folder> --toward <object> [--people prefix]
     python -m score.stages.place_build package <folder> <out>
+    python -m score.stages.place_build refine <folder> (<object> | --place) --preset key|prop|place
+                                       [--close-up concept/<n>|take/<take>|picture.png] [--material class]
 
 `--split` runs SAM 3 over the concept (score/review/concept_objects.py) on this PC's card (SCORE_CLOUD=local, free),
 asking `--nouns` when given, else its generic probes; `split` asks a laid place's concept for more nouns, their objects
@@ -344,6 +346,11 @@ def run(args):
     if args.step == "crowd":
         from score.stages.place_build import crowd
         return crowd.crowd(args.folder, args.toward, args.people)
+    if args.step == "refine":
+        from score.stages.place_build import refine
+        if (args.object is None) == (not args.place):
+            raise place_build.Refused("refine one object or the place (--place), not both or neither")
+        return refine.refine(args.folder, args.object, args.preset, args.close_up, args.material)
     if args.step == "package":
         from score.stages.place_build import scene_package
         if args.pieces:
@@ -599,6 +606,15 @@ def parser():
     step.add_argument("--seat", action="store_true", help="write each place's seat into its place.json, so its "
                       "package is laid in the area's frame")
     step.add_argument("--stands", help="the place laid in the area's frame, standing as laid; the rest seated onto it")
+    step = steps.add_parser("refine", help="a bounded loop bringing one object, or the place's worst, closer to its "
+                            "concept (refine/): each round one change kept only when its score rises")
+    step.add_argument("folder")
+    step.add_argument("object", nargs="?")
+    step.add_argument("--place", action="store_true", help="the place's worst objects (preset place)")
+    step.add_argument("--preset", required=True, choices=("key", "prop", "place"))
+    step.add_argument("--close-up", help="the picture judged against and remade from, as `make` reads a source "
+                      "(a kit piece has no made record naming one)")
+    step.add_argument("--material", help="a kit piece's material class for its remake")
     step = steps.add_parser("package")
     step.add_argument("folder")
     step.add_argument("out")

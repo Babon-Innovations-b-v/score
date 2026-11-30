@@ -195,6 +195,10 @@ one command at a time and reads `compare.png` and the measures to choose the nex
 - **`make`** (maker/, its own overlay): a prop's model made with TRELLIS.2 on this PC's card from its picture (a take's
   close-up, a concept crop by its SAM 3 mask), set over the model it replaces, graded to the palette, CoACD hulls and
   mass, taken into score_lib as a draft entry that `put` lays like any made model.
+- **`refine`** (refine/, its own overlay; #249): a bounded loop bringing one object (`--preset key` for the game's key
+  models, `prop` for one round of the checks) or the place's most faulted objects (`--place --preset place`) closer to
+  the concept; a round's change (a refinish, a remake at a new seed) is kept only when its score rises, every round in
+  `<folder>/refine.json`, stopped at a round limit or a plateau, never a paid step.
 - The camera `start` writes is a starting guess (`CAMERA`); the agent sets the concept's with `camera`.
 - **The film** (film.py, `film`, `film-render`; owner 2026-11-16: "get me my demo"): a camera path that holds on the
   concept's view, glides down clear of everything and moves through the place's stops (named views with their aims,

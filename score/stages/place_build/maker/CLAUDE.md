@@ -20,7 +20,8 @@ score_lib as a draft `model/<name>_trellis.<place>` entry. `__init__.py` is the 
   made model is kept under `<folder>/made/<entry>/` and not made again.
 - **A remake takes new seeds**: a first make is at SEED (its record's `seed`); `cloud.remade(pairs, who, attempt)`
   makes TAKES takes a picture at `generate.seeds_for(attempt)` (never SEED nor another attempt's) and lays the take
-  whose outline best overlaps the close-up's (`best_take`). A remake at the failed seed only brings the failure back.
+  whose outline best overlaps the close-up's (`best_take`). A remake at the failed seed only brings the failure back. On
+  this PC `make(..., seed=...)` makes one take at a given seed (refine/'s remake: `seeds_for(round)[0]`).
 - **Fits this PC's card, the model unchanged** (#169): `generate.lean` and `remesh.py` cut the card's peak, each bit
   for bit the code it replaces (the test's torch rows, run in the maker's Python); `generate.capped` holds torch's
   allocator to the card's free memory, so a real shortage is an out-of-memory, never WSL's driver error.

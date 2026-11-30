@@ -195,8 +195,9 @@ def size_of(folder, like, height, size=None):
     return float(height) if height else None
 
 
-def generated(picture, out, faces=None):
-    """TRELLIS.2's model of `picture` at `out` (kept when made before) at `faces` (faces_for); its stats."""
+def generated(picture, out, faces=None, seed=None):
+    """TRELLIS.2's model of `picture` at `out` (kept when made before) at `faces` (faces_for) and `seed` (None:
+    generate.SEED, a first make's); its stats."""
     stats = out.with_suffix(".json")
     if out.is_file() and stats.is_file():
         return json.loads(stats.read_text())
@@ -205,7 +206,7 @@ def generated(picture, out, faces=None):
                sys.executable, str(REPO / "tools/cloud/backends/card_queue.py"), "run", "--job", f"make-{out.parent.name}",
                "--card-gb", str(CARD_GB), "--memory-gb", MEMORY.rstrip("G"), "--priority", "other", "--",
                str(env / "venv/bin/python"), "-I", str(HERE / "generate.py"), str(env), str(picture), str(out),
-               str(faces or faces_for(None))]
+               str(faces or faces_for(None))] + ([str(seed)] if seed is not None else [])
     done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "MALLOC_ARENA_MAX": "2"})
     (out.parent / "generate.log").write_text(done.stdout + done.stderr)
     if done.returncode != 0 or not stats.is_file():
@@ -405,14 +406,15 @@ def saved(values, root, entry, files, title, made_with, work):
 
 
 def make(folder, name, source, material, like=None, height=None, size=None, take_in=True, card_only=False, near=None,
-         cut=False):
+         cut=False, seed=None):
     """One prop's model made with TRELLIS.2 from `source`'s picture, set in the place (over `like`, `height` metres
     tall, or at `size`), graded to its palette, made sim-ready, its moving parts cut and jointed (parts.made, #177:
     its record's `moving_parts`, the model's part nodes) and taken into score_lib unless not `take_in`; its address
     (None when not taken in) and measures. With `card_only`, only its card step: TRELLIS.2's model kept in its work
     folder, which a make after it takes from there (generated), so a queue frees the card for the next one while the
     processor steps run. Its faces are cut (budget.budgeted) only with `cut`, within a pixel seen from `near` metres
-    (budget.error_bound; None: budget.NEAREST, where it will stand not yet known)."""
+    (budget.error_bound; None: budget.NEAREST, where it will stand not yet known). `seed` is TRELLIS.2's (None: a
+    first make's, generate.SEED; a refinement's remake gives a new one, refine/)."""
     try:
         sim.material(material)
     except ValueError as why:
@@ -424,7 +426,7 @@ def make(folder, name, source, material, like=None, height=None, size=None, take
     work.mkdir(parents=True, exist_ok=True)
     picture, said = picture_of(folder, source, like, work)
     raw = work / "trellis.glb"
-    stats = generated(picture, raw, faces_for(size_of(folder, like, height, size)))
+    stats = generated(picture, raw, faces_for(size_of(folder, like, height, size)), seed)
     if card_only:
         return {"generated": str(raw), "make_s": stats["make_s"], "card_peak_mib": stats["card_peak_mib"],
                 "folder": str(work)}
