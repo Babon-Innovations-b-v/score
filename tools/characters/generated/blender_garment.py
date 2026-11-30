@@ -123,7 +123,7 @@ def tile_mean(path):
 
 
 def arms_out(armature, degrees):
-    """Each arm turned `degrees` out at its shoulder about the body's forward axis (Blender's y), the hand moving away
+    """Each arm turned `degrees` out at its shoulder about the body's forward axis in the scene, the hand moving away
     from the hips, as the Newton run's body was (step 2b body_frames `arms_turned_out`): the clip's pose kept with the
     action taken off, until blender_body's `at` plays it again."""
     from mathutils import Matrix, Vector
@@ -136,18 +136,23 @@ def arms_out(armature, degrees):
     for bone in armature.pose.bones:
         bone.matrix_basis = kept[bone.name]
     bpy.context.view_layer.update()
-    hips = (armature.matrix_world @ armature.pose.bones["Hips"].head).x
+    # the body's own axes in the scene, whichever way the turntable stands (turned about the world's y, the side and
+    # three-quarter views swung the arms forward and back instead of out, so the run's sleeves hung off them)
+    across = (armature.matrix_world @ armature.pose.bones["LeftArm"].head
+              - armature.matrix_world @ armature.pose.bones["RightArm"].head).normalized()
+    forward = Vector((0, 0, 1)).cross(across).normalized()
+    hips = armature.matrix_world @ armature.pose.bones["Hips"].head
     for side in ("Left", "Right"):
         bone, hand = armature.pose.bones[f"{side}Arm"], armature.pose.bones[f"{side}Hand"]
         world = armature.matrix_world @ bone.matrix
         pivot = armature.matrix_world @ bone.head
-        before = (armature.matrix_world @ hand.head).x - hips
+        before = (armature.matrix_world @ hand.head - hips).dot(across)
         for sign in (1.0, -1.0):
-            turn = (Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(sign * degrees), 4, Vector((0, 1, 0)))
+            turn = (Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(sign * degrees), 4, forward)
                     @ Matrix.Translation(-pivot))
             bone.matrix = armature.matrix_world.inverted() @ turn @ world
             bpy.context.view_layer.update()
-            if abs((armature.matrix_world @ hand.head).x - hips) > abs(before):
+            if abs((armature.matrix_world @ hand.head - hips).dot(across)) > abs(before):
                 break
 
 

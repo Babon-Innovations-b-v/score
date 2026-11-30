@@ -57,7 +57,8 @@ MAIN_LEAST_M2 = 0.05  # a sim mesh piece under this is a detail riding the cloth
 THIN_FACES = 40000  # the outer wall's faces before remeshing (some 8 mm edges, under the sim mesh's)
 ORIENT_ROUNDS = 20
 SLIVER_EDGE_M = 0.002  # an edge this short in the thinned wall is collapsed before remeshing
-TETHER_M = {"jacket": 0.05, "hoodie": 0.03}  # the most a point may leave its skinned place (cloth_tether's jacket;
+TETHER_M = {"jacket": 0.03, "hoodie": 0.015}  # the most a point may leave its skinned place (at 5 and 3 cm the jacket hung
+# 3.3 cm off its place on the median and sagged through the hoodie at 1500 points, 2026-11-30;
 # the hoodie has the jacket's room round it only)
 TETHER_LEAST_M = 0.015  # and the least, at the yoke: no point is pinned
 YOKE_BONES = ("Spine2", "Chest", "Neck1", "Neck2", "LeftShoulder", "RightShoulder")
