@@ -370,9 +370,9 @@ import pytest
 import trimesh
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import (__main__, beard, body, cloth, cloth_tether, colour, curl, eyes, fibre, flow,
-                                        head, head_swap, labels, lids, over_cloth, painted, person, scalp, skin,
-                                        strands, volume, worn)
+from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
+                                        fibre, flow, head, head_swap, labels, lids, over_cloth, painted, person, scalp,
+                                        skin, strands, volume, worn)
 from tools.characters.whole import hair
 
 NOSE_Y = 0.06
@@ -2971,13 +2971,16 @@ def worn_layered():
 
 
 def worn_toned():
-    """[a paint's median lightness moved onto the photo's (CIELAB L within 1), its light and dark kept in order]."""
+    """[a paint's median lightness moved onto the photo's (CIELAB L within 1), its light and dark kept in order; its
+    spread widened toward a photo's wider plaid, at most twice]."""
     from skimage.color import rgb2lab
     paint = np.array([[0.2, 0.2, 0.2], [0.4, 0.4, 0.4], [0.6, 0.6, 0.6]])
     toned, record = worn.toned_paint(paint, np.ones(3, bool), np.full((5, 3), 0.6))
     lightness = rgb2lab(toned[None])[0][:, 0]
+    narrow = np.array([[0.40, 0.40, 0.40], [0.45, 0.45, 0.45], [0.50, 0.50, 0.50]])
+    _, plaid = worn.toned_paint(narrow, np.ones(3, bool), np.linspace(0.1, 0.9, 9)[:, None].repeat(3, axis=1))
     return [bool(abs(np.median(lightness) - record["photo"][0]) < 1.0),
-            bool(lightness[2] > lightness[1] > lightness[0])]
+            bool(lightness[2] > lightness[1] > lightness[0]), plaid["contrast"]]
 
 
 def worn_arm_turned():
@@ -3022,26 +3025,70 @@ def worn_sleeve_shortened():
             found["Left"]]
 
 
-def worn_hidden_cut():
-    """[of an inner cloth under an outer one, a face passing up through the outer cloth where it covers it is cut, a
-    face on the forearm past the outer cloth's end is cut, the rest kept]."""
-    skin = trimesh.creation.box(extents=[0.2, 0.2, 0.2])
-    skin.apply_translation([0.05, 0.05, -0.1])
-    skin = skin.subdivide_to_size(0.005)
-    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
-    weights = np.zeros((len(skin.vertices), len(names)))
-    weights[:, 0] = 1.0
-    weights[np.asarray(skin.vertices)[:, 0] > 0.1, 0] = 0.0
-    weights[np.asarray(skin.vertices)[:, 0] > 0.1, 2] = 1.0  # the skin past x 0.1 is the forearm's
-    outer = np.array([[-0.05, -0.05, 0.01], [0.09, -0.05, 0.01], [0.09, 0.15, 0.01], [-0.05, 0.15, 0.01]])
+def worn_closed_shell():
+    """[a 2 mm thick shell 20 cm square in front of the skin, slit 6 mm wide across its middle as TRELLIS.2 slits a
+    garment: its outer side is one piece with one rim, round its own edge, none along the slit]."""
+    skin = trimesh.creation.box(extents=[0.4, 0.4, 0.2])
+    skin.apply_translation([0.1, 0.1, -0.12])
+    skin = skin.subdivide_to_size(0.01)
+    pieces = []
+    for low, high in (([0.0, 0.0], [0.097, 0.2]), ([0.103, 0.0], [0.2, 0.2]), ([0.09, 0.0], [0.11, 0.04]),
+                      ([0.09, 0.16], [0.11, 0.2])):  # two halves, joined above and below the slit
+        pieces.append(trimesh.creation.box(bounds=[[*low, -0.001], [*high, 0.001]]).subdivide_to_size(0.004))
+    torn = trimesh.util.concatenate(pieces)
+    shell, shell_faces = worn.closed_shell(np.asarray(torn.vertices), np.asarray(torn.faces))
+    outer, _ = worn.outer_side(shell, shell_faces, [np.asarray(skin.vertices)], np.asarray(skin.faces))
+    points, faces = worn.main_cloth(*cloth_mesh.tidy(shell, shell_faces[outer]), least=0.01)
+    return [int(len(np.unique(cloth_mesh.pieces_of(faces, len(points))))), len(cloth_mesh.rims(faces))]
+
+
+def worn_under_hold():
+    """[an inner cloth's point under the outer cloth is held by the outer cloth's weights, one 20 cm past its edge by
+    its own, each summing to one]."""
+    skin = trimesh.creation.box(extents=[0.6, 0.2, 0.2])
+    skin.apply_translation([0.2, 0.05, -0.1])
+    skin = skin.subdivide_to_size(0.01)
+    outer = np.array([[-0.05, -0.05, 0.02], [0.1, -0.05, 0.02], [0.1, 0.15, 0.02], [-0.05, 0.15, 0.02]])
     outer_faces = np.array([[0, 1, 2], [0, 2, 3]])
-    inner = np.array([[0.0, 0.0, 0.005], [0.02, 0.0, 0.005], [0.0, 0.02, 0.02],  # through the outer cloth
-                      [0.03, 0.03, 0.005], [0.05, 0.03, 0.005], [0.03, 0.05, 0.005],  # under it
-                      [0.12, 0.03, 0.005], [0.14, 0.03, 0.005], [0.12, 0.05, 0.005]])  # on the forearm past it
-    inner_faces = np.array([[0, 1, 2], [3, 4, 5], [6, 7, 8]])
-    kept, cut = worn.hidden_kept(inner, inner_faces, outer, outer_faces, np.asarray(skin.vertices),
-                                 np.asarray(skin.faces), weights, names, lambda points: np.zeros(len(points), bool))
-    return kept.tolist() + [cut["through"], cut["past_cuff"]]
+    inner, inner_faces = flat_grid(count=11, step=0.04)
+    inner = inner * [1.0, 0.25, 0.0] + [0.0, 0.0, 0.01]  # 40 cm along x, under the outer cloth to x 0.1
+    own = np.tile([1.0, 0.0], (len(inner), 1))
+    weights, _ = worn.under_hold(inner, inner_faces, own, np.zeros(len(inner), bool), outer, outer_faces,
+                                 np.tile([0.0, 1.0], (4, 1)), np.asarray(skin.vertices), np.asarray(skin.faces))
+    under, past = np.argmin(np.abs(inner[:, 0] - 0.04)), np.argmin(np.abs(inner[:, 0] - 0.36))
+    return [weights[under].round(3).tolist(), weights[past].round(3).tolist(),
+            bool(np.allclose(weights.sum(axis=1), 1.0))]
+
+
+def worn_sleeve_slimmed():
+    """[a sleeve 16 cm across round a straight 6 cm arm is drawn in to the photo's 10 cm, and with a goal under the
+    arm it stops the layers' room off the skin (9 cm: 7 mm a layer, two layers); the armhole moves under 5 mm]."""
+    names = ["LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.2, 1.4, 0], [0.5, 1.4, 0], [0.75, 1.4, 0], [-0.2, 1.4, 0], [-0.5, 1.4, 0], [-0.75, 1.4, 0]]
+    arm = trimesh.creation.cylinder(radius=0.03, segment=[[0.15, 1.4, 0.0], [0.8, 1.4, 0.0]], sections=24)
+    arm = arm.subdivide_to_size(0.01)
+    skin, skin_faces = np.asarray(arm.vertices), np.asarray(arm.faces)
+    weights = np.zeros((len(skin), len(names)))
+    weights[:, 1] = 1.0
+    turns = np.linspace(0.0, 2.0 * np.pi, 24, endpoint=False)
+    along = np.linspace(0.2, 0.75, 56)
+    ring = np.c_[np.zeros(24), np.cos(turns), np.sin(turns)]
+    sleeve = np.concatenate([[x, 1.4, 0.0] + 0.08 * ring for x in along])
+    rows = range(len(along) - 1)
+    faces = np.array([[row * 24 + turn, row * 24 + (turn + 1) % 24, (row + 1) * 24 + turn]
+                      for row in rows for turn in range(24)]
+                     + [[row * 24 + (turn + 1) % 24, (row + 1) * 24 + (turn + 1) % 24, (row + 1) * 24 + turn]
+                        for row in rows for turn in range(24)])
+
+    def slimmed(goal):
+        made, _ = worn.sleeves_slimmed(sleeve, faces, skin, skin_faces, weights, joints, names, goal, 2)
+        middle = np.abs(made[:, 0] - 0.5) < 0.005
+        return round(float(np.ptp(made[middle, 1])), 2), made
+
+    width, made = slimmed(0.10)
+    least, _ = slimmed(0.02)
+    return [width, least, bool(np.abs(made[:24] - sleeve[:24]).max() < 0.005)]
 
 
 def worn_hood_root():
@@ -3085,19 +3132,6 @@ def worn_held():
     top, ten, hem = (np.argmin(np.abs(cloth[:, 1] - level) + np.abs(cloth[:, 0])) for level in (1.38, 1.24, 1.08))
     return [round(float(tether[top]), 3), round(float(tether[ten]), 3), round(float(tether[hem]), 3),
             bool(np.allclose(made.sum(axis=1), 1.0))]
-
-
-def worn_hidden():
-    """[an inner point under the middle of a wide outer cloth is hidden, one past its edge and one lying out over it
-    are drawn]."""
-    skin = trimesh.creation.box(extents=[0.2, 0.2, 0.2])
-    skin.apply_translation([0.0, 0.0, -0.1])
-    skin = skin.subdivide_to_size(0.005)
-    outer = np.array([[-2.0, -2.0, 0.02], [0.05, -2.0, 0.02], [0.05, 2.0, 0.02], [-2.0, 2.0, 0.02]])
-    inner = np.array([[-0.05, 0.0, 0.01], [0.09, 0.0, 0.01], [-0.06, 0.02, 0.01]])
-    hidden = worn.hidden_under(inner, np.array([False, False, True]), outer, np.array([[0, 1, 2], [0, 2, 3]]),
-                               np.asarray(skin.vertices), np.asarray(skin.faces))
-    return hidden.tolist()
 
 
 @pytest.mark.parametrize("case, made_value, wanted", [
@@ -3309,21 +3343,23 @@ def worn_hidden():
      [True, True, True]),
     ("faces wound against a neighbour are found to be cut", worn_one_sided, [[0, 1], []]),
     ("an inner garment is laid under the outer one by the gap, crossing it nowhere", worn_layered, [True, 0, True]),
-    ("a garment's paint is toned onto the photo's median, its pattern kept", worn_toned, [True, True]),
+    ("a garment's paint is toned onto the photo's median, its pattern kept", worn_toned, [True, True, 2.0]),
     ("an arm turned out at the shoulder carries its hand round, the other arm kept", worn_arm_turned, [10.0, True]),
     ("the run's keys the drawing reads are the rest, the stride on the last walk and the film after the first",
      worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0]),
     ("a sleeve longer than the body's arm ends just past the wrist, its armhole kept", worn_sleeve_shortened,
      [0.76, True, True, [0.1, 0.01]]),
-    ("an inner garment's hidden faces through the outer one and past its cuff are cut", worn_hidden_cut,
-     [False, True, False, 1, 1]),
+    ("a garment's sim mesh is one closed shell's outer side: no rim along a slit in the model", worn_closed_shell,
+     [1, 1]),
+    ("an inner garment covered by the outer one is held by the outer one's weights, past it by its own",
+     worn_under_hold, [[0.0, 1.0], [1.0, 0.0], True]),
+    ("a sleeve wider than the photo's is drawn in round the arm, never nearer it than the layers' room",
+     worn_sleeve_slimmed, [0.1, 0.09, True]),
     ("a hood's root rises over the outer cloth's top where it leaves the neckline", worn_hood_root,
      [[0.04, 0.05, 0.06, 0.07], 0.034, 0.0]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
-    ("an inner garment's points hidden from every way out by the outer one are found, no others", worn_hidden,
-     [True, False, False]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

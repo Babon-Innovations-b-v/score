@@ -7,8 +7,9 @@ it on a metric texture place (the atlas' own places scaled by the model's texel 
 the cloth's own colour (#223 step 2b: a white sheen washed the olive flannel to grey clay).
 
 <garment folder> holds worn.json ([{"name", "render": its model in the body's frame (glb), "sim0": the sim mesh as
-carried (npz, with `hidden`: the points under the garment over it, whose drawn faces are left out), "paint": its toned paint (png), "fabric": a fabric folder (colour.png, normal.png, orm.png,
-surface.json with `tile_m`), "metres_per_uv": the atlas' metres a texture unit, "sheen"}], innermost first) and
+carried (npz; every face of the model is drawn), "paint": its toned paint (png), "fabric": a fabric folder
+(colour.png, normal.png, orm.png, surface.json with `tile_m`), "metres_per_uv": the atlas' metres a texture unit,
+"sheen"}], innermost first) and
 frames.npz (as blender_garment.py's: `<key>/time`, `<key>/<name>` the sim mesh's points, `<key>/<name>_normal`,
 `arms_out_deg`).
 """
@@ -21,8 +22,7 @@ import numpy as np
 from blender_garment import NAP_SHEEN_ROUGHNESS, arms_out, image_node, to_blender  # noqa: F401 (arms_out: blender_body)
 
 ROUGHNESS = 0.85  # brushed cotton and fleece: no gloss but the sheen
-WEAVE_STRENGTH = 0.6
-BIND_REACH_M = 0.015  # a drawn point farther than this from its cloth is cut-away cloth's  # the fabric tile's normal over the model's own relief
+WEAVE_STRENGTH = 0.6  # the fabric tile's normal over the model's own relief
 
 
 def sim_object(name, points, faces, frame_of):
@@ -103,30 +103,6 @@ def material_of(folder, wanted):
     return material
 
 
-def hidden_faces(render, points, hidden):
-    """The render model's faces whose every point lies nearest a hidden sim point (worn.hidden_under), or farther
-    than BIND_REACH_M from the cloth (its cloth cut away: the hoodie's sleeve ends past the jacket's cuffs dangled
-    over his hands as dark shards), taken off: the number taken."""
-    import bmesh
-    from mathutils import kdtree
-    places = to_blender(points)
-    tree = kdtree.KDTree(len(places))
-    for index, place in enumerate(places):
-        tree.insert(place, index)
-    tree.balance()
-    mesh = bmesh.new()
-    mesh.from_mesh(render.data)
-    under = []
-    for vertex in mesh.verts:
-        _, nearest, distance = tree.find(vertex.co)
-        under.append(bool(hidden[nearest]) or distance > BIND_REACH_M)
-    gone = [face for face in mesh.faces if all(under[vertex.index] for vertex in face.verts)]
-    bmesh.ops.delete(mesh, geom=gone, context="FACES_ONLY")
-    mesh.to_mesh(render.data)
-    mesh.free()
-    return len(gone)
-
-
 def bound(render, sim):
     """`render` bound to `sim` (as it stands now) by surface deform."""
     modifier = render.modifiers.new("cloth", "SURFACE_DEFORM")
@@ -149,9 +125,6 @@ def made(folder, armature):
         carried = np.load(folder / wanted["sim0"])
         sim = sim_object(name, carried["points"], carried["faces"], skinned)
         render = render_object(name, folder / wanted["render"])
-        if "hidden" in carried.files:
-            print(f"{name}: {hidden_faces(render, carried['points'], carried['hidden'])} faces under the garment "
-                  f"over it left undrawn", flush=True)
         framed(render, skinned)
         tile = float(json.loads((folder / wanted["fabric"] / "surface.json").read_text())["tile_m"])
         fabric_places(render, float(wanted["metres_per_uv"]), tile)

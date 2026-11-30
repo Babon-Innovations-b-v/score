@@ -265,17 +265,23 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   blender_body.py's garment folder when it holds worn.json; #223 step 2e, 2026-11-30; owner of the GarmentCode
   jackets: "it needs to be scaled and fit properly, also be complete, i feel like it misses details"): each garment's
   own TRELLIS.2 model as placed on the full-person model is the garment, worn as cloth, no pattern. Carried into the
-  body's frame by body.py's stand (step 2b's similarity); one layer of cloth made off its two-walled shell (the outer
-  wall by the skin's normal, averaged over neighbouring faces; cut where a wall runs on round a rim into the other,
-  which made pieces one-sided and crashed or starved gpytoolbox's remesher; thinned, remeshed a piece at a time at 12
-  mm); a sleeve held at another angle than the arm (the hoodie's own picture: 7.5 degrees lower) carried onto it by
+  body's frame by body.py's stand (step 2b's similarity); one layer of cloth that cannot have a slit (#223 step 2f,
+  2026-11-30: taken off the two-walled shell straight, the jacket's sim mesh had 11 m of slit rims, its strips drifted
+  apart and tore the placket): the shell closed first (`closed_shell`, marching cubes 7 mm off it on a 4 mm grid),
+  its outer side kept (`outer_side`, the skin's normal against the bind or the sleeve-posed body, whichever opens it
+  along the shorter rims; small patches of either side given to the other), so the jacket opens only at its front,
+  hem, collar and cuffs; thinned, remeshed a piece at a time at 12 mm and laid back onto the model (`onto_model`); a
+  sleeve held at another angle than the arm (the hoodie's own picture: 7.5 degrees lower) carried onto it by
   skinning (`unposed`: the arm pose that sets the arm inside the sleeve, the posed body's weights smoothed over the
   cloth, faces stretched past STRETCH_MOST cut); cleared 4 mm off the skin and the inner garment laid under the outer
   along the skin's normals, a hood out over the jacket's back kept over it (`hood_band`), every move a smooth sparse
   solve over the cloth and the cloth lying near it (`spread`: pushed neighbour to neighbour, the fused underarms and
   cuffs stretched up to 15 times; joined through the mesh alone, the jacket's flaps and collar were folded through
   it at 3112 points). The SOMA arm is 11 cm shorter than the full-person model's, so each sleeve is drawn in along it
-  to end 1 cm past the wrist (`sleeves_to_wrists`). The run's rest is the fitted shape (Newton reads each triangle's
+  to end 1 cm past the wrist (`sleeves_to_wrists`; an under-garment's 2 cm short of it, inside the outer cuff), and
+  given the photo's sleeve width (`fit ... jacket=<glb>=<matrix>=0.10`) set round the arm's middle and drawn in to it
+  (`sleeves_slimmed`: the jacket's forearm hung 5 cm off the arm, 13.5 cm across at the elbow against the photo's
+  some 10), never nearer the skin than 5 mm a layer. The run's rest is the fitted shape (Newton reads each triangle's
   and hinge's rest off its points), nothing held: rested at the cut before the fit's pushes, the settled cloth kept
   edges up to 9.5 times their rest where it had been pushed and blew up in the settle or the turn (round 1,
   2026-11-30). VBD's self contact is off: on, it pushed apart the model's own layers lying within its gap (a flap on
@@ -285,11 +291,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   buttons) are dropped from the cloth (`main_cloth`: alone they hung on nothing and fell); their drawn detail rides
   the cloth by the surface deform. Each garment is held as the cloth code holds one (`held`, cloth_tether's max
   distance: within 1.5 cm of its skinned place at the yoke to 3 cm on the jacket, 1.5 cm on the hoodie under it;
-  nothing pinned): free, the jacket fell to the floor and its sleeves stretched into poles (r7). The hoodie's points
-  the jacket hides from every way out are left undrawn (`hidden_under`): wherever the two cloths' sags differ the
-  hoodie would only show through. The model is
+  nothing pinned): free, the jacket fell to the floor and its sleeves stretched into poles (r7). The hoodie under the
+  jacket is held by the jacket's own weights where the jacket covers it (`under_hold`): each with its own, their
+  skinned places crossed at 407 points in the walk before any cloth moved. Nothing is cut or left undrawn (round 3
+  left two thirds of the hoodie's faces undrawn so it could not show through; hiding faces is not a fix). The model is
   bound by surface deform to its sim mesh as carried, so every fit move and the run carry its pockets, flaps, buttons,
-  collar, hood and paint; its paint is toned onto the photo garment in CIELAB (`toned_paint`, one median move), the
+  collar, hood and paint; its paint is toned onto the photo garment in CIELAB (`toned_paint`, one median move, its lightness spread
+  widened toward the photo's at most twice: the jacket's plaid drew 22 to 30 L against the photo's 12 to 31; the
+  photo's mask read 25 px in from its edge), the
   library fabric's normal laid on its atlas scaled to metres, the nap's sheen tinted by the paint.
   Run: `python -m tools.characters.generated.worn fit <body.npz> <fit> hoodie=<placed glb>=<target npz> jacket=...`
   (body.npz from step 2c's body_frames at the A-pose bind; 5 to 10 min, under 6 GB), `... worn job <body.npz> <fit>
