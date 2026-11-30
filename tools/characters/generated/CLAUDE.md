@@ -287,7 +287,8 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   2026-11-30). VBD's self contact is off: on, it pushed apart the model's own layers lying within its gap (a flap on
   its pocket, a collar's fold) and threw the jacket off his shoulders into a heap within a second, capped or not;
   the garments keep their order by a projection each substep instead (`../garments/inside/worn.py` `Layer`: the
-  jacket 4 mm out from the hoodie's surface, the hood out from the jacket's). Small sim pieces (drawstrings, flaps,
+  jacket GAP_M, 9 mm, out from the hoodie's surface (at 4 mm the drawn jacket's own inner wall, 2 to 5 mm under its
+  cloth, met the drawn hoodie, step 2f), the hood out from the jacket's). Small sim pieces (drawstrings, flaps,
   buttons) are dropped from the cloth (`main_cloth`: alone they hung on nothing and fell); their drawn detail rides
   the cloth by the surface deform. Each garment is held as the cloth code holds one (`held`, cloth_tether's max
   distance: within 1.5 cm of its skinned place at the yoke to 3 cm on the jacket, 1.5 cm on the hoodie under it;

@@ -93,6 +93,8 @@ ARMHOLE_M = 0.08  # a sleeve is shortened only from this far down the arm from t
 CLEAR_M = 0.004  # the cloth's least room off the skin
 GAP_M = 0.009  # and off the cloth under it (at 4 mm the drawn jacket's own inner wall, 2 to 5 mm under its
 # cloth, met the drawn hoodie: it showed through in white streaks, step 2f round 1)
+RUN_GAP_M = 0.004  # the run keeps the layers this far apart (at the fit's 9 mm its projection fought the tethers: 1200
+# crossing points, stretch to 3 times, and the cloth blew up at the walk's end, step 2f round 2)
 LAYER_REACH_M = 0.15  # an inner point is under the outer cloth when a ray out from its skin place meets it this near
 LAYER_ROUNDS = 16
 CONTRAST_MOST = 2.0  # the paint's lightness spread is widened toward the photo's at most this many times
@@ -612,8 +614,8 @@ def sleeves_slimmed(points, faces, skin, skin_faces, weights, joints, names, goa
 def under_hold(inner, inner_faces, inner_weights, lying, outer, outer_faces, outer_weights, skin, skin_faces,
                rounds=UNDER_HOLD_ROUNDS):
     """The inner garment's hold weights (`held`'s) where the outer cloth covers it taken from the outer cloth at the
-    point the skin's normal meets it (its face's blend), eased over UNDER_HOLD_ROUNDS of the uncovered cloth into its own:
-    both garments' skinned places are then moved by one blend of the joints there and keep the gap they were fitted
+    point the skin's normal meets it (its face's blend), eased over UNDER_HOLD_ROUNDS of the uncovered cloth into its
+    own: both garments' skinned places are then moved by one blend of the joints there and keep the gap they were fitted
     with. Each with its own weights, the hoodie's skinned places crossed the jacket's at 407 points in the walk before
     any cloth moved (2026-11-30): (weights, share taken from the outer cloth)."""
     _, place, normal = signed_off(inner, skin, skin_faces)
@@ -872,7 +874,7 @@ def job_of(body_path, fit, rows, frames=None):
     drape = garments.DRAPE
     job = {key: drape[key] for key in ("device", "rate", "substeps", "iterations", "gravity", "contact")}
     job.update({"settle_seconds": SETTLE_SECONDS, "still_seconds": drape["still_seconds"], "body": str(body_path),
-                "garments": listed, "self": {**drape["self"], "on": False}, "layer_gap": GAP_M})
+                "garments": listed, "self": {**drape["self"], "on": False}, "layer_gap": RUN_GAP_M})
     if frames:
         job["frames"] = int(frames)
     return job
