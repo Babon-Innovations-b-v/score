@@ -105,7 +105,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - people.shape_faults: `missing` left empty -> the headless person passes; TORN made 1.0 -> the torn sleeve passes
 - dome_shell.inside_outline: the count's `% 2` dropped -> the round hatch's doorway is not cut and it does not fit
 - place_build.lowest_of: the posed skin left unread (the box's floor taken) -> the person at rest floats 40 cm
-- ready.near_ground: `kept` taken as every face -> the far terrain is held whole
+- ready.near_ground: `kept` taken as every face -> the far terrain is held whole; a face kept only by a corner near
+  the place -> the 3 km slab over it is cropped to nothing (read as no collision geometry)
 - ready.straightened: `in_sight` taken as always True -> the route runs straight through crate_ok
 - ready.route: the legs straightened as one path -> the walk skips the spot it is sent through
 - ready.solids: the doors left out (doors_standing unread) -> the shut door is no solid
@@ -1038,6 +1039,9 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     terrain = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(terrain.vertices, terrain.faces, 50.0), process=False)
     near = ready.near_ground(terrain, np.array([-5.0, 0.0, -5.0]), np.array([5.0, 2.0, 5.0]))
     assert len(near.faces) < len(terrain.faces) / 100 and np.abs(near.bounds[:, [0, 2]]).max() < 5 + 20 + 50
+    slab = ready.near_ground(trimesh.creation.box([3000.0, 1.0, 3000.0]), np.array([-5.0, 0.0, -5.0]),
+                             np.array([5.0, 2.0, 5.0]))  # one face pair over the place, every corner 1.5 km off
+    assert len(slab.faces) and slab.bounds[1][1] == 0.5, slab.bounds
     unbounded = []  # no measure weighs points against a surface by trimesh's closest_point (every pair at once)
     monkeypatch.setattr(trimesh.proximity, "closest_point", lambda *given, **named: unbounded.append(1) or
                         held_point(*given, **named))

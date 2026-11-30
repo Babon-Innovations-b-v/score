@@ -392,13 +392,13 @@ def out_of_reach(roles, meshes, bodies):
 
 
 def near_ground(mesh, low, high, reach=None):
-    """The ground's faces with a corner within `reach` (GROUND_REACH) of the laid objects' box (`low`, `high`) on the
-    plan: a terrain reaching to the horizon (a HiRISE relief, 800 000 faces, 2.8 km across) held whole ran the check
-    out of 8 GB, though nothing judged lies past its few metres round the place."""
+    """The ground's faces whose box on the plan meets `reach` (GROUND_REACH) round the laid objects' box (`low`,
+    `high`): a terrain reaching to the horizon (a HiRISE relief, 800 000 faces, 2.8 km across) held whole ran the check
+    out of 8 GB, though nothing judged lies past its few metres round the place; a face reaching over the place from
+    corners all past it (one water slab 1 km wide: the square's land_far, 2026-11-30) is kept, never read as none."""
     reach = GROUND_REACH if reach is None else reach
-    plan = mesh.vertices[:, [0, 2]]
-    near = ((plan >= low[[0, 2]] - reach) & (plan <= high[[0, 2]] + reach)).all(axis=1)
-    kept = near[mesh.faces].any(axis=1)
+    corners = mesh.vertices[:, [0, 2]][mesh.faces]
+    kept = ((corners.min(axis=1) <= high[[0, 2]] + reach) & (corners.max(axis=1) >= low[[0, 2]] - reach)).all(axis=1)
     if kept.all():
         return mesh
     return trimesh.Trimesh(mesh.vertices, mesh.faces[kept], process=False)
