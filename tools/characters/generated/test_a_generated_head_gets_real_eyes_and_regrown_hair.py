@@ -346,6 +346,9 @@ place shifted off it (the ghost); the mask dropped from the smooth (the neck's z
 blot in the beard's rim takes the beard's colour round it, never a darker hair lightened (`beard_darkened`), the
 beard looked for under the eyes and in front of the ears (`beard_of`); break: the beard's colour laid over every
 point (the dark hair lightened).
+A cheek the photo did not see between the beard and the sideburn takes the seen beard round it, a seen bare cheek
+stays bare (`beard_filled`); break (applied once, seen red, reverted, 2026-11-30): the found mark alone (the hoodie
+man's left cheek drew bald in the three-quarter).
 """
 import ast
 import functools
@@ -2894,6 +2897,19 @@ def beard_evened():
     return np.round(darkened[:, 0], 3).tolist() + share.tolist()
 
 
+def beard_filled_unseen():
+    """[a cheek the photo did not see between a seen beard and a seen sideburn, a seen bare cheek, a seen beard
+    point]: the unseen cheek takes the beard round it, the seen bare cheek stays bare."""
+    points, faces = flat_grid(count=11, step=0.005)
+    column = np.rint(points[:, 0] / 0.005).astype(int)
+    row = np.rint(points[:, 1] / 0.005).astype(int)
+    found = np.where((column <= 2) | (column >= 8), 1.0, 0.0) * (row <= 6)
+    seen = np.where((column >= 3) & (column <= 7) & (row <= 6), 0.1, 1.0)
+    filled = body.beard_filled(found, seen, faces, rounds=20)
+    at = [np.flatnonzero((column == c) & (row == r))[0] for c, r in ((5, 3), (5, 9), (1, 3))]
+    return [round(float(filled[index]), 1) for index in at]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -3095,6 +3111,8 @@ def beard_evened():
     ("a texel reads the head along its normal, never its closest place", read_along_normal, [True, [True, False]]),
     ("the photo is read at the head's place", photo_read_at_place, 0.25),
     ("the relief's low pass counts only the head's points", relief_low_masked, 2.0),
+    ("a cheek the photo did not see between the beard and the sideburn is beard, a seen bare cheek is not",
+     beard_filled_unseen, [0.6, 0.0, 1.0]),
     ("a pale blot in the beard takes the beard's colour, a darker hair and the nape kept", beard_evened,
      [0.2, 0.5, 0.05, 1.0, 0.0, 0.0]),
 ])

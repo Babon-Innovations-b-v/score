@@ -166,6 +166,8 @@ BEARD_DARK = 50  # percentile: the beard's colour round a point is its points' d
 # half the beard's underside, lifted its mean so far that they stayed, 2026-11-30)
 BEARD_UNDER_EYES = 0.03  # m: the beard is looked for under the eyes,
 BEARD_BEHIND_EYES = 0.06  # and in front of this behind them (the nape's hair is no beard)
+BEARD_SEEN = 0.5  # the photo's share (or hair) over which a point's own beard mark counts as read: where the photo does
+# not see, the head's paint carries no beard mark, and a cheek behind the beard line drew bare (2026-11-30, #223)
 
 
 def soma_model(path=SOMA):
@@ -1011,6 +1013,11 @@ class HeadPaint:
         beard), all of it on the rest (the hair), none where the head is plain paint (its neck, its cropped
         shoulders: TRELLIS.2's own neck paint, mottled and stepped, 2026-11-30)."""
         _, triangles, shares, _ = self.surface.closest(queries, normals)
+        return self.seen_on(triangles, shares)
+
+    def seen_on(self, triangles, shares):
+        """How much the photo saw the head model's places (`triangles`, barycentric `shares`): its share times its
+        front on painted skin, whole on the rest (the hair, read off the paint itself)."""
         _, photo = self.photo_at(self.spread(self.points, triangles, shares))
         photo = photo * self.spread(self.front, triangles, shares)
         return np.where(self.painted[triangles], photo, 1.0)
@@ -1123,6 +1130,15 @@ def beard_of(points, hair, thin, eyes_middle, front):
     return np.maximum(hair, thin) * face
 
 
+def beard_filled(found, seen, faces, rounds=BEARD_ROUNDS):
+    """Each point's beard mark (`found`: its hair or thin dark paint) where the photo did not see it (`seen` under
+    BEARD_SEEN) taken from the marks round it that were seen, by how little it was seen, never under its own. The thin
+    dark mark is read off the photo, so past the photo's front a beard's cheek carried none and drew as a bald patch
+    between the beard and the sideburn (2026-11-30, #223)."""
+    spread = masked_smooth(found, seen > BEARD_SEEN, faces, rounds)
+    return np.maximum(found, (1.0 - np.clip(seen, 0.0, 1.0)) * spread)
+
+
 def beard_darkened(colour, beard_colour, share):
     """`colour` never lighter than the `beard_colour` round it (channel by channel), by the beard's `share`."""
     return colour + share[:, None] * (np.minimum(colour, beard_colour) - colour)
@@ -1133,8 +1149,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes_middle, si
     along each texel's normal (`projected`, a cage of BAKE_CAGE), as two pictures: the paint (sRGB RGBA, its alpha
     the points' `alpha` there) and the finish (RGB: the head's relief, high-passed (`masked_smooth`) and kept on its
     hair and beard, RELIEF_MOST either way of 0.5; how much is hair; how much beard). The islands' edges bled out
-    PAINT_BLEED texels. The beard (`beard_of`, its share and its darker half's colour smoothed over BEARD_ROUNDS) is
-    `beard_darkened`."""
+    PAINT_BLEED texels. The beard (`beard_of`, where the photo did not see it `beard_filled`, its share and its darker
+    half's colour smoothed over BEARD_ROUNDS) is `beard_darkened`, and wears the relief and the beard's finish."""
     scale, rotation, translation = placement
     on_tile = (places[..., 0] < 1.0).all(1)
     tile_faces = np.flatnonzero(on_tile)
@@ -1150,7 +1166,12 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes_middle, si
                                                   point_normals[near] @ rotation, reach)
     point_colour, beard = np.zeros((len(points), 3)), np.zeros(len(points))
     point_colour[near] = paint.colour_on(point_triangles, point_on)
-    beard[near] = beard_of(points[near], *paint.hair_on(point_triangles, point_on), eyes_middle, rotation[:, 2])
+    found, seen = np.zeros(len(points)), np.zeros(len(points))
+    found[near] = np.maximum(*paint.hair_on(point_triangles, point_on))
+    seen[near] = paint.seen_on(point_triangles, point_on)
+    beard[near] = beard_of(points[near], beard_filled(found, seen, faces)[near], np.zeros(near.sum()), eyes_middle,
+                           rotation[:, 2])
+    marked = beard.copy()
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
     bearded = beard > 0.5
     dark = bearded & (lightness <= np.percentile(lightness[bearded], BEARD_DARK)) if bearded.any() else bearded
@@ -1165,6 +1186,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes_middle, si
     toward /= np.maximum(np.linalg.norm(toward, axis=1, keepdims=True), 1e-12)
     _, triangles, on, lie = projected(paint, mesh, (where - translation) @ rotation / scale, toward @ rotation, reach)
     hair, thin = paint.hair_on(triangles, on)
+    thin = np.maximum(thin, np.einsum("pc,pc->p", shares, marked[corners]))
     relief = np.clip(lie * scale - np.einsum("pc,pc->p", shares, low[corners]), -RELIEF_MOST, RELIEF_MOST) \
         * np.maximum(hair, thin)
     rows, columns = texels[reached, 0], texels[reached, 1]
