@@ -421,6 +421,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   carrying its own copy of one material, refuse its piece list (#156)
 - place_build.glaze: the pane at the box's low side (no `middle`) or as thick as the box (GLAZE_SHARE 1) -> the
   porch's leaf's pane is not across its middle; its part not rebound -> the pane laid again wears no library surface
+- place_build.marked: `row` unread -> the kerb's blocks, the drain's run, the plate's kit piece and the holed dome
+  carry no score:plan_row, so the plan check reads their rows by name alone (#246)
 - dome_shell.written: its extent left out -> the kerb's blocks have no extent (ExtentsChecker); gltf.look or
   place_build.decal_read: `varname` written a token -> the cabinet's or the panel's reader fails Sdr's string
   (ShaderSdrCompliance); place_build.unbound: UnbindDirectBinding again -> the parted crate's binding has no target
@@ -891,7 +893,7 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
                                                        "bracket": hull}}])]
     piped = place_build.batch(folder, [
         {"step": "pipe", "name": "drain", "spec": drain, "at": [30, 0, 30], "role": "mount", "support": "wall:wall",
-         "looks": {"pipe": hull, "fitting": hull, "bracket": {"address": "surface/steel", "colour": "#5f6066"}}},
+         "row": "drain_row", "looks": {"pipe": hull, "fitting": hull, "bracket": {"address": "surface/steel", "colour": "#5f6066"}}},
         {"step": "pipe", "name": "string", "spec": {"profile": "cord", "radius": 0.005, "path": [[0, 5, 0], [10, 5, 0]],
                                                     "sag": 0.6, "hang": 2.0}, "at": [30, 0, 40], "looks": {"cable": hull}},
         {"step": "pipe", "name": "lamp_cord", "spec": {"profile": "cord", "radius": 0.0035,
@@ -909,7 +911,8 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     elbow = [point for point in drain_points if point[1] < 0.3 and point[0] < 0.3
              and np.hypot(point[0] - 0.0, point[1] - 0.0) > 0.05 * 1.2]  # the sleeve stands proud round the bend
     assert drain_prim.GetAttribute("score:library").Get() == "algorithm/pipe_run" \
-        and drain_prim.GetAttribute("score:support").Get() == "wall:wall" and piped[0]["parts"] == ["bracket", "fitting", "pipe"]
+        and drain_prim.GetAttribute("score:support").Get() == "wall:wall" \
+        and drain_prim.GetAttribute("score:plan_row").Get() == "drain_row" and piped[0]["parts"] == ["bracket", "fitting", "pipe"]
     assert np.allclose(across, 0.05, atol=1e-4), (across.min(), across.max())  # one section all along: no sausage
     assert elbow and drain_points[:, 2].min() < -0.06  # an elbow at the bend, its brackets back to the wall at -z
     hung = np.asarray(piped[1]["spots"])
@@ -966,7 +969,7 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
         {"step": "put", "name": "walker", "address": "character/walker", "at": [2, 0, 2]},
         {"step": "dome", "name": "dome", "radius": 5.0, "meridians": 8, "rings": 2, "rib": 0.1},
         {"step": "dome", "name": "holed", "radius": 5.0, "at": [40, 0, 0], "openings": [[0, 1.2, 1.0]],
-         "base": [0.4, 0.3], "oculus": 0.8, "strips": [2.0], "role": "fixed"},
+         "base": [0.4, 0.3], "oculus": 0.8, "strips": [2.0], "role": "fixed", "row": "silo"},
         {"step": "tube", "name": "hall", "radius": 1.5, "length": 3.0, "at": [60, 0, 0], "cap": [1.6, 2.0],
          "trims": [[0, 0, -3.0, 4.0]]},
         {"step": "ground", "name": "regolith", "radius": 3.0},
@@ -1060,7 +1063,8 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     assert refused_recipe.startswith("step 2 (surface): ") and "no colour of its own" in refused_recipe
     assert np.allclose(bound_colour(stage, "/yard/Objects/screen/glow/geo"), (1.0, 0.0, 0.0))
     assert np.allclose(bound_colour(stage, "/yard/Objects/screen/geo"), (0.0, 1.0, 0.0))
-    assert stage.GetPrimAtPath("/yard/Objects/holed").GetAttribute("score:role").Get() == "fixed"  # far scenery
+    assert [stage.GetPrimAtPath("/yard/Objects/holed").GetAttribute(f"score:{key}").Get()
+            for key in ("role", "plan_row")] == ["fixed", "silo"]  # far scenery, laid for its plan row
     holed = UsdGeom.Mesh(stage.GetPrimAtPath("/yard/Objects/holed/geo"))
     shell_middles = part_middles(holed, "shell")
     in_hole = (shell_middles[:, 0] > 0) & (np.hypot(shell_middles[:, 1] - 1.0, shell_middles[:, 2]) < 1.2)
@@ -1214,7 +1218,7 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
                              np.ones((4, 4), dtype=bool)) == {"concept": 0.0, "render": 100.0}
     assert Image.open(compared["picture"]).size == (3 * measure.PANEL, measure.PANEL // 2)
     built = place_build.blocks(folder, "kerb", [[0, 0, 0, 2, 0.15, 0.3, "kerb"], [0, 0, 0.3, 2, 0.004, 0.5, "line"]],
-                               at=(50, 0, 50))
+                               at=(50, 0, 50), row="kerb_row")
     place_build.blocks(folder, "road", [[0, -0.3, 0, 4, 0, 4, "road"]], at=(60, 0, 60), ground=True)
     place_build.put(folder, "sill", "kit/box_piece", at=(50, 1, 52), role="mount", support="wall:kerb")
     with pytest.raises(place_build.Refused, match="not a light"):  # a night's sky draws library surfaces only
@@ -1234,7 +1238,7 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
         np.array(UsdGeom.Mesh(stage.GetPrimAtPath("/yard/Objects/kerb/geo")).GetFaceVertexIndicesAttr().Get()
                  ).reshape(-1, 3))]).split(only_watertight=False)
     marks = {name: [stage.GetPrimAtPath(f"/yard/Objects/{name}").GetAttribute(f"score:{key}").Get()
-                    for key in ("role", "support", "ground")] for name in ("kerb", "road", "sill")}
+                    for key in ("role", "support", "ground", "plan_row")] for name in ("kerb", "road", "sill")}
     moon = UsdGeom.Xformable(stage.GetPrimAtPath("/yard/Lights/moon")).ComputeLocalToWorldTransform(0)
     assert built["boxes"] == 2 and len(kerb) == 2 and all(piece.is_watertight and piece.volume > 0 for piece in kerb)
     from score.stages.complete.usd import judged  # suite 1's `usd`: what the writers laid is correct USD
@@ -1258,7 +1262,8 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     assert glass.GetDirectBindingRel().GetTargets() == [Sdf.Path("/porch/Looks/leaf__glass")]
     assert sorted(subset.GetPrim().GetName() for subset in UsdGeom.Subset.GetAllGeomSubsets(
         UsdGeom.Imageable(stage.GetPrimAtPath("/yard/Objects/kerb/geo")))) == ["kerb", "line"]
-    assert marks == {"kerb": ["structure", None, False], "road": [None, None, True], "sill": ["mount", "wall:kerb", False]}
+    assert marks == {"kerb": ["structure", None, False, "kerb_row"], "road": [None, None, True, None],
+                     "sill": ["mount", "wall:kerb", False, None]}
     assert stage.GetPrimAtPath("/yard/Environment").GetAttribute("score:exposure").Get() == np.float32(2.5)
     assert np.allclose(moon.TransformDir(Gf.Vec3d(0, 0, -1)), (0.0, -0.5, -np.cos(np.radians(30))), atol=1e-6)
     kitted(tmp_path)
@@ -1336,7 +1341,7 @@ def kitted(tmp_path):
     place_build.palette(folder, tmp_path / "palette.json", wear=0.4, dirt=0.3)
     hole = [0.0, 1.2, 0.25]
     panel = place_build.kit(folder, "plate", "panel", {"wide": 0.3, "high": 0.2, "label": "AB"}, at=(0, 1, -0.2),
-                            looks={part: "palette/hull_paint" for part in ("plate", "bezel", "label", "ink", "bolt")})
+                            row="panel_row", looks={part: "palette/hull_paint" for part in ("plate", "bezel", "label", "ink", "bolt")})
     stair = {"levels": [4.2]}  # a switchback laid marks where a walker must get to on it: the check's walkway targets
     place_build.kit(folder, "stair", "switchback", stair, at=(5, 0, 0), role="structure",
                     looks={part: "palette/hull_paint" for part in ("tread", "landing", "stringer", "rail")})
@@ -1360,6 +1365,7 @@ def kitted(tmp_path):
     assert all(stage.GetPrimAtPath(f"/pod/Looks/plate__{part}").GetAttribute("score:surface").Get()
                for part in ("plate", "bezel"))
     assert stage.GetPrimAtPath("/pod/Objects/plate").GetAttribute("score:support").Get() is None
+    assert stage.GetPrimAtPath("/pod/Objects/plate").GetAttribute("score:plan_row").Get() == "panel_row"
     for kind in ("wheel", "guarded_button", "ball", "breakers", "handrail", "annunciator", "talk_key", "cover", "vent"):
         built = cockpit_kit.KINDS[kind]()
         points, triangles = cockpit_kit.welded(np.vstack([found[1] for found in built]), np.vstack(

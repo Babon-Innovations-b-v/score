@@ -16,11 +16,17 @@ The faults, each with its measure:
 - `missing`: a plan item with no laid object standing in its box (its middle within NEAR of it); people (role
   character) stand for an item only as a crowd, CROWD or more of them in its box, measured together by their union box
   (the square's CROWD 1, 2099's prologue 2026-11-23: its crowd of laid people read missing, the podium too small).
+- An item is judged by the pieces laid for it (own_pieces: their score:plan_row, written by `place` and by the
+  kit, blocks, pipe and dome steps' `row`, else their name spelling one of its rows) when any stand in its box; only
+  with none, by what stands in its box that was laid for no other item (pad, 2026-11-30: the pier and the crew were
+  measured by the rocket, a console's lamps by the console).
 - `block stands in`: a plan item where only made blocks stand (an algorithm's or no library address), the library
-  thing the plan names left out.
-- `too big` / `too small`: the library thing standing for a plan item (the one covering most of its box; two or more
-  named for its rows together, by the length they cover along its long side: a line of barriers the plan draws as one
-  item) with its long side over SCALE times the item's, or under 1/SCALE.
+  thing the plan names left out; a pipe run for its row, and the building (BUILDING roles) from a building algorithm,
+  are their row's thing (rightly_made), a kit piece (KITS) never (2099 ADR-0008).
+- `too big` / `too small`: the thing standing for a plan item (its own pieces together: each laid for a row of its
+  own by their union box, pieces of one row by the length they cover along its long side, a line of barriers the plan
+  draws as one item; else the library thing covering most of its box) with its long side over SCALE times the
+  item's, or under 1/SCALE.
 - `undressed`: a row of the plan's walls (environment_plan.WALLS_ITEM) that is a dressing (DRESSINGS: panels,
   grates, plates, pipes, rivets, seams, ducts, vents, cables, tiles) with no object dressed as it (`dress`,
   score:dress).
@@ -45,6 +51,9 @@ CROWD = 10  # people standing in a plan item's box that stand for it together (a
 NEAR = 0.3  # metres an object's middle may stand outside a plan item's box and still stand for it
 DRESSINGS = ("panel", "grat", "plate", "pipe", "rivet", "seam", "duct", "vent", "cable", "tile")
 LIBRARY_THINGS = ("model", "kit", "take")  # the kinds of library address that are things, never made blocks
+PIPE_RUN = "algorithm/pipe_run"  # the long thin parts' algorithm (pipe_run.py): a pipe, cable, hose or railing row's own
+KITS = ("algorithm/place_build",)  # cockpit_kit's and launch_kit's pieces: kit-made content (2099 ADR-0008), never a row's
+BUILDING = ("structure", "shell", "ground", "connector", "fixed")  # roles a building algorithm's piece is the building in
 UNJUDGED = ("ground", "shell", "connector", "light", "character", "scenery", "effect")  # roles no plan item reads
 EYE = 1.6  # metres over the floor a plan view's eye stands
 AIM = 1.2  # metres over the floor a plan view aims
@@ -238,12 +247,87 @@ def standing_in(item, laid):
 def named_by(item, each):
     """Whether a laid object is named for one of the item's rows: its score:plan_row one of them (or the item's own
     name) when it carries one, else a word of a row in its name or address (the bowl `bowl_2` for the row bowl,
-    `basin_stand` for wash_stand)."""
+    `basin_stand` for wash_stand, hull_172 for HULL 172: a row's words split at anything but a letter or digit)."""
     if each.get("row") is not None:
         return each["row"] in (item.get("rows") or []) or each["row"] == item["name"]
-    words = {word for row in item.get("rows") or [] for word in row.lower().split("_") if len(word) > 2}
+    words = {word for row in item.get("rows") or [] for word in re.split(r"[^a-z0-9]+", row.lower()) if len(word) > 2}
     said = re.split(r"[^a-z0-9]+", f"{each['name']} {each['address'] or ''}".lower())
     return bool(words & set(said))
+
+
+def spelled(row):
+    """A plan row or item name as an object's name is written (lower case, words joined by `_`: HULL 172, hull_172)."""
+    return re.sub(r"[^a-z0-9]+", "_", str(row).lower()).strip("_")
+
+
+def row_key(each, plan):
+    """The plan row or item a laid object was laid for: its score:plan_row, else the row or item its name spells
+    (`spelled`), else None (a name only sharing a word with a row says no row)."""
+    if each.get("row") is not None:
+        return each["row"]
+    names = {spelled(name): name for item in plan.get("items") or [] for name in [item["name"], *(item.get("rows")
+                                                                                                    or [])]}
+    return names.get(spelled(each["name"]))
+
+
+def own_pieces(item, laid, plan):
+    """The laid objects laid for the item (`row_key` one of its rows or its name), any role but a dressing, whose
+    middle stands within NEAR of its box: the pieces the item is judged by, never another thing that happens to stand
+    in its box (pad, 2026-11-30: the pier and the crew read by the rocket, a console lamp by the console)."""
+    x0, z0, x1, z1 = item["box"]
+    names = {item["name"], *(item.get("rows") or [])}
+    found = []
+    for each in laid:
+        middle = (each["low"] + each["high"])[[0, 2]] / 2.0
+        if each["dress"] or row_key(each, plan) not in names:
+            continue
+        if x0 - NEAR <= middle[0] <= x1 + NEAR and z0 - NEAR <= middle[1] <= z1 + NEAR:
+            found.append(each)
+    return found
+
+
+def is_made(each):
+    """Whether a laid object is made in code (an algorithm's address, or none), not a library entry."""
+    return not each["address"] or each["address"].split("/", 1)[0] == "algorithm"
+
+
+def rightly_made(each):
+    """Whether a made piece is its row's right thing: a pipe run (the library's route for every long thin part, 2099
+    ADR-0008), or the building (role BUILDING) from a building algorithm (blocks, domes, tubes, a cabin shell, a
+    ground field); never a kit piece (KITS: ADR-0008's kit-made content) nor a made fitting (a mount or prop of
+    blocks: a hatch, a stencil, a lamp)."""
+    algorithm = (each["address"] or "").split("@", 1)[0]
+    if algorithm == PIPE_RUN:
+        return True
+    return bool(algorithm) and algorithm not in KITS and each["role"] in BUILDING
+
+
+def together(item, pieces):
+    """The pieces laid for an item as one thing: one piece itself; pieces each laid for a row of its own (the
+    pad's six bollards, an item drawn round its instances) by their union box; pieces of one row (a line of barriers
+    the plan draws as one item) by the length they cover along its long side (row_of_things)."""
+    if len(pieces) == 1:
+        return pieces[0]
+    keys = [each.get("key") for each in pieces]
+    if None not in keys and len(set(keys)) == len(keys):
+        return {"name": f"{len(pieces)} pieces laid for {item['name']}", "address": pieces[0]["address"],
+                "role": pieces[0]["role"], "dress": None, "low": np.min([each["low"] for each in pieces], axis=0),
+                "high": np.max([each["high"] for each in pieces], axis=0)}
+    return covering_line(item, pieces)
+
+
+def own_faults(item, own):
+    """An item judged by the pieces laid for it: made pieces none of which is rightly made stand in for its library
+    thing; else the pieces that are its thing measured together against it."""
+    rows = item.get("rows") or []
+    standing = [each for each in own if not is_made(each) or rightly_made(each)]
+    if not standing:
+        kits = [each["name"] for each in own if (each["address"] or "").split("@", 1)[0] in KITS]
+        what = f"kit pieces ({', '.join(sorted(kits))})" if kits else "only made blocks"
+        return [{"fault": "block stands in", "item": item["name"], "rows": rows,
+                 "objects": sorted(each["name"] for each in own),
+                 "why": f"{what} stand where the plan names {', '.join(rows) or item['name']}: lay its library thing"}]
+    return scale_faults(item, together(item, standing))
 
 
 def crowd_in(item, laid):
@@ -275,13 +359,21 @@ def covering(item, things):
 
 
 def item_faults(plan, laid):
-    """Each plan item (no zone, not the walls) missing, stood in for by blocks, or at the wrong scale."""
+    """Each plan item (no zone, not the walls) missing, stood in for by blocks, or at the wrong scale: judged by the
+    pieces laid for it when any stand in it (own_faults), else by what stands in its box that was laid for no other
+    item."""
     found = []
+    laid = [{**each, "key": row_key(each, plan)} for each in laid]
+    planned = {name for item in plan.get("items") or [] for name in [item["name"], *(item.get("rows") or [])]}
     for item in plan.get("items", []):
         if item.get("kind") != "item" or item["name"] == WALLS_ITEM:
             continue
         rows = item.get("rows") or []
-        there = standing_in(item, laid)
+        own = own_pieces(item, laid, plan)
+        if own:
+            found += own_faults(item, own)
+            continue
+        there = [each for each in standing_in(item, laid) if each["key"] not in planned]  # another item's own
         crowd = crowd_in(item, laid)
         if not there and crowd is None:
             found.append({"fault": "missing", "item": item["name"], "rows": rows,
@@ -299,13 +391,16 @@ def item_faults(plan, laid):
 
 
 def row_of_things(item, things):
-    """The library things named for the item's rows standing in its box, as one thing when two or more do: a plan item
-    drawn round a line of them (the street's five barriers) measured by the length they cover together along its long
-    side (their spans merged, so two small ones at its ends cover little of it), never by one of its pieces; None
-    when fewer."""
+    """The library things named for the item's rows standing in its box, as one thing when two or more do
+    (covering_line); None when fewer."""
     named = [each for each in things if named_by(item, each)]
-    if len(named) < 2:
-        return None
+    return covering_line(item, named) if len(named) >= 2 else None
+
+
+def covering_line(item, named):
+    """Pieces as one thing along a plan item drawn round a line of them (the street's five barriers): measured by the
+    length they cover together along its long side (their spans merged, so two small ones at its ends cover little
+    of it), never by one of its pieces."""
     x0, z0, x1, z1 = item["box"]
     axis = 0 if x1 - x0 >= z1 - z0 else 2
     covered, reach = 0.0, -np.inf

@@ -26,6 +26,17 @@ Breaks (each applied once, seen red, reverted), in plan_fit unless named:
 - yaw_to: the front left out -> a +x front on the north wall faces along the wall, not into the room
 - render.render: plan_views unread -> a render with no views asked draws one camera
 - render.WIDTH: 768 -> the preview is too small to judge
+- own_pieces: unread (an item judged by whatever stands in its box) -> the dial laid for DIAL 1 reads as the console
+  under it, too big; the pipe run laid for PIPE 1 reads as a block standing in. row_key: the name's spelling unread
+  -> the console, laid for CONSOLE 1 by its name, reads as the knob of KNOB 1
+- together: pieces each laid for its own row measured by the length they cover -> the three bollards spread along
+  BOLLARD 1 are too small
+- rightly_made: a pipe run not its row's thing -> PIPE 1 is stood in for by blocks; KITS unread -> the kit-made
+  structure laid for KIT LAMP passes (2099 ADR-0008)
+- item_faults: another item's own piece let stand in -> the console, laid for CONSOLE 1, reads as the knob of KNOB 1,
+  too big, never missing
+- named_by: rows split on `_` only -> launch_lamp is named for no row LAUNCH GO LAMP (suite 1's `plan row`: the
+  capsule's hull_172 for HULL 172)
 - keep_out: the doorways left uncarved -> the spot 0.8 m past door-1 is kept out; the joins unread -> the joined
   doorway's reach is kept out; take not writing it -> place.json carries no keep_out
 """
@@ -90,9 +101,11 @@ def role_of(prim):
     return prim.GetAttribute("score:role").Get() if prim.GetAttribute("score:role") else "prop"
 
 
-def told(objects, left_out=(), rows=None):
-    """The faults of the objects against PLAN, as (fault, what) pairs; `left_out` the place's backdrop."""
-    found = plan_fit.faults(stage_of(objects, rows), "room", PLAN, role_of, left_out=left_out)
+def told(objects, left_out=(), rows=None, items=()):
+    """The faults of the objects against PLAN (and its further `items`), as (fault, what) pairs; `left_out` the
+    place's backdrop."""
+    plan = {**PLAN, "items": PLAN["items"] + list(items)}
+    found = plan_fit.faults(stage_of(objects, rows), "room", plan, role_of, left_out=left_out)
     return sorted((fault["fault"], fault.get("item") or fault.get("row") or "") for fault in found)
 
 
@@ -154,6 +167,31 @@ CASES = [
      [("missing", "CROWD 1")]),
     ("an item nothing stands in is missing", lambda tmp: told([each for each in PLANNED if each[0] != "lamp"]),
      [("missing", "LAMP 1")]),
+    ("a dial laid for its row is judged by itself, never by the console it sits on",
+     lambda tmp: told(PLANNED + [("dial_1", 1.45, -2.8, 1.55, -2.7, "model/dial@1", "mount", None)],
+                      items=[{"name": "DIAL 1", "box": [1.4, -2.8, 1.6, -2.7], "kind": "item", "rows": ["DIAL 1"]}]),
+     []),
+    ("bollards each laid for its own row stand for the item drawn round them, by their spread",
+     lambda tmp: told(PLANNED + [(f"post{k}", x, -3.6, x + 0.4, -3.2, "model/bollard@1", None, None)
+                                 for k, x in enumerate((-4.0, -0.2, 3.6))],
+                      rows={f"post{k}": f"bollard{k}" for k in range(3)},
+                      items=[{"name": "BOLLARD 1", "box": [-4.0, -3.6, 4.0, -3.2], "kind": "item",
+                              "rows": ["bollard0", "bollard1", "bollard2"]}]), []),
+    ("a pipe run laid for its row is its thing, never a block standing in",
+     lambda tmp: told(PLANNED + [("riser", -4.5, 2.0, -4.4, 3.8, "algorithm/pipe_run", "mount", None)],
+                      rows={"riser": "riser_pipe"},
+                      items=[{"name": "PIPE 1", "box": [-4.6, 2.0, -4.3, 3.8], "kind": "item",
+                              "rows": ["riser_pipe"]}]), []),
+    ("a kit-made structure laid for a row stands in for its library thing",
+     lambda tmp: told(PLANNED + [("kit_lamp", 4.5, -3.0, 4.6, -2.9, "algorithm/place_build", "structure", None)],
+                      items=[{"name": "KIT LAMP", "box": [4.5, -3.0, 4.6, -2.9], "kind": "item",
+                              "rows": ["kit_lamp"]}]), [("block stands in", "KIT LAMP")]),
+    ("a knob nothing is laid for is missing, never read as the console laid for CONSOLE 1",
+     lambda tmp: told(PLANNED, items=[{"name": "KNOB 1", "box": [1.45, -2.8, 1.55, -2.7], "kind": "item",
+                                       "rows": ["knob"]}]), [("missing", "KNOB 1")]),
+    ("a piece sharing a word with a spaced row is named for it",
+     lambda tmp: plan_fit.named_by({"name": "LAUNCH GO LAMP", "rows": ["LAUNCH GO LAMP"]},
+                                   {"name": "launch_lamp", "address": "algorithm/place_build", "row": None}), True),
     ("bare walls are undressed", lambda tmp: told([each for each in PLANNED if not each[7]]),
      [("undressed", "floor_grating"), ("undressed", "wall_panel")]),
     ("a view from the person spot and from inside the doorway", lambda tmp: plan_fit.views(PLAN),

@@ -760,9 +760,10 @@ def own_paint_finished(folder, stage, place, name):
     return finished.refinish(folder, name)
 
 
-def marked(prim, role=None, support=None):
-    """The object's role and support written as `score:role` and `score:support` when given."""
-    for key, value in (("role", role), ("support", support)):
+def marked(prim, role=None, support=None, row=None):
+    """The object's role, support and the plan row it was laid for written as `score:role`, `score:support` and
+    `score:plan_row` (as the relation step marks a placed piece) when given."""
+    for key, value in (("role", role), ("support", support), ("plan_row", row)):
         if value:
             prim.CreateAttribute(f"score:{key}", Sdf.ValueTypeNames.String).Set(str(value))
 
@@ -912,13 +913,14 @@ def laid_reference(stage, path, folder, asset, address, kind, pose, ground, metr
 
 
 def dome(folder, name, radius, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), meridians=None, rings=None, rib=None,
-         address=DOME, openings=(), base=None, oculus=None, strips=(), role=None):
+         address=DOME, openings=(), base=None, oculus=None, strips=(), role=None, row=None):
     """The dome shell algorithm's dome (dome_shell.py) of `radius` metres laid as Objects/<name>: its file written once
     under the place's assets for its sizes and `openings` ([around degrees, radius, centre height] in its own frame,
     where a tunnel or airlock joins it), its parts `shell`, `ribs`, `deck` and `base` ready for their surfaces;
     `base` [high, wide] its plinth's section, `oculus` its crown ring's radius, `strips` the heights of its light
     strips (part `strip`); `role` `fixed` for far scenery no walker enters (2099's square: a city's dome 1.1 km off,
-    read as a shell, stretched the walkers' grid past the check's memory), else a shell."""
+    read as a shell, stretched the walkers' grid past the check's memory), else a shell; `row` the plan row it is
+    laid for (score:plan_row), so the plan check measures that row by it."""
     if role not in (None, "shell", "fixed"):
         raise Refused(f"a dome is a shell or fixed far scenery, not {role}")
     from score.stages.place_build import dome_shell
@@ -940,7 +942,7 @@ def dome(folder, name, radius, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), meridia
     stage, place = opened(folder)
     relative = laid_reference(stage, f"/{place}/Objects/{name}", folder, target, address, "algorithm",
                               (at, turn, (1.0, 1.0, 1.0)), False)
-    marked(stage.GetPrimAtPath(f"/{place}/Objects/{name}"), role)
+    marked(stage.GetPrimAtPath(f"/{place}/Objects/{name}"), role, row=row)
     saved(stage)
     return {"name": name, "address": address, "usd": relative, "radius": radius, **sizes}
 
@@ -1406,7 +1408,7 @@ BLOCK_ROLES = ("structure", "prop", "fixed", "mount")  # what a blocks object ma
 
 
 def blocks(folder, name, boxes, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), ground=False, address=DOME,
-           role="structure", support=None, against=None):
+           role="structure", support=None, against=None, row=None):
     """Solid chamfered boxes (dome_shell.blocks_file: each [x0, y0, z0, x1, y1, z1, part] in its own frame) laid as
     one object Objects/<name>: a road and its kerbed pavements with `ground` (the place's walked ground), else of
     `role` (`score:role`, BLOCK_ROLES: a structure, a building's walls or a step, by default; a small fitting built from
@@ -1414,7 +1416,7 @@ def blocks(folder, name, boxes, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), ground
     marks one: the stairwell's couplets); each part ready for its surface, and wearing the look the place already gave
     it when the name is laid again (a hollow: laid_reference drops the old file's overs, its part bindings with them).
     Given `against` (a laid object: the plate a label is set on), it is placed against it as `kit` places one
-    (`touching`)."""
+    (`touching`). `row` is the plan row it is laid for (score:plan_row), so the plan check measures that row by it."""
     if role not in BLOCK_ROLES:
         raise Refused(f"blocks are a {', '.join(BLOCK_ROLES)} or the ground, not {role}")
     import hashlib
@@ -1430,7 +1432,8 @@ def blocks(folder, name, boxes, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), ground
     stage, place = opened(folder)
     relative = laid_reference(stage, f"/{place}/Objects/{name}", folder, target, address, "algorithm",
                               (at, turn, (1.0, 1.0, 1.0)), ground)
-    marked(stage.GetPrimAtPath(f"/{place}/Objects/{name}"), None if ground else role, None if ground else support)
+    marked(stage.GetPrimAtPath(f"/{place}/Objects/{name}"), None if ground else role, None if ground else support,
+           row)
     rebind(stage, place, stage.GetPrimAtPath(f"/{place}/Objects/{name}"))  # a re-laid name keeps its parts' looks
     saved(stage)
     if against:
@@ -1483,7 +1486,7 @@ def kit_code(maker):
 
 
 def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="mount", support=None,
-        looks=None, ground=False, against=None):
+        looks=None, ground=False, against=None, row=None):
     """A piece built in code at its real size (cockpit_kit.py: the capsule's hull, an instrument panel, a toggle;
     cabin_shell.py, laid as algorithm/cabin_shell: the cabin's flat-panelled wall, its deck
     over the underfloor bay and its ceiling; ground_field.py, laid as algorithm/ground_field: a place's shaped ground, its
@@ -1497,7 +1500,8 @@ def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0
     it (launch_kit.ways: a switchback's foot and levels) are marked on it as `score:ways`, the check's walkway targets.
     Given `against` (a laid object: the plate a lamp sits in, the wall a porthole goes through), it is placed against
     it (#243: by relation, never raw coordinates, as a pipe between its ends): `touching` refuses it, laid not at all,
-    unless it lies within ready.TOLERANCE of that object's surface, and marks it `score:relation` "against <object>"."""
+    unless it lies within ready.TOLERANCE of that object's surface, and marks it `score:relation` "against <object>".
+    `row` is the plan row it is laid for (score:plan_row), so the plan check measures that row by it."""
     if role not in BLOCK_ROLES and not ground:
         raise Refused(f"a kit piece is a {', '.join(BLOCK_ROLES)}, not {role}")
     import hashlib
@@ -1521,7 +1525,7 @@ def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0
     relative = laid_reference(stage, f"/{place}/Objects/{name}", folder, target, address, "algorithm",
                               (at, turn, (1.0, 1.0, 1.0)), bool(ground))
     prim = stage.GetPrimAtPath(f"/{place}/Objects/{name}")
-    marked(prim, None if ground else role, None if ground else support)
+    marked(prim, None if ground else role, None if ground else support, row)
     parts = parts or sorted(parts_of(prim))
     missing = [part for part in parts if part not in (looks or {})]
     if missing:
@@ -1556,7 +1560,7 @@ PIPE_ROLES = ("prop", "fixed", "mount")  # what a pipe run may be: a loose cord,
 
 
 def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fixed", support=None, looks=None,
-         ground=False, ends=None):
+         ground=False, ends=None, row=None):
     """A long thin run (pipe_run.py: its `spec`'s path, profile, sag, fittings and brackets) laid as Objects/<name>
     of `role` (PIPE_ROLES; a mount with its `support`, wall:<object>), or with `ground` walked on (a cable ramp), its
     file written once under the place's assets by its spec and the algorithm's code; each of its parts then wears its
@@ -1566,7 +1570,8 @@ def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fix
     [first, last] (laid objects), it is placed between them (#243: by relation, never raw coordinates): each end of
     its centreline must lie within ready.TOLERANCE of its object's surface, else it is refused and laid not at all;
     it is marked `score:relation` "between <first> <last>". Its answer names its parts, its centreline's length and
-    its `hang` spots in the scene's frame (where a string's lanterns are laid)."""
+    its `hang` spots in the scene's frame (where a string's lanterns are laid). `row` is the plan row it is laid for
+    (score:plan_row), so the plan check measures that row by it."""
     if role not in PIPE_ROLES and not ground:
         raise Refused(f"a pipe run is a {', '.join(PIPE_ROLES)}, not {role}")
     import hashlib
@@ -1589,7 +1594,7 @@ def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fix
     relative = laid_reference(stage, f"/{place}/Objects/{name}", folder, target, PIPE, "algorithm",
                               (at, turn, (1.0, 1.0, 1.0)), bool(ground))
     prim = stage.GetPrimAtPath(f"/{place}/Objects/{name}")
-    marked(prim, None if ground else role, None if ground else support)
+    marked(prim, None if ground else role, None if ground else support, row)
     frame = UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
     spots = [[round(value, 4) for value in frame.Transform(Gf.Vec3d(*spot))] for spot in made["spots"]]
     if ends:
