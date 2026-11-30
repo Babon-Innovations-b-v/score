@@ -315,24 +315,26 @@ skin into wax at every sample count, 2026-11-29). Breaks (each applied once, see
 The clean foundation's body (`body.py`, 2026-11-30), on a toy: a ball standing in for SOMA, its one shape number
 swelling it 1 cm a standard deviation, inside a model whose top half is skin 4 cm out and whose bottom half a tight
 garment 1 cm out: the skin pulls the ball out, the garment bounds it, so its bottom stays inside the garment less its
-least clearance (`shape_fitted`). And the head's weld, on a toy neck (a cylinder whose weights pass from the Chest to
-the Neck up it) under a wider head cylinder: the head's edge is laid on the neck (`eased_onto`), carries the neck's
-own weights there (`barycentric_weights`) and rides the Head alone at the chin (`head_weights`). Breaks that turn
-their rows red (each applied once, seen red, reverted, 2026-11-30): BOUND_WEIGHT 0 (the ball 9 mm through the
-garment); `eased_onto` returning the points unmoved (the edge 1 cm off the neck);
-`barycentric_weights` reading the nearest triangle's first corner only (the edge's weights off the neck's).
-The bare neck's skin (2026-11-30, on a toy paint whose foot faces are lighter than the neck's over them): the body
-wears the neck's own paint at its foot (`edge_skin`). Break (applied once, seen red, reverted, 2026-11-30):
-`edge_skin` reading every face (the neck's paint).
-The painted skin the render must find on the cut head (`painted_faces`, `skin_on_head`, 2026-11-30, on a strip of
-four triangles, two painted, the head laid moved and scaled): the painted faces' middles come back in the model's own
-frame however the head was laid, the unpainted ones not, and skin painted on no triangle of the model is refused.
-Breaks (each applied once, seen red, reverted, 2026-11-30): `skin_on_head` returning every face's middle (the cut's
-shoulders asked of the head: the render refused the bare-neck hoodie man with 240523 of 351358 found); its middles
-left where the head was laid (the faces eased onto the body lost the skin's material).
-SOMA's neck under a thinner head's neck goes (`covered`, on a cylinder with a head cylinder 5 mm inside it over the
-cut). Break (applied once, seen red, reverted, 2026-11-30): COVER_INSIDE 0 (the body's neck showed through the bare
-neck's sides and nape).
+least clearance (`shape_fitted`). Break (applied once, seen red, reverted, 2026-11-30): BOUND_WEIGHT 0 (the ball 9 mm
+through the garment).
+The body is one skin (2026-11-30, after four rounds of a head model stitched onto SOMA at a cut): SOMA's head refined
+by red-green splitting stays closed and keeps its surface (`refined`, on a ball with its top marked); the closest
+place on a triangle is found in each of its regions (`closest_on_triangles`, against trimesh's); a ball is pulled onto
+a larger one by a smooth move, its fixed points nowhere (`pulled`); the pull's share
+is whole over its top and none a band under it (`share_down`); a lid margin is matched point by point by its turn
+round its opening (`margin_targets`, a circle onto a wider, shifted ring); the eye bag hugs the ball and the mouth bag
+is drawn in behind its rim (`bags_in_balls`, `mouth_drawn_in`); the pull's turned faces are relaxed (`untangled`) and a
+ledge is eased in its band alone (`ledges_eased`); the head's plain neck paint fades in from its edge on one side,
+holes in it kept (`head_kept`); the photo's neck is read under the eyes (`photo_neck`); and the paint's texels are
+found in their faces on the texture places (`texels_on`). Breaks that
+turn their rows red (each applied once, seen red, reverted, 2026-11-30): a face with one split edge left whole (the
+surface cracked open at every T); the edge regions' shares dropped (the closest place inside the triangle's plane,
+off it); the fixed points' strength left out (the body under the neck pulled too); the turn read off the unscaled
+loop (a wide opening's corners met by the circle's sides); a bag point behind the ball's middle left (the socket under
+the nose's bridge); `untangled` with no rounds (the nostrils' insides over the skin); `ledges_eased` ignoring its
+band (the face's shape smoothed away); the fade read both ways round the edge (the beard's rim at half its step); the
+neck read at the eyes' height (the face's colour); a texel taken in its nearest face's plane, not inside it (texels
+across the islands' gaps).
 """
 import ast
 import functools
@@ -2663,77 +2665,153 @@ def body_fitted_inside():
     return [bool(0.3 < numbers[0] < 1.5), bool(depth.max() - body.LEAST_CLEAR <= 0.0)]
 
 
-def head_welded():
-    """[the head's edge on the neck (its farthest off, under a millimetre), its weights the neck's there, the Head
-    alone at the chin]."""
-    neck = trimesh.creation.cylinder(radius=0.05, height=0.2, sections=48)
-    neck.vertices[:, [1, 2]] = neck.vertices[:, [2, 1]]
-    neck = trimesh.Trimesh(neck.vertices, neck.faces[:, ::-1])
-    rise = np.clip((neck.vertices[:, 1] + 0.1) / 0.2, 0.0, 1.0)
-    weights = np.c_[1.0 - rise, rise, np.zeros(len(rise))]  # Chest, Neck1, Head
-    ring = np.linspace(0, 2 * np.pi, 64, endpoint=False)
-    levels = np.linspace(0.0, 0.08, 9)
-    head_points = np.array([[0.06 * np.sin(turn), level, 0.06 * np.cos(turn)] for level in levels for turn in ring])
+def soma_head_refined():
+    """[the refined ball closed, its area kept, its top faces four times as many, the weights and places carried]."""
+    ball = trimesh.creation.icosphere(subdivisions=2, radius=0.1)
+    points, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    places = np.zeros((len(faces), 3, 2))
+    marked = points[faces][:, :, 1].min(1) > 0.05
+    refined, refined_faces, refined_places, parents = body.refined(points, faces, places + 0.5, marked)
+    whole = trimesh.Trimesh(refined, refined_faces, process=False)
+    weights = parents @ np.c_[points[:, 1] > 0, points[:, 1] <= 0].astype(float)
+    return [bool(whole.is_watertight), bool(abs(whole.area - ball.area) < 1e-9),
+            bool((refined[refined_faces].mean(1)[:, 1] > 0.05).sum() >= 4 * marked.sum()),
+            bool(np.allclose(weights.sum(1), 1.0) and np.allclose(refined_places, 0.5))]
+
+
+def closest_on_faces():
+    """the closest places on a ball's triangles, for points all round them, as trimesh finds them (within 1e-9)."""
+    ball = trimesh.creation.icosphere(subdivisions=1, radius=1.0)
+    rng = np.random.default_rng(3)
+    queries = rng.normal(size=(400, 3)) * 0.8
+    triangles = rng.integers(0, len(ball.faces), 400)
+    corners = ball.vertices[ball.faces[triangles]]
+    places, shares = body.closest_on_triangles(queries, corners[:, 0], corners[:, 1], corners[:, 2])
+    wanted = np.array([trimesh.triangles.closest_point(corners[[number]], queries[[number]])[0]
+                       for number in range(len(queries))])
+    return bool(np.allclose(places, wanted, atol=1e-9) and np.allclose(shares.sum(1), 1.0))
+
+
+def ball_pulled():
+    """[its free points drawn onto the larger ball (within 1 mm), its fixed points where they were]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
+    points, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    fixed = points[:, 1] < -0.08
+    free = points[:, 1] > -0.02
+
+    def matched_of(current):
+        return current / np.linalg.norm(current, axis=1, keepdims=True) * 0.11, free.copy()
+    laid = body.pulled(points, faces, fixed, matched_of, (0.02, 0.2, 2.0, 20.0))
+    radii = np.linalg.norm(laid[free], axis=1)
+    return [bool(np.abs(radii - 0.11).max() < 0.001), bool(np.abs(laid[fixed] - points[fixed]).max() < 1e-4)]
+
+
+def margin_matched():
+    """[each circle point met at its own turn on a wider, shifted ring: its four ends (right, top, left, bottom) on
+    the ring's], and how far apart the matched points' turns are at most (degrees)."""
+    turns = np.linspace(0, 2 * np.pi, 36, endpoint=False)
+    circle = np.c_[np.cos(turns), np.sin(turns)] * 0.004
+    ring_turns = np.linspace(0, 2 * np.pi, 400, endpoint=False)
+    ring_flat = np.c_[np.cos(ring_turns) * 0.012 + 0.003, np.sin(ring_turns) * 0.005 - 0.001]
+    ring = np.c_[ring_flat, np.zeros(400)]
+    met = body.margin_targets(circle, ring, ring_flat)[:, :2]
+    met_turns = np.arctan2((met[:, 1] + 0.001) / 0.005, (met[:, 0] - 0.003) / 0.012)
+    apart = np.degrees(np.abs((met_turns - turns + np.pi) % (2 * np.pi) - np.pi)).max()
+    ends = [bool(np.allclose(met[index], ring_flat[index * 100 // 9])) for index in (0, 9, 18, 27)]
+    return ends + [bool(apart < 1.0)]
+
+
+def socket_behind_ball():
+    """[the eye bag's inner points in front of and behind the ball's middle both laid inside it, a rim point kept, the
+    mouth bag's inner point drawn behind its rim]."""
+    points = np.array([[0.0, 0.0, 0.02], [0.0, 0.0, -0.02], [0.0, 0.015, 0.012]])
+    interior = np.array([True, True, False])
+    moved = body.bags_in_balls(points, interior, [(np.zeros(3), 0.012, np.array([0.0, 0.0, 1.0]))])
+    on_ball = np.linalg.norm(moved[:2], axis=1)
+    mouth = np.array([[-0.02, 0.0, 0.0], [0.02, 0.0, 0.0], [0.0, 0.004, 0.0], [0.0, 0.0, -0.03]])
+    drawn = body.mouth_drawn_in(mouth, np.array([False, False, False, True]), np.array([0, 1, 2]),
+                                np.array([0.0, 0.0, 1.0]))
+    return [bool(np.allclose(on_ball, 0.012 * body.EYE_INSIDE)), bool(np.allclose(moved[2], points[2])),
+            bool(-0.03 < drawn[3, 2] - mouth[:3, 2].mean() < 0.0 and np.allclose(drawn[:3], mouth[:3]))]
+
+
+def flat_grid(count=21, step=0.005):
+    """A flat square grid in x and y, its faces wound toward +z."""
+    xs, ys = np.meshgrid(np.arange(count) * step, np.arange(count) * step)
+    points = np.c_[xs.ravel(), ys.ravel(), np.zeros(count * count)]
     faces = []
-    for row in range(len(levels) - 1):
-        for column in range(64):
-            a, b = row * 64 + column, row * 64 + (column + 1) % 64
-            faces += [[a, b, a + 64], [b, b + 64, a + 64]]
-    faces = np.array(faces)
-    edge = np.arange(64)
-    laid, laid_on = body.eased_onto(head_points, faces, edge, neck)
-    _, gaps, _ = trimesh.proximity.closest_point(neck, laid[edge])
-    places, _, triangles = trimesh.proximity.closest_point(neck, laid[edge])
-    edge_weights = body.barycentric_weights(neck, weights, places, triangles)
-    wanted = np.interp(laid[edge, 1], [-0.1, 0.1], [0.0, 1.0])
-    _, nearest = cKDTree(laid[edge]).query(laid)
-    heights = laid[:, 1] - laid[edge][nearest, 1]
-    head_weights = body.head_weights(edge_weights[nearest], heights, 0.05, 2)
-    return [bool(laid_on.all() and gaps.max() < 0.001), bool(np.allclose(edge_weights[:, 1], wanted, atol=0.01)),
-            bool(np.allclose(head_weights[heights >= 0.05], [0.0, 0.0, 1.0]))]
+    for row in range(count - 1):
+        for column in range(count - 1):
+            a = row * count + column
+            faces += [[a, a + 1, a + count], [a + 1, a + count + 1, a + count]]
+    return points, np.array(faces)
 
 
-def body_neck_skin():
-    """the body's skin read off the head's paint at the neck's foot (its faces within EDGE_SKIN_BAND of the edge)."""
-    neck_paint, foot_paint = np.array([0.62, 0.45, 0.38]), np.array([0.70, 0.52, 0.44])
-    picture = np.ones((8, 8, 3)) * neck_paint
-    picture[:, :4] = foot_paint  # u under a half: the foot's paint
-    heights = np.r_[np.full(10, 0.01), np.full(30, 0.05)]
-    u = np.where(heights < body.EDGE_SKIN_BAND, 0.25, 0.75)
-    face_uv = np.stack([np.c_[u, np.full(len(u), 0.5)]] * 3, 1)
-    skin = body.edge_skin(picture, face_uv, np.stack([heights] * 3, 1))
-    return bool(np.allclose(skin, foot_paint, atol=0.01))
+def folds_relaxed():
+    """[the pulled grid's faces turned over before (some), none after], and the ledge's steepest step eased under
+    a fifth of its height inside the band, none outside it."""
+    points, faces = flat_grid()
+    laid = points.copy()
+    laid[220, 0] += 0.012  # one point pulled across two neighbours: its faces turn over
+    before = body.turned_over(points, laid, faces, np.ones(len(faces), bool))
+    relaxed = body.untangled(points, laid, faces, np.ones(len(points), bool))
+    after = body.turned_over(points, relaxed, faces, np.ones(len(faces), bool))
+    step = points.copy()
+    step[:, 2] += np.where(points[:, 0] > 0.05, 0.01, 0.0)
+    band = (points[:, 1] > 0.04).astype(float)
+    eased = body.ledges_eased(points, step, faces, band)
+    inside = (points[:, 1] > 0.06) & (np.abs(points[:, 0] - 0.0525) < 0.003)
+    outside = (points[:, 1] < 0.03) & (np.abs(points[:, 0] - 0.0525) < 0.003)
+    rise = np.abs(np.diff(eased[:, 2].reshape(21, 21), axis=1)).max(1)
+    return [bool(before > 0), after == 0, bool(rise[points[::21, 1] > 0.06].max() < 0.002 and
+                                             np.allclose(eased[outside], step[outside]) and inside.any())]
 
 
-def skin_marks_laid():
-    """(the painted faces' middles in the model's frame, as laid, the one whose painted centre is off the model)."""
-    points = np.array([[x, y, 0.0] for y in (0.0, 1.0) for x in range(5)], float)
-    faces = np.array([[0, 1, 5], [1, 6, 5], [2, 3, 7], [3, 8, 7]])
-    middles = points[faces].mean(1)
-    painted = body.painted_faces(middles, middles[[0, 2]])
-    turn = trimesh.transformations.rotation_matrix(0.4, [0, 1, 0])[:3, :3]
-    laid = head_swap.moved(points, 0.5, turn, np.array([0.1, 1.5, 0.0]))
-    back = body.skin_on_head(laid, faces, painted, (0.5, turn, np.array([0.1, 1.5, 0.0])))
-    try:
-        body.painted_faces(middles, middles[[0]] + 0.01)
-    except SystemExit:
-        return painted.tolist(), bool(np.allclose(back, middles[[0, 2]], atol=1e-6)), "refused"
-    return painted.tolist(), bool(np.allclose(back, middles[[0, 2]], atol=1e-6)), "taken"
+def neck_paint_faded():
+    """[the head's plain neck paint none, whole 3 cm inside the edge of what it keeps, half 1.5 cm inside, a hole in
+    it the body does not reach kept whole]."""
+    points, faces = flat_grid(count=41, step=0.005)
+    points = points - [0.1, 0.1, 0.0]
+
+    class Paint:
+        @staticmethod
+        def kept_at(queries, normals):
+            hole = np.hypot(queries[:, 0], queries[:, 1] - 0.07) < 0.012
+            return np.where((queries[:, 1] > 0.0) & ~hole, 1.0, 0.0)
+    alpha = body.head_kept(points, faces, points[:, 1] > -0.09, Paint, (1.0, np.eye(3), np.zeros(3)),
+                           points[:, 1] < 0.05)
+
+    def at(x, y):
+        return round(float(alpha[np.argmin(np.hypot(points[:, 0] - x, points[:, 1] - y))]), 2)
+    return [at(0.0, -0.05), at(0.0, 0.035), at(-0.08, 0.02), at(0.0, 0.07)]
 
 
-def thin_head_covers():
-    """(the body's faces over the cut under a head 5 mm inside them taken, those under the cut kept)."""
-    body_neck = trimesh.creation.cylinder(radius=0.05, height=0.2, sections=48)
-    body_neck = trimesh.Trimesh(body_neck.vertices[:, [0, 2, 1]], body_neck.faces[:, ::-1]).subdivide().subdivide()
-    head = trimesh.creation.cylinder(radius=0.045, height=0.08, sections=48)
-    head = trimesh.Trimesh(head.vertices[:, [0, 2, 1]] + [0.0, 0.06, 0.0], head.faces[:, ::-1])
-    faces = body_neck.faces
-    middles = body_neck.vertices[faces].mean(1)
-    side = np.abs(body_neck.face_normals[:, 1]) < 0.5
-    gone = body.covered(body_neck.vertices, faces, head, 0.02, np.array([[10.0, 10.0, 10.0]]))
-    over = side & (middles[:, 1] > 0.03) & (middles[:, 1] < 0.09)
-    under = side & (middles[:, 1] < -0.05)
-    return bool(gone[over].mean() > 0.95), bool(not gone[under].any())
+def neck_read_off_photo():
+    """the photo's neck colour read under the eyes by the pupils' distance (a neck patch unlike the face and the
+    backdrop round it)."""
+    import json
+    import tempfile
+    from PIL import Image
+    photo = np.full((400, 400, 3), 200, np.uint8)
+    photo[100:200, 120:280] = (180, 140, 120)  # face
+    photo[210:245, 170:230] = (150, 110, 90)  # neck: 2.4 to 2.9 pupils' distances under the eyes (rows 216 to 236)
+    folder = pathlib.Path(tempfile.mkdtemp())
+    Image.fromarray(photo).save(folder / "photo.png")
+    marks = {"eyes": [{"upper": [[165.0, 120.0]], "lower": [[165.0, 120.0]]},
+                      {"upper": [[205.0, 120.0]], "lower": [[205.0, 120.0]]}]}
+    (folder / "marks.json").write_text(json.dumps(marks))
+    return bool(np.allclose(body.photo_neck(folder / "photo.png", folder / "marks.json") * 255, (150, 110, 90), atol=2))
+
+
+def texels_found():
+    """[a square of two triangles over a quarter of a 16 texel picture: its 64 texels found, each once, each share
+    summing to 1 and inside its face]."""
+    places = np.array([[[0.25, 0.25], [0.75, 0.25], [0.75, 0.75]], [[0.25, 0.25], [0.75, 0.75], [0.25, 0.75]]])
+    texels, faces, shares = body.texels_on(places, 16)
+    centres = np.c_[(texels[:, 1] + 0.5) / 16, 1.0 - (texels[:, 0] + 0.5) / 16]
+    again = np.einsum("pc,pck->pk", shares, places[faces])
+    return [len(texels) == 64, len({tuple(texel) for texel in texels}) == 64, bool(np.allclose(shares.sum(1), 1.0)),
+            bool(np.allclose(again, centres))]
 
 
 @pytest.mark.parametrize("case, made_value, wanted", [
@@ -2916,12 +2994,22 @@ def thin_head_covers():
     ("strands hanging through a garment lie on and over it on their roots' side, their steps kept, the rest untouched",
      hair_over_plate, [5, True, True, True, True]),
     ("the body is fitted to the skin and stays inside every garment", body_fitted_inside, [True, True]),
-    ("the body wears the neck's own skin at its foot", body_neck_skin, True),
-    ("the painted skin faces come back in the model's frame as the head was laid, skin off the model refused",
-     skin_marks_laid, ([True, False, True, False], True, "refused")),
-    ("SOMA's neck under a thinner head's neck goes, under the cut it stays", thin_head_covers, (True, True)),
-    ("the head's edge is welded to the neck with the neck's own weights, the Head alone at the chin", head_welded,
+    ("SOMA's head refined stays closed, its surface kept, its weights and places carried", soma_head_refined,
+     [True, True, True, True]),
+    ("the closest place on a triangle is found in each of its regions", closest_on_faces, True),
+    ("a ball is drawn onto a larger one, its fixed points kept", ball_pulled, [True, True]),
+    ("the pull's share is whole over its top and none a band under it",
+     lambda: np.round(body.share_down(np.array([0.2, 0.1, 0.07, 0.04, 0.0]), 0.1, 0.06), 3).tolist(),
+     [1.0, 1.0, 0.5, 0.0, 0.0]),
+    ("a lid margin is met point by point at its turn round the opening", margin_matched, [True] * 5),
+    ("the eye bag hugs the ball behind its rim, the mouth bag is drawn in behind its", socket_behind_ball,
      [True, True, True]),
+    ("the pull's turned faces are relaxed and the head's ledges eased in their band alone", folds_relaxed,
+     [True, True, True]),
+    ("the head's plain neck paint fades in from its edge on one side only, a hole in it kept",
+     neck_paint_faded, [0.0, 1.0, 0.5, 1.0]),
+    ("the photo's neck is read under the eyes by the pupils' distance", neck_read_off_photo, True),
+    ("the paint's texels are found in their faces on the texture places", texels_found, [True] * 4),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

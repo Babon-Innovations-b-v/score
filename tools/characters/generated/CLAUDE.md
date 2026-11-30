@@ -209,26 +209,29 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   of the arm**: pulled and bounded by the overshirt's sleeves the fit grew a lump over each elbow, so the arms, hands,
   feet and head pull nothing. **The bound is weighed, not a wall**: made harder each round it drove every shape
   number to its limit to pull in shins and shoulders that stand out of the trousers and overshirt by where the
-  skeleton puts them. The head is head.glb's mended head placed by head_swap's scale-scanned trimmed ICP. **The head
-  brings its own bare neck** (2026-11-30): it is made from a bare-neck close-up (Nano Banana Pro from the route's
-  close-up and his A-pose front and back pictures, no hood, collar or clothing, neck and upper shoulders bare; checked
-  by SAM 3 for clothing and by the face's and neck's CIELAB against the route's close-up), since the route's close-up's
-  "neck" under the jaw, behind the ears and at the nape was the hood, torn and two-layered. Its cut lies under the
-  full model's collar line in front (`collar_line`, CUT_UNDER_COLLAR) rising CUT_RISE to the nape (`cut_height`),
-  within NECK_REACH of the neck (the close-up's cropped shoulders go), its ragged edge worn down (`edge_smoothed`);
-  SOMA's faces it covers go (a head neck thinner than SOMA's covers too: COVER_INSIDE) but those within 1.5 cm of its
-  edge, and its edge is laid on SOMA's neck with the head
-  round it eased along its own surface. **No strip is zipped between the edges**: zipped by their turn round the
-  neck, the hood head's edge rising under the hood's place and
-  doubling back tore the strip into slivers across the face. Its weights are SOMA's at the edge, eased to the Head
-  alone at the chin; the neck wears the head's own paint on its own atlas (a tile unrolled round the neck and baked
-  from it was a quarter written, the rest bled into streaks), the body the neck's own skin at its foot (`edge_skin`:
-  the face photo's skin made it a pinker mannequin), the head's paint eased to it over FADE_BAND at its edge. The
-  head's painted skin faces go into body.npz as laid (`skin_on_head`): matched by skin.npz's middles, the faces eased
-  onto the body lost the skin's material, and the cut's shoulders were asked of the head. Run: `python -m tools.characters.generated.body <name> <A-pose model.glb> <labels.npz> <head out>
-  <out>` (20 s), then `blender -b --python blender_body.py -- <repo> <out> <head out> <library> <renders> <samples>
-  <size> <film samples> <film size> <film frames> <height m>` (the card; the stills undenoised). Look at the
-  full-size close-ups of the neck from the front, side and back: the measures (edge laid, its gap) never pass it.
+  skeleton puts them. **The body is one skin** (2026-11-30; four rounds stitched the head model's own head onto SOMA at
+  a cut and each failed at full size: two meshes, two paints and two materials met at a toothed line, flaps and a
+  colour step however the edge was laid). SOMA's own head and neck are refined (red-green, 4.7 mm to about 1.2 mm on
+  the face) and pulled onto the head model made from the bare-neck close-up (head.glb, placed by head_swap's
+  scale-scanned trimmed ICP): a similarity on its eye bags' rims (matched to the head's lid openings, ray cast against
+  its eyeballs) and the nose's tip, eased out over TURN_BAND down to the shoulders (eased over the pull's own band its
+  4.6 cm move sheared a notch into the nape), then rounds of a smooth Laplacian move toward each skin point's closest
+  place on the head, never exact (laid exactly, the lids' and lips' corners and the nostrils folded), the pull eased
+  out over PULL_BAND under the chin. Faces it turns over are relaxed (`untangled`), the hair's and beard's shell rims
+  eased as a slope (`ledges_eased`), the eye bags laid on the balls and the mouth bag drawn in (left deep, the light
+  under the skin came through them as a green glow). SOMA's weights stay its own. One set of texture places (SOMA's
+  `st`, its first tile the head and neck, every other face on a clear texel) and one paint: each texel the head
+  model's colour at its closest place as its render drew it (`HeadPaint`: the photo's face texture over its paint, the
+  paint's lift capped at GAIN_MOST and the photo's highlights pressed to PHOTO_MOST: both glowed near white), its alpha
+  none on the head's plain neck paint (TRELLIS.2's, mottled and stepped) and eased in from that edge on one side only
+  over KEPT_FADE (faded both ways, the beard's rim showed at half its step). One material (`blender_body.one_skin`):
+  score_lib's skin over the paint by its alpha over the tone, the photo's own neck read under the eyes
+  (`photo_neck`), its mottle and spots moved as the tone is. Run: `python -m tools.characters.generated.body <name>
+  <A-pose model.glb> <labels.npz> <head out> <close-up> <marks.json> <out>` (2 min, 10 GB), then `blender -b --python
+  blender_body.py -- <repo> <out> <head out> <library> <renders> <samples> <size> <film samples> <film size> <film
+  frames> <height m>` (the card or the cluster, `tools/cloud/people_cloud.py`; the stills undenoised). Look at the
+  full-size close-ups of the neck from the front, side and back, standing and walking: the pull's measures (turned
+  faces, its distance off the head) never pass it.
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
   (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the

@@ -1,15 +1,15 @@
-"""Inside Blender (Cycles on the graphics card): a generated person's naked body with its own head (`body.py`) drawn
-standing and walking, with close-ups of the face, the neck's join, the hands, knees and ankles, and the walking film.
+"""Inside Blender (Cycles on the graphics card): a generated person's naked body as one skin (`body.py`) drawn
+standing and walking, with close-ups of the face, the neck, the hands, knees and ankles, and the walking film.
 
     blender -b --python blender_body.py -- <repo> <body out> <head out> <library> <renders> <samples> <size> \
         <film samples> <film size> <film frames> <height m>
 
-The body is body.py's body.glb on the dressed skeleton, at the person's own height: SOMA's body (part `suit`) in
-score_lib's skin (`blender_cloth.hands_skinned`'s finish: its light under the surface, oil coat, scanned pores, mottle
-and spots on the rest points) over the photo's skin colour; the head (part `head`) laid in the head model's own frame
-so the head step's pieces lie on it as on head.glb (`blender_skin`'s face texture on its planar UV and library skin,
-the eyeballs in the photo's iris, the cornea and wet line, the lashes; its hair and other faces in the head's own
-paint, its neck too).
+The body is body.py's body.glb on the dressed skeleton, at the person's own height: one mesh (SOMA's, its head pulled
+onto the head model's) in one material (`one_skin`): score_lib's skin (its light under the surface, oil coat, scanned
+pores, mottle and spots on the rest points) over body.py's paint (the head model's colour on the head and neck,
+easing into the skin tone down the neck by its alpha), the tone the paint's own on the neck. The head step's eyes
+(the photo's iris), corneas, wet lines and lashes ride the Head joint in the head model's own frame, where the body's
+lid margins were pinned.
 The light, lens and development are the generated route's (`blender_cloth`: the park sky, 85 mm, plain sRGB).
 
 Writes <renders>/standing_<view>.png, walk_<view>_<point>.png, walk_back_passing.png, close_<part>.png and
@@ -32,7 +32,6 @@ REPO, MADE, HEAD, LIBRARY, OUT, SAMPLES, SIZE, FILM_SAMPLES, FILM_SIZE, FILM_FRA
 MADE, HEAD, OUT = pathlib.Path(MADE), pathlib.Path(HEAD), pathlib.Path(OUT)
 HERE = pathlib.Path(__file__).resolve().parent
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # glTF (y up) to Blender (z up)
-PARTS = {"own_suit": "body", "own_head": "head"}  # still_rig's part materials, body.py's parts
 STANDING = {"front": 180.0, "three_quarter": 215.0, "side": 270.0, "back": 0.0}
 # The close-ups: (the joint they are aimed at, the frame's height in metres, the turn); the hands and the near knee
 # and ankle from the side the walk is seen from.
@@ -83,30 +82,6 @@ def matrix_of(array):
     return Matrix([list(map(float, row)) for row in np.asarray(array)])
 
 
-def parts_apart(work):
-    """body.glb's outfit split into one object per part material: {part: object}."""
-    bpy.ops.object.select_all(action="DESELECT")
-    work.select_set(True)
-    bpy.context.view_layer.objects.active = work
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.separate(type="MATERIAL")
-    bpy.ops.object.mode_set(mode="OBJECT")
-    found = {}
-    for item in bpy.context.selected_objects:
-        name = item.data.materials[0].name.split(".")[0]
-        found[PARTS[name]] = item
-        item.name = PARTS[name]
-    return found
-
-
-def in_head_frame(item, rest):
-    """`item`'s mesh moved into the head model's own frame (Blender's z up, the model's units), the object at `rest`
-    so it stands where it stood."""
-    item.data.transform(rest.inverted() @ item.matrix_world)
-    item.matrix_world = rest
-    item.data.update()
-
-
 def riding(armature, matrix):
     """An empty on the Head joint at `matrix` in the scene (set with the armature at its bind)."""
     frame = bpy.data.objects.new("head_frame", None)
@@ -120,97 +95,81 @@ def riding(armature, matrix):
     return frame
 
 
-def own_paint(item, image_path):
-    """The part's glTF material given the head's own paint (`image_path` on its first UV) as its base colour."""
-    material = item.data.materials[0]
-    principled = blender_face.principled_of(material)
+def linear_of(colour):
+    return [((value + 0.055) / 1.055) ** 2.4 if value > 0.04045 else value / 12.92 for value in colour]
+
+
+def one_skin(body, paint_path, tone):
+    """The body's one material: score_lib's skin (cloth.SKIN: its gloss, index, light under the surface, oil coat,
+    scanned pores, mottle and spots, on the rest points in metres) over the paint (body.py's, on the body's one set of
+    texture places) laid by its alpha over the skin `tone` (sRGB). The mottle's and the spots' colours are the
+    library's moved as the tone is moved off the library's own colour, and the mottle eases out under the paint (the
+    photo has its own)."""
+    record = blender_face.library_record(LIBRARY, cloth.SKIN)
+    if not record:
+        raise FileNotFoundError(f"score_lib surface {cloth.SKIN} is not fetched under {LIBRARY}")
+    entry = sorted((pathlib.Path(LIBRARY) / "surface" / cloth.SKIN).glob("*/surface.json"))[-1].parent
+    body.data.attributes.new(cloth.REST, "FLOAT_VECTOR", "POINT").data.foreach_set(
+        "vector", cloth.coordinates(body.data).ravel())
+    material = body.data.materials[0]
+    material.name = "one_skin"
     tree = material.node_tree
-    for link in list(principled.inputs["Base Color"].links):
-        tree.links.remove(link)
-    node = blender_skin.textured(tree, bpy.data.images.load(str(image_path)), item.data.uv_layers[0].name, "sRGB")
-    tree.links.new(node.outputs["Color"], principled.inputs["Base Color"])
-
-
-def skin_finished(item, colour):
-    """The part in the library skin (blender_cloth.hands_skinned's finish, on its rest points) over `colour` (sRGB)."""
-    material = item.data.materials[0]
-    material.name = cloth.HAND + "_" + item.name
     principled = blender_face.principled_of(material)
-    tree = material.node_tree
-    for link in list(principled.inputs["Base Color"].links):
-        tree.links.remove(link)
-    for link in list(principled.inputs["Roughness"].links):
-        tree.links.remove(link)
-    linear = [((value + 0.055) / 1.055) ** 2.4 if value > 0.04045 else value / 12.92 for value in colour]
-    principled.inputs["Base Color"].default_value = (*linear, 1.0)
-    return cloth.hands_skinned(item)
+    for socket in ("Base Color", "Roughness", "Metallic"):
+        for link in list(principled.inputs[socket].links):
+            tree.links.remove(link)
+    principled.inputs["Metallic"].default_value = 0.0
+    principled.inputs["Roughness"].default_value = record["constants"]["roughness"]
+    principled.inputs["IOR"].default_value = record["constants"]["ior"]
+    blender_face.light_through(material, record["subsurface"])
+    blender_face.coated(material, record["coat"])
+    image = bpy.data.images.load(str(paint_path))
+    image.alpha_mode = "CHANNEL_PACKED"
+    paint = blender_skin.textured(tree, image, body.data.uv_layers[0].name, "sRGB")
+    laid = tree.nodes.new("ShaderNodeMix")
+    laid.data_type = "RGBA"
+    first, second = (next(socket for socket in laid.inputs if socket.name == name and socket.type == "RGBA")
+                     for name in ("A", "B"))
+    tone_linear = np.array(linear_of(tone))
+    first.default_value = (*tone_linear, 1.0)
+    tree.links.new(paint.outputs["Color"], second)
+    tree.links.new(paint.outputs["Alpha"], laid.inputs["Factor"])
+    tree.links.new(next(socket for socket in laid.outputs if socket.type == "RGBA"), principled.inputs["Base Color"])
+    rest = cloth.RestCoordinates(tree)
+    blender_face.scanned(tree, principled, record["detail"]["scan"], entry, rest)
+    moved = tone_linear / np.maximum(np.asarray(record["constants"]["diffuseColor"], float), 1e-6)
+    mottle = record["detail"]["mottle"]
+    ramp = tree.nodes.new("ShaderNodeMapRange")
+    ramp.inputs["From Min"].default_value, ramp.inputs["From Max"].default_value = (0.45, 0.75)
+    tree.links.new(blender_face.grain_texture(tree, mottle["spacing_m"], rest).outputs["Fac"], ramp.inputs["Value"])
+    bare = tree.nodes.new("ShaderNodeMath")
+    bare.operation = "SUBTRACT"
+    bare.inputs[0].default_value = 1.0
+    tree.links.new(paint.outputs["Alpha"], bare.inputs[1])
+    blender_face.toned(tree, principled.inputs["Base Color"], blender_face.times(tree, ramp.outputs["Result"],
+                                                                                   bare.outputs[0]),
+                       mottle["share"], tuple(np.clip(np.asarray(mottle["towards"]) * moved, 0.0, 1.0)))
+    spots = [{**spot, "towards": list(np.clip(np.asarray(spot["towards"]) * moved, 0.0, 1.0))}
+             for spot in record["detail"].get("spots", [])]
+    blender_face.spotted(tree, principled, spots, rest)
+    return material.name
 
 
-def faded_to_skin(head, record):
-    """The head's paint eased to the body's skin colour toward its edge: the point attribute `edge_fade` (body.npz's,
-    found at each point's nearest head point, both in the head model's frame) mixes every head material's base colour
-    toward `skin_srgb`. The number of materials faded."""
-    from mathutils.kdtree import KDTree
-    found = blender_face.z_up(np.asarray(record["head_points"], np.float64))
-    tree = KDTree(len(found))
-    for index, point in enumerate(found):
-        tree.insert(Vector(point.tolist()), index)
-    tree.balance()
-    fade = np.asarray(record["head_fade"], np.float32)
-    shares = np.array([fade[tree.find(vertex.co)[1]] for vertex in head.data.vertices], np.float32)
-    head.data.attributes.new("edge_fade", "FLOAT", "POINT").data.foreach_set("value", shares)
-    linear = [((value + 0.055) / 1.055) ** 2.4 if value > 0.04045 else value / 12.92 for value in record["skin_srgb"]]
-    for material in {slot.material for slot in head.material_slots if slot.material is not None}:
-        tree_nodes = material.node_tree
-        principled = blender_face.principled_of(material)
-        base = principled.inputs["Base Color"]
-        source = base.links[0].from_socket
-        attribute = tree_nodes.nodes.new("ShaderNodeAttribute")
-        attribute.attribute_name = "edge_fade"
-        mix = tree_nodes.nodes.new("ShaderNodeMix")
-        mix.data_type = "RGBA"
-        first, second = (next(socket for socket in mix.inputs if socket.name == name and socket.type == "RGBA")
-                         for name in ("A", "B"))
-        tree_nodes.links.new(attribute.outputs["Fac"], mix.inputs["Factor"])
-        tree_nodes.links.new(source, first)
-        second.default_value = (*linear, 1.0)
-        tree_nodes.links.new(next(socket for socket in mix.outputs if socket.type == "RGBA"), base)
-    return len(head.material_slots)
-
-
-def head_dressed(armature, head, record):
-    """The head part with its face, eyes and lashes; (the Head joint's frame, the skin's metric space, eyes)."""
+def eyes_dressed(armature, body, record):
+    """The head model's eyes, corneas, wet lines and lashes riding the Head joint in the head model's own frame
+    (body.npz's head_to_rig): the body's lid margins were pinned to the head model's. (the joint's frame, eyes)."""
     eyes = dict(np.load(HEAD / "eyes/eyes.npz", allow_pickle=False))
     lids = dict(np.load(HEAD / "lids/lids.npz", allow_pickle=False))
-    skin = dict(np.load(HEAD / "skin/skin.npz", allow_pickle=False))
-    rest = head.matrix_world @ TO_BLENDER @ matrix_of(record["head_to_rig"]) @ TO_BLENDER.inverted()
-    in_head_frame(head, rest)
-    own_paint(head, HEAD / "skin/paint.png")
-    blender_skin.attributes(head, skin)
-    blender_skin.face_uv(head, skin["box"])
-    kept = record["skin_on_head"]  # body.py's: those the cut keeps, where the head was laid
-    marked = blender_skin.skin_marked(head, kept)
-    print(f"painted skin faces on the cut head: {marked} of the {len(kept)} it keeps", flush=True)
+    rest = body.matrix_world @ TO_BLENDER @ matrix_of(record["head_to_rig"]) @ TO_BLENDER.inverted()
     frame = riding(armature, rest)
-    space = bpy.data.objects.new("skin_metres", None)
-    bpy.context.scene.collection.objects.link(space)
-    space.parent = frame
-    blender_skin.skin_material(head, LIBRARY, HEAD / "skin", space)
-    print(f"head materials faded to the skin at the edge: {faded_to_skin(head, record)}", flush=True)
     eyes.update({"wet.points": lids["wet.points"], "wet.triangles": lids["wet.triangles"]})
-    laid = blender_eyes.laid(head, eyes)
+    laid = blender_eyes.laid(body, eyes)
     for item in laid.values():
         item.parent = frame
     blender_head.iris_pictured(laid["eyes"])
     blender_sheet.strand_pieces("lashes", lids["lashes.counts"], lids["lashes.points"], lids["lashes.radius"],
                                 __import__("json").loads((HEAD / "lids/fibre.json").read_text())["lashes"], frame)
-    return frame, space, eyes
-
-
-def metric(space, frame):
-    """The skin's coordinates in metres: `space` under the head's frame with no scale of its own in the scene."""
-    location, rotation, _ = frame.matrix_world.decompose()
-    space.matrix_world = Matrix.Translation(location) @ rotation.to_matrix().to_4x4()
+    return frame, eyes
 
 
 def joint_point(armature, joint):
@@ -250,15 +209,13 @@ def main():
             bpy.data.objects.remove(item)
     armature.data.pose_position = "REST"
     bpy.context.view_layer.update()
-    parts = parts_apart(work)
-    frame, space, eyes = head_dressed(armature, parts["head"], record)
-    skin_colour = [float(value) for value in record["skin_srgb"]]
-    print(f"skin materials: body {skin_finished(parts['body'], skin_colour)}", flush=True)
+    frame, eyes = eyes_dressed(armature, work, record)
+    tone = [float(value) for value in record["skin_srgb"]]
+    print(f"one skin: {one_skin(work, MADE / 'paint.png', tone)} over tone {np.round(tone, 3).tolist()}", flush=True)
     armature.data.pose_position = "POSE"
     scale = float(HEIGHT) / float(record["height"])
     holder, turntable = cloth.staged(scale)
     bpy.context.view_layer.update()
-    metric(space, frame)
     scene = bpy.context.scene
     data = {"standing/standing/time": [0.0], **{f"walking/{point}/time": [float(record[f"walking/{point}"])]
                                                   for point in ("left_ahead", "passing", "right_ahead")}}
