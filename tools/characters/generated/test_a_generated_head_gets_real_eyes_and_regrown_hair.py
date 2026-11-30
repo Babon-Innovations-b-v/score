@@ -321,6 +321,10 @@ own weights there (`barycentric_weights`) and rides the Head alone at the chin (
 their rows red (each applied once, seen red, reverted, 2026-11-30): BOUND_WEIGHT 0 (the ball 9 mm through the
 garment); `eased_onto` returning the points unmoved (the edge 1 cm off the neck);
 `barycentric_weights` reading the nearest triangle's first corner only (the edge's weights off the neck's).
+The bare neck's skin (2026-11-30, on a toy tile whose foot is lighter than the neck over it): the body wears the
+tile's own skin at its foot (`edge_skin`) and the tile is eased to it over TONE_BAND only (`toned_down`). Breaks
+(each applied once, seen red, reverted, 2026-11-30): `edge_skin` reading the whole tile (the neck's paint); TONE_BAND
+eased over the tile's whole span (the neck's rows toned).
 """
 import ast
 import functools
@@ -2681,6 +2685,19 @@ def head_welded():
             bool(np.allclose(head_weights[heights >= 0.05], [0.0, 0.0, 1.0]))]
 
 
+def body_neck_skin():
+    """[the body's skin is the neck tile's own at its foot, the tile's foot row is that skin, its rows over
+    TONE_BAND keep the neck's own paint]."""
+    span, rows = 0.08, 64
+    heights = body.tile_heights(rows, span)
+    neck_paint, foot_paint = np.array([0.62, 0.45, 0.38]), np.array([0.70, 0.52, 0.44])
+    tile = np.where((heights < body.EDGE_SKIN_BAND)[:, None, None], foot_paint, neck_paint) * np.ones((rows, 8, 3))
+    skin = body.edge_skin(tile, np.ones((rows, 8), bool), span)
+    toned = body.toned_down(tile, skin, span)
+    return [bool(np.allclose(skin, foot_paint, atol=0.01)), bool(np.allclose(toned[-1], skin, atol=0.01)),
+            bool(np.allclose(toned[heights > body.TONE_BAND], tile[heights > body.TONE_BAND]))]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -2861,6 +2878,8 @@ def head_welded():
     ("strands hanging through a garment lie on and over it on their roots' side, their steps kept, the rest untouched",
      hair_over_plate, [5, True, True, True, True]),
     ("the body is fitted to the skin and stays inside every garment", body_fitted_inside, [True, True]),
+    ("the body wears the neck's own skin at its foot, the neck eased to it only there", body_neck_skin,
+     [True, True, True]),
     ("the head's edge is welded to the neck with the neck's own weights, the Head alone at the chin", head_welded,
      [True, True, True]),
 ])

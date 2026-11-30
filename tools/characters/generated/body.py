@@ -23,20 +23,22 @@ The steps (plain numpy and trimesh on the processor; a minute or two, under 3 GB
 4. Soft tissue (`soft_tissue`): what the shape numbers cannot reach, along SOMA's normals, from skin and tight
    garments only (less their EASE), smoothed over TISSUE_SMOOTH rounds, clamped to TISSUE_MOST and never past any
    garment less LEAST_CLEAR; none at the hands, feet and head or under loose cloth.
-5. The head (`head_placed`): head.glb's mended head scaled, turned and moved onto the model's head by head_swap's
-   scale-scanned two-way trimmed ICP. Its piece (`head_piece`): its faces over the cut (CUT_UNDER_CHIN under its
-   chin, or deeper by --cut-depth) that are not cloth (a grey, colourless paint, or the full-person model's garment
-   labels there: the hood, the collar), the largest piece. SOMA's faces the head covers go (`covered`: a ray out along the face's normal meets the head within
-   COVER_REACH), all but those within UNDER_EDGE of the head's edge, so SOMA's neck runs on under it; the head's
-   edge is laid on SOMA's surface (`eased_onto`), the head round it eased after it over EASE_BAND. (A strip zipped
-   between the two edges by their turn round the neck tore into fans and slivers across the face: the head's edge
-   rises under the hood's place and doubles back.)
+5. The head (`head_placed`): head.glb's mended head (made from the bare-neck close-up: its neck and shoulders bare
+   skin, no hood or collar) scaled, turned and moved onto the model's head by head_swap's scale-scanned two-way
+   trimmed ICP. Its piece (`head_piece`): its faces over the cut, CUT_UNDER_COLLAR under the full model's collar line
+   in front (`collar_line`; or --cut-depth under the crown, in heights) rising CUT_RISE to the nape (`cut_height`),
+   within NECK_REACH of the neck under the chin (the close-up's cropped shoulders go), the largest piece. SOMA's faces
+   the head covers go (`covered`: a ray out along the face's normal meets the head within COVER_REACH), all but those
+   within UNDER_EDGE of the head's edge, so SOMA's neck runs on under it; the head's edge is laid on SOMA's surface
+   (`eased_onto`), the head round it eased after it over EASE_BAND. (A strip zipped between the two edges by their
+   turn round the neck tore into fans and slivers across the face.)
 6. The weights (`head_weights`): SOMA's own on its body; on the head, SOMA's at the head's edge (read at the edge
    point's place on SOMA's surface, so the head's edge and the body under it carry one weight), eased to the Head joint alone up to the
    chin (`head_swap.chin_over_cut`).
-7. The neck's paint (`neck_tile`): the head's faces under the chin take ONE UV tile (unrolled round the neck), baked
-   from the head's own paint at each texel's surface point (the many-island atlas wrapped the neck onto face pixels
-   and mottled it), eased from the body's skin at the edge to the head's paint at the chin (`toned_down`).
+7. The neck's paint (`neck_tile`): the head's faces under the chin take ONE UV tile (unrolled round the neck, its
+   rows the height over the edge), baked from the head's own paint at each texel's surface point (the many-island
+   atlas wrapped the neck onto face pixels and mottled it). The body's skin is the neck's own at its foot
+   (`edge_skin`), and the tile eases to it over the last TONE_BAND only (`toned_down`).
 
 Writes <out>/body.glb (the dressed skeleton and clips, the body as still_rig's OUTFIT node: parts `suit` the body,
 `head` the head, `helmet` the neck's tile; every weight in its four strongest), <out>/body.npz (the head's
@@ -88,7 +90,15 @@ NORMAL_AGREE = 0.3  # a match counts only where the body's and the model's norma
 MATCH_REACH = 0.08
 TISSUE_MOST = 0.02
 TISSUE_SMOOTH = 25
-CUT_UNDER_CHIN = 0.003  # m under the head's chin (its beard's underside where it has one)
+CUT_UNDER_CHIN = 0.003  # m under the head's chin (its beard's underside where it has one): the least cut
+# The head brings its own bare neck (the bare-neck close-up, 2026-11-30): its cut lies CUT_UNDER_COLLAR under the full
+# model's collar line in front (the lowest skin of the head and neck there, `collar_line`), rising CUT_RISE by the turn
+# round the neck to its sides and back (the neck's base rises from the throat to the nape), and only within NECK_REACH
+# of the neck's axis (the close-up's shoulders, cropped at its picture's sides, never come).
+CUT_UNDER_COLLAR = 0.01
+COLLAR_FRONT_M = 0.04  # the collar line is read this near the neck's front middle
+NECK_REACH = 0.09
+SHOULDER_UNDER_CHIN = 0.04  # over this under the chin the head is whole (the beard's underside reaches 10 cm out)
 COVER_REACH = 0.06
 UNDER_EDGE = 0.015  # the body runs on this far under the head's edge
 EASE_MOST = 0.02  # an edge point is laid on the body only within this
@@ -98,10 +108,9 @@ CUT_RISE = 0.05
 CUT_FRONT_DEGREES = 45.0
 EDGE_ROUNDS = 10
 EASE_BAND = 0.035
-CLOTH_CHROMA = 8.0  # a head face whose paint is this colourless and lighter than CLOTH_LIGHT is cloth (a hood)
-CLOTH_LIGHT = 40.0
-LABEL_REACH = 0.015
 NECK_TILE = (1024, 512)
+TONE_BAND = 0.015  # the neck's tile eased to the body's skin over this much of its foot (m)
+EDGE_SKIN_BAND = 0.03  # the body's skin is the tile's median over this much of its foot (m)
 
 
 def soma_model(path=SOMA):
@@ -328,18 +337,6 @@ def head_placed(head_points, target, height, scales=np.arange(0.40, 0.58, 0.01),
     return fit_at(head_swap.lowest(scales, misses), head_swap.ICP_ROUNDS)
 
 
-def paint_of(mesh):
-    """Each face's paint (sRGB 0 to 1) at its middle's texture place."""
-    picture = np.asarray(mesh.visual.material.baseColorTexture.convert("RGB"), float) / 255.0
-    return still_rig.bilinear(picture, mesh.visual.uv[mesh.faces].mean(1))
-
-
-def is_cloth(paint):
-    """Which paints are cloth: colourless and light (a grey hood), never skin, hair or a beard."""
-    lab = head_swap.lab_of(paint)
-    return (np.hypot(lab[:, 1], lab[:, 2]) < CLOTH_CHROMA) & (lab[:, 0] > CLOTH_LIGHT)
-
-
 def largest_piece(faces, kept):
     """`kept` (faces) reduced to its largest edge-connected piece."""
     chosen = np.flatnonzero(kept)
@@ -352,27 +349,36 @@ def largest_piece(faces, kept):
 
 
 def cut_height(points, level, axis, rise=CUT_RISE, front=CUT_FRONT_DEGREES):
-    """The cut's height under each point: `level` (just under the chin) within `front` degrees of the face's way
-    round the head's `axis` (x, z), rising `rise` (smoothstep) by another `front` degrees to the sides and back: the
-    head model's neck under its jaw's corners, behind its ears and at its nape is the hood's, torn, two-walled and
-    standing off the neck; cut level there it stood as flaps behind the ears and a torn edge across the nape, and cut
-    rising by depth alone the flap behind each ear stayed (round 2)."""
+    """The cut's height under each point: `level` (under the collar line) within `front` degrees of the face's way
+    round the head's `axis` (x, z), rising `rise` (smoothstep) by another `front` degrees to the sides and back, as
+    the neck's base rises from the throat to the nape."""
     turn = np.degrees(np.abs(np.arctan2(points[:, 0] - axis[0], points[:, 2] - axis[1])))
     share = np.clip((turn - front) / front, 0.0, 1.0)
     return level + rise * share * share * (3.0 - 2.0 * share)
 
 
-def head_piece(points, faces, paint, level, axis, reference):
-    """The head's faces kept: over the cut (`cut_height`), not cloth by their paint (`is_cloth`) nor by the full-person model's
-    labels (a face within LABEL_REACH of a garment's surface and nearer it than any other: a hood's dark inside, the
-    jacket's collar at the nape), their largest piece (joined across the glTF's UV seams), its edge worn smooth
-    (`edge_smoothed`)."""
+def head_piece(points, faces, level, axis, chin):
+    """The head's faces kept: over the cut (`cut_height`) and, from SHOULDER_UNDER_CHIN under the `chin`'s level
+    down, within NECK_REACH of the neck's `axis` (x, z) (the close-up's shoulders go), their largest piece (joined across the glTF's UV seams), its edge worn
+    smooth (`edge_smoothed`). The bare-neck close-up has no cloth to drop."""
     middles = points[faces].mean(1)
-    distance, nearest = reference.tree.query(middles)
-    garment = reference.cloth[nearest] & (distance < LABEL_REACH)
     over = middles[:, 1] > cut_height(middles, level, axis)
+    near = np.hypot(middles[:, 0] - axis[0], middles[:, 2] - axis[1]) < NECK_REACH
+    held = over & (near | (middles[:, 1] > chin - SHOULDER_UNDER_CHIN))
     joined = welded(points, faces)[1]
-    return largest_piece(joined, edge_smoothed(joined, largest_piece(joined, over & ~is_cloth(paint) & ~garment)))
+    return largest_piece(joined, edge_smoothed(joined, largest_piece(joined, held)))
+
+
+def collar_line(reference, axis, chin):
+    """The full model's collar line in front: the lowest of its skin points (the head and neck's) under the chin
+    within COLLAR_FRONT_M of the neck's front middle and in front of its `axis` (x, z)."""
+    skin = reference.kind == "skin"
+    middle = np.abs(reference.points[:, 0] - axis[0]) < COLLAR_FRONT_M
+    front = reference.points[:, 2] > axis[1]
+    found = reference.points[skin & middle & front & (reference.points[:, 1] < chin), 1]
+    if not len(found):
+        raise SystemExit("no skin under the chin in front: the collar line is not found")
+    return float(found.min())
 
 
 def welded(points, faces, reach=1e-7):
@@ -515,14 +521,14 @@ def head_weights(edge_weights, heights, chin, head_joint):
     return edge_weights * (1.0 - share) + alone * share
 
 
-def neck_tile(points, faces, axis, low, high, size=NECK_TILE):
-    """The neck faces' one UV tile, unrolled round `axis` (x, z) from its back (u: the turn, v: the height between
-    `low` and `high`): per corner (faces, 3, 2), the wrap's faces given u past 1."""
+def neck_tile(points, faces, axis, heights, span, size=NECK_TILE):
+    """The neck faces' one UV tile, unrolled round `axis` (x, z) from its back (u: the turn, v: each point's height
+    over its nearest edge point, `heights`, over `span`: the edge on the tile's foot all round, though the cut rises
+    to the nape): per corner (faces, 3, 2), the wrap's faces given u past 1."""
     angles = (np.arctan2(points[faces, 0] - axis[0], points[faces, 2] - axis[1]) + np.pi) / (2 * np.pi)
     wrap = np.ptp(angles, axis=1) > 0.5
     angles[wrap] = np.where(angles[wrap] < 0.5, angles[wrap] + 1.0, angles[wrap])
-    heights = (points[faces, 1] - low) / max(high - low, 1e-6)
-    return np.stack([angles * 0.98 + 0.01, 0.02 + 0.96 * np.clip(heights, 0, 1)], -1)
+    return np.stack([angles * 0.98 + 0.01, 0.02 + 0.96 * np.clip(heights[faces] / max(span, 1e-6), 0, 1)], -1)
 
 
 def tile_baked(corner_uv, source_uv, picture, size=NECK_TILE):
@@ -555,13 +561,26 @@ def tile_baked(corner_uv, source_uv, picture, size=NECK_TILE):
     return still_rig.bled(out, written), written
 
 
-def toned_down(tile, skin):
-    """The tile eased to the body's `skin` (sRGB) toward its foot (the edge laid on the body): its rows run from the
-    edge (v 0.02, the tile's last rows) to the chin (v 0.98); wholly the skin at the edge, wholly the head's paint at
-    the chin (smoothstep). Eased over a fixed 3 cm, the eased band under the jaw drew as a streaked strip."""
-    rows = tile.shape[0]
+def tile_heights(rows, span):
+    """Each tile row's height over the tile's foot (m): its rows run from the foot (v 0.02, the tile's last rows) to
+    the chin (v 0.98), `span` apart."""
     v = 1.0 - (np.arange(rows) + 0.5) / rows
-    share = np.clip((v - 0.02) / 0.96, 0.0, 1.0)
+    return np.clip((v - 0.02) / 0.96, 0.0, 1.0) * span
+
+
+def edge_skin(tile, written, span, band=EDGE_SKIN_BAND):
+    """The neck's own skin at its foot (sRGB): the median in CIELAB of the tile's written texels within `band` of
+    its foot. The body wears it, so the join and the body read as one skin (the face photo's skin made the body a
+    pinker mannequin than the neck, 2026-11-30)."""
+    low = (tile_heights(tile.shape[0], span) < band)[:, None] & written
+    return np.clip(head_swap.srgb_of(np.median(head_swap.lab_of(tile[low]), axis=0)), 0.0, 1.0)
+
+
+def toned_down(tile, skin, span, band=TONE_BAND):
+    """The tile eased to the body's `skin` (sRGB) over `band` of its foot (the edge laid on the body): wholly the
+    skin at the edge, wholly the neck's own paint `band` up (smoothstep). The bare neck's paint is skin, so only its
+    edge eases (the hood's paint was eased over the whole neck)."""
+    share = np.clip(tile_heights(tile.shape[0], span) / band, 0.0, 1.0)
     share = (share * share * (3.0 - 2.0 * share))[:, None, None]
     return tile * share + np.asarray(skin, float)[None, None] * (1.0 - share)
 
@@ -628,10 +647,11 @@ def head_cut(head, reference, height, cut_depth):
     chin_depth, _ = head_swap.chin_under_crown((crown - head_points[:, 1]) / height,
                                                (head_points[:, 2] - axis[1]) / height,
                                                (head_points[:, 0] - axis[0]) / height)
-    least = 0.0 if cut_depth is None else cut_depth
-    level = crown - max(chin_depth * height + CUT_UNDER_CHIN, least * height)
-    kept = head_piece(head_points, head.faces, paint_of(head), level, axis, reference)
-    return placement, level, crown - chin_depth * height, kept
+    chin = crown - chin_depth * height
+    under_collar = collar_line(reference, axis, chin) - CUT_UNDER_COLLAR
+    level = min(chin - CUT_UNDER_CHIN, under_collar if cut_depth is None else crown - cut_depth * height)
+    kept = head_piece(head_points, head.faces, level, axis, chin)
+    return placement, level, chin, kept
 
 
 def body_under(points, faces, weights, piece, edge_points, level):
@@ -678,7 +698,7 @@ def made(name, model_path, labels_path, head_out, out, cut_depth=None):
     split_faces, split_uv = renumbered.reshape(-1, 3), head.visual.uv[used]
     piece_points, piece_faces, split_to_piece = welded(head_swap.moved(head.vertices[used], scale, rotation,
                                                                        translation), split_faces)
-    neck_axis = np.median(tissue[(np.abs(tissue[:, 1] - level) < 0.01)][:, [0, 2]], axis=0)
+    neck_axis = np.median(tissue[(np.abs(tissue[:, 1] - (level + chin_level) / 2) < 0.01)][:, [0, 2]], axis=0)
     edge = neck_loop(piece_points, boundary_loops(piece_faces), neck_axis)
     body_points, body_faces, body_weights = body_under(tissue, mid_faces, weights,
                                                        trimesh.Trimesh(piece_points, piece_faces, process=False),
@@ -698,12 +718,12 @@ def made(name, model_path, labels_path, head_out, out, cut_depth=None):
 
     neck = piece_points[piece_faces].mean(1)[:, 1] < chin_level  # under the chin: the neck's one tile
     picture = np.asarray(head.visual.material.baseColorTexture.convert("RGB"), float) / 255.0
-    foot = float(piece_points[piece_faces[neck]][..., 1].min()) if neck.any() else level  # the eased edge's lowest
-    tile_uv = neck_tile(piece_points, piece_faces[neck], neck_axis, foot, chin_level)
+    span = chin_level - level
+    tile_uv = neck_tile(piece_points, piece_faces[neck], neck_axis, np.maximum(heights, 0.0), span)
     tile, tile_written = tile_baked(tile_uv, split_uv[split_faces[neck]], picture)
-    skin = still_rig.photo_skin(head_out / "skin/stats.json")
+    skin = edge_skin(tile, tile_written, span)
     from PIL import Image
-    Image.fromarray((np.clip(toned_down(tile, skin), 0, 1) * 255).astype(np.uint8)).save(out / "neck.png")
+    Image.fromarray((np.clip(toned_down(tile, skin, span), 0, 1) * 255).astype(np.uint8)).save(out / "neck.png")
 
     laid = {"points": points, "weights": np.r_[body_weights, piece_weights], "normals": vertex_normals(points, faces),
             **laid_parts(body_points, body_faces, piece_points, piece_faces, split_faces, split_to_piece, split_uv,

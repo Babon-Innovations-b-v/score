@@ -209,19 +209,20 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   of the arm**: pulled and bounded by the overshirt's sleeves the fit grew a lump over each elbow, so the arms, hands,
   feet and head pull nothing. **The bound is weighed, not a wall**: made harder each round it drove every shape
   number to its limit to pull in shins and shoulders that stand out of the trousers and overshirt by where the
-  skeleton puts them. The head is head.glb's mended head placed by head_swap's scale-scanned trimmed ICP, cut just
-  under the chin in front and rising 5 cm by the turn round the neck to the ear lobes and nape (`cut_height`: the
-  close-up's neck under the jaw's corners, behind the ears and at the nape is the hood's, torn and two-walled; cut
-  level it stood as flaps behind the ears and a torn edge across the nape), its cloth faces dropped by paint and by
-  the full model's garment labels (the hood's dark inside and the collar stood as a flap at the nape), its ragged
-  edge worn down (`edge_smoothed`) and its paint faded to the body's skin over its last 1.5 cm (`edge_fade`); SOMA's
-  faces it covers go but those within 1.5 cm of its edge, and its edge is laid on SOMA's neck with the head round it
-  eased along its own surface (eased by distance in space, its inner wall a centimetre behind crumpled into the
-  outer). The real fix is the design's bare-neck close-up: until it exists the head brings no neck. **No strip is
-  zipped between the edges**: zipped by their turn round the neck, the head's edge rising under the hood's place and
+  skeleton puts them. The head is head.glb's mended head placed by head_swap's scale-scanned trimmed ICP. **The head
+  brings its own bare neck** (2026-11-30): it is made from a bare-neck close-up (Nano Banana Pro from the route's
+  close-up and his A-pose front and back pictures, no hood, collar or clothing, neck and upper shoulders bare; checked
+  by SAM 3 for clothing and by the face's and neck's CIELAB against the route's close-up), since the route's close-up's
+  "neck" under the jaw, behind the ears and at the nape was the hood, torn and two-layered. Its cut lies under the
+  full model's collar line in front (`collar_line`, CUT_UNDER_COLLAR) rising CUT_RISE to the nape (`cut_height`),
+  within NECK_REACH of the neck (the close-up's cropped shoulders go), its ragged edge worn down (`edge_smoothed`);
+  SOMA's faces it covers go but those within 1.5 cm of its edge, and its edge is laid on SOMA's neck with the head
+  round it eased along its own surface. **No strip is zipped between the edges**: zipped by their turn round the
+  neck, the hood head's edge rising under the hood's place and
   doubling back tore the strip into slivers across the face. Its weights are SOMA's at the edge, eased to the Head
-  alone at the chin; the faces under the chin wear one baked tile (neck.png) eased from the body's skin at the edge to
-  the head's paint. Run: `python -m tools.characters.generated.body <name> <A-pose model.glb> <labels.npz> <head out>
+  alone at the chin; the faces under the chin wear one baked tile (neck.png, its rows the height over the edge), and
+  the body wears the neck's own skin at its foot (`edge_skin`: the face photo's skin made it a pinker mannequin), the
+  tile eased to it over its last TONE_BAND only. Run: `python -m tools.characters.generated.body <name> <A-pose model.glb> <labels.npz> <head out>
   <out>` (20 s), then `blender -b --python blender_body.py -- <repo> <out> <head out> <library> <renders> <samples>
   <size> <film samples> <film size> <film frames> <height m>` (the card; the stills undenoised). Look at the
   full-size close-ups of the neck from the front, side and back: the measures (edge laid, its gap) never pass it.
