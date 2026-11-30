@@ -10,18 +10,13 @@ reads left to right from inside. A floor piece (a seat, the console) is laid wit
 capsule's own body) are built in the capsule's frame (y up the cone's axis, the floor's top at y = 0, the room's
 front +z) and written as built.
 
-The capsule's body, each a closed piece over its cone (Cone: `radius`, `slope`, `hull`, `lining`, ... as CONE):
+The capsule's body, each a closed piece over its cone (Cone: `radius`, `slope`, `hull`, `lining`, ... as CONE; its
+inside wall is cabin_shell's):
 - `hull`: the smooth pressure hull, its round `holes` [[theta, y, r]] (portholes, hatch) open for their sleeves and
   the cut-away (`cut` [theta, half theta, y, half y, power]) its "main" body's gap and its "plug" (`which`).
-- `lining`: the quilted vinyl lining from the floor to the ceiling: big stuffed pillows of their own widths in
-  courses meeting in deep creases, curving over into the ceiling at its top (`rise` keeps one height of it), a
-  bolster along the floor, eased flat round each hole (`fades`), each mounting plate (`flats`, flat_spot)
-  set into it with the cushions it cuts swelling from a crease against its edge;
-  holes and cut-away as the hull's, a wall (`sector`) ending along the seams round its cushions; with `panels`
-  (CONE) a real cabin's panelled wall instead, its kick pad along the floor still quilted.
-- `ceiling` (its lamps' spots flat), `floor` (the round plate, the walked ground, one faint hatch ring), `skirt`
-  (the service ring under the hull, its pipes), `nose` (the cone carried on to a narrow rimmed top), `lip` (the cut-away's rounded rim), `through_wall` (a porthole's or the hatch's
-  sleeve, flanges hugging the lining and the hull, bolts, glass), `hatch_leaf`, `gantry` (the railed walkway).
+- `nose` (the cone carried on to a narrow rimmed top), `lip` (the cut-away's rounded rim), `through_wall` (a
+  porthole's or the hatch's sleeve, flanges hugging the lining and the hull, bolts, glass), `tread` (the hatch's
+  step), `gantry` (the railed walkway).
 - `panel`: a plate with rounded corners, a raised bezel, a label strip with its word in modelled letters, and its
   `items` ({kind, at [u, v], ...}: the hardware below) laid on it.
 - the hardware, each its own piece or an item of a panel: `toggle` (a 2 cm bat toggle, `guard` its wickets or
@@ -30,9 +25,8 @@ The capsule's body, each a closed piece over its cone (Cone: `radius`, `slope`, 
   `across`), `readout` (a small lit number window), `screen` (`graphic` tower, orbit, attitude, landing, lines),
   `scope` (a round scope), `keypad`, `button`, `rotary`, `wheel` (a valve handwheel), `slider`, `guarded_button`,
   `breakers` (a row of push-pull circuit breakers), `ball` (an attitude ball), `words` (lettering alone).
-- `mount`: a flat mounting plate set into the lining (its `flats`), a panel or a screen on it.
-- `console` (also a pod beside the seat: a panel laid on its sloping top), `switch_box`, `seat`, `throttle`, `stick`,
-  `lamp_fixture`, `handrail` (a grab handle on a wall), `cables` (a clamped cable run along the wall, capsule frame).
+- `mount`: a flat mounting plate on the wall, a panel or a screen on it.
+- `console` (also a pod beside the seat: a panel laid on its sloping top), `switch_box`, `lamp_fixture`, `handrail` (a grab handle on a wall), `cables` (a clamped cable run along the wall, capsule frame).
 """
 import math
 
@@ -46,8 +40,7 @@ PLATE = 0.012  # a panel plate's thickness
 BEZEL = 0.010  # how far a panel's bezel stands over its plate
 LETTER_ROWS = 7  # the lettering's dot rows (a 5 x 7 face)
 LINE = 0.0025  # a screen graphic's line width
-FLAT_KINDS = ("hull", "lining", "ceiling", "floor", "skirt", "nose", "lip", "through_wall", "tread", "gantry",
-              "cables", "ribs")
+FLAT_KINDS = ("hull", "nose", "lip", "through_wall", "tread", "gantry", "cables", "ribs")
 
 FONT = {
     "A": (" ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"),
@@ -938,25 +931,10 @@ CONE = {"radius": 1.40, "slope": 0.22, "hull": 0.05, "gap": 0.003, "lining": 0.0
 # course along the floor (`quilted`) a stitched quilted kick pad; `panel_puff` how far a panel's face stands off its
 # joint: a few millimetres for a real cabin's painted metal wall panels (2099 #246 round 2, the owner: "that light
 # padding just ugly"; `quilted` empty: no quilting on its walls at all)
-ROWS = (0.0, 0.30, 0.59, 0.88, 1.30, 1.80, 2.05)  # the lining's courses, metres up from the floor (of its back):
 # the fourth behind the screens, the fifth round the portholes (never a seam through one), the last over the shoulder
-CUSHION_WIDE = 0.40  # metres round a cushion on average, along its course's middle on the lining's face
-WIDE_SPREAD = 0.4  # how far each cushion's width strays from that, a share of it either way: every course's cushions
 # of their own widths and its seams set off from the next's at random (the concept's stuffed pillows; owner
 # 2026-11-24: "uggly creme bricks", never a flat grid of equal tiles)
-CUSHION_SEED = 2099  # the cushions' widths and offsets drawn from it, so the lining is the same every time
-PILLOW = 3.2  # the power of a cushion's outline (a superellipse): its corners rounded in, pinched into the creases
-FULLNESS = 0.36  # how fast a cushion swells from its crease (a power under 1: a fat pillow, its sides steep)
-CUT_FLAT = 0.03  # metres along the wall either side of the cut-away's outline the quilting lies flat
-FADE = 0.14  # metres over which the quilting eases flat round a porthole or a hatch
-MOUNT_BORDER = 0.03  # metres of the lining laid flat on a mounting plate's plane round its edge, so the plate's
 # outline sits on a clean flat band of the padding (never ragged where a cushion swells against it)
-MOUNT_EASE = 0.05  # metres outside that band over which the lining's skin eases from its plane to the cone
-MOUNT_ROLL = 0.07  # metres outside a mounting plate over which a cut cushion swells from its crease against it
-TUCK = 0.03  # metres the ceiling's pad reaches over the top of the lining's shoulder
-TUCK_DROP = 0.025  # metres its edge sinks there, into the shoulder's top
-PANEL_EDGE = 10.0  # the power of a wall panel's outline: square, only its corners rounded
-PANEL_ROLL = 0.3  # how fast a wall panel's face rolls off its edge (a power under 1: flat, a narrow rounded edge)
 THROUGH = 0.5  # metres along a hole's axis off the hull's inner face within which the wall is cut for it
 
 
@@ -1013,12 +991,6 @@ class Cone:
         near, far = (-linear - root) / (2 * square), (-linear + root) / (2 * square)
         along = np.where(np.abs(near) < np.abs(far), near, far)
         return points + along[..., None] * way
-
-
-def smoothstep(low, high, value):
-    """0 at `low`, 1 at `high`, eased between."""
-    share = np.clip((np.asarray(value, dtype=np.float64) - low) / (high - low), 0.0, 1.0)
-    return share * share * (3 - 2 * share)
 
 
 def facing(points, triangles, ways):
@@ -1165,80 +1137,6 @@ def hull(cut=None, holes=(), which="main", sector=None, bottom=-0.40, top=2.15, 
     return grid_solid(inner, outer, keep, parts, "hull", "edge", cone.inward(grid_theta))
 
 
-def shoulder(cone, y):
-    """How far the lining's face is carried in toward the axis and up at each height `y` of its back, so the padding
-    curves over into the ceiling: a quarter ellipse from `shoulder` up, `inset` in and up to `ceiling` (its top
-    level there, meeting the ceiling's pad); nothing below `shoulder`. (inset, lift)."""
-    start, top, inset = (float(cone.sizes[key]) for key in ("shoulder", "ceiling", "inset"))
-    height = np.asarray(y, dtype=np.float64)
-    turn = np.clip((height - start) / (top - start), 0.0, 1.0) * math.pi / 2
-    above = height > start
-    return (np.where(above, inset * (1 - np.cos(turn)), 0.0),
-            np.where(above, start + (top - start) * np.sin(turn) - height, 0.0))
-
-
-def course_seams(cone):
-    """Each course's seams round it (ROWS): (where its first seam stands, a share of a turn; its seams from there as
-    shares of a turn). About CUSHION_WIDE apart along the course's middle on the face, each cushion's width its own
-    (WIDE_SPREAD) and each course's seams set off from the next's at random (CUSHION_SEED)."""
-    face = cone.sizes["gap"] + cone.sizes["lining"]
-    seams = []
-    for course in range(len(ROWS) - 1):
-        draw = np.random.default_rng(CUSHION_SEED + course)
-        middle = (ROWS[course] + ROWS[course + 1]) / 2
-        around = 2 * math.pi * (float(cone.rho(middle, face)) - float(shoulder(cone, middle)[0]))
-        if cone.sizes["panels"]:  # a real cabin's panels: even widths, their joints lined up course over course
-            seams.append((cone.sizes["panel_from"] / 360.0 % 1.0, np.linspace(0.0, 1.0, int(cone.sizes["panels"]) + 1)))
-            continue
-        count = max(6, int(round(around / CUSHION_WIDE)))
-        widths = 1 + WIDE_SPREAD * (2 * draw.random(count) - 1)
-        seams.append((float(draw.random()), np.concatenate([[0.0], np.cumsum(widths) / widths.sum()])))
-    return seams
-
-
-def cushion_at(cone, theta, y):
-    """Which cushion of the lining holds each spot (theta, y) and where in it: (its course, its column, its middle's
-    angle, the share across it, the share up it). Courses ROWS high, each of its own cushions (course_seams)."""
-    theta, height = np.broadcast_arrays(np.asarray(theta, dtype=np.float64), np.asarray(y, dtype=np.float64))
-    edges = np.asarray(ROWS)
-    row = np.clip(np.searchsorted(edges, height, side="right") - 1, 0, len(edges) - 2)
-    low, high = edges[row], edges[row + 1]
-    upward = np.clip((height - low) / (high - low), 0.0, 1.0)
-    share = (theta % (2 * math.pi)) / (2 * math.pi)
-    column, middle, across = np.zeros(theta.shape, dtype=np.int64), np.zeros(theta.shape), np.zeros(theta.shape)
-    for course, (start, seams) in enumerate(course_seams(cone)):
-        here = row == course
-        local = (share[here] - start) % 1.0
-        index = np.clip(np.searchsorted(seams, local, side="right") - 1, 0, len(seams) - 2)
-        first, last = seams[index], seams[index + 1]
-        column[here] = index
-        across[here] = (local - first) / (last - first)
-        middle[here] = ((first + last) / 2 + start) % 1.0 * 2 * math.pi
-    return row, column, middle, across, upward
-
-
-def quilt(cone, theta, y):
-    """How far the lining's cushions stand out over the spots (theta, y): big stuffed pillows in courses
-    (cushion_at), each a superellipse dome (PILLOW) swelling steeply from zero along its edge (FULLNESS), so two
-    pillows meet in a deep crease and their corners pinch in, each a little fuller or flatter than the next; the
-    course on the floor a fat bolster. A panelled lining (CONE's `panels`) stands its wall panels' flat faces
-    `panel_puff` off instead, rolled off at their square edges, its `quilted` courses still pillows."""
-    row, column, _, across, upward = cushion_at(cone, theta, y)
-    seed = np.abs(np.sin(row * 12.9898 + column * 78.233) * 43758.5453) % 1.0
-    lean = np.abs(np.sin(row * 39.3468 + column * 11.135) * 24634.6345) % 1.0
-    middle_across = 0.5 + 0.08 * (lean - 0.5)  # each pillow's crown a little off its middle
-    side = np.where(across < middle_across, (middle_across - across) / middle_across,
-                    (across - middle_across) / (1 - middle_across))
-    reach = (side ** PILLOW + np.abs(2 * upward - 1) ** PILLOW) ** (1.0 / PILLOW)
-    swell = np.clip(1 - reach ** PILLOW, 0.0, 1.0) ** FULLNESS
-    puff = cone.sizes["puff"] * np.where(row == 0, 1.3, 1.0) * (0.85 + 0.3 * seed)
-    if not cone.sizes["panels"]:
-        return puff * swell
-    square = (np.abs(2 * across - 1) ** PANEL_EDGE + np.abs(2 * upward - 1) ** PANEL_EDGE) ** (1.0 / PANEL_EDGE)
-    panel = cone.sizes["panel_puff"] * np.clip(1 - square ** PANEL_EDGE, 0.0, 1.0) ** PANEL_ROLL
-    return np.where(np.isin(row, list(cone.sizes["quilted"])), puff * swell, panel)
-
-
 def cut_distance(cone, theta, y, cut):
     """About how many metres along the wall each spot (theta, y) lies from the cut-away's outline `cut` (in_cut's),
     outside it or in."""
@@ -1264,187 +1162,9 @@ def flat_spot(theta, y, wide, high, **sizes):
     return middle, cone.turn(angle), (right, up, inward)
 
 
-def lining_depth(cone, theta, y, back, fades, flats, cut=None):
-    """How far the lining's face stands off its back at each spot, (its skin, the bolster at the floor; the
-    cushions over it; how much the spot is eased flat), the cushions eased flat round each fade [theta, y, radius] and along the cut-away's outline `cut`, so its section is
-    a clean band of the padding) and how much each spot is eased flat (1 where eased, so no seam runs round a hole,
-    along the cut or under a plate). Each flat [theta, y, wide, high] is a mounting plate set into the padding
-    (mount): its skin lies on the plate's plane under it and a MOUNT_BORDER band round it, eases back onto the cone
-    over MOUNT_EASE, and the
-    cushions it cuts swell from a crease against its edge over MOUNT_ROLL, as they do from a seam (never pulled
-    down into a pocket round it)."""
-    sizes = cone.sizes
-    bump = quilt(cone, theta, y)
-    eased = np.zeros(theta.shape)
-    skin_face = back + cone.inward(theta) * sizes["lining"]
-    for fade_theta, fade_y, radius in fades:
-        distance = off_axis(cone, skin_face, fade_theta, fade_y)  # on the skin's face and across the hole's axis,
-        # as its flange is laid: a straight line from its middle, or a spot on the back, runs short of the flange's
-        # edge where the cone curves away from a wide hole (a hatch's sides), and a cushion swelled through it there
-        eased = 1 - (1 - eased) * smoothstep(radius, radius + FADE, distance)  # two fades meeting ease the
-        # padding between them flat together, never a pinched crumple
-    if cut:
-        eased = np.maximum(eased, 1 - smoothstep(CUT_FLAT, CUT_FLAT + FADE, cut_distance(cone, theta, y, cut)))
-    skin = sizes["lining"] + sizes["bolster"] * smoothstep(sizes["bolster_high"], 0.0, y) * (1 - eased)
-    bump = bump * (1 - eased)
-    flattened = np.zeros(theta.shape)
-    normals = cone.inward(theta)
-    for flat_theta, flat_y, wide, high in flats:
-        middle, _, (right, up, inward) = flat_spot(flat_theta, flat_y, wide, high, **sizes)
-        offset = back - cone.at(math.radians(flat_theta), flat_y, sizes["gap"])
-        near = np.abs(offset @ inward) < 0.3
-        outside = np.hypot(np.maximum(np.abs(offset @ right) - wide / 2 - MOUNT_BORDER, 0.0),
-                           np.maximum(np.abs(offset @ up) - high / 2 - MOUNT_BORDER, 0.0))
-        weight = (1 - smoothstep(0.0, MOUNT_EASE, outside)) * near
-        onto = ((middle - back) @ inward) / np.maximum(np.einsum("...i,i->...", normals, inward), 1e-6)
-        skin = skin * (1 - weight) + np.maximum(onto, skin) * weight
-        bump = bump * np.where(near, np.clip(outside / MOUNT_ROLL, 0.0, 1.0) ** FULLNESS, 1.0)
-        flattened = np.maximum(flattened, (1 - smoothstep(0.0, MOUNT_ROLL, outside)) * near)  # under the plate
-        # and where the cushions it cuts lie low against it: no crease's dark seam drawn across the flat there
-    return skin, bump, np.maximum(eased, flattened)
-
-
-def lining(cut=None, holes=(), fades=(), flats=(), which="main", sector=None, rise=None, cell=0.014, rows=0.012,
-           screws=None, **sizes):
-    """The cabin's quilted lining, one closed piece round the cone from the floor to the ceiling: its back a hair
-    off the hull, its face the cushions (lining_depth: stuffed vinyl pillows of their own widths in courses meeting
-    in deep creases, a bolster along the floor), curving over at the top into the ceiling (shoulder, the cushions
-    standing off the curve along its own normal; `rise` [from, to] keeps only that height of it), round holes left for the portholes and the hatch (`holes`, as hull), the quilting eased
-    flat round them (`fades`) and onto each mounting plate's plane (`flats`, flat_spot, the cut cushions swelling
-    from a crease against its edge),
-    the cut-away left out of its "main" body and filling its "plug", eased flat along it. Parts cushion (a pad's
-    face, and the edges where a wall or the cut-away ends, so two walls meet with no dark line), seam (the one row
-    of cells along each cushion's edge, the bottom of its crease), back; the face shaded by the whole grid's
-    normals (surface_normals), so neither a part's edge nor a wall's breaks the shading. `screws` ({pitch, off,
-    top, clear}, wall_screws) screws a panelled wall's panels down along their joints in its `sector`, part bolt, in
-    the wall's own piece (a row of screws of its own, a curved line, had its middle behind the wall's face)."""
-    cone = Cone(**sizes)
-    top = cone.sizes["ceiling"]
-    thetas, heights = ring_grid(rows, 0.0015, top, 2 * math.pi * float(cone.rho(0.0)), cell)
-    grid_theta, grid_y = np.meshgrid(thetas, heights)
-    back = cone.at(grid_theta, grid_y, cone.sizes["gap"])
-    normals = cone.inward(grid_theta)
-    skin, bump, eased = lining_depth(cone, grid_theta, grid_y, back, fades, flats, cut)
-    base = back + normals * skin[..., None]
-    inset, lift = shoulder(cone, grid_y)
-    base[..., 0] -= np.sin(grid_theta) * inset
-    base[..., 2] -= np.cos(grid_theta) * inset
-    base[..., 1] += lift
-    face_normals = surface_normals(base, normals)
-    front = base + face_normals * bump[..., None]
-    front[..., 1] = np.maximum(front[..., 1], back[..., 1].min())  # the bolster's foot stays on the floor
-    middle_theta = grid_theta[:-1] + math.pi / len(thetas)
-    middle_y = (grid_y[:-1] + grid_y[1:]) / 2
-    cut_cells = in_cut(middle_theta, middle_y, cut) if cut else np.zeros(middle_y.shape, dtype=bool)
-    near = near_hole(cone, back, holes) | near_hole(cone, front, holes)  # the face stands off along its own normal
-    _, _, cushion_middle, _, _ = cushion_at(cone, middle_theta, middle_y)  # a wall ends along the seams round its
-    keep = cells_kept(near, cut_cells, which, cushion_middle, sector)  # cushions, never across a cushion's face
-    if rise is not None:  # only the cells from rise[0] to rise[1] up the back: the shoulder a wall of its own, so a
-        # wall's middle stays by its padding, never out in the room (the check's rays start there)
-        keep &= (middle_y >= rise[0]) & (middle_y < rise[1])
-    rows_of, columns_of, _, _, _ = cushion_at(cone, grid_theta, grid_y)
-    cushion = rows_of * 10000 + columns_of
-    corners = [cushion[:-1], np.roll(cushion[:-1], -1, axis=1), cushion[1:], np.roll(cushion[1:], -1, axis=1)]
-    smoothed = (eased[:-1] + np.roll(eased[:-1], -1, axis=1) + eased[1:] + np.roll(eased[1:], -1, axis=1)) / 4
-    crossed = np.zeros(cushion[:-1].shape, dtype=bool)
-    for other in corners[1:]:
-        crossed |= other != corners[0]
-    eased_limit = 0.95 if cone.sizes["panels"] else 0.05
-    parts = np.where(crossed & (smoothed < eased_limit), "seam", "cushion")  # the crease along a cushion's edge,
-    # none where the quilting is eased even a little (no stray dark bits on the flat round a hole or along the cut);
-    # a panelled wall's joints run on to the fitting they meet, never stopping short in the open wall
-    found = grid_solid(front, back, keep, parts, "back", "cushion", face_normals,
-                       front_normals=surface_normals(front, face_normals))
-    if screws and which == "main" and sector is not None and (rise is None or rise[0] < screws.get("top", 1.76)):
-        found += wall_screws(cut, fades, flats, sector, **screws, **sizes)
-    return found
-
-
-def surface_normals(grid, toward):
-    """The unit normals of a ring grid's surface (rows x columns x 3, the columns round a ring), each turned to
-    the side `toward` (rows x columns x 3) points."""
-    along_rows = np.gradient(grid, axis=0)
-    round_ring = np.roll(grid, -1, axis=1) - np.roll(grid, 1, axis=1)
-    normals = np.cross(round_ring, along_rows)
-    normals *= np.sign(np.einsum("...i,...i->...", normals, toward))[..., None]
-    return normals / np.linalg.norm(normals, axis=-1, keepdims=True)
-
-
-def ceiling(lamps=(), rings=26, segments=144, thick=0.07, puff=0.03, **sizes):
-    """The ceiling's quilted pad: a round pad in the middle and a ring of eight round it, under the hull's top at the
-    lining's top (`ceiling`), its face down, reaching TUCK over the top of the lining's shoulder and its edge
-    sunk TUCK_DROP into it, so no slit shows between them; each lamp's spot [x, z, radius] left flat for the lamp."""
-    cone = Cone(**sizes)
-    low = cone.sizes["ceiling"]
-    outer = float(cone.rho(low, cone.sizes["gap"] + cone.sizes["lining"])) - cone.sizes["inset"] + TUCK
-    radii = np.linspace(outer / rings, outer, rings)
-    angles = np.arange(segments) * 2 * math.pi / segments
-    grid_radius, grid_angle = np.meshgrid(radii, angles, indexing="ij")
-    middle = 0.3
-    centre = np.clip(1 - (grid_radius / middle) ** 4, 0, 1) ** 0.5
-    across = np.clip((grid_radius - middle) / (outer - middle), 0, 1)
-    around = (grid_angle / (2 * math.pi) * 8 + 0.06) % 1.0
-    ring = (np.clip(1 - np.abs(2 * across - 1) ** 4, 0, 1) ** 0.55
-            * np.clip(1 - np.abs(2 * around - 1) ** 5, 0, 1) ** 0.55)
-    share = np.where(grid_radius < middle, centre, ring)
-    flat_x, flat_z = grid_radius * np.sin(grid_angle), grid_radius * np.cos(grid_angle)
-    for x, z, radius in lamps:
-        share = share * smoothstep(radius, radius + FADE, np.hypot(flat_x - x, flat_z - z))
-    under = np.stack([flat_x, low - puff * share - TUCK_DROP * smoothstep(outer - TUCK, outer, grid_radius),
-                      flat_z], axis=-1)
-    shrink = min(1.0, float(cone.rho(low + thick, cone.sizes["gap"])) / (outer + 0.002) - 0.004)
-    over = np.stack([flat_x * shrink, np.full_like(flat_x, low + thick), flat_z * shrink], axis=-1)
-    ways = np.broadcast_to(np.array([0.0, -1.0, 0.0]), under.shape)
-    parts = np.full((rings - 1, segments), "cushion")
-    return grid_solid(under, over, np.ones(parts.shape, dtype=bool), parts, "back", "seam", ways,
-                      pole=[np.array([0.0, low - puff, 0.0]), np.array([0.0, low + thick, 0.0])])
-
-
 def upright(pieces):
     """A piece turned about z (turned's axis) stood up, its axis along y."""
     return moved(pieces, about("x", -90))
-
-
-def floor(rim=None, bottom=-0.40, plates=8, **sizes):
-    """The cabin's round floor, a solid disc from the hull's foot (`bottom`, on the service module) to its top at
-    y = 0, out to the lining's back (or `rim`): a muted plate in two rings of `plates` deck plates, a faint groove
-    round the floor hatch in its middle and round the inner ring, and a thin seam strip between each two plates
-    (part floor_ring, a shade off the floor's own)."""
-    cone = Cone(**sizes)
-    edge = float(cone.rho(0.0, cone.sizes["gap"])) - 0.002 if rim is None else rim
-    found = turned("floor", [(0.0, bottom), (edge, bottom), (edge, 0.0), (0.95, 0.0)], segments=96)
-    found += turned("floor_ring", [(0.95, 0.0), (0.95, -0.002), (0.93, -0.002), (0.93, 0.0)], segments=96)
-    found += turned("floor", [(0.93, 0.0), (0.47, 0.0)], segments=96)
-    found += turned("floor_ring", [(0.47, 0.0), (0.47, -0.002), (0.45, -0.002), (0.45, 0.0)], segments=96)
-    found += turned("floor", [(0.45, 0.0), (0.0, 0.0)], segments=96)
-    found = upright(found)
-    for step in range(plates):
-        strip = box("floor_ring", (0.48, -0.001, -0.004), (edge - 0.03, 0.0008, 0.004), 0.0004)
-        found += moved(strip, about("y", (step + 0.5) * 360.0 / plates))
-    return found
-
-
-def skirt(bottom=-2.48, top=-0.40, foot=2.72, struts=24, **sizes):
-    """The service module under the capsule, a solid drum from the stack's top (`bottom`, `foot` across) up to the
-    hull's foot: a flare up to the drum, an open service bay round it holding three fluid pipes (the middle one
-    copper, part pipe_copper) behind `struts` upright struts, a rust band under the hull."""
-    cone = Cone(**sizes)
-    drum = float(cone.rho(top, -cone.sizes["hull"]))
-    found = turned("skirt", [(0.0, bottom), (foot, bottom), (drum, bottom + 0.88), (drum, top - 0.78)],
-                   segments=96)
-    found += turned("recess", [(drum, top - 0.78), (drum - 0.14, top - 0.75), (drum - 0.14, top - 0.24),
-                               (drum, top - 0.21)], segments=96)
-    found += turned("band", [(drum, top - 0.21), (drum, top), (0.0, top)], segments=96)
-    for height, part in ((top - 0.62, "pipe"), (top - 0.49, "pipe_copper"), (top - 0.36, "pipe")):
-        found += turned(part, [(drum - 0.085 + 0.03 * math.cos(math.radians(angle)),
-                                height + 0.03 * math.sin(math.radians(angle))) for angle in range(-90, 271, 30)],
-                        segments=96, smooth=True)
-    found = upright(found)
-    for step in range(struts):
-        angle = 2 * math.pi * (step + 0.5) / struts
-        spot = (drum - 0.03) * np.array([math.sin(angle), 0.0, math.cos(angle)])
-        found += tube("pipe", [spot + (0.0, top - 0.765, 0.0), spot + (0.0, top - 0.225, 0.0)], 0.016, 10)
-    return found
 
 
 def nose(base=2.15, high=0.55, **sizes):
@@ -1601,60 +1321,6 @@ def tread(at=(0.0, 0.8), radius=0.63, rise=0.215, start=0.0, end=0.3, **sizes):
     return placed(outline_slab("tread", arc, start, end), cone.at(angle, at[1]), right, up, axis)
 
 
-def hatch_leaf(radius=0.6, thick=0.05, bolts=16, **_):
-    """The round hatch's door: a dished disc `radius` across, a raised rim on its inside face, bolts round it and a
-    handwheel on a gearbox drum in its middle, eight ribs from the drum out to the rim, and between them eight latch
-    dogs at the rim each on a link rod from the drum (a real capsule hatch's locking gear: round 4, the judge's "a
-    flat dark disc with radial ribs, with no latch dogs, locking mechanism or crank housing"; the lit ring inside the
-    rim gone, it read as a glowing outline) (its inside toward +z, as built); on its outside a hinge arm on two straps
-    out to the hinge's knuckle past its edge (part hinge)."""
-    found = turned("leaf", [(0.0, -thick / 2), (radius, -thick / 2), (radius, thick / 2), (radius - 0.06, thick / 2),
-                            (radius - 0.09, thick / 2 + 0.012), (0.0, thick / 2 + 0.02)], segments=96)
-    found += turned("rim", [(radius - 0.059, thick / 2 + 0.0005), (radius - 0.005, thick / 2 + 0.0005),
-                            (radius - 0.005, thick / 2 + 0.012), (radius - 0.025, thick / 2 + 0.02),
-                            (radius - 0.059, thick / 2 + 0.02), (radius - 0.059, thick / 2 + 0.0005)], segments=96)
-    for step in range(bolts):
-        angle = 2 * math.pi * (step + 0.5) / bolts
-        found += moved(turned("bolt", [(0.0, 0.0), (0.009, 0.0), (0.009, 0.005), (0.005, 0.008), (0.0, 0.008)],
-                              segments=6), offset=((radius - 0.033) * math.cos(angle),
-                                                   (radius - 0.033) * math.sin(angle), thick / 2 + 0.0205))
-    drum = thick / 2 + 0.052  # the gearbox drum's face: the handwheel's stem stands on it
-    found += turned("hinge", [(0.0, thick / 2 + 0.01), (0.125, thick / 2 + 0.01), (0.125, drum - 0.008),
-                              (0.115, drum), (0.0, drum)], segments=48)
-    for step in range(6):  # the drum's cover screws
-        angle = 2 * math.pi * step / 6
-        found += moved(turned("bolt", [(0.0, 0.0), (0.006, 0.0), (0.006, 0.003), (0.0035, 0.0055), (0.0, 0.0055)],
-                              segments=6), offset=(0.097 * math.cos(angle), 0.097 * math.sin(angle), drum - 0.0005))
-    found += moved(wheel(size=0.32, part="metal"), offset=(0.0, 0.0, drum - 0.0005))
-    for step in range(8):  # the inside face's stiffening ribs, from the drum out to the rim (a real hatch's
-        # structure: a plain dished disc read as unfinished)
-        rib = box("leaf", (0.12, -0.009, thick / 2 + 0.006), (radius - 0.1, 0.009, thick / 2 + 0.034), 0.003)
-        found += moved(rib, about("z", 22.5 + step * 45))
-    for step in range(8):  # the latch dogs between the ribs, each a lug on a pivot pin at the rim, a link rod from
-        # the drum to it
-        turn = about("z", step * 45)
-        dog = box("metal", (radius - 0.125, -0.022, thick / 2 + 0.001), (radius - 0.064, 0.022, thick / 2 + 0.036),
-                  0.004)
-        pin = [(0.0, thick / 2 + 0.035), (0.011, thick / 2 + 0.035), (0.011, thick / 2 + 0.042),
-               (0.008, thick / 2 + 0.045), (0.0, thick / 2 + 0.045)]
-        dog += moved(turned("bolt", pin, segments=12), offset=(radius - 0.095, 0.0, 0.0))
-        dog += tube("metal", [(0.115, 0.0, thick / 2 + 0.032), (radius - 0.12, 0.0, thick / 2 + 0.032)], 0.0065, 12)
-        found += moved(dog, turn)
-    for step in range(bolts):  # its outside's bolts
-        angle = 2 * math.pi * (step + 0.5) / bolts
-        found += moved(turned("bolt", [(0.0, 0.0), (0.009, 0.0), (0.009, 0.005), (0.005, 0.008), (0.0, 0.008)],
-                              segments=6), about("x", 180), ((radius - 0.033) * math.cos(angle),
-                                                             (radius - 0.033) * math.sin(angle), -thick / 2 - 0.0005))
-    found += turned("rim", [(0.0, -thick / 2 - 0.012), (0.08, -thick / 2 - 0.012), (0.08, -thick / 2 - 0.0005),
-                            (0.0, -thick / 2 - 0.0005)], segments=32)
-    arm = -thick / 2 - 0.03  # the hinge arm across its outside, to the knuckle past its edge
-    found += tube("hinge", [(0.05, 0.0, arm), (radius + 0.06, 0.0, arm)], 0.017, 12)
-    for y in (-0.045, 0.045):
-        found += box("hinge", (0.1, y - 0.02, arm - 0.006), (radius - 0.06, y + 0.02, -thick / 2 + 0.002), 0.003)
-    found += tube("hinge", [(radius + 0.06, -0.1, arm), (radius + 0.06, 0.1, arm)], 0.026, 16)
-    return found
-
-
 def gantry(long=1.6, wide=1.3, rail=1.05, deep=0.7, start=0.3, side=-1, **_):
     """The railed walkway outside the hatch, built along +x from the hull (x = 0) with its deck's top at y = 0: a
     grating deck on edge beams, one railing run of posts and rails from `start` along the `side` (+1 or -1 along z)
@@ -1764,84 +1430,6 @@ def switch_box(wide=0.28, deep=0.24, front_high=0.56, back_high=0.66, items=(), 
     return console(wide, deep, front_high, back_high, items, grille=0.0)
 
 
-SEAT_SCALE = 0.8  # the pilot's seat drawn to fit a 2.6 m cabin: 0.42 m across its shell, its headrest 0.98 m up
-
-
-def pad(part, wide, high, thick, puff, at=(0.0, 0.0, 0.0), tilt=0.0, turn=0.0, lying=False):
-    """One padded leather cushion `wide` x `high`, `thick` deep, its face (+z) swollen `puff`: its back's middle at
-    `at`, tilted `tilt` degrees about x and turned `turn` about y (a wing angled in); `lying` lays it face up (a seat
-    pan)."""
-    found = rounded_box(part, (-wide / 2, -high / 2, 0.0), (wide / 2, high / 2, thick), min(0.03, thick / 2 - 0.002),
-                        puff, steps=4, inside=8)
-    rotation = np.asarray(about("y", turn)) @ np.asarray(about("x", tilt - (90.0 if lying else 0.0)))
-    return moved(found, rotation, at)
-
-
-def seat(scale=SEAT_SCALE, **_):
-    """A padded bucket seat on a metal frame (its front toward +z), `scale` of 0.5 m across: a puffy seat pan
-    between raised bolsters, a back of three pleated rolls between wings angled in, a headrest with its own small
-    wings, all in a grey shell whose sides wrap them; padded armrests on posts and a tubular pedestal on two floor
-    rails."""
-    found = pad("upholstery", 0.30, 0.40, 0.06, 0.03, (0.0, 0.42, 0.02), lying=True)
-    for side in (-1, 1):
-        found += pad("upholstery", 0.07, 0.40, 0.09, 0.012, (side * 0.19, 0.42, 0.02), lying=True)
-    back = []
-    for number, middle in enumerate((0.10, 0.27, 0.44)):
-        back += pad("upholstery", 0.30, 0.165, 0.06, 0.03, (0.0, middle, 0.0))
-    for side in (-1, 1):
-        back += pad("upholstery", 0.075, 0.52, 0.07, 0.02, (side * 0.185, 0.27, 0.005), turn=side * -22.0)
-    back += pad("upholstery", 0.22, 0.15, 0.06, 0.03, (0.0, 0.69, 0.0))
-    for side in (-1, 1):
-        back += pad("upholstery", 0.05, 0.15, 0.06, 0.015, (side * 0.13, 0.69, 0.005), turn=side * -28.0)
-    back += moved(rounded_box("shell", (-0.25, 0.003, -0.02), (0.25, 0.065, 0.6), 0.03, narrow=0.78),
-                  about("x", -90))  # its back shell tapering to the shoulders
-    for side in (-1, 1):
-        back += rounded_box("shell", (min(side * 0.225, side * 0.26), -0.02, -0.055),
-                            (max(side * 0.225, side * 0.26), 0.46, 0.13), 0.015)
-    back += moved(rounded_box("shell", (-0.16, 0.003, 0.58), (0.16, 0.055, 0.79), 0.03, narrow=0.8), about("x", -90))
-    found += moved(back, about("x", -12), (0.0, 0.46, -0.21))
-    found += rounded_box("shell", (-0.25, 0.35, -0.22), (0.25, 0.415, 0.25), 0.025)
-    for side in (-1, 1):
-        found += rounded_box("shell", (min(side * 0.225, side * 0.26), 0.36, -0.21),
-                             (max(side * 0.225, side * 0.26), 0.52, 0.24), 0.015)
-        found += rounded_box("upholstery", (side * 0.30 - 0.03, 0.63, -0.14), (side * 0.30 + 0.03, 0.685, 0.18),
-                             0.022, 0.006)
-        for z in (-0.12, 0.11):
-            found += tube("frame", [(side * 0.30, 0.415, z), (side * 0.30, 0.632, z)], 0.011, 10)
-        for z in (-0.16, 0.16):
-            found += tube("frame", [(side * 0.14, 0.035, z), (side * 0.14, 0.345, z)], 0.018, 12)
-        found += tube("frame", [(side * 0.14, 0.19, -0.16), (side * 0.14, 0.19, 0.16)], 0.013, 10)
-        found += box("frame", (side * 0.17 - 0.025, 0.0, -0.26), (side * 0.17 + 0.025, 0.035, 0.26), 0.006)
-    found += tube("frame", [(-0.14, 0.19, 0.0), (0.14, 0.19, 0.0)], 0.013, 10)
-    found += tube("frame", [(-0.14, 0.05, -0.16), (0.14, 0.05, 0.16)], 0.012, 10)
-    return moved(found, np.eye(3) * scale)
-
-
-def throttle(levers=2, **_):
-    """The throttle quadrant: a box with a slotted top and `levers` short levers thrown forward, stubby black
-    grips."""
-    found = rounded_box("body", (-0.06, 0.0, -0.11), (0.06, 0.07, 0.11), 0.012)
-    found += box("dark", (-0.05, 0.068, -0.09), (0.05, 0.074, 0.09), 0.002)
-    for number in range(levers):
-        x = -0.022 + number * 0.044
-        stem = tube("lever", [(0.0, 0.0, 0.0), (0.0, 0.085, 0.0)], 0.007, 10)
-        stem += moved(rounded_box("knob", (-0.016, 0.0, -0.02), (0.016, 0.042, 0.02), 0.013), offset=(0.0, 0.08, 0.0))
-        found += moved(stem, about("x", -14 - 10 * number), (x, 0.06, 0.0))
-    return found
-
-
-def stick(**_):
-    """The control stick: a rubber boot on a bright collar, a shaft and a black grip with a red button on top."""
-    found = turned("metal", [(0.0, 0.0), (0.05, 0.0), (0.05, 0.012), (0.04, 0.016), (0.0, 0.016)], segments=24)
-    found += turned("boot", [(0.0, 0.015), (0.04, 0.015), (0.044, 0.024), (0.032, 0.034), (0.036, 0.044), (0.024, 0.056),
-                             (0.027, 0.066), (0.012, 0.08), (0.0, 0.08)], segments=24, smooth=True)
-    found += turned("metal", [(0.0, 0.075), (0.009, 0.075), (0.009, 0.2), (0.0, 0.2)], segments=16)
-    found += turned("knob", [(0.0, 0.18), (0.017, 0.18), (0.021, 0.22), (0.022, 0.27), (0.018, 0.3), (0.0, 0.305)],
-                    segments=24, smooth=True)
-    found += moved(button("red", 0.014), offset=(0.0, 0.0, 0.3))
-    return moved(found, [[1, 0, 0], [0, 0, 1], [0, -1, 0]])
-
-
 def lamp_fixture(size=0.2, **_):
     """A round cabin lamp `size` across (facing +z): a gunmetal mounting flange screwed down at four points, a stepped
     housing, a bright bezel ring round a frosted lens glowing white set down inside it, and a wire guard of three bars
@@ -1908,65 +1496,6 @@ def cables(around=(300.0, 380.0), y=1.74, count=3, pitch=0.026, stand=0.03, clam
         right, up, inward = cone.frame(theta)
         strap = box("clamp", (-0.008, -reach, -stand - 0.004), (0.008, reach, 0.011), 0.002)
         found += moved(strap, np.column_stack([right, up, inward]), cone.at(theta, y, face))
-    return found
-
-
-def joint_spots(cone, pitch, off, top):
-    """Where a panelled lining's screws stand (theta radians, y): along both sides of every joint, `off` metres off
-    it and about `pitch` metres apart, the upright joints from the floor's course to `top`, the level ones between
-    the courses under it; none where two joints cross."""
-    face = cone.sizes["gap"] + cone.sizes["lining"]
-    joints = [math.radians(cone.sizes["panel_from"] + 360.0 * step / cone.sizes["panels"])
-              for step in range(int(cone.sizes["panels"]))]
-    levels = [row for row in ROWS[1:] if row < top]
-    spots = []
-    for joint in joints:
-        for y in np.arange(0.06, top, pitch):
-            if min(abs(y - level) for level in levels) > 2 * off:
-                rho = float(cone.rho(y, face))
-                spots += [(joint + side * off / rho, float(y)) for side in (-1, 1)]
-    for level in levels:
-        rho = float(cone.rho(level, face))
-        count = int(2 * math.pi * rho / pitch)
-        for theta in np.arange(count) * 2 * math.pi / count:
-            if min(abs(wrapped(theta - joint)) for joint in joints) * rho > 2 * off:
-                spots += [(float(theta), level + side * off) for side in (-1, 1)]
-    return spots
-
-
-def wall_screws(cut=None, holes=(), flats=(), sector=(0.0, 360.0), pitch=0.11, off=0.02, top=1.76, clear=0.05,
-                **sizes):
-    """The screws holding a panelled lining's wall panels (CONE's `panels`) to the frame, in the capsule's frame:
-    a domed head along both sides of each joint (joint_spots) on the panel's face, laid along its normal, in the
-    walls of `sector` [from, to] degrees only; none in the cut-away, nor within `clear` metres of a hole's flange
-    (`holes` [theta, y, radius] as the lining's fades) or of a mounting plate (`flats`, as the lining's): a real
-    cabin's bolted panels, never a smooth padded wall."""
-    cone = Cone(**sizes)
-    face = cone.sizes["gap"] + cone.sizes["lining"]
-    head = [(0.0, 0.0), (0.0042, 0.0), (0.0042, 0.0011), (0.0032, 0.0022), (0.0016, 0.0027), (0.0, 0.0028)]
-    low, high = (math.radians(value) for value in sector)
-    found = []
-    for theta, y in joint_spots(cone, pitch, off, top):
-        if (theta - low) % (2 * math.pi) >= (high - low) % (2 * math.pi) or (cut and in_cut(theta, y, cut)):
-            continue
-        if cut and cut_distance(cone, theta, y, cut) < clear:
-            continue
-        back = cone.at(theta, y, cone.sizes["gap"])
-        skin = cone.at(theta, y, face)
-        if any(off_axis(cone, skin[None], hole_theta, hole_y)[0] < radius + clear for hole_theta, hole_y, radius in holes):
-            continue
-        blocked = False
-        for flat_theta, flat_y, wide, high_flat in flats:
-            _, _, (right, up, inward) = flat_spot(flat_theta, flat_y, wide, high_flat, **sizes)
-            offset = back - cone.at(math.radians(flat_theta), flat_y, cone.sizes["gap"])
-            reach = MOUNT_BORDER + MOUNT_EASE + clear
-            blocked |= bool(abs(offset @ right) < wide / 2 + reach and abs(offset @ up) < high_flat / 2 + reach)
-        if blocked:
-            continue
-        right, up, inward = cone.frame(theta)
-        stand = float(quilt(cone, np.array([theta]), np.array([y]))[0])
-        found += moved(turned("bolt", head, segments=8), np.column_stack([right, up, inward]),
-                       cone.at(theta, y, face + stand - 0.0004))
     return found
 
 
@@ -2051,9 +1580,8 @@ def ribs(cut=None, holes=(), flats=(), sector=(0.0, 360.0), bottom=0.06, top=1.7
     return found
 
 
-KINDS = {"hull": hull, "lining": lining, "ceiling": ceiling, "floor": floor, "skirt": skirt, "nose": nose, "lip": lip,
-         "through_wall": through_wall, "tread": tread, "hatch_leaf": hatch_leaf, "gantry": gantry, "panel": panel, "console": console,
-         "switch_box": switch_box, "mount": mount, "seat": seat, "throttle": throttle, "stick": stick, "lamp_fixture": lamp_fixture,
+KINDS = {"hull": hull, "nose": nose, "lip": lip, "through_wall": through_wall, "tread": tread, "gantry": gantry,
+         "panel": panel, "console": console, "switch_box": switch_box, "mount": mount, "lamp_fixture": lamp_fixture,
          "handrail": handrail, "cables": cables, "ribs": ribs, **ITEMS}
 
 

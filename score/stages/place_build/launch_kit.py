@@ -1,30 +1,15 @@
-"""The launch kit (the pad, 2099 judge 2026-11-23: "the wrong ship and looks messy", "a plain grey rectangular slab
-box", "the diagonal bracing is drawn as stair-stepped block zigzags"): a launch site's big pieces built in code at
-their real size, every piece one mesh `geo` of named parts for the place's palette (cockpit_kit.written), so the
-ship, its launch mount and the tower's bracing are clean turned and straight solids, never a picture-made lump or a
-stack of boxes.
+"""The launch kit (the pad): a launch site's big pieces built in code at their real size, every piece one mesh `geo`
+of named parts for the place's palette (cockpit_kit.written), so the launch mount, the tower's stair and the ground
+round it are clean turned and straight solids, never a picture-made lump or a stack of boxes.
 
     write(path, kind, sizes)    the piece of `kind` (KINDS) with its `sizes` written as a USD file at `path`; its parts
 
 Every piece is built standing up (y up, its foot on y = 0, centred on x = z = 0 unless said) and written as built.
 
-- `ship`: a slim single-stage steel ship (a stainless hull of welded rings, each ring's seam a raised band, or one
-  seamless barrel with `ring` 0), an ogive nose with its black heat-shield tip and the black band under it, two
-  forward flaps (canards, `fore` metres out) on the nose and two aft flaps (`aft` out, `aft_chord` along the hull) at
-  its foot, a skirt and its engine bells; parts hull, seam (only with seams), tiles, flap, engine.
-- `ship_trim`: a ship's paint scheme and panel work laid over it at its own pose: weld seam rings and, in each ring
-  course, a few vertical weld lines turned round from the course below's (never one grid of full-length lines), the
-  raceway's long fairing, marking bands and a marking panel; parts seam, raceway, marking.
 - `launch_ring`: the round launch mount: a ring on upright square columns over a round plinth and flame diverter, its clamps, hoses down to the
   deck and orange-lit hardware boxes round its rim; parts ring, leg, plinth, clamp, hose, glow.
-- `lattice`: a square tower's straight X-bracing, bay over bay on its four faces between its corner posts, with a
-  girder at each bay; parts brace, girder.
 - `railing`: a square platform's railing round its edge (posts, top and middle rails); part rail.
 - `flood_head`: a floodlight's head, a frame of `columns` x `rows` round lamps facing +z; parts frame, lamp.
-- `ferris_wheel`: a big wheel on its A-frame legs: twin rims, spokes, gondolas; parts rim, spoke, cabin, leg.
-- `skyscraper`: a far city's glass tower set back in tiers, its windows lit here and there, mullion fins, a neon band
-  round each tier's top and a spire; parts glass, fin, window, neon, spire.
-- `mound`: a smooth hill behind a far city; part hill.
 - `water`: a harbour's water, one slab `wide` x `deep` and `depth` deep, its top at y = 0, shaded flat (its top's
   normals straight up: the pad's harbour laid as blocks drew smooth, each chamfered corner's lean spread over strips
   kilometres long, and the near water mirrored the city in a patch cut off by a ruler-straight edge); part water.
@@ -35,8 +20,6 @@ Every piece is built standing up (y up, its foot on y = 0, centred on x = z = 0 
   under the water; each `site` [x, z, radius, height] levelled at its height and eased into the land round it (a
   launch site's deck); parts land and shore (the shore band and the sea bed: a sand or rock look). Lay `water` over it
   for the sea itself.
-- `ferry`: a harbour ferry on the water (its waterline at y = 0): a hull with a pointed bow, a two-deck cabin with
-  its window bands lit, and its wake spreading behind it on the water; parts hull, cabin, window, wake.
 - `door_wall`: a flat wall `wide` (x, centred) by `high` (y, its foot on 0) and `thick` (z, centred) holding a
   doorway of a door's own outline (`rows`: [up, left, right] from its sill up, across from the doorway's middle, which
   stands on the wall's x = 0, as a join reads a leaf's middle): the access arm's end
@@ -64,139 +47,11 @@ from score.stages.place_build.cockpit_kit import about, box, moved, outline_slab
 
 UP = about("x", -90)
 STAIR_RISE = 0.19  # the highest riser a switchback's flight takes (an industrial stair's, about 7.5 in)
-BAND_STEP = 0.25  # metres between the rings of a ship's hatch band, round its hatch's rows
-NOSE_POWER = 2.4  # the nose's fullness: its radius falls as (1 - share^power)^0.5, a blunt ogive  # a turned piece's axis (z) stood up along y
 
 
 def stood(pieces, offset=(0.0, 0.0, 0.0)):
     """Turned pieces (axis z) stood up along y and moved by `offset`."""
     return moved(pieces, UP, offset)
-
-
-def nose_profile(radius, foot, length, steps=24):
-    """The (radius, height) points of an ogive nose of `length` over a body of `radius` from height `foot`, rounded
-    at its tip (no point below a tenth of the radius before the pole)."""
-    found = []
-    for step in range(steps + 1):
-        share = step / steps
-        found.append((radius * max((1.0 - share ** NOSE_POWER) ** 0.5, 0.0), foot + length * share))
-    found[-1] = (0.0, foot + length)
-    return found
-
-
-def nose_radius(radius, length, up):
-    """The nose's radius `up` metres over its shoulder (nose_profile's curve)."""
-    share = min(max(up / length, 0.0), 1.0)
-    return radius * max((1.0 - share ** NOSE_POWER) ** 0.5, 0.0)
-
-
-def flap(part, root, tip, span, thick):
-    """A flap's plate in the (out, up) plane: its root chord `root` (low, high) along the hull, its tip chord `tip`
-    (low, high) `span` metres out; `thick` through z."""
-    outline = [(0.0, root[0]), (span, tip[0]), (span, tip[1]), (0.0, root[1])]
-    return outline_slab(part, outline, -thick / 2, thick / 2)
-
-
-def ship(radius=3.74, high=54.0, nose=13.5, ring=2.0, segments=96, engines=6, fore=2.2, aft=3.0, aft_chord=10.4,
-         hatch=None):
-    """The ship standing on its aft skirt's foot (y = 0), its engine bells inside the skirt, its body `radius`, its tip
-    at `high`; a weld seam every `ring` metres up the barrel (none with `ring` 0: one seamless steel barrel); its
-    forward flaps `fore` metres out on the x axis, its aft flaps `aft` out and `aft_chord` along the hull likewise.
-    With `hatch` ({around, sill, rows, low, high, thick}: hatch_band's) its skin from `low` to `high` is a band
-    `thick` deep round a hollow holding the crew capsule, opened at the hatch the access arm meets (2099 #161: the
-    pad's walkway door led into the steel), the hull under it and the nose over it closed solids HATCH_GAP apart."""
-    bells = 1.4
-    foot = bells  # the skirt's foot
-    shoulder = high - nose
-    tip_from = shoulder + nose * 0.8
-    profile = nose_profile(radius, shoulder, nose)
-    steel = [point for point in profile if point[1] <= tip_from]
-    black = [point for point in profile if point[1] >= steel[-1][1]]
-    if hatch:
-        found = hatched(radius, nose, foot, shoulder, steel, segments, **hatch)
-    else:
-        hull = [(0.0, foot), (radius * 0.92, foot), (radius, foot + 0.8)] + steel + [(0.0, steel[-1][1])]
-        found = stood(turned("hull", hull, segments=segments, smooth=False))
-    tucked = (black[0][0] * 0.97, black[0][1] - 0.1)  # the tip's foot inside the steel, so no face is shared
-    found += stood(turned("tiles", [(0.0, tucked[1]), tucked] + black, segments=segments, smooth=True))
-    band = 0.9
-    found += stood(turned("tiles", [(radius - 0.05, shoulder - band), (radius + 0.03, shoulder - band),
-                                    (radius + 0.03, shoulder), (radius - 0.05, shoulder), (radius - 0.05, shoulder - band)],
-                          segments=segments))
-    height = foot + 0.8 + ring
-    while ring > 0 and height < shoulder - band - 0.3:
-        found += stood(turned("seam", [(radius - 0.05, height - 0.04), (radius + 0.02, height - 0.04),
-                                       (radius + 0.02, height + 0.04), (radius - 0.05, height + 0.04),
-                                       (radius - 0.05, height - 0.04)], segments=segments))
-        height += ring
-    for side in (1.0, -1.0):
-        turn = about("y", 0 if side > 0 else 180)
-        forward = flap("flap", (shoulder + 0.4, shoulder + 5.0), (shoulder + 1.6, shoulder + 4.2), fore, 0.22)
-        found += moved(moved(forward, None, (nose_radius(radius, nose, 4.6) - 0.15, 0.0, 0.0)), turn)
-        aft_flap = flap("flap", (foot + 0.6, foot + 0.6 + aft_chord), (foot + 0.6, foot + 0.6 + aft_chord * 0.52),
-                        aft, 0.3)
-        found += moved(moved(aft_flap, None, (radius - 0.15, 0.0, 0.0)), turn)
-    for number in range(engines):
-        angle = 2 * math.pi * (number + 0.5) / engines
-        at = (radius * 0.48 * math.cos(angle), 0.0, radius * 0.48 * math.sin(angle))
-        bell = [(0.0, 0.08), (0.9, 0.08), (0.55, bells * 0.75), (0.4, bells + 0.05), (0.0, bells + 0.05)]
-        found += stood(turned("engine", bell, segments=32), at)
-    skirt = radius * 0.92 - 0.02  # the aft skirt round the bells, its foot what the ship stands on
-    found += stood(turned("hull", [(skirt - 0.4, 0.0), (skirt, 0.0), (skirt, foot + 0.05), (skirt - 0.4, foot + 0.05),
-                                   (skirt - 0.4, 0.0)], segments=segments))
-    return moved(found, None, (0.0, 0.0, 0.0))
-
-
-TRIM_SINK = 0.03  # metres a trim reaches in under the hull's face, so it shares no face with the hull
-TRIM_CLEAR = 14.0  # degrees either side of a flap's line (x) and the raceway kept free of stringers
-
-
-def ring_band(part, radius, low, high, proud, segments):
-    """A closed ring standing `proud` metres out of a barrel of `radius` from `low` to `high` (sunk TRIM_SINK in)."""
-    inside, outside = radius - TRIM_SINK, radius + proud
-    return stood(turned(part, [(inside, low), (outside, low), (outside, high), (inside, high), (inside, low)],
-                        segments=segments))
-
-
-def on_hull(part, radius, angle, wide, low, high, proud):
-    """A straight closed strip `wide` across, standing `proud` out of a barrel of `radius` at `angle` degrees round
-    from +x towards +z, from `low` to `high` (sunk TRIM_SINK in; a strip this narrow lies on the curve)."""
-    strip = box(part, (radius - TRIM_SINK, low, -wide / 2), (radius + proud, high, wide / 2), 0.004)
-    return moved(strip, about("y", -angle))
-
-
-def ship_trim(radius=4.5, foot=1.4, shoulder=35.5, ring=2.4, stringers=3, raceway=90.0, segments=96,
-              bands=(4.2, 31.0), patch=(120.0, 20.0, 2.6, 1.6)):
-    """A ship's paint scheme and panel work (2099 #161, the owner on the pad's plain white ship: "yuck", then on its
-    panel lines run full length: they read as a grid), laid over a `ship` of the same `radius`, `foot` and `shoulder`
-    (its nose's foot) at the ship's own pose: a weld seam ring every `ring` metres up the barrel and, as a steel ship's
-    rings are each rolled from a few sheets, `stringers` vertical weld lines in each ring course between two seams, every
-    other course's turned half their spacing round (laid as bricks are), so no line runs on into the next course (part seam, never
-    on a flap's line, x, or the raceway); the raceway's long fairing at `raceway` degrees round from +x towards +z (part
-    raceway), a marking band round the barrel at each height of `bands` and a marking panel (`patch`: degrees round,
-    its middle's height, its height, its width) (part marking). Each is a closed solid sunk TRIM_SINK under the hull's
-    face. With `ring` 0 the lines run the barrel's whole straight run."""
-    found = []
-    barrel_low, barrel_high = foot + 0.9, shoulder - 1.2  # the barrel's straight run (its flare and the black band off)
-    heights = []
-    height = foot + 0.8 + ring
-    while ring > 0 and height < barrel_high:
-        found += ring_band("seam", radius, height - 0.035, height + 0.035, 0.014, segments)
-        heights.append(height)
-        height += ring
-    courses = list(zip([barrel_low] + heights, heights + [barrel_high]))
-    for course, (low, high) in enumerate(courses):
-        for number in range(stringers):
-            angle = 360.0 * (number + 0.5 + 0.5 * (course % 2)) / stringers
-            if min(abs((angle - away + 180.0) % 360.0 - 180.0) for away in (0.0, 180.0, raceway)) < TRIM_CLEAR:
-                continue
-            found += on_hull("seam", radius, angle, 0.05, low + 0.035, high - 0.035, 0.01)
-    found += on_hull("raceway", radius, raceway, 0.42, foot + 2.0, shoulder - 1.6, 0.22)
-    for middle in bands:
-        found += ring_band("marking", radius, middle - 0.3, middle + 0.3, 0.02, segments)
-    around, middle, high, wide = patch
-    found += on_hull("marking", radius, around, wide, middle - high / 2, middle + high / 2, 0.025)
-    return found
 
 
 def launch_ring(outer=6.2, inner=3.4, top=6.0, thick=1.3, legs=6, clamps=12, hoses=3, column=1.3):
@@ -245,34 +100,6 @@ def launch_ring(outer=6.2, inner=3.4, top=6.0, thick=1.3, legs=6, clamps=12, hos
     return found
 
 
-def lattice(wide=10.6, deep=10.6, high=41.8, foot=0.0, bay=3.5, panels=3, bar=0.12, inset=0.2):
-    """A square tower's bracing: each of its four faces (`wide` along x, `deep` along z, centred on x = z = 0) split
-    into `panels` panels across, its bars in the face's plane `inset` in from the tower's outside, one straight X per
-    panel and bay of about `bay` metres from `foot` to `high`, and a girder at every bay line."""
-    count = max(1, round((high - foot) / bay))
-    step = (high - foot) / count
-    half_x, half_z = wide / 2 - inset, deep / 2 - inset
-    faces = [((-half_x, half_z), (half_x, half_z)), ((half_x, half_z), (half_x, -half_z)),
-             ((half_x, -half_z), (-half_x, -half_z)), ((-half_x, -half_z), (-half_x, half_z))]
-    lift = np.array([0.0, 1.0, 0.0])
-    found = []
-    for start, end in faces:
-        start, end = np.array([start[0], 0.0, start[1]]), np.array([end[0], 0.0, end[1]])
-        for panel in range(panels):
-            left = start + (end - start) * panel / panels
-            right = start + (end - start) * (panel + 1) / panels
-            for number in range(count):
-                low, top = foot + number * step, foot + (number + 1) * step
-                found += tube("brace", [left + lift * low, right + lift * top], bar, 8)
-                found += tube("brace", [right + lift * low, left + lift * top], bar, 8)
-        for number in range(count + 1):
-            height = max(foot + number * step, foot + bar * 1.5)
-            low_corner = np.minimum(start, end) + lift * height - bar * 1.4
-            high_corner = np.maximum(start, end) + lift * height + bar * 1.4
-            found += box("girder", low_corner, high_corner, 0.02)  # flat-topped, so a lamp stands on it
-    return found
-
-
 def railing(wide=10.6, deep=10.6, high=1.1, spacing=1.5, bar=0.035):
     """A railing round a `wide` x `deep` platform's edge (centred on x = z = 0, standing on y = 0): posts every
     `spacing` metres or less, a top rail at `high` and a middle rail."""
@@ -306,150 +133,6 @@ def flood_head(columns=3, rows=3, lamp=0.6, gap=0.12):
             found += moved(turned("lamp", [(0.0, 0.1), (lamp / 2 - 0.02, 0.1), (lamp / 2 - 0.05, 0.16),
                                            (0.0, 0.17)], segments=24, smooth=True), None, (x, y, 0.0))
     return found
-
-
-def ferris_wheel(radius=30.0, cabins=24, spokes=24, width=4.0, rim=0.35):
-    """A big wheel facing ±z: twin rims `width` apart, `spokes` spokes to its hub, `cabins` gondolas hanging from
-    its rim, on A-frame legs to y = 0 (the hub at `radius` + 4 m)."""
-    hub = radius + 4.0
-    found = []
-    for side in (-width / 2, width / 2):
-        circle = [(radius * math.cos(angle), hub + radius * math.sin(angle), side)
-                  for angle in np.linspace(0, 2 * math.pi, 97)]
-        found += tube("rim", circle, rim, 10)
-        for number in range(spokes):
-            angle = 2 * math.pi * number / spokes
-            found += tube("spoke", [(0.0, hub, side), (radius * math.cos(angle), hub + radius * math.sin(angle), side)],
-                          rim * 0.35, 6)
-        for lean in (-1, 1):
-            found += tube("leg", [(lean * radius * 0.45, 0.0, side * 1.8), (0.0, hub, side * 1.1)], rim * 1.6, 10)
-    found += tube("leg", [(0.0, hub, -width / 2 - 1.0), (0.0, hub, width / 2 + 1.0)], 1.0, 16)
-    for number in range(cabins):
-        angle = 2 * math.pi * (number + 0.5) / cabins
-        x, y = radius * math.cos(angle), hub + radius * math.sin(angle)
-        found += box("cabin", (x - 1.1, y - 2.6, -1.1), (x + 1.1, y - 0.6, 1.1), 0.15)
-    return found
-
-
-def skyscraper(wide=40.0, deep=40.0, high=300.0, tiers=3, floor=4.0, lit=0.35, seed=1, spire=0.0):
-    """A glass tower `wide` x `deep` x `high` (its foot on y = 0, centred), set back `tiers` times as it rises; each
-    face a dark glass skin with its windows a few floors tall, a `lit` share of them lit (seeded), a mullion fin at
-    each column, a neon band round the top of every tier and a `spire` metres tall on its crown; parts glass, fin,
-    window, neon, spire."""
-    generator = np.random.default_rng(seed)
-    found = []
-    low = 0.0
-    for tier in range(tiers):
-        share = 1.0 - 0.18 * tier
-        half_x, half_z = wide * share / 2, deep * share / 2
-        top = high * (tier + 1) / tiers if tier < tiers - 1 else high
-        found += box("glass", (-half_x, low - (0.5 if tier else 0.0), -half_z), (half_x, top, half_z), 0.2)  # sunk in
-        found += box("neon", (-half_x - 0.3, top - 2.0, -half_z - 0.3), (half_x + 0.3, top - 0.8, half_z + 0.3), 0.1)
-        columns_x, columns_z = max(2, round(2 * half_x / 6.0)), max(2, round(2 * half_z / 6.0))
-        rows = max(1, int((top - low - 3.0) / (floor * 2)))
-        for (axis, half_across, half_depth, columns) in (("x", half_x, half_z, columns_x), ("z", half_z, half_x, columns_z)):
-            pitch = 2 * half_across / columns
-            for side in (-1.0, 1.0):
-                for column in range(columns + 1):
-                    at = -half_across + column * pitch
-                    low_corner = [at - 0.4, low, side * half_depth - 0.6]
-                    high_corner = [at + 0.4, top - 2.0, side * half_depth + 0.6]
-                    if axis == "z":
-                        low_corner = [low_corner[2], low_corner[1], low_corner[0]]
-                        high_corner = [high_corner[2], high_corner[1], high_corner[0]]
-                    found += box("fin", low_corner, high_corner, 0.05)
-                for row in range(rows):
-                    for column in range(columns):
-                        if generator.random() > lit:
-                            continue
-                        left = -half_across + column * pitch + 0.8
-                        right = left + pitch - 1.6
-                        bottom = low + 1.5 + row * floor * 2
-                        face = side * half_depth
-                        corner_a = [left, bottom, face - 0.25]
-                        corner_b = [right, bottom + floor * 2 - 1.2, face + 0.25]
-                        if axis == "z":
-                            corner_a = [corner_a[2], corner_a[1], corner_a[0]]
-                            corner_b = [corner_b[2], corner_b[1], corner_b[0]]
-                        found += box("window", corner_a, corner_b, 0.05)
-        low = top
-    if spire > 0:
-        found += stood(turned("spire", [(0.0, high - 0.5), (wide * 0.06, high - 0.5), (0.15, high + spire), (0.0, high + spire)],
-                              segments=12))
-    return found
-
-
-def mound(radius=800.0, high=400.0, segments=64, rings=24, seed=0):
-    """A hill: a smooth round mound `radius` wide and `high` tall, its slopes a bell (falling as exp(-(2r/R)^2)),
-    its rim a little uneven (seeded); part hill."""
-    generator = np.random.default_rng(seed)
-    wobble = 1.0 + 0.12 * np.sin(np.linspace(0, 2 * math.pi, segments, endpoint=False) * 3 + generator.random() * 6)
-    profile = [(radius * (1.0 - step / rings), high * math.exp(-4.0 * (1.0 - step / rings) ** 2) - high * math.exp(-4.0))
-               for step in range(rings)]
-    points = [(0.0, 0.0, 0.0)]
-    for ring_radius, height in profile:
-        for number in range(segments):
-            angle = 2 * math.pi * number / segments
-            points.append((ring_radius * wobble[number] * math.cos(angle), height, ring_radius * wobble[number] * math.sin(angle)))
-    points.append((0.0, high - high * math.exp(-4.0), 0.0))
-    triangles = []
-    count = len(profile)
-    for number in range(segments):
-        nxt = (number + 1) % segments
-        triangles.append([0, 1 + number, 1 + nxt])  # the base, faced down below
-    for ring in range(count - 1):
-        for number in range(segments):
-            nxt = (number + 1) % segments
-            here, there = 1 + ring * segments + number, 1 + ring * segments + nxt
-            triangles += [[here, there + segments, there], [here, here + segments, there + segments]]
-    apex = len(points) - 1
-    last = 1 + (count - 1) * segments
-    for number in range(segments):
-        triangles.append([last + number, apex, last + (number + 1) % segments])
-    points = np.asarray(points)
-    triangles = np.asarray(triangles)
-    fixed = []
-    middle = np.array([0.0, high * 0.3, 0.0])
-    for triangle in triangles:
-        corners = points[triangle]
-        normal = np.cross(corners[1] - corners[0], corners[2] - corners[0])
-        fixed.append(triangle if np.dot(normal, corners.mean(axis=0) - middle) >= 0 else triangle[::-1])
-    from score.stages.place_build.cockpit_kit import piece
-    return [piece("hill", points, fixed, True)]
-
-
-def ferry(long=32.0, wide=8.0, freeboard=1.6, decks=2, wake=90.0):
-    """A ferry along +x, its bow at +x, its waterline at y = 0: a hull of `long` x `wide` standing `freeboard` out of
-    the water (sunk 1 m below it) with a pointed bow, `decks` cabin decks set back from the bow, each a band of lit
-    windows round it, and its wake: a thin V of foam on the water behind its stern, `wake` metres long, spreading."""
-    half = wide / 2
-    bow = long / 2
-    outline = [(-bow, -half), (bow - wide, -half), (bow, 0.0), (bow - wide, half), (-bow, half)]
-    found = moved(outline_slab("hull", outline, -1.0, freeboard), about("x", -90))  # the slab's z stood up as y
-    low = freeboard
-    for deck in range(decks):
-        inset = 1.0 + deck * 1.2
-        front, back = bow - wide - inset * 1.5, -bow + inset
-        found += box("cabin", (back, low - 0.05, -half + inset), (front, low + 2.6, half - inset), 0.05)  # sunk in
-        found += box("window", (back + 0.6, low + 1.0, -half + inset - 0.04),
-                     (front - 0.6, low + 1.9, half - inset + 0.04), 0.02)
-        low += 2.6
-    stern = -bow
-    for side in (-1.0, 1.0):  # each arm of the V a thin flat strip on the water, its far end wider and further out
-        spread = half + wake * 0.18
-        arm = [(stern - 1.0, side * half * 0.6), (stern - wake, side * spread),
-               (stern - wake, side * (spread + 3.0 + wake * 0.04)), (stern - 1.0, side * (half * 0.6 + 1.2))]
-        found += moved(outline_slab("wake", counter_clockwise(arm), 0.02, 0.08), about("x", -90))
-    middle = [(stern - 0.5, -half * 0.7), (stern - wake * 0.5, -1.2), (stern - wake * 0.5, 1.2),
-              (stern - 0.5, half * 0.7)]
-    found += moved(outline_slab("wake", counter_clockwise(middle), 0.03, 0.09), about("x", -90))
-    return found
-
-
-def counter_clockwise(outline):
-    """The plan `outline` [(x, y)] walked counter-clockwise (outline_slab's way), reversed when it was not."""
-    area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]))
-    return outline if area > 0 else outline[::-1]
 
 
 WATER_LINES = (0.0, 0.01, 0.025, 0.06, 0.15, 0.4, 1.0)  # shares of the half width the water's grid lines stand at
@@ -1010,30 +693,6 @@ HOUSE_REACH = 13.6  # metres from a coast house's middle to its footprint's fart
 VILLAGE_HOUSES, VILLAGE_SHARE, VILLAGE_SPREAD = 25, 0.8, 45.0  # houses a village holds, the share in villages, metres across one (a standard deviation); no two houses' footprints meet
 
 
-HATCH_GAP = 0.0005  # metres between a hatched ship's band and the hull under it and the nose over it (no face shared)
-
-
-def hatched(radius, nose, foot, shoulder, steel, segments, around, sill, rows, low, high, thick=0.05):
-    """A hatched ship's hull (ship's `hatch`): the hull closed under `low`, the hatch band (hatch_band) from `low` to
-    `high` and the nose closed over `high`, each a closed solid; ValueError when the band leaves the steel or the
-    hatch the band."""
-    radius_at = lambda height: radius if height <= shoulder else nose_radius(radius, nose, height - shoulder)  # noqa
-    rows = [[float(value) for value in row] for row in rows]
-    if not foot + 0.8 + HATCH_GAP < low < sill + rows[0][0] <= sill + rows[-1][0] < high < steel[-1][1] - HATCH_GAP:
-        raise ValueError(f"a ship's hatch band stands on its steel ({foot + 0.8} to {steel[-1][1]} m) round its hatch "
-                         f"({sill + rows[0][0]} to {sill + rows[-1][0]} m), not {low} to {high}")
-    if any(max(abs(row[1]), abs(row[2])) >= radius_at(sill + row[0]) - thick for row in rows):
-        raise ValueError("a ship's hatch is narrower than its skin")
-    under, over = low - HATCH_GAP, high + HATCH_GAP
-    lower = ([(0.0, foot), (radius * 0.92, foot), (radius, foot + 0.8)] + [point for point in steel if point[1] < under]
-             + [(radius_at(under), under), (0.0, under)])
-    upper = ([(0.0, over), (radius_at(over), over)] + [point for point in steel if point[1] > over]
-             + [(0.0, steel[-1][1])])
-    return (stood(turned("hull", lower, segments=segments, smooth=False))
-            + hatch_band(radius_at, low, high, around, sill, rows, thick, segments)
-            + stood(turned("hull", upper, segments=segments, smooth=False)))
-
-
 def door_rows(wide, high, rows):
     """A door wall's doorway rows ([up, left, right] from its sill up) as floats, refused (ValueError) unless two or
     more rise strictly, each left of its right, all inside the wall and under its top."""
@@ -1096,70 +755,6 @@ def door_wall(wide=2.4, high=2.6, thick=0.1, rows=((0.0, -0.45, 0.45), (2.0, -0.
         front += [[at[0], at[1], at[2]], [at[0], at[2], at[3]]]
     return thickened("frame", front, lambda flat: np.column_stack([flat, np.full(len(flat), thick / 2)]),
                      lambda flat: np.column_stack([flat, np.full(len(flat), -thick / 2)]))
-
-
-def zipped(below, above):
-    """The triangles (anticlockwise, the first coordinate across) of the strip between two runs of points [(order,
-    key)] each walked one way (the lower run, then the upper), taking each next point from the run whose next stands
-    first."""
-    triangles, low, high = [], 0, 0
-    while low < len(below) - 1 or high < len(above) - 1:
-        if high == len(above) - 1 or (low < len(below) - 1 and below[low + 1][0] <= above[high + 1][0]):
-            triangles.append([below[low][1], below[low + 1][1], above[high][1]])
-            low += 1
-        else:
-            triangles.append([below[low][1], above[high + 1][1], above[high][1]])
-            high += 1
-    return triangles
-
-
-def hatch_band(radius_at, low, high, around, sill, rows, thick=0.05, segments=96):
-    """The ship's skin from `low` to `high` (its outer face `radius_at(y)` from the axis, `thick` deep) holding a
-    hatch: an opening of `rows` ([up, left, right] from its `sill` up, across from its middle, as door_rows) on the
-    skin seen along the level way out at `around` degrees (from +z toward +x), so the access arm's walkway meets the
-    capsule's hatch through it (2099 #161). Laid in rings of `segments` round, a ring every BAND_STEP and one at each
-    of the hatch's rows, each split where the hatch's sides stand (no corner on another's edge); its inner skin the
-    outer's points drawn in `thick`, the hatch's sides kept parallel to its way out: one closed solid, part hull."""
-    rows = [[float(value) for value in row] for row in rows]
-    turn = math.radians(around)
-    sides = {round(sill + up, 7): (left, right) for up, left, right in rows}
-    bottom, top = min(sides), max(sides)
-    grid = np.linspace(low, high, max(2, int(math.ceil((high - low) / BAND_STEP))) + 1)
-    heights = sorted({round(float(height), 7) for height in grid if not bottom <= height <= top} | set(sides))
-    ring = np.linspace(-math.pi, math.pi, segments + 1)[:-1]
-    clear = math.pi / segments * 0.5  # a ring's angle this near a hatch side is left out of its run
-
-    def run(height, beside):
-        """The (order, key) points round the skin at `height`: the ring's angles and the hatch's sides where it
-        stands; `beside` (a row of the hatch), from its right side round to its left, else the whole ring closed."""
-        side = sides.get(height)
-        if side is None:
-            found = [(angle, (round(angle, 7), height)) for angle in ring]
-            return found + [(found[0][0] + 2 * math.pi, found[0][1])]
-        left, right = (math.asin(edge / radius_at(height)) for edge in side)
-        others = [angle for angle in ring if not left - clear <= angle <= right + clear]
-        ends = [(left, (("side", round(side[0], 7)), height)), (right, (("side", round(side[1], 7)), height))]
-        if not beside:
-            found = sorted([(angle, (round(angle, 7), height)) for angle in others] + ends)
-            return found + [(found[0][0] + 2 * math.pi, found[0][1])]
-        walked = sorted((angle if angle > right else angle + 2 * math.pi, (round(angle, 7), height)) for angle in others)
-        return [ends[1]] + walked + [(left + 2 * math.pi, ends[0][1])]
-
-    front = []
-    for below, above in zip(heights, heights[1:]):
-        beside = below in sides and above in sides
-        front += zipped(run(below, beside), run(above, beside))
-
-    def placed(keys, inset):
-        found = []
-        for angle, height in keys:
-            rho = radius_at(height) - inset
-            if isinstance(angle, tuple):
-                angle = math.asin(angle[1] / rho)
-            found.append((rho * math.sin(turn + angle), height, rho * math.cos(turn + angle)))
-        return np.asarray(found, dtype=np.float64)
-
-    return thickened("hull", front, lambda keys: placed(keys, 0.0), lambda keys: placed(keys, thick))
 
 
 def switchback_flights(long, landing, tread, levels):
@@ -1291,10 +886,8 @@ def ways(kind, sizes):
     return switchback_spots(**{key: sizes[key] for key in keys if key in sizes})
 
 
-KINDS = {"ship": ship, "ship_trim": ship_trim, "launch_ring": launch_ring, "lattice": lattice, "railing": railing,
-         "flood_head": flood_head,
-         "ferris_wheel": ferris_wheel, "skyscraper": skyscraper, "mound": mound, "ferry": ferry,
-         "water": water, "coast": coast, "door_wall": door_wall, "switchback": switchback}
+KINDS = {"launch_ring": launch_ring, "railing": railing, "flood_head": flood_head, "water": water, "coast": coast,
+         "door_wall": door_wall, "switchback": switchback}
 
 
 def doorways(kind, sizes):

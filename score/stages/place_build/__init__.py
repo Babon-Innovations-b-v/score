@@ -38,7 +38,7 @@ stronger than anything inside it, so a model's own baked colour never shows; its
                                                        road and kerbed pavements (ground) or a building (structure)
     kit(folder, name, piece, sizes, at, turn, role, support, looks, ground)
                                                        a piece built in code (cockpit_kit.py: a panel and its
-                                                       hardware, a seat; cabin_shell.py: a capsule's flat-panelled
+                                                       hardware; cabin_shell.py: a capsule's flat-panelled
                                                        wall, its deck over the underfloor bay, its ceiling) as one
                                                        object, each part in its look
     pipe(folder, name, spec, at, turn, role, support, looks, ground)
@@ -1387,12 +1387,39 @@ def blocks(folder, name, boxes, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), ground
     return {"name": name, "address": address, "usd": relative, "boxes": len(boxes), "ground": bool(ground)}
 
 
+def kit_code(maker):
+    """The hash of a kit maker's file and of every place_build module it imports, at any depth (cabin_shell builds on
+    cockpit_kit's Cone, ground_field on launch_kit's coast_heights), so a change in any of them moves a piece's
+    cached file name."""
+    import ast
+    import hashlib
+    here = pathlib.Path(__file__).parent
+    found, todo = {}, [pathlib.Path(maker)]
+    while todo:
+        path = todo.pop()
+        if path in found:
+            continue
+        found[path] = path.read_bytes()
+        for node in ast.walk(ast.parse(found[path])):
+            names = ([node.module + "." + alias.name for alias in node.names] + [node.module]
+                     if isinstance(node, ast.ImportFrom) and node.module and not node.level
+                     else [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
+            for name in names:
+                if name.startswith("score.stages.place_build."):
+                    module = here.joinpath(*name.split(".")[3:])
+                    todo += [file for file in (module.with_suffix(".py"), module / "__init__.py") if file.is_file()]
+    digest = hashlib.sha256()
+    for path in sorted(found):
+        digest.update(path.relative_to(here).as_posix().encode() + b"\0" + found[path])
+    return digest.hexdigest()
+
+
 def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="mount", support=None,
         looks=None, ground=False):
-    """A piece built in code at its real size (cockpit_kit.py: the capsule's hull and quilted lining, an instrument
-    panel, a toggle, a seat; cabin_shell.py, laid as algorithm/cabin_shell: the cabin's flat-panelled wall, its deck
+    """A piece built in code at its real size (cockpit_kit.py: the capsule's hull, an instrument panel, a toggle;
+    cabin_shell.py, laid as algorithm/cabin_shell: the cabin's flat-panelled wall, its deck
     over the underfloor bay and its ceiling; ground_field.py, laid as algorithm/ground_field: a place's shaped ground, its
-    faces in library surfaces by slope and height; launch_kit.py: a ship, a launch ring, a tower's bracing, a far city's tower) laid as
+    faces in library surfaces by slope and height; launch_kit.py: a launch ring, a harbour's water, a coast, a door wall, a switchback stair) laid as
     Objects/<name> of `role` (BLOCK_ROLES; a mount with its `support`, wall:<object>) or, with `ground`, as the
     place's walked ground (the cabin's floor, the gantry), its file written once under the place's assets for its
     kind and `sizes`; each of its parts then wears its look from `looks` ({part: surface address,
@@ -1411,9 +1438,9 @@ def kit(folder, name, piece, sizes=None, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0
     maker = (launch_kit if piece in launch_kit.KINDS else cabin_shell if piece in cabin_shell.KINDS
              else ground_field if piece in ground_field.KINDS else cockpit_kit)
     address = CABIN if maker is cabin_shell else GROUND_FIELD if maker is ground_field else KIT
-    # The file's name holds the kit's own code too, so a changed kit writes its piece again rather than the place
+    # The file's name holds the kit's code too, so a changed kit writes its piece again rather than the place
     # keeping the file an older kit wrote for the same sizes (2099 #161: the coast houses' roofs never landed).
-    code = hashlib.sha256(pathlib.Path(maker.__file__).read_bytes()).hexdigest()
+    code = kit_code(pathlib.Path(maker.__file__))
     key = hashlib.sha256(json.dumps([piece, sizes, code], sort_keys=True).encode()).hexdigest()[:16]
     target = pathlib.Path(folder) / "assets" / "algorithm" / address.split("/", 1)[1] / f"{piece}_{key}.usda"
     target.parent.mkdir(parents=True, exist_ok=True)

@@ -115,17 +115,12 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - place_build.main: a check not ready exiting 0 again -> a chain goes on past a failed check to package the place
 - place_build.dome: its role not written -> a far city's dome reads as a shell and stretches the walkers' grid
 - place_build.blocks: the structure role not written -> a building's blocks read as a loose prop to the check
-- cockpit_kit.near_hole: THROUGH dropped -> a porthole's axis, run on across the room, cuts its hole in the far
-  wall too
-- cockpit_kit.lining_depth: a fade measured straight from the hole's middle again -> a cushion of the lining swells
-  through a wide hole's inner flange at its sides, where the cone curves away
+- cockpit_kit.off_axis: THROUGH dropped -> a porthole's axis, run on across the room, cuts its hole in the far wall
+  too
 - place_build.kit: a part with no look left in its placeholder -> the toggle laid with no look for its lever is not
   refused
-- cockpit_kit.course_seams: a panelled lining's courses started at random again -> its wall panels' joints no longer
-  line up course over course from `panel_from`
 - cockpit_kit.wheel: the rim's ends laid on one face again -> the valve handwheel is no closed solid
 - cockpit_kit.vent: a louvre laid as one face, not a slat -> the closed panel's vent grille is no closed solid
-- cockpit_kit.wall_screws: a hole's clearance dropped -> a wall panel's screw stands on the porthole's flange
 - cabin_shell.bar: its frame turned left-handed again -> a frame or rib of the cabin wall faces inward (negative
   volume)
 - cabin_shell.rivets: a short rib run given two rivets on one spot again -> the wall's welded rivets are no closed
@@ -144,15 +139,6 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   it (its least z)
 - cabin_shell.bezel_bars: the bezel laid as one ring again -> a panel's bezel has its middle in its hole, outside
   itself (the check read the panel inside the gauge standing there)
-- launch_kit.ship: the barrel and the nose turned as two solids (the barrel's top left open) -> the ship's welded
-  mesh has an edge used three times (no closed solid)
-- launch_kit.ship: the aft skirt left off -> the ship's lowest points are its engine bells', not the skirt it stands on
-- launch_kit.lattice: a brace drawn as a stair of boxes -> a brace's points stray from the straight line between its ends
-- launch_kit.ship: `ring` 0 read as the default 2 m of seams -> the seamless ship has a seam part
-- launch_kit.ship_trim: a panel line laid on a flap's line, or a trim not sunk under the hull's face -> the ship's trim
-  stands on its flaps or floats off its hull; its panel lines run on through the seams, or a course's lines stand
-  where the course below's do -> the ship's panel lines read as one grid
-- launch_kit.ferry: its wake laid under the waterline -> the ferry's wake is not on the water
 - launch_kit.water: shaded smooth -> the harbour's top normals lean off straight up
 - place_build.kit: a switchback's ways left unmarked -> the laid stair carries no `score:ways` for the check's walkway
 - launch_kit.switchback: `open` unread -> its top landing's end keeps the rail a flush deck meets (the pad's cabin,
@@ -172,9 +158,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   out; the sites unread -> a coast palm stands on its launch site; a clump of undergrowth or an evergreen left open or wound
   inward -> a coast shrub (tree_spire) is no closed solid facing out; undergrowth laid on its site -> a coast shrub
   stands on its launch site; the evergreens never grown -> the parts read palm, frond, shrub without tree_spire
-- launch_kit.hatch_band: a hatch row's run laid as a whole ring -> the hatched ship's skin stands across its hatch
-- launch_kit.hatched: the band laid on the hull with no gap -> the hatched ship's hull shares a face with its band
 - launch_kit.door_wall: the rows' sill row left out of the doorway -> the wall's volume is a round doorway's short
+- place_build.kit_code: only the maker's own file hashed -> a change in a module the kit's maker imports keeps its
+  stale cached piece
 - ground_field.closing: the sides left off -> the ground field is no closed solid
 - ground_field.banded: the patch relief left off its limits -> the sea bed and the shore band meet along one contour
 - ground_field.axis: the fine boxes unread -> the fine box's cells are not 2 m
@@ -1253,18 +1239,13 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
 
 
 def kitted(tmp_path):
-    """A cockpit's code-built pieces (cockpit_kit, `kit`): two walls of the capsule's quilted lining, a porthole's
-    hole cut in the near one alone (its axis runs on across the room to the far one, which stays whole), each wall
-    one closed body in its looks; a panel's label in modelled letters; a piece with a part given no look refused by
-    that part."""
+    """A cockpit's code-built pieces (cockpit_kit, `kit`): a porthole's hole reaching only through its own wall (its
+    axis runs on across the room to the far one, which stays whole); a panel's label in modelled letters, each of its
+    parts in its look; a piece with a part given no look refused by that part."""
     folder = tmp_path / "pod"
     place_build.start(folder, "pod", tmp_path / "concept.png")
     place_build.palette(folder, tmp_path / "palette.json", wear=0.4, dirt=0.3)
-    looks = {"cushion": "palette/hull_paint", "seam": "palette/hull_paint", "back": "palette/hull_paint"}
     hole = [0.0, 1.2, 0.25]
-    laid = {name: place_build.kit(folder, name, "lining", {"holes": [hole], "sector": sector, "cell": 0.05,
-                                                            "rows": 0.05}, role="structure", looks=looks)
-            for name, sector in (("near", [-30, 30]), ("far", [150, 210]))}
     panel = place_build.kit(folder, "plate", "panel", {"wide": 0.3, "high": 0.2, "label": "AB"}, at=(0, 1, -0.2),
                             looks={part: "palette/hull_paint" for part in ("plate", "bezel", "label", "ink", "bolt")})
     stair = {"levels": [4.2]}  # a switchback laid marks where a walker must get to on it: the check's walkway targets
@@ -1284,37 +1265,12 @@ def kitted(tmp_path):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     cone = cockpit_kit.Cone()
     middle, axis = cone.at(0.0, hole[1]), cone.inward(0.0)
-    walls, off_axis = {}, {}
-    for name in laid:
-        geo = UsdGeom.Mesh(stage.GetPrimAtPath(f"/pod/Objects/{name}/geo"))
-        points = np.asarray(geo.GetPointsAttr().Get(), dtype=np.float64)
-        faces = np.asarray(geo.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
-        walls[name] = trimesh.Trimesh(points, faces, process=False).split(only_watertight=False)
-        along = (points - middle) @ axis
-        off_axis[name] = np.linalg.norm(points - middle - along[:, None] * axis, axis=1).min()
-    assert laid["near"]["parts"] == ["back", "cushion", "seam"] and panel["parts"] == ["bezel", "bolt", "ink",
-                                                                                         "label", "plate"], (laid, panel)
-    assert all(len(bodies) == 1 and bodies[0].is_watertight and bodies[0].volume > 0 for bodies in walls.values())
-    assert off_axis["near"] > hole[2] - 0.01 and off_axis["far"] < 0.05, off_axis  # the hole in the near wall only
-    assert all(stage.GetPrimAtPath(f"/pod/Looks/near__{part}").GetAttribute("score:surface").Get()
-               for part in ("cushion", "back"))
+    assert cockpit_kit.near_hole(cone, middle[None], [hole]).all() and not cockpit_kit.near_hole(
+        cone, (middle + 2.6 * axis)[None], [hole]).any(), "a porthole's axis cuts its hole in the far wall too"
+    assert panel["parts"] == ["bezel", "bolt", "ink", "label", "plate"], panel
+    assert all(stage.GetPrimAtPath(f"/pod/Looks/plate__{part}").GetAttribute("score:surface").Get()
+               for part in ("plate", "bezel"))
     assert stage.GetPrimAtPath("/pod/Objects/plate").GetAttribute("score:support").Get() is None
-    hatch = {"at": [0.0, 1.0], "radius": 0.7, "wall": 0.04, "flange": 0.08}
-    reach = hatch["radius"] + hatch["wall"] + hatch["flange"]
-    hatched = cockpit_kit.lining(holes=[[0.0, 1.0, reach - 0.07]], fades=[[0.0, 1.0, reach + 0.01]],
-                                 sector=[-70, 70], cell=0.03, rows=0.03)
-    face_points = np.vstack([piece[1][np.unique(piece[2])] for piece in hatched if piece[0] == "cushion"])
-    along = (face_points - cone.at(0.0, 1.0)) @ cone.inward(0.0)
-    under = cockpit_kit.off_axis(cone, face_points, 0.0, 1.0) < reach
-    flange_top = (cone.onto(face_points, cone.inward(0.0), cone.sizes["gap"] + cone.sizes["lining"])
-                  - cone.at(0.0, 1.0)) @ cone.inward(0.0) + 0.022
-    assert under.any() and (along[under] < flange_top[under]).all(), (along - flange_top)[under].max()
-    panelled = cockpit_kit.Cone(panels=15, panel_from=4.0)
-    assert {start for start, _ in cockpit_kit.course_seams(panelled)} == {4.0 / 360.0}  # joints lined up
-    screwed = cockpit_kit.Cone(panels=15, panel_from=4.0, panel_puff=0.006, quilted=[])
-    heads = [found[1].mean(axis=0) for found in cockpit_kit.wall_screws(
-        holes=[[16.0, 1.55, 0.2]], sector=[4.0, 28.0], panels=15, panel_from=4.0, panel_puff=0.006, quilted=[])]
-    assert heads and min(cockpit_kit.off_axis(screwed, np.asarray(heads), 16.0, 1.55)) > 0.2 + 0.05
     for kind in ("wheel", "guarded_button", "ball", "breakers", "handrail", "annunciator", "talk_key", "cover", "vent"):
         built = cockpit_kit.KINDS[kind]()
         points, triangles = cockpit_kit.welded(np.vstack([found[1] for found in built]), np.vstack(
@@ -1362,6 +1318,12 @@ def fielded(folder):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     assert stage.GetPrimAtPath("/pod/Objects/land").GetAttribute("score:ground").Get() is True
     assert abs(place_build.ground_height(stage, "pod", 0.0, -70.0) - 4.0) < 1e-3, "the field's site is not level"
+    reading = pathlib.Path.read_bytes  # launch_kit's coast heights changed: the field's file is written again
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(pathlib.Path, "read_bytes", lambda path: reading(path) + (b"#" if path.name == "launch_kit.py"
+                                                                                  else b""))
+        again = place_build.kit(folder, "land", "ground_field", sizes, ground=True, looks=looks)
+    assert again["usd"] != laid["usd"], "a change in a module the kit's maker imports keeps its stale cached piece"
 
 
 def cabined(folder):
@@ -1423,71 +1385,9 @@ def cabined(folder):
 
 
 def launched(folder):
-    """A launch site's code-built pieces (launch_kit, `kit`): the ship one closed solid of welded parts standing on its
-    skirt's foot (its engine bells clear above it), and a tower's braces each a straight bar between its ends."""
+    """A launch site's code-built pieces (launch_kit, `kit`): the harbour's water flat on top, the coast and its
+    dressing closed solids standing on their ground and off its sites, and a door wall holding its doorway."""
     from score.stages.place_build import cockpit_kit, launch_kit
-    ship = place_build.kit(folder, "ship", "ship", {"radius": 1.0, "high": 12.0, "nose": 3.0, "ring": 2.0,
-                                                    "segments": 24}, role="fixed",
-                           looks={part: "palette/hull_paint" for part in ("hull", "seam", "tiles", "flap", "engine")})
-    stage = Usd.Stage.Open(str(folder / "scene.usda"))
-    geo = UsdGeom.Mesh(stage.GetPrimAtPath("/pod/Objects/ship/geo"))
-    points = np.asarray(geo.GetPointsAttr().Get(), dtype=np.float64)
-    faces = np.asarray(geo.GetFaceVertexIndicesAttr().Get()).reshape(-1, 3)
-    welded, inverse = np.unique(np.round(points, 5), axis=0, return_inverse=True)
-    edges = np.sort(inverse.reshape(-1)[faces][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
-    _, uses = np.unique(edges, axis=0, return_counts=True)
-    parts = {subset.GetPrim().GetName(): np.asarray(subset.GetIndicesAttr().Get())
-             for subset in UsdGeom.Subset.GetAllGeomSubsets(geo)}
-    lowest = {part: points[faces[found]].reshape(-1, 3)[:, 1].min() for part, found in parts.items()}
-    assert ship["parts"] == ["engine", "flap", "hull", "seam", "tiles"], ship
-    assert not (uses % 2).any(), "an edge of the ship is used an odd number of times"
-    assert lowest["hull"] < 1e-6 < lowest["engine"], lowest
-    braces = [piece for piece in launch_kit.lattice(wide=4.0, deep=4.0, high=6.0, bay=3.0, panels=1)
-              if piece[0] == "brace" and len(piece[1]) > 12]  # the bars' sides, not their end caps
-    for _, bar, _, _ in braces:
-        ends = np.array([bar[:8].mean(axis=0), bar[-8:].mean(axis=0)])  # the middles of its end rings (8 a ring)
-        along = (ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])
-        off = bar - ends[0] - np.outer((bar - ends[0]) @ along, along)
-        assert np.linalg.norm(off, axis=1).max() <= 0.12 + 1e-6, "a brace strays from its straight line"
-    hatch = {"around": 30.0, "sill": 8.0, "low": 7.5, "high": 9.5, "thick": 0.05,
-             "rows": [[0.0, -0.1, 0.1], [0.4, -0.3, 0.3], [0.8, -0.1, 0.1]]}
-    hatched = [piece for piece in launch_kit.ship(radius=1.0, high=12.0, nose=3.0, ring=0.0, segments=24, hatch=hatch)
-               if piece[0] == "hull"]
-    points, triangles = cockpit_kit.welded(np.vstack([piece[1] for piece in hatched]), np.vstack(
-        [piece[2] + sum(len(earlier[1]) for earlier in hatched[:number]) for number, piece in enumerate(hatched)]))
-    edges = np.sort(triangles[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
-    _, uses = np.unique(edges, axis=0, return_counts=True)
-    assert not (uses % 2).any(), "an edge of the hatched ship is used an odd number of times"
-    way = np.array([math.sin(math.radians(30.0)), 0.0, math.cos(math.radians(30.0))])
-    across = np.cross([0.0, 1.0, 0.0], way)
-    skin = points[np.linalg.norm(points[:, [0, 2]], axis=1) > 0.5]
-    assert not ((np.abs(skin @ across) < 0.2) & (skin[:, 1] > 8.15) & (skin[:, 1] < 8.65) & (skin @ way > 0)).any(), \
-        "the hatched ship's skin stands across its hatch"
-    seamless = {piece[0] for piece in launch_kit.ship(radius=1.0, high=12.0, nose=3.0, ring=0.0, segments=24)}
-    trim = launch_kit.ship_trim(radius=1.0, foot=0.4, shoulder=9.0, ring=2.0, stringers=8, raceway=90.0, segments=24,
-                                bands=(2.0,), patch=(135.0, 5.0, 1.0, 0.5))
-    assert sorted({piece[0] for piece in trim}) == ["marking", "raceway", "seam"], trim
-    for part in ("marking", "raceway", "seam"):  # a turned ring is a piece a band, so each part's whole reach
-        reach = np.linalg.norm(np.vstack([piece[1] for piece in trim if piece[0] == part])[:, [0, 2]], axis=1)
-        assert reach.min() < 1.0 - 1e-6 < reach.max(), f"a {part} trim floats off the hull or stays inside it"
-    lines = {}  # each panel line's angle round, by the course it stands in
-    for part, points, _, _ in trim:
-        if part == "seam" and np.ptp(points[:, 0]) < 0.5:  # a panel line, not a ring
-            middle = points.mean(axis=0)
-            angle = math.degrees(math.atan2(middle[2], middle[0]))
-            assert launch_kit.TRIM_CLEAR - 1.0 < abs(angle) % 180.0 < 180.0 - launch_kit.TRIM_CLEAR + 1.0, \
-                "a panel line stands on a flap's line"
-            assert np.ptp(points[:, 1]) < 2.0, "a panel line runs on through a seam"
-            lines.setdefault(round(float(middle[1]), 1), []).append(angle)
-    courses = [lines[key] for key in sorted(lines)]
-    assert len(courses) >= 3, lines
-    for below, above in zip(courses, courses[1:]):
-        assert min(abs((one - two + 180.0) % 360.0 - 180.0) for one in below for two in above) > 5.0, \
-            "a course's panel lines stand where the course below's do: one grid"
-    assert "seam" not in seamless, seamless
-    ferry = launch_kit.ferry(long=20.0, wide=5.0, wake=30.0)
-    wake = np.concatenate([piece[1] for piece in ferry if piece[0] == "wake"])
-    assert wake[:, 1].min() >= 0.0 and wake[:, 0].max() < -10.0, (wake.min(axis=0), wake.max(axis=0))
     harbour = launch_kit.water(wide=1.0, deep=1.0, depth=0.5)  # small, so a lean from its chamfers would show
     points, triangles = cockpit_kit.welded(harbour[0][1], harbour[0][2])
     normals = cockpit_kit.corner_normals(points, triangles, harbour[0][3]).reshape(-1, 3, 3)
