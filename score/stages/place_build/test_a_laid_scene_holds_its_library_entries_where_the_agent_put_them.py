@@ -151,7 +151,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   pad's pit open to the outside, suite 1 2026-11-30)
 - place_build.kit: a switchback's ways left unmarked -> the laid stair carries no `score:ways` for the check's walkway
 - launch_kit.switchback: `open` unread -> its top landing's end keeps the rail a flush deck meets (the pad's cabin,
-  2099 #161)
+  2099 #161); `feet` unread -> the stair's points on the ground are its first step's alone (the pad's stair held over
+  9% of its foot, suite 1 2026-11-30)
 - launch_kit.door_wall: the reveal's sides left off -> the wall with a round doorway is no closed solid
 - launch_kit.coast: its sides left off -> the coast is no closed solid; its bottom wound up -> its edges are not
   walked once each way
@@ -471,6 +472,7 @@ import trimesh
 import numpy as np
 import pytest
 from PIL import Image
+from scipy.spatial import ConvexHull
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade, UsdSkel, Vt
 
 from score.stages import place_build
@@ -1358,6 +1360,9 @@ def kitted(tmp_path):
     assert across_end[()] and not across_end[("+x",)], "the top landing's end rail stood where `open` left it out"
     with pytest.raises(ValueError, match="-x"):
         launch_kit.switchback(levels=[4.2], open=("-x",))  # its top lands at +x: no end of it at -x
+    grounded = np.vstack([points[points[:, 1] < 1e-6][:, [0, 2]] for _, points, *_ in launch_kit.switchback(
+        levels=[4.2], feet=True)])  # its points on the ground: its feet's outline is its whole plan (5.58 x 2.6)
+    assert ConvexHull(grounded).volume > 0.9 * 5.58 * 2.6, "the stair stands on its first step alone"
     with pytest.raises(place_build.Refused, match="lever"):
         place_build.kit(folder, "bare", "toggle", looks={"metal": "palette/hull_paint"})
     stage = Usd.Stage.Open(str(folder / "scene.usda"))

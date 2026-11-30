@@ -787,7 +787,7 @@ def switchback_spots(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), land
 
 
 def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.3, tread=0.265, well=0.1,
-               plate=0.04, slab=0.1, stringer=0.25, rail=1.0, bar=0.02, nosing=0.08, guard=(), open=()):
+               plate=0.04, slab=0.1, stringer=0.25, rail=1.0, bar=0.02, nosing=0.08, guard=(), open=(), feet=False):
     """A steel switchback stair `long` (x) by `deep` (z), centred on x = z = 0, its foot on y = 0 (a launch tower's,
     2099 #161: pad@30's stair stacked every flight in one 1.2 m lane, so near each turn the flight over it came within
     1.1 m of its treads and no walker climbed it). Two lanes either side of a `well` (z), a landing `landing` long
@@ -798,7 +798,10 @@ def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.
     opening (+z, -x, +x, -z) railed on the floor round it (`rail` high, just outside the stair), where its top landing
     does not stand. `open`: the top landing's sides left without its rail where a floor meets it flush (its outer end,
     +x or -x, or its back, -z: the pad's cabin deck runs on past the top landing's end, 2099 #161, and its end rail
-    left the deck joined to the stair by a gap narrower than a walkway). Parts: tread (grating plates `plate` thick), landing (`slab` thick), stringer (`stringer` deep
+    left the deck joined to the stair by a gap narrower than a walkway). `feet`: the lowest landing at each end stands
+    on two posts at its outer corners down to the ground (part stringer), so the stair stands on its whole plan and
+    not on its first step alone (#243: suite 1's footprint read the pad's stair held over 9% of its foot, 2026-11-30).
+    Parts: tread (grating plates `plate` thick), landing (`slab` thick), stringer (`stringer` deep
     channels under each flight's sides), rail (posts, handrail and knee rail, `bar` round)."""
     risers, flights = switchback_flights(long, landing, tread, levels)
     run = long - 2 * landing
@@ -860,6 +863,12 @@ def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.
             found += railed([(x0, top, -deep / 2 + 0.04), (x1, top, -deep / 2 + 0.04)])
         if round(top, 4) not in levelled:
             found += railed([(x0, top, deep / 2 - 0.04), (x1, top, deep / 2 - 0.04)])
+    if feet:
+        post = 0.1
+        for number in range(min(2, len(flights))):  # the first flight lands at -x, the second at +x
+            x0, x1 = (-long / 2, -long / 2 + post) if number == 0 else (long / 2 - post, long / 2)
+            for z0 in (-deep / 2, deep / 2 - post):
+                found += box("stringer", (x0, 0.0, z0), (x1, flights[number][1] - slab, z0 + post), 0.0)
     top = flights[-1][1]
     last = ends[1 if (len(flights) - 1) % 2 else -1]  # the top landing: where the last flight ends
     outer_end = "+x" if last[0] > 0 else "-x"
