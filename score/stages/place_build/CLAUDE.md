@@ -87,6 +87,9 @@ one command at a time and reads `compare.png` and the measures to choose the nex
   hung from, along, in a doorway of or on the floor at its target (a laid object, a recorded doorway, a plan row),
   its pose worked out and refused when it cannot be met; `on` is a batch step too. A `put` with a hand `at` is for
   what has no target (the first structure, the ground) and is marked `score:relation` `put`.
+- **A glass door or window made with open panes** (`glaze`, batch only; TRELLIS.2 makes no clear glass): one pane
+  across the object's middle as its child `glazing` (a blocks box), part `glass` for a library glass surface; it
+  moves with a door and closes its panes for the closed-inside check.
 - **Standing on things**: `put --rest` lays a piece's lowest point at the given height (a floor, a table top);
   `--on-ground` reads that height over the laid ground there (a rock on a terrain's relief).
 - **Doors are marked, never guessed** (`door`, #148): `--opens` the walkers open it, `--slide` it slides aside along

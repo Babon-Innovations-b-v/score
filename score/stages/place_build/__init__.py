@@ -1325,6 +1325,47 @@ def door(folder, name, opens=False, move="hinge", lock=None, side=None, crouch=F
     return {"door": name, **{key: value for key, value in marks.items() if key != "role"}}
 
 
+GLAZING = "glazing"  # the pane's child prim under a glazed object
+GLAZE_SHARE = 0.1  # of the object's depth its pane's glass is thick
+
+
+def glaze(folder, name, part="glass"):
+    """A pane laid across the laid object `name` (a glass door or window model whose panes its maker left open:
+    TRELLIS.2 makes no clear glass, so a glass balcony door came as its frames alone and the room saw out through
+    it): one blocks box (dome_shell.blocks_file, algorithm/dome_shell) as its child `glazing`, over the object's own
+    box at the middle of its thinnest side, GLAZE_SHARE of that side thick, its part `part` for a library glass surface
+    (`surface --part`). A child of the object, it swings or slides with a door and closes its panes for the closed-
+    inside check; glazed again, the pane is laid anew."""
+    import hashlib
+    from score.stages.place_build import dome_shell
+    stage, place = opened(folder)
+    prim = stage.GetPrimAtPath(f"/{place}/Objects/{name}")
+    if not prim:
+        raise Refused(f"the scene holds no object {name} to glaze")
+    stage.RemovePrim(prim.GetPath().AppendChild(GLAZING))
+    bound = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render],
+                              useExtentsHint=False).ComputeUntransformedBound(prim).ComputeAlignedRange()
+    low, high = np.array(bound.GetMin(), dtype=float), np.array(bound.GetMax(), dtype=float)
+    if bound.IsEmpty() or np.any(high - low <= 0):
+        raise Refused(f"{name} has no box to glaze across")
+    thin = int(np.argmin(high - low))
+    middle, half = (low[thin] + high[thin]) / 2, (high[thin] - low[thin]) * GLAZE_SHARE / 2
+    low[thin], high[thin] = middle - half, middle + half
+    box = [round(float(value), 6) for value in (*low, *high)] + [str(part)]
+    key = hashlib.sha256(json.dumps(box).encode()).hexdigest()[:16]
+    target = pathlib.Path(folder) / "assets" / "algorithm" / DOME.split("/", 1)[1] / f"blocks_{key}.usda"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        dome_shell.blocks_file(target, [box])
+    pane = stage.DefinePrim(prim.GetPath().AppendChild(GLAZING), "Xform")
+    pane.GetReferences().AddReference("./" + target.resolve().relative_to(pathlib.Path(folder).resolve()).as_posix())
+    pane.CreateAttribute("score:library", Sdf.ValueTypeNames.String).Set(DOME)
+    pane.CreateAttribute("score:kind", Sdf.ValueTypeNames.String).Set("algorithm")
+    rebind(stage, place, prim)  # a glazed object wearing part looks keeps them, its pane's part among them
+    saved(stage)
+    return {"glazed": name, "part": part, "across": [round(float(value), 4) for value in high - low]}
+
+
 WAYS = "score:ways"  # the spots a walker must get to on a kit piece, its own frame (ready.WAYS, launch_kit.ways)
 LATTICE = "score:lattice"  # an open frame (a lattice tower, a truss): a look passes between its members (ready.rooms)
 
@@ -2633,7 +2674,8 @@ STEPS = {"put": put, "place": place, "on": on, "palette": palette, "dome": dome,
          "cut": camera_cut, "backdrop": backdrop, "hollow": hollow, "kind": kind, "door": door, "lattice": lattice,
          "camera": camera, "sky": sky, "sky-at": sky_at, "view": view, "blocks": blocks, "kit": kit, "pipe": pipe, "night": night,
          "haze": haze, "shaft": shaft, "refinish": refinish, "hold": hold, "plan": plan, "dress": dress,
-         "crowd": crowd_faced, "rain": rain, "join": joined_to}
+         "crowd": crowd_faced, "rain": rain, "join": joined_to,
+         "glaze": glaze}
 
 
 

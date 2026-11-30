@@ -419,6 +419,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - pieces.sourced: no mesh written for an entry without a glTF -> the USD-only box piece has no meshes/box_piece.glb
 - pieces.same_look: two looks of one part told apart by their prims alone -> the SimReady kit's two doors, each
   carrying its own copy of one material, refuse its piece list (#156)
+- place_build.glaze: the pane at the box's low side (no `middle`) or as thick as the box (GLAZE_SHARE 1) -> the
+  porch's leaf's pane is not across its middle; its part not rebound -> the pane laid again wears no library surface
 - dome_shell.written: its extent left out -> the kerb's blocks have no extent (ExtentsChecker); gltf.look or
   place_build.decal_read: `varname` written a token -> the cabinet's or the panel's reader fails Sdr's string
   (ShaderSdrCompliance); place_build.unbound: UnbindDirectBinding again -> the parted crate's binding has no target
@@ -1242,6 +1244,18 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     assert not [(rule, prim) for rule, prim in wrong if rule in ("UsdShadeShaderSdrCompliance",
                 "UsdShadeMaterialBindingCollectionValidator") or rule == "ExtentsChecker"
                 and any(part in prim for part in written)], sorted(wrong)
+    porch = tmp_path / "porch"  # a glass door whose maker left its panes open, glazed: one pane across its middle
+    place_build.start(porch, "porch", tmp_path / "concept.png")
+    place_build.put(porch, "leaf", "model/cabinet", at=(0, 0, 0))
+    place_build.batch(porch, [{"step": "glaze", "name": "leaf"}, {"step": "surface", "name": "leaf",
+                                                                   "address": "surface/steel", "part": "glass"},
+                              {"step": "glaze", "name": "leaf"}])  # glazed again: its new pane keeps the glass
+    glazed = Usd.Stage.Open(str(porch / "scene.usda"))
+    pane = UsdGeom.BBoxCache(0, ["default", "render"]).ComputeWorldBound(
+        glazed.GetPrimAtPath("/porch/Objects/leaf/glazing")).ComputeAlignedRange()
+    assert np.allclose([pane.GetMin(), pane.GetMax()], [[-0.05, -0.5, -0.5], [0.05, 1.5, 0.5]], atol=1e-3), pane
+    glass = UsdShade.MaterialBindingAPI(glazed.GetPrimAtPath("/porch/Objects/leaf/glazing/geo/glass"))
+    assert glass.GetDirectBindingRel().GetTargets() == [Sdf.Path("/porch/Looks/leaf__glass")]
     assert sorted(subset.GetPrim().GetName() for subset in UsdGeom.Subset.GetAllGeomSubsets(
         UsdGeom.Imageable(stage.GetPrimAtPath("/yard/Objects/kerb/geo")))) == ["kerb", "line"]
     assert marks == {"kerb": ["structure", None, False], "road": [None, None, True], "sill": ["mount", "wall:kerb", False]}
