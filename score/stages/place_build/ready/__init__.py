@@ -183,6 +183,7 @@ CROUCH_KNEE = 0.45  # metres a crouching walker steps up over a hatch's sill
 SEAT = "score:seat"  # a door's mark: the seat it opens onto, climbed into through it (place_build.door --seat)
 WAYS = "score:ways"  # an object's mark: the spots a walker must get to on it, in its own frame (place_build.kit: a
 # switchback's foot and its levels' landings, launch_kit.ways), each a walkway target
+SEATED_EYE = 1.15  # metres over the floor under a seat a seated walker's eyes stand (a seated adult's)
 SEAT_REACH = 0.6  # metres from a seat-entry door's seat-side spot (a body's depth through it) to its seat's surface
 HATCH_REACH = 0.6  # metres either side of a hatch's plane the crouch lasts  # rays a side over an object's footprint that find the levels of the support under it
 STRUCTURE_WORDS = ("wall", "bulkhead", "partition", "frame", "fence")
@@ -1536,6 +1537,20 @@ def look_floor(laid):
     return walkers_floor(laid, {name: leaf_fitted(laid, name, fittings) for name in laid.with_role("door")})[:4]
 
 
+def seat_eyes(laid):
+    """Where a walker climbed into a seat through its door (a door marked SEAT) looks from: SEATED_EYE over the floor
+    under the seat's middle (its box's foot), (n, 3). A seat-in cabin has no standing room (2099's capsule: its pilot's
+    seat fills the floor under its 2 m ceiling), so its walkers' floor is only its roof outside, and its inside is
+    looked at from the seat."""
+    eyes = []
+    for name in laid.with_role("door"):
+        seat = text_of(laid.prims[name], SEAT)
+        if seat in laid.meshes:
+            low, high = laid.meshes[seat].bounds
+            eyes.append([(low[0] + high[0]) / 2.0, low[1] + SEATED_EYE, (low[2] + high[2]) / 2.0])
+    return np.asarray(eyes, float).reshape(-1, 3)
+
+
 def roofless(looked, covered):
     """An inside place whose walkers' floor is less than ROOFED under a roof, slab or flight within COVER (or has no
     floor to look from): no roof or ceiling, so its looks would judge nothing and pass empty (#128, 2026-11-20: the
@@ -1566,20 +1581,24 @@ def through_joins(origins, directions, joins):
 
 
 def open_faults(laid, outside=False, joins=None, lent=()):
-    """An inside place with less than ROOFED of its walkers' floor covered is told `roofless`, never passed empty.
-    Every look from the walkers' floor (look_floor) inside the place (a point under a roof, slab or flight within
+    """An inside place with less than ROOFED of its walkers' floor covered, and no seat-entry door's seat under a roof
+    (seat_eyes), is told `roofless`, never passed empty. Every look from the walkers' floor (look_floor) or a seated
+    walker's eyes inside the place (a point under a roof, slab or flight within
     COVER among walls, `walled`, whose looks meet a solid INSIDE_SHARE of the time or more; in an `outside` place, place.json `kind`, only a
     point in a structure's room, `rooms`) that meets nothing within its `sight`: the inside sees the sky or the outside
     through a gap no door, window or glass closes (a cut-away built into the walls); a joined doorway (`joins`,
     place.json) is closed by its neighbour (through_joins). [{fault, at, towards, why}] (at
     most SHOWN_OPEN, each from another point) and how many inside points see out. Seated among neighbours (`lent`,
     their objects' names: check), only a point of the place's own floor and roof is looked from (own_spots)."""
-    points, ways = look_points(look_floor(laid)), look_ways()
+    floor, seats, ways = look_points(look_floor(laid)), seat_eyes(laid), look_ways()
     if lent:
-        points = points[own_spots(laid, points, lent)]
+        floor = floor[own_spots(laid, floor, lent)]
+        seats = seats[own_spots(laid, seats, lent)] if len(seats) else seats
+    points = np.concatenate([floor, seats])
     covered = met(laid, points, np.tile([0.0, 1.0, 0.0], (len(points), 1)), COVER)
-    if not outside and (not len(points) or covered.mean() < ROOFED):
-        return roofless(len(points), int(covered.sum()))
+    on_floor, seated = covered[:len(floor)], covered[len(floor):]
+    if not outside and not seated.any() and (not len(floor) or on_floor.mean() < ROOFED):
+        return roofless(len(floor), int(on_floor.sum()))
     points = points[covered]
     if len(points):
         points = points[rooms(laid, points) if outside else walled(laid, points)]

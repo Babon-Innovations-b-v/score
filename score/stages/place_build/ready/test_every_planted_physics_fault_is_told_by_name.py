@@ -30,7 +30,9 @@ from the floor with that door shut, nor a closed hall 48 m long, its looks reach
 face lying along it (which trimesh's embree drops) still meets the wall behind, while the same room with its front
 wall left out (a cut-away built into the
 building) is told open to the outside, and the room built without its roof, its floor under nothing so its looks judge
-nothing, is told no roof (passed in an outside place, a walled yard); in an outside place (place.json `kind`) that open-fronted room is a covered
+nothing, is told no roof (passed in an outside place, a walled yard); a seat-in cockpit (a seat filling its floor,
+no room to stand under its roof, its door opening onto the seat) is looked at from its seated walker's eyes: closed
+it passes, cut open in front it is told open, roofless it is told no roof; in an outside place (place.json `kind`) that open-fronted room is a covered
 stretch of the outside (an arcade) and passes, while a shop's room, one structure with a glassless window gap, is told
 open, and the same shop laid as a fixed model (a hull's hollow, a rocket's engine bay), marked an open frame (a
 lattice tower) or marked a stair's walker ways (a switchback's landings), is no room and passes. The check's memory stays bounded: a surface's points are read a chunk at a
@@ -131,6 +133,11 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.support_faults on the field: `gaps[nearest] > TOLERANCE` made `> 1.0` -> the floating rock passes
 - ready.out_of_reach: `far` left empty -> the far shore reads no collision geometry and the far rocks penetrate
 - ready.open_faults: ROOFED made 0.0 -> the roofless room's looks judge nothing and it passes
+- ready.open_faults: the seats' eyes left out (seat_eyes giving none) -> the seat-in cockpit, its walkers' floor only
+  the ground outside, is told no roof though it has one, and its cut-open front is never seen from its seat (2099's
+  capsule read no roof, its only walkers' floor its nose's top)
+- ready.open_faults: a seat under a roof taken as roofed when its eye is not (`seated.any()` made `len(seated)`) ->
+  the roofless cockpit passes
 - ready.open_faults: INSIDE_SHARE made 1.01 -> no point of the cut room reads inside and it passes
 - ready.open_faults: SEES made 1.0 -> the closed room's far looks read open and it is told
 - ready.sight: SEES alone (the place's diagonal left out) -> the closed hall 48 m long reads open along its length
@@ -452,6 +459,17 @@ def room(folder, cut, hood=0.0, length=4.0, roof=True, porch=0.0):
     if roof:
         box(stage, place, "roof", (4.4, 0.2, length + 0.4 + porch), (-2.2, 2.5, -2.2 - porch))
     stage.GetRootLayer().Save()
+    return folder
+
+
+def cockpit(folder, cut=False, roof=True):
+    """The room (its front left out when `cut`, its roof when not `roof`) with a seat 0.8 m high filling its floor
+    (no room left to stand under its roof), its door marked opening onto that seat: a seat-in cabin, 2099's capsule."""
+    folder = room(folder, cut, roof=roof)
+    stage, place = place_build.opened(folder)
+    box(stage, place, "crate_seat", (3.8, 0.8, 3.8), (-1.9, 0.0, -1.9))
+    stage.GetRootLayer().Save()
+    place_build.door(folder, "door", seat="crate_seat")
     return folder
 
 
@@ -825,7 +843,11 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
                                    ("hall", lambda folder: room(folder, False, length=48.0), "inside", None),
                                    ("hall_cut", lambda folder: room(folder, True, length=48.0), "inside", seen),
                                    ("roofless", lambda folder: room(folder, False, roof=False), "inside", roofless),
-                                   ("yard", lambda folder: room(folder, False, roof=False), "outside", None)):
+                                   ("yard", lambda folder: room(folder, False, roof=False), "outside", None),
+                                   ("cockpit", cockpit, "inside", None),
+                                   ("cockpit_cut", lambda folder: cockpit(folder, cut=True), "inside", seen),
+                                   ("cockpit_roofless", lambda folder: cockpit(folder, roof=False), "inside",
+                                    roofless)):
         folder = made(tmp_path / name)
         place_build.kind(folder, kind)
         stage, place = place_build.opened(folder)

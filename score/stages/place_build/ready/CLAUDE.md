@@ -31,7 +31,8 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   the place's diagonal, `sight`) as `open to the outside`. The fix is a wall built and, for a cut-away, a camera cut
   (place.json `cut`), never a wider tolerance. An outside place (place.json `kind` outside) is judged only in its
   structures' rooms (`rooms`); an inside place with less than ROOFED of its floor roofed is told `no roof`, never
-  passed with nothing judged.
+  passed with nothing judged. A seat-in cabin (a door marked `score:seat`, no standing room inside: 2099's capsule) is
+  looked at from its seated walker's eyes too (`seat_eyes`, SEATED_EYE over the floor under the seat).
 - **A seated place is checked among its neighbours** (`check <folder> --among <place>=<folder>`, `seated_among`): its
   backdrop left out, the neighbours' objects within sight (`within_sight`) but their props, people and backdrop laid
   in, seated, never judged here. Only the place's own objects are told, its looks only from its own floor under its own
