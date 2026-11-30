@@ -2302,7 +2302,8 @@ def floor_under(laid, name, wall):
     middle = mesh.bounds.mean(axis=0)
     floor_gap, _ = gaps_down(laid, name, mesh.bounds[0][None] * [0, 1, 0] + [middle[0], 0, middle[2]],
                              only=[other for other in laid.with_role("ground", "shell", "connector", "structure")
-                                   if other != wall])  # a blocks-built deck is a structure (#154: airlock@2's 0.42 m)
+                                   if other not in (wall, name)])  # a blocks-built deck is a structure (#154:
+    # airlock@2's 0.42 m); never the piece's own faces (a lamp the library calls a structure read its own top as floor)
     return mesh.bounds[0][1] - float(floor_gap[0]) if np.isfinite(floor_gap[0]) else 0.0
 
 
@@ -2311,9 +2312,10 @@ def mount_height(laid, name, wall):
     return float(laid.meshes[name].bounds[0][1] - floor_under(laid, name, wall))
 
 
-def mounted(laid, name, wall, height, pose):
+def mounted(laid, name, wall, height, pose, toward=None):
     """The object at `height` over the floor under it (the ground, a shell's, a connector's or a structure's deck, the
-    wall itself left out), moved straight to the wall's nearest face until it touches."""
+    wall itself left out), moved straight to the wall's nearest face at that height until it touches, or the way
+    `toward` (x, z) when given (a side named: a slab or flight just over or under the piece is no wall face)."""
     if wall not in laid.meshes or laid.meshes[wall] is None:
         raise place_build.Refused(f"no wall {wall} in the scene")
     refused = role_refused(name, text_of(laid.prims[name], "score:kind"), text_of(laid.prims[name], "score:library"),
@@ -2324,8 +2326,12 @@ def mounted(laid, name, wall, height, pose):
     mesh = laid.meshes[name]
     middle = mesh.bounds.mean(axis=0)
     lift = (floor_under(laid, name, wall) + float(height or 0.0)) - mesh.bounds[0][1]
-    nearest, _, _ = trimesh.proximity.closest_point(laid.meshes[wall], middle[None])
-    towards = nearest[0] - middle
+    middle = middle + [0.0, lift, 0.0]  # the wall's nearest face where the piece will hang, not where it was laid
+    if toward is None:
+        nearest, _, _ = trimesh.proximity.closest_point(laid.meshes[wall], middle[None])
+        towards = nearest[0] - middle
+    else:
+        towards = np.array([float(toward[0]), 0.0, float(toward[1])])
     towards[1] = 0.0
     towards /= max(np.linalg.norm(towards), 1e-9)
     points = surface_samples(mesh, 300) + [0.0, lift, 0.0]

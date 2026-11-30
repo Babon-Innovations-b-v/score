@@ -18,6 +18,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - on as a batch step: "on" left out of STEPS -> the batch refuses the step
 - put marked: put's score:relation left out -> a hand-laid piece reads as placed by relation
 - a plan row target: object_named's score:plan_row lookup left out -> a cup on "table_row" is refused
+- against over a ledge: ready.mounted's wall face found at the laid start's height (the ledge's top) and not the side's
+  way, or ready.floor_under reading the piece's own top as its floor (a bulkhead lamp is a structure) -> the lamp
+  over the ledge is refused or hangs off its height (the stairwell's lamps over its flights, 2026-11-30)
 """
 import json
 
@@ -30,10 +33,12 @@ from score.stages import place_build
 
 SIZES = {"ground": (10.0, 0.1, 10.0), "slab": (2.0, 1.0, 2.0), "cup": (0.2, 0.2, 0.2), "wall": (0.2, 3.0, 4.0),
          "lamp": (0.3, 0.3, 0.3), "ceiling": (2.0, 0.2, 2.0), "leaf": (0.9, 2.0, 0.05), "wide_leaf": (1.5, 2.0, 0.05),
-         "post": (0.4, 1.0, 0.4)}
+         "post": (0.4, 1.0, 0.4), "bulkhead_lamp": (0.3, 0.3, 0.3)}
 # A bin: a 2 x 1 x 2 m box open at its top, its bottom 0.05 m thick (each [x0, y0, z0, x1, y1, z1] of its frame).
 BIN = [[-1, 0, -1, 1, 0.05, 1], [-1, 0, -1, -0.95, 1, 1], [0.95, 0, -1, 1, 1, 1], [-1, 0, -1, 1, 1, -0.95],
        [-1, 0, 0.95, 1, 1, 1]]
+# A wall 3 m tall with a ledge 0.6 m out from its west face at 1.4 to 1.6 m (a landing slab against a stair core's wall).
+LEDGE_WALL = [[-0.1, 0, -0.5, 0.1, 3, 0.5], [-0.7, 1.4, -0.5, -0.1, 1.6, 0.5]]
 
 
 def boxes_usda(boxes):
@@ -54,6 +59,7 @@ def library(root, files):
     pieces = {name: boxes_usda([[-wide / 2, 0, -deep / 2, wide / 2, tall, deep / 2]])
               for name, (wide, tall, deep) in SIZES.items()}
     pieces["bin"] = boxes_usda(BIN)
+    pieces["ledge_wall"] = boxes_usda(LEDGE_WALL)
     for entry_id, text in pieces.items():
         folder = root / "entries" / "kit" / entry_id / "1"
         folder.mkdir(parents=True)
@@ -138,6 +144,11 @@ def against_wall(folder, answers):
     return near(high[0], 3.0) and near((low[1] + high[1]) / 2, 1.5) and marks["score:role"] == "mount"
 
 
+def over_the_ledge(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(high[0], 3.0) and near(low[1], 2.2) and marks["score:relation"] == "against ledge_wall"
+
+
 def turned_from_wall(folder, answers):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     turn = place_build.pose_of(stage.GetPrimAtPath("/yard/Objects/lamp"))[1]
@@ -199,6 +210,9 @@ CASES = {
                             {"step": "on", "name": "box", "support": "slab"}], on_step),
     "put marked": ([], put_marked),
     "a plan row target": ([place("cup", "cup", "on", "table_row")], on_row),
+    "against over a ledge": ([{"step": "put", "name": "ledge_wall", "address": "kit/ledge_wall", "at": [3.1, 0, -4.0]},
+                              place("lamp", "bulkhead_lamp", "against", "ledge_wall", side="W", spot=[2.7, -4.0],
+                                    height=2.2)], over_the_ledge),
 }
 
 

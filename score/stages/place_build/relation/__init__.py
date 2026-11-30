@@ -251,8 +251,8 @@ def against_pose(stage, place_name, name, found, spot, side, height, level):
     from score.review import holders
     from score.stages.place_build import ready
     target = found["object"]
+    way = side_way(stage, place_name, found, side)
     if spot is None:
-        way = side_way(stage, place_name, found, side)
         low, high = world_box(stage, place_name, target)
         own_low, own_high = world_box(stage, place_name, name)
         reach = float(np.abs(way) @ ((high - low)[[0, 2]] + (own_high - own_low)[[0, 2]])) / 2.0 + START_OFF
@@ -262,7 +262,7 @@ def against_pose(stage, place_name, name, found, spot, side, height, level):
         low, high = world_box(stage, place_name, name)
         height = max(0.0, holders.EYE_MOUNT - float(high[1] - low[1]) / 2.0)
     laid = ready.Place(stage, place_name)
-    return ready.mounted(laid, name, target, height, pose)["at"]
+    return ready.mounted(laid, name, target, height, pose, toward=-way)["at"]
 
 
 def hung_pose(stage, place_name, name, found, spot, side, height, level):
