@@ -44,6 +44,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
   so the cup placed on it after `on` moved it down onto the slab is laid at 2.2 m, not 1.2 m (a kept Place, 2026-11-30)
 - blocks against: place_build.touching left out of blocks -> the label set on the wall reads as set by hand (no
   score:relation); its gap check left out -> the label 5 cm off the wall is laid (blocks off their wall)
+- a pipe against its wall: place_build.touching left out of pipe -> the riser run up the wall reads as set by hand (no
+  score:relation); its gap check left out -> the riser 10 cm off the wall is laid (a pipe off its wall; the pad's
+  cable tray 6 cm off the tower's frame, suite 1 2026-11-30)
 """
 import json
 
@@ -270,6 +273,19 @@ def cord(start, ends):
             "role": "mount", "support": "wall:wall", "looks": {"cable": {"address": "surface/rope", "colour": "#5f6066"}}, "ends": ends}
 
 
+def riser(x):
+    """A straight pipe run up the wall's west face (x = 3.0), its centreline at `x`, 5 cm round."""
+    return {"step": "pipe", "name": "riser", "spec": {"profile": "round", "radius": 0.05,
+                                                      "path": [[x, 0.2, 0.0], [x, 1.0, 0.0]]},
+            "role": "mount", "support": "wall:wall", "looks": {"pipe": {"address": "surface/rope", "colour": "#5f6066"}},
+            "against": "wall"}
+
+
+def riser_against(folder, answers):
+    marks = laid(folder, "riser")[2]
+    return marks["score:relation"] == "against wall" and marks["score:role"] == "mount"
+
+
 def between_slab_and_wall(folder, answers):
     low, high, marks = laid(folder, "cord")
     return near(low[0], 1.0) and near(high[0], 3.0) and marks["score:relation"] == "between slab wall"
@@ -313,6 +329,8 @@ CASES = {
                                    height=0.5)], over_the_band),
     "a pipe between its ends": ([cord([1.005, 0.5, 0.0], ["slab", "wall"])], between_slab_and_wall),
     "a pipe off its end": ([cord([1.3, 0.5, 0.0], ["slab", "wall"])], refused("cord", "off slab")),
+    "a pipe against its wall": ([riser(2.95)], riser_against),
+    "a pipe off its wall": ([riser(2.85)], refused("riser", "not against it")),
     "hung under a slope": ([{"step": "put", "name": "slope", "address": "kit/ceiling", "at": [-3, 3, 3],
                              "turn": [0, 0, 20]},
                             place("lamp", "hook_lamp", "hung", "slope", spot=[-3.0, 3.0])], hung_by_its_hook),

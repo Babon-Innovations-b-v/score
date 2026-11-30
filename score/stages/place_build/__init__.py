@@ -1585,7 +1585,7 @@ PIPE_ROLES = ("prop", "fixed", "mount")  # what a pipe run may be: a loose cord,
 
 
 def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fixed", support=None, looks=None,
-         ground=False, ends=None, row=None):
+         ground=False, ends=None, row=None, against=None):
     """A long thin run (pipe_run.py: its `spec`'s path, profile, sag, fittings and brackets) laid as Objects/<name>
     of `role` (PIPE_ROLES; a mount with its `support`, wall:<object>), or with `ground` walked on (a cable ramp), its
     file written once under the place's assets by its spec and the algorithm's code; each of its parts then wears its
@@ -1594,7 +1594,10 @@ def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fix
     all); a flexible run with no sag and no wall draped over what is under it (pipe_run.draped). Given `ends`
     [first, last] (laid objects), it is placed between them (#243: by relation, never raw coordinates): each end of
     its centreline must lie within ready.TOLERANCE of its object's surface, else it is refused and laid not at all;
-    it is marked `score:relation` "between <first> <last>". Its answer names its parts, its centreline's length and
+    it is marked `score:relation` "between <first> <last>". Given `against` (a laid object: the tower's frame a cable
+    tray runs up, the deck a railing stands on), it is placed against it as `kit` places one (`touching`: refused,
+    laid not at all, unless it lies within ready.TOLERANCE of that object's surface; marked "against <object>"), the
+    relation of a run held along its length rather than at its two ends. Its answer names its parts, its centreline's length and
     its `hang` spots in the scene's frame (where a string's lanterns are laid). `row` is the plan row it is laid for
     (score:plan_row), so the plan check measures that row by it."""
     if role not in PIPE_ROLES and not ground:
@@ -1637,6 +1640,8 @@ def pipe(folder, name, spec, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), role="fix
     except Refused as why:  # a run whose look is refused is laid not at all, never left with a part in no finish
         remove(folder, name)  # (2099 #161: the flat's cords in palette/rubber_black, which its palette lacks, drawn white)
         raise Refused(f"{name}: {why}; laid nothing") from why
+    if against:
+        touching(folder, name, against)
     return {"name": name, "address": PIPE, "usd": relative, "parts": made["parts"], "length": made["length"],
             **({"spots": spots} if spots else {})}
 
