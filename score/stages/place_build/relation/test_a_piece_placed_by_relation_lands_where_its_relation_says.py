@@ -53,6 +53,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - on what was let go (ready.KEPT_ROOM one byte): Kept.kept not letting the least lately read mesh go past KEPT_ROOM ->
   it holds more than one mesh at once (the street's build past 20 GB, 2026-11-30); Kept.mesh not making a let-go mesh
   again from the stage -> the box, let go when the post was read, has no shape and the cup on it is refused
+- on past the plan's reach: ready.Place's walkers' reach taken from the plan's floor when a piece is laid (its
+  `laying` left out of placed_on) -> the cup set on a slab 40 m past the plan's floor reads as scenery, no object with
+  a shape, and is refused (2099's street, 2026-11-30: its far flags on the square's backdrop)
 - blocks against: place_build.touching left out of blocks -> the label set on the wall reads as set by hand (no
   score:relation); its gap check left out -> the label 5 cm off the wall is laid (blocks off their wall)
 - a door wall against: relation.place not recording a model's doorways again where it ends -> the door wall's
@@ -193,6 +196,11 @@ def on_top(folder, answers):
 def on_ground_floor(folder, answers):
     low, high, marks = laid(folder, "cup")
     return near(low[1], 1.0) and near((low[0] + high[0]) / 2, 3.0) and marks["score:relation"] == "on floor"
+
+
+def on_far_slab(folder, answers):
+    low, high, marks = laid(folder, "cup")
+    return near(low[1], 1.0) and near((low[0] + high[0]) / 2, 40.0) and marks["score:relation"] == "on far_slab"
 
 
 def on_row(folder, answers):
@@ -370,6 +378,8 @@ CASES = {
                             place("cup", "cup", "on", "box")], on_let_go),
     "put marked": ([], put_marked),
     "a plan row target": ([place("cup", "cup", "on", "table_row")], on_row),
+    "on past the plan's reach": ([{"step": "put", "name": "far_slab", "address": "kit/slab", "at": [40.0, 0.0, 0.0]},
+                                  place("cup", "cup", "on", "far_slab")], on_far_slab),
     "on a ground called floor": ([{"step": "put", "name": "floor", "address": "kit/slab", "at": [3.0, 0.0, -3.0],
                                    "ground": True},
                                   place("cup", "cup", "on", "floor", spot=[3.0, -3.0])], on_ground_floor),

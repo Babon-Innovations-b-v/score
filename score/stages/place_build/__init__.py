@@ -717,7 +717,7 @@ def in_footprint(stage, place, name, asked, record, asset, pose, rest=False):
     middle = (old_low + old_high)[[0, 2]] / 2.0
     half = (new_high - new_low)[[0, 2]] / 2.0 - ready.TOLERANCE / 2.0
     try:
-        laid = ready.Place(stage, place)
+        laid = ready.Place(stage, place, laying=True)
     except Refused:  # nothing laid with a shape: nothing to cut or to rest on it
         laid = None
     riders = riders_of(laid, name, old_low, old_high, yaw) if laid else []
@@ -749,7 +749,7 @@ def set_back(stage, place, name, riders):
     for rider in riders:
         try:
             if ready.text_of(stage.GetPrimAtPath(f"/{place}/Objects/{rider}"), "score:support") == f"wall:{name}":
-                height = ready.mount_height(ready.Place(stage, place), rider, name)
+                height = ready.mount_height(ready.Place(stage, place, laying=True), rider, name)
                 done[rider] = ready.placed_on(stage, place, rider, f"wall:{name}", height=height)["at"]
                 continue
             done[rider] = ready.placed_on(stage, place, rider, name)["at"]
@@ -1490,7 +1490,7 @@ def touching(folder, name, target):
     object `target`'s surface; else refused and taken out again (a code-built piece placed against what holds it)."""
     from score.stages.place_build import ready
     stage, place = opened(folder)
-    laid = ready.Place(stage, place)
+    laid = ready.Place(stage, place, laying=True)
     mesh, held = laid.meshes.get(name), laid.meshes.get(target)
     gap = None if mesh is None or held is None else ready.nearest_to_surface(held, ready.surface_samples(mesh, 300))
     if gap is None or gap > ready.TOLERANCE:
@@ -1689,7 +1689,7 @@ def between_ends(folder, name, spec, frame, ends):
     surface of its object in `ends` [first, last]."""
     from score.stages.place_build import ready
     stage, place = opened(folder)
-    laid = ready.Place(stage, place)
+    laid = ready.Place(stage, place, laying=True)
     for end, target in zip((spec["path"][0], spec["path"][-1]), ends):
         mesh = laid.meshes.get(target)
         spot = [float(value) for value in frame.Transform(Gf.Vec3d(*end))]

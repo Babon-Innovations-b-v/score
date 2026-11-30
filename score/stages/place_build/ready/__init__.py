@@ -692,9 +692,12 @@ class Place:
     query from the objects whose box meets it (never every face of the scene in one ray structure: 660 rocks on a
     terrain are 7 million faces, which ran the check out of 14 GB). Inside a batch the solids are the Kept ones.
     `lent`: the names of a neighbour's objects seated in (seated_among), met by the looks and walkers but never the
-    place's own: its own measures (walked) read past them."""
+    place's own: its own measures (walked) read past them. `laying`: a Place a piece is laid by (placed_on, a relation,
+    a mount, a pipe's ends), whose reach is never the plan's floor (out_of_reach reads what a walker meets), so a piece
+    laid past the plan's floor is measured (2099's street, 2026-11-30: its far flags on the square's backdrop, laid
+    `on` it by relation, read as scenery and refused as no object with a shape)."""
 
-    def __init__(self, stage, place, lent=frozenset()):
+    def __init__(self, stage, place, lent=frozenset(), laying=False):
         self.lent = frozenset(lent)
         self.stage = stage  # held, so its prims never expire while the Place reads them (2099's street, 2026-11-29: a
         # Place made from place_build.opened's stage alone read bld_l1_bays as an expired prim once the stage went)
@@ -721,7 +724,7 @@ class Place:
             self.people.update(copies)
             if prim.HasAttribute("score:walks_to"):
                 self.walking.update(copies)
-        for name in out_of_reach(self.roles, bounds, self.people, walkable_of(stage)):
+        for name in out_of_reach(self.roles, bounds, self.people, None if laying else walkable_of(stage)):
             self.roles[name] = "scenery"
             del self.meshes[name], bounds[name]
         laid = [box for name, box in bounds.items() if box is not None and self.roles[name] != "ground"]
@@ -2534,7 +2537,7 @@ def levelled(turn, mesh):
 def placed_on(stage, place, name, support, level=None, height=None, upright=False):
     """The object moved to rest in contact on its support (see `on`), first stood level on its base when `upright`
     (levelled); its new spot and what it rests on."""
-    laid = Place(stage, place)
+    laid = Place(stage, place, laying=True)
     if name not in laid.meshes or laid.meshes[name] is None:
         raise place_build.Refused(f"the scene holds no object {name} with a shape")
     prim = laid.prims[name]
@@ -2542,7 +2545,7 @@ def placed_on(stage, place, name, support, level=None, height=None, upright=Fals
     if upright:
         turn = levelled(turn, laid.meshes[name])
         place_build.posed(prim, at, turn, scale)
-        laid = Place(stage, place)
+        laid = Place(stage, place, laying=True)
         prim = laid.prims[name]
     mesh = laid.meshes[name]
     if support.startswith("wall:"):

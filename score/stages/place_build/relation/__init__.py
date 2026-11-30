@@ -290,7 +290,7 @@ def against_pose(stage, place_name, name, found, spot, side, height, level):
     if height is None:
         low, high = world_box(stage, place_name, name)
         height = max(0.0, holders.EYE_MOUNT - float(high[1] - low[1]) / 2.0)
-    laid = ready.Place(stage, place_name)
+    laid = ready.Place(stage, place_name, laying=True)
     # the side's way when it is known (named, or the start set out along it); a spot with no side named is the
     # piece's own place by the target, so it goes to the target's nearest face at its height (a round silo's side)
     toward = -way if side is not None or spot is None else None
@@ -304,7 +304,7 @@ def hung_pose(stage, place_name, name, found, spot, side, height, level):
     from score.stages.place_build import ready
     target = found["object"]
     at, turn, scale = moved_to(stage, place_name, name, target_spot(stage, place_name, target, spot))
-    laid = ready.Place(stage, place_name)
+    laid = ready.Place(stage, place_name, laying=True)
     if target not in laid.meshes or laid.meshes[target] is None:
         raise place_build.Refused(f"{target} has no shape to hang {name} from")
     points = ready.surface_samples(laid.meshes[name], 300)
@@ -369,7 +369,7 @@ def clear_of_others(stage, place_name, name, target):
     """Refused when the placed piece lies in another laid object by more than ready.TOLERANCE (its target, and the
     ground or floor it rests on, judged as the check judges them: ready.penetration_faults)."""
     from score.stages.place_build import ready
-    laid = ready.Place(stage, place_name)
+    laid = ready.Place(stage, place_name, laying=True)
     crossed = [fault for fault in ready.penetration_faults(laid, name) if fault["other"] != target]
     if crossed:
         raise place_build.Refused(f"{name} collides: " + "; ".join(fault["why"] for fault in crossed))
