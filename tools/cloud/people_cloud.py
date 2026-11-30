@@ -13,6 +13,7 @@ A spec:
      "args": ["/abs/...", "1024"],         what follows its `--` (blender) or its name (newton)
      "inputs": ["/abs/folder", "/abs/file"],  files and folders it reads, at the same paths up there
      "outputs": ["/abs/out"],              files and folders it writes, brought back to the same paths here
+     "expect": ["/abs/out/a.png", ...],    every file the whole run makes (all shares), checked after it
      "pods": 8,                            card pods side by side (default 1)
      "minutes": 40,                        about how long one pod's share runs
      "classes": ["gpu-24gb"]}              card classes in order (default gpu-24gb, the L4)
@@ -20,7 +21,9 @@ A spec:
 Each pod runs the whole script with SCORE_SHARE="<k>/<n>" set (k from 0): a script that splits renders item i only
 when i % n == k (`in_share`, copied into the script, which runs in Blender's own Python), and every pod's outputs
 come back into the same folders, so the shares' frames land side by side. A share that fails is said by its number;
-the others' outputs still come back. The one summary line gives the wall minutes, the pods and the euros the
+the others' outputs still come back. Every file in `expect` must be here after the run, else it fails naming the
+missing ones (a spec without `expect` is refused before anything runs): a short return is never a success. The one
+summary line gives the wall minutes, the pods and the euros the
 submitter booked for the run (its ledger rows). The cluster's nodes go when idle (its autoscaler); nothing here holds
 one after the run.
 """
@@ -80,6 +83,19 @@ def jobs_of(spec):
     return jobs
 
 
+def expected(spec):
+    """The spec's expected outputs as absolute paths; a spec naming none is refused."""
+    paths = [pathlib.Path(path) for path in spec.get("expect") or ()]
+    if not paths or not all(path.is_absolute() for path in paths):
+        raise SystemExit("the spec's expect: every file the run makes, at absolute paths (none given or one relative)")
+    return paths
+
+
+def missing(spec):
+    """The expected outputs that are not here."""
+    return [path for path in expected(spec) if not path.is_file()]
+
+
 def booked_euros(run_name):
     """The euros the submitter booked for the run (its ledger rows), or None when it booked none."""
     import ledger
@@ -107,16 +123,21 @@ def main():
     parser.add_argument(detached.FLAG, action="store_true", help="progress to a log, one result line at the end")
     options = parser.parse_args()
     spec = json.loads(options.spec.read_text())
+    expected(spec)
     if options.detach:
         detached.relaunch(sys.argv, "people-cloud", spec.get("outputs", []))
     failed, run_name, minutes = run(spec, options.who)
     euros = booked_euros(run_name)
     money = f"EUR {euros:.2f}" if euros is not None else "EUR not booked"
+    gone = missing(spec)
     print(f"people-cloud: {run_name} {spec['engine']} {pathlib.Path(spec['script']).name}: "
-          f"{int(spec.get('pods', 1)) - len(failed)} of {spec.get('pods', 1)} pods done in {minutes:.1f} min, {money}",
-          flush=True)
-    if failed:
-        raise SystemExit(f"shares {', '.join(map(str, failed))} failed: {shlex.join(command_of(spec))}")
+          f"{int(spec.get('pods', 1)) - len(failed)} of {spec.get('pods', 1)} pods done in {minutes:.1f} min, "
+          f"{len(expected(spec)) - len(gone)} of {len(expected(spec))} outputs back, {money}", flush=True)
+    if failed or gone:
+        named = ", ".join(str(path) for path in gone[:20]) + (f" and {len(gone) - 20} more" if len(gone) > 20 else "")
+        raise SystemExit(f"shares failed: {', '.join(map(str, failed)) or 'none'}; "
+                         f"{len(gone)} of {len(expected(spec))} expected outputs missing: {named or 'none'}; "
+                         f"{shlex.join(command_of(spec))}")
 
 
 if __name__ == "__main__":
