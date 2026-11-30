@@ -21,6 +21,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against over a ledge: ready.mounted's wall face found at the laid start's height (the ledge's top) and not the side's
   way, or ready.floor_under reading the piece's own top as its floor (a bulkhead lamp is a structure) -> the lamp
   over the ledge is refused or hangs off its height (the stairwell's lamps over its flights, 2026-11-30)
+- against by its spot: relation.against_pose sliding a piece set at a spot with no side named along the guessed
+  side's way (the wall's west, toward the plan's middle) instead of to the nearest face -> the lamp east of the wall
+  is refused ("lies in no straight line"; the pad's streaks round its silo, 2026-11-30)
 """
 import json
 
@@ -149,6 +152,11 @@ def over_the_ledge(folder, answers):
     return near(high[0], 3.0) and near(low[1], 2.2) and marks["score:relation"] == "against ledge_wall"
 
 
+def east_of_wall(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(low[0], 3.2) and near((low[2] + high[2]) / 2, 0.0) and marks["score:relation"] == "against wall"
+
+
 def turned_from_wall(folder, answers):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     turn = place_build.pose_of(stage.GetPrimAtPath("/yard/Objects/lamp"))[1]
@@ -197,6 +205,7 @@ CASES = {
     "on off its top": ([place("cup", "cup", "on", "slab", spot=[1.05, 0.0])], refused("cup", "off slab")),
     "in": ([place("cup", "cup", "in", "bin")], in_bin),
     "against": ([place("lamp", "lamp", "against", "wall", side="W")], against_wall),
+    "against by its spot": ([place("lamp", "lamp", "against", "wall", spot=[3.6, 0.0])], east_of_wall),
     "against facing": ([place("lamp", "lamp", "against", "wall", side="W")], turned_from_wall),
     "hung": ([place("lamp", "lamp", "hung", "ceiling")], hung_under),
     "floor": ([place("crate", "post", "floor", "crate")], on_floor),

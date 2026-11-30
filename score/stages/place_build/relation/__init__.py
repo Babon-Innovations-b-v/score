@@ -262,7 +262,10 @@ def against_pose(stage, place_name, name, found, spot, side, height, level):
         low, high = world_box(stage, place_name, name)
         height = max(0.0, holders.EYE_MOUNT - float(high[1] - low[1]) / 2.0)
     laid = ready.Place(stage, place_name)
-    return ready.mounted(laid, name, target, height, pose, toward=-way)["at"]
+    # the side's way when it is known (named, or the start set out along it); a spot with no side named is the
+    # piece's own place by the target, so it goes to the target's nearest face at its height (a round silo's side)
+    toward = -way if side is not None or spot is None else None
+    return ready.mounted(laid, name, target, height, pose, toward=toward)["at"]
 
 
 def hung_pose(stage, place_name, name, found, spot, side, height, level):
