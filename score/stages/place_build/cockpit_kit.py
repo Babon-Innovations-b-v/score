@@ -1655,6 +1655,7 @@ def written(path, pieces):
     stage.SetDefaultPrim(root.GetPrim())
     mesh = UsdGeom.Mesh.Define(stage, "/piece/geo")
     mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(points.astype(np.float32)))
+    mesh.CreateExtentAttr(UsdGeom.PointBased.ComputeExtent(mesh.GetPointsAttr().Get()))  # a reader's bounds
     mesh.CreateFaceVertexCountsAttr(Vt.IntArray([3] * len(triangles)))
     mesh.CreateFaceVertexIndicesAttr(Vt.IntArray(triangles.reshape(-1).tolist()))
     mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)

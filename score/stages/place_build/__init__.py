@@ -1886,7 +1886,7 @@ def decal_read(stage, path, shader, picture):
     mesh's texture coordinates: without it the decal was laid as plain white paper (2099 #161, the flat's calendar)."""
     reader = UsdShade.Shader.Define(stage, f"{path}/st")
     reader.CreateIdAttr("UsdPrimvarReader_float2")
-    reader.CreateInput("varname", Sdf.ValueTypeNames.Token).Set("st")
+    reader.CreateInput("varname", Sdf.ValueTypeNames.String).Set("st")  # Sdr's type: a token fails ShaderSdrCompliance
     texture = UsdShade.Shader.Define(stage, f"{path}/decal")
     texture.CreateIdAttr("UsdUVTexture")
     texture.CreateInput("file", Sdf.ValueTypeNames.Asset).Set(
@@ -1951,6 +1951,15 @@ def parts_of(prim):
     return found
 
 
+def unbound(prim):
+    """The object's own whole-look binding taken off: its authored opinion removed, so no binding with no target is
+    left (USD's binding validator fails one); blocked only when what it references still binds it."""
+    binding = UsdShade.MaterialBindingAPI.Apply(prim)
+    prim.RemoveProperty("material:binding")
+    if binding.GetDirectBindingRel().GetTargets():
+        binding.UnbindDirectBinding()
+
+
 def rebind(stage, place, prim):
     """The object's looks bound: its whole look over everything inside it (stronger than anything there, so a model's
     own baked colour never shows) while it has no part looks; with part looks, each part's look on its subsets and the
@@ -1964,7 +1973,7 @@ def rebind(stage, place, prim):
         if whole:
             UsdShade.MaterialBindingAPI.Apply(prim).Bind(whole, UsdShade.Tokens.strongerThanDescendants)
         return
-    UsdShade.MaterialBindingAPI.Apply(prim).UnbindDirectBinding()
+    unbound(prim)
     for inside in Usd.PrimRange(prim):
         part = inside.GetName() if inside.IsA(UsdGeom.Subset) or is_layer(inside) else None
         if part in named and is_layer(inside):  # a laid layer (a lit screen) wears its look over all it holds

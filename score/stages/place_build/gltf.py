@@ -99,7 +99,7 @@ def look(stage, path, material, folder, stem):
     made.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(), "surface")
     reader = UsdShade.Shader.Define(stage, f"{path}/st")
     reader.CreateIdAttr("UsdPrimvarReader_float2")
-    reader.CreateInput("varname", Sdf.ValueTypeNames.Token).Set("st")
+    reader.CreateInput("varname", Sdf.ValueTypeNames.String).Set("st")  # Sdr's type: a token fails ShaderSdrCompliance
     for key, value in factors(material).items():
         shader.CreateInput(key, Sdf.ValueTypeNames.Color3f if key == "diffuseColor" else Sdf.ValueTypeNames.Float
                            ).Set(value)
@@ -137,6 +137,7 @@ def written_mesh(stage, at, pieces, path, looked):
         materials.setdefault(name, material)
     mesh = UsdGeom.Mesh.Define(stage, at)
     mesh.CreatePointsAttr(Vt.Vec3fArray(points))
+    mesh.CreateExtentAttr(UsdGeom.PointBased.ComputeExtent(mesh.GetPointsAttr().Get()))  # a reader's bounds
     mesh.CreateNormalsAttr(Vt.Vec3fArray(normals))
     mesh.SetNormalsInterpolation(UsdGeom.Tokens.vertex)
     UsdGeom.PrimvarsAPI(mesh).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex).Set(

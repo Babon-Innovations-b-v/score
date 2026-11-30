@@ -419,6 +419,10 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - pieces.sourced: no mesh written for an entry without a glTF -> the USD-only box piece has no meshes/box_piece.glb
 - pieces.same_look: two looks of one part told apart by their prims alone -> the SimReady kit's two doors, each
   carrying its own copy of one material, refuse its piece list (#156)
+- dome_shell.written: its extent left out -> the kerb's blocks have no extent (ExtentsChecker); gltf.look or
+  place_build.decal_read: `varname` written a token -> the cabinet's or the panel's reader fails Sdr's string
+  (ShaderSdrCompliance); place_build.unbound: UnbindDirectBinding again -> the parted crate's binding has no target
+  (MaterialBindingCollectionValidator)
 - place_build.decal_read: a decal surface laid as a recipe -> the panel's page surface asks for a colour, or wears
   none of its page (2099 #161, the flat's blank white calendar)
 - place_build.tinted: a decal's colour multiplied into its page -> the red paper's page has its ink tinted and no
@@ -1231,6 +1235,13 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
                     for key in ("role", "support", "ground")] for name in ("kerb", "road", "sill")}
     moon = UsdGeom.Xformable(stage.GetPrimAtPath("/yard/Lights/moon")).ComputeLocalToWorldTransform(0)
     assert built["boxes"] == 2 and len(kerb) == 2 and all(piece.is_watertight and piece.volume > 0 for piece in kerb)
+    from score.stages.complete.usd import judged  # suite 1's `usd`: what the writers laid is correct USD
+    wrong = {(issue["rule"], issue["prim"]) for issue in judged.issues(judged.opened(folder / "scene.usda")) if issue["severity"] == "error"}
+    written = ("/kerb/", "/road/", "/cabinet/")  # a blocks piece, the ground's slabs and a converted glTF (the
+    # fixture's own kit boxes are written here, not by place_build)
+    assert not [(rule, prim) for rule, prim in wrong if rule in ("UsdShadeShaderSdrCompliance",
+                "UsdShadeMaterialBindingCollectionValidator") or rule == "ExtentsChecker"
+                and any(part in prim for part in written)], sorted(wrong)
     assert sorted(subset.GetPrim().GetName() for subset in UsdGeom.Subset.GetAllGeomSubsets(
         UsdGeom.Imageable(stage.GetPrimAtPath("/yard/Objects/kerb/geo")))) == ["kerb", "line"]
     assert marks == {"kerb": ["structure", None, False], "road": [None, None, True], "sill": ["mount", "wall:kerb", False]}

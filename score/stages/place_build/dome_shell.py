@@ -321,6 +321,7 @@ def written(path, root_name, pieces, flat=False):
         parts.setdefault(part, []).extend(range(first, len(faces)))
     mesh = UsdGeom.Mesh.Define(stage, f"/{root_name}/geo")
     mesh.CreatePointsAttr(Vt.Vec3fArray([Gf.Vec3f(*point) for point in points]))
+    mesh.CreateExtentAttr(UsdGeom.PointBased.ComputeExtent(mesh.GetPointsAttr().Get()))  # a reader's bounds
     mesh.CreateFaceVertexCountsAttr([len(face) for face in faces])
     mesh.CreateFaceVertexIndicesAttr([index for face in faces for index in face])
     mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
