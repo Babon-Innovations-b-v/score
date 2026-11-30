@@ -302,14 +302,17 @@ RELABELS = ("prop", "mount", "door")  # what a step may call an entry the librar
 # sink or skip the penetration check; never fixed or structure unless the library reads it so, as those may sink any
 # depth and are spared tipping (#242: props laid fixed, the pad's base door relabelled mount)
 DOOR_PARTS = ("knob", "handle", "lever", "peephole", "mat", "canopy", "frame", "ramp", "strip", "lamp", "light",
-              "window", "grille", "sign", "intercom", "bell", "plate")  # a door's fitting, never its leaf
+              "window", "grille", "sign", "intercom", "bell", "plate", "hinge", "latch")  # a door's fitting, never its
+# leaf (a hatch's hinge arm and its dogs' latches stand on the hatch's frame, #250)
 
 
 def name_words(address):
     """A library address's own name (`library_name`) as its words: split at every mark, a plural read as its
-    singular, numbers and its maker (trellis) left out, so an outdoor unit holds no door and a framed menu no frame."""
+    singular (latches a latch, hinges a hinge), numbers and its maker (trellis) left out, so an outdoor unit holds no
+    door and a framed menu no frame."""
     words = [word for word in re.split(r"[^a-z]+", library_name(address).lower()) if word and word != "trellis"]
-    return {word[:-1] if word.endswith("s") and len(word) > 3 else word for word in words}
+    return {word[:-2] if word.endswith(("ches", "shes", "xes")) else word[:-1] if word.endswith("s") and len(word) > 3
+            else word for word in words}
 
 
 def library_role(kind, address):
@@ -2298,16 +2301,24 @@ def placed_on(stage, place, name, support, level=None, height=None, upright=Fals
 def floor_under(laid, name, wall):
     """The height of the floor under the object's middle (the ground, a shell's, a connector's or a structure's deck,
     the wall it is mounted on and what is mounted on that wall left out: a cornice band or a sill ledge is no floor),
-    else 0."""
+    else 0: the highest face straight under it that looks up (leaning less than reach.MAX_SLOPE, as the walkers' floor
+    is read), so a wall's leaning face under a piece laid at its target's middle is no floor (#250: the capsule's hull,
+    leaning in over the fire extinguisher's start, read as its floor at 1.1 m)."""
     mesh = laid.meshes[name]
     middle = mesh.bounds.mean(axis=0)
-    floor_gap, _ = gaps_down(laid, name, mesh.bounds[0][None] * [0, 1, 0] + [middle[0], 0, middle[2]],
-                             only=[other for other in laid.with_role("ground", "shell", "connector", "structure")
-                                   if other not in (wall, name)
-                                   and text_of(laid.prims[other], "score:support") != f"wall:{wall}"])
-    # a blocks-built deck is a structure (#154:
-    # airlock@2's 0.42 m); never the piece's own faces (a lamp the library calls a structure read its own top as floor)
-    return mesh.bounds[0][1] - float(floor_gap[0]) if np.isfinite(floor_gap[0]) else 0.0
+    origin = np.array([[middle[0], mesh.bounds[0][1] + RAY_START, middle[2]]])
+    down = np.array([[0.0, -1.0, 0.0]])
+    among = [laid.number[other] for other in laid.with_role("ground", "shell", "connector", "structure")
+             if other not in (wall, name) and text_of(laid.prims[other], "score:support") != f"wall:{wall}"]
+    # a blocks-built deck is a structure (#154: airlock@2's 0.42 m); never the piece's own faces (a lamp the library
+    # calls a structure read its own top as floor)
+    tops = []
+    for triangles, _ in laid.parts_in(*ray_box(origin, down), among=among):
+        where, _, faces = cast(triangles, origin, down)
+        normals = np.cross(triangles[faces, 1] - triangles[faces, 0], triangles[faces, 2] - triangles[faces, 0])
+        level = np.abs(normals[:, 1]) >= np.linalg.norm(normals, axis=1) * np.cos(np.radians(reach.MAX_SLOPE))
+        tops += where[level, 1].tolist()
+    return max(tops) if tops else 0.0
 
 
 def mount_height(laid, name, wall):

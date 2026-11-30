@@ -122,7 +122,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   fixed and the door leaf laid a mount a mount; ready.role_refused: `relabel_allowed` taken as True -> neither is
   refused; ready.mounted: its role_refused left out -> the door leaf is mounted on the wall (#242)
 - ready.name_words: the name read whole (`door` in `outdoor`) -> the outdoor unit laid a mount is refused as a door;
-  DOOR_PARTS left out -> the door's knob laid a mount is refused as a door
+  DOOR_PARTS left out -> the door's knob laid a mount is refused as a door; its hinge and latch left out, or
+  name_words' plural `es` read as `e` -> the hatch's hinge arm or its dogs' latches laid a mount are refused as a door
 - ready.support_faults on the field: `gaps[nearest] > TOLERANCE` made `> 1.0` -> the floating rock passes
 - ready.out_of_reach: `far` left empty -> the far shore reads no collision geometry and the far rocks penetrate
 - ready.open_faults: ROOFED made 0.0 -> the roofless room's looks judge nothing and it passes
@@ -995,6 +996,8 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
                                    ("model/hatch_cover@1", None, "door"), ("model/rock_big@1", "structure", "fixed"),
                                    ("model/split_ac_outdoor_unit.street@1", "mount", "mount"),  # no door in outdoor
                                    ("model/door_knob_trellis.flat@1", "mount", "mount"),  # a door's fitting
+                                   ("model/hatch_hinge_arm_trellis.capsule@1", "mount", "mount"),  # the hatch's own
+                                   ("model/hatch_dog_latches_trellis.capsule@1", "mount", "mount"),  # fittings
                                    ("model/wall_socket.flat@1", "mount", "mount"),
                                    ("algorithm/blocks", "fixed", "fixed")):
         kind = address.split("/")[0]

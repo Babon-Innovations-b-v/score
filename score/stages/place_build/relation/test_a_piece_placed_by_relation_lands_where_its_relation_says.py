@@ -30,6 +30,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
   the wall reads as set by hand; place_build.between_ends left out -> the cord ending 0.3 m short of the slab is laid
 - hung under a slope: relation.hung_pose setting the piece's top at the target's lowest underside over its whole
   width -> the hook lamp's knob hangs short of a sloping ceiling (the square's lanterns along a string, 2026-11-30)
+- against a leaning wall: ready.floor_under taking any face under the piece (not only one that looks up) -> the
+  lamp started at its panel's middle reads the hull leaning in over it as its floor and is lifted into the hull (#250:
+  the capsule's fire extinguisher under its hull)
 """
 import json
 
@@ -186,6 +189,11 @@ def hung_by_its_hook(folder, answers):
         and marks["score:relation"] == "hung slope"
 
 
+def by_the_leaning_hull(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(low[1], 0.3) and near(high[0], 3.0) and marks["score:relation"] == "against panel_wall"
+
+
 def turned_from_wall(folder, answers):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     turn = place_build.pose_of(stage.GetPrimAtPath("/yard/Objects/lamp"))[1]
@@ -272,6 +280,11 @@ CASES = {
     "hung under a slope": ([{"step": "put", "name": "slope", "address": "kit/ceiling", "at": [-3, 3, 3],
                              "turn": [0, 0, 20]},
                             place("lamp", "hook_lamp", "hung", "slope", spot=[-3.0, 3.0])], hung_by_its_hook),
+    "against a leaning wall": ([{"step": "put", "name": "panel_wall", "address": "kit/wall", "at": [3.1, 0, -4.0]},
+                                {"step": "put", "name": "hull_wall", "address": "kit/wall", "at": [3.3, 0, -4.0],
+                                 "turn": [0, 0, 15.0]},  # leaning in over the panel, its face under the lamp's start
+                                place("lamp", "lamp", "against", "panel_wall", side="W", spot=[2.85, -4.0],
+                                      height=0.3)], by_the_leaning_hull),
 }
 
 
