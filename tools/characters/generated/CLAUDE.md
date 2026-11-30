@@ -309,9 +309,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
 - **Trousers and shoes** (#223 step 3, 2026-11-30). The trousers are worn as the jacket and hoodie are (their own
   TRELLIS.2 model, drawn alone legs apart by Nano Banana Pro from SAM 3's masks, placed on the full-person model's
   `trousers` faces), innermost, the hoodie and jacket over them: a garment with no sleeves (`covers_arms`) is never
-  arm-posed (its found arm pose turned the arms onto the thighs), its legs are brought to `--hem` over the floor
-  under the knee (`hems_to_shoes`; the placed trousers' own 6.7 cm is the person model's break over his shoes), and
-  it hangs from its waistband (`held`'s yoke: its top WAIST_BAND_M). Its cloth is data/physics/cloth.json's `twill`
+  arm-posed (its found arm pose turned the arms onto the thighs), its legs are brought to HEM_OVER_FLOOR_M (or
+  `--hem`) over the floor under the knee (`hems_to_shoes`: laid at 10 cm the run settles the hem 2 cm onto the shoe;
+  at the placed model's own 6.7 cm it hung to the midsole and hid the shoe's upper), and it hangs from its waistband
+  (`held`'s yoke: its top WAIST_BAND_M). Its cloth is data/physics/cloth.json's `twill`
   (Wang 2011's 11 oz denim, the database's cotton twill), its tile fabrics.py's `twill_cotton_grey`. **Shoes are no
   cloth** (`shoes.py`): the shoe's own TRELLIS.2 model (one left shoe, three-quarter, no logo or text) fitted to each
   of SOMA's feet by the library shoe's fit (`../accessories/shoe_model.py`), at most 1.08 of its own height and width

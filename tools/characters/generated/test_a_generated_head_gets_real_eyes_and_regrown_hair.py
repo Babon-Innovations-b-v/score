@@ -3138,7 +3138,7 @@ def worn_hems():
     ring = [[0.1 + 0.06 * np.cos(angle), y, 0.06 * np.sin(angle)] for y in np.linspace(-0.05, 0.9, 20)
             for angle in np.linspace(0, 2 * np.pi, 8, endpoint=False)]
     leg = np.array(ring)
-    made, found = worn.hems_to_shoes(leg, skin, weights, joints, names)
+    made, found = worn.hems_to_shoes(leg, skin, weights, joints, names, 0.045)
     over = leg[:, 1] >= 0.5
     return [round(float(made[:, 1].min()), 3), bool(np.allclose(made[over], leg[over])),
             bool(np.allclose(made[:, [0, 2]], leg[:, [0, 2]])), found["Left"]]

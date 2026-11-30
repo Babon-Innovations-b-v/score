@@ -81,8 +81,9 @@ ARM_COVER_M = 0.05  # arm skin this near a garment is in its sleeve
 ARM_COVER_SHARE = 0.2  # a garment with this share of the arm's skin in it has sleeves (unposed, drawn to the wrists)
 LEG_BONES = {"Left": ("LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase"),
              "Right": ("RightLeg", "RightShin", "RightFoot", "RightToeBase")}
-HEM_OVER_FLOOR_M = 0.045  # a trouser leg's lowest point this far over the floor: its hem breaks over the shoe (the
-# shoe's top stands 7 to 9 cm over the floor at the instep; laid lower, the run rests the hem on it)
+HEM_OVER_FLOOR_M = 0.10  # a trouser leg's lowest point laid this far over the floor: the run settles it some 2 cm onto
+# the shoe, resting on the laces with a small break and over the heel counter (laid at the placed 6.7 cm it hung to
+# the midsole and hid the shoe's upper; the hoodie man, 2026-11-30)
 SETTLE_SECONDS = 1.0  # the cloth hangs this long on the still body at its bind before it turns
 EDGE_M = 0.012  # the sim mesh's edge (the brief's 1 to 1.5 cm)
 POSE_OUT_DEG = tuple(np.arange(-40.0, 20.1, 2.5))  # the arm turns out (negative: down) tried for a sleeve's pose
