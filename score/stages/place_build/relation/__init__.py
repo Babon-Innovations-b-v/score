@@ -269,21 +269,25 @@ def against_pose(stage, place_name, name, found, spot, side, height, level):
 
 
 def hung_pose(stage, place_name, name, found, spot, side, height, level):
-    """Its top at the target's underside straight over `spot`; refused where the target is over none of it."""
+    """Raised straight over `spot` until its surface touches the target's underside (its nearest point under it: a
+    lantern's hook under a sloping string, not its top at the string's lowest point over its whole width); refused
+    where the target is over none of it."""
     from score.stages.place_build import ready
     target = found["object"]
     at, turn, scale = moved_to(stage, place_name, name, target_spot(stage, place_name, target, spot))
     laid = ready.Place(stage, place_name)
     if target not in laid.meshes or laid.meshes[target] is None:
         raise place_build.Refused(f"{target} has no shape to hang {name} from")
-    low, high = world_box(stage, place_name, name)
     points = ready.surface_samples(laid.meshes[name], 300)
-    points[:, 1] = laid.meshes[target].bounds[0][1] - 1.0
-    where, _, owners, _ = laid.hits(points, np.tile([0.0, 1.0, 0.0], (len(points), 1)), among=[target])
-    underside = where[owners == laid.number[target], 1]
-    if not len(underside):
+    starts = points.copy()
+    starts[:, 1] = laid.meshes[target].bounds[0][1] - 1.0
+    where, rays, owners, _ = laid.hits(starts, np.tile([0.0, 1.0, 0.0], (len(starts), 1)), among=[target])
+    hit = owners == laid.number[target]
+    if not hit.any():
         raise place_build.Refused(f"{target} is over no part of {name}: nothing to hang it from")
-    spot = [at[0], at[1] + float(underside.min()) - float(high[1]), at[2]]
+    underside = np.full(len(points), np.inf)
+    np.minimum.at(underside, rays[hit], where[hit, 1])  # the target's lowest face straight over each point
+    spot = [at[0], at[1] + float(np.min(underside - points[:, 1])), at[2]]
     prim = laid.prims[name]
     place_build.posed(prim, spot, turn, scale)
     prim.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("mount")

@@ -26,6 +26,8 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
   is refused ("lies in no straight line"; the pad's streaks round its silo, 2026-11-30)
 - against over a band: ready.floor_under reading a band mounted on the wall (support wall:<wall>, a cornice) as the
   floor -> the lamp hangs its height over the band's top, not the ground's (the square's shop sign, 2026-11-30)
+- hung under a slope: relation.hung_pose setting the piece's top at the target's lowest underside over its whole
+  width -> the hook lamp's knob hangs short of a sloping ceiling (the square's lanterns along a string, 2026-11-30)
 """
 import json
 
@@ -43,6 +45,8 @@ SIZES = {"ground": (10.0, 0.1, 10.0), "slab": (2.0, 1.0, 2.0), "cup": (0.2, 0.2,
 # A bin: a 2 x 1 x 2 m box open at its top, its bottom 0.05 m thick (each [x0, y0, z0, x1, y1, z1] of its frame).
 BIN = [[-1, 0, -1, 1, 0.05, 1], [-1, 0, -1, -0.95, 1, 1], [0.95, 0, -1, 1, 1, 1], [-1, 0, -1, 1, 1, -0.95],
        [-1, 0, 0.95, 1, 1, 1]]
+# A lamp hung by a knob: a 0.6 x 0.4 x 0.6 m body with a 0.1 m knob on its top's middle (a lantern and its hook).
+HOOK_LAMP = [[-0.3, 0, -0.3, 0.3, 0.4, 0.3], [-0.05, 0.4, -0.05, 0.05, 0.5, 0.05]]
 # A wall 3 m tall with a ledge 0.6 m out from its west face at 1.4 to 1.6 m (a landing slab against a stair core's wall).
 LEDGE_WALL = [[-0.1, 0, -0.5, 0.1, 3, 0.5], [-0.7, 1.4, -0.5, -0.1, 1.6, 0.5]]
 
@@ -66,6 +70,7 @@ def library(root, files):
               for name, (wide, tall, deep) in SIZES.items()}
     pieces["bin"] = boxes_usda(BIN)
     pieces["ledge_wall"] = boxes_usda(LEDGE_WALL)
+    pieces["hook_lamp"] = boxes_usda(HOOK_LAMP)
     for entry_id, text in pieces.items():
         folder = root / "entries" / "kit" / entry_id / "1"
         folder.mkdir(parents=True)
@@ -165,6 +170,12 @@ def over_the_band(folder, answers):
     return near(high[0], 3.0) and near(low[1], 0.5) and marks["score:relation"] == "against wall"
 
 
+def hung_by_its_hook(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    touch = 3.0 - 0.05 * np.tan(np.radians(20.0))  # the slope's underside over the knob's low edge (pivot x -3, y 3)
+    return near(high[1], touch, 0.005) and near((low[0] + high[0]) / 2, -3.0) and marks["score:relation"] == "hung slope"
+
+
 def turned_from_wall(folder, answers):
     stage = Usd.Stage.Open(str(folder / "scene.usda"))
     turn = place_build.pose_of(stage.GetPrimAtPath("/yard/Objects/lamp"))[1]
@@ -234,6 +245,9 @@ CASES = {
                               "at": [2.0, 1.0, 0.0], "role": "structure", "support": "wall:wall"},
                              place("lamp", "bulkhead_lamp", "against", "wall", side="W", spot=[2.8, 0.0],
                                    height=0.5)], over_the_band),
+    "hung under a slope": ([{"step": "put", "name": "slope", "address": "kit/ceiling", "at": [-3, 3, 3],
+                             "turn": [0, 0, 20]},
+                            place("lamp", "hook_lamp", "hung", "slope", spot=[-3.0, 3.0])], hung_by_its_hook),
 }
 
 
