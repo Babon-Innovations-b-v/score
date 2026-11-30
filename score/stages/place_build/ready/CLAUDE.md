@@ -49,6 +49,9 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   Kept, which lets an object go on USD's ObjectsChanged notice for anything under it (added, moved, re-laid, removed,
   its file reloaded) and every object on an ancestor's transform, visibility or purpose; the batch lets it go at its
   end. A step's result is the same as from solids made anew; never key a kept solid on anything but that notice.
+  Only each object's role and box are kept whole; its meshes at most KEPT_ROOM, the least lately read let go and made
+  again from the stage when a step reads it (`Meshes`: the street's 355 models kept whole took the build past 20 GB,
+  2026-11-30). A Place's own reads go through its boxes; never read every mesh of a kept Place in one step.
 - **Standing at a wrong angle** (`tilted`, owner 2026-11-26: objects "stand at wrong angles in every place"): a prop's
   base (`base_of`) turned past TILT off level; an object with no flat base is not judged. The fix is `on ... --upright`,
   never a wider TILT.

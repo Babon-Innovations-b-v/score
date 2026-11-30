@@ -223,12 +223,12 @@ def test_every_shown_part_wears_a_library_finish(tmp_path, monkeypatch):
         place_build.surface(folder, "gen", "palette/grey_paint")
         place_build.surface(folder, "lantern", "palette/lamp_glow")
     place_build.surface(folder, "box", "palette/grey_paint")
-    refused = place_build.batch(folder, [{"step": "surface", "name": "gen", "address": "palette/grey_paint"}])
+    with pytest.raises(place_build.Refused, match="2 parts"):  # a batch is all or nothing: its refusal is raised
+        place_build.batch(folder, [{"step": "surface", "name": "gen", "address": "palette/grey_paint"}])
     stage, _ = place_build.opened(folder)
     stage.GetPrimAtPath("/camp/Looks/box").GetAttribute("score:surface").Set("surface/nowhere@1")
     place_build.saved(stage)
     found = finished.faults(Usd.Stage.Open(str(place_build.scene_path(folder))), "camp")
-    assert "refused" in refused[0] and "2 parts" in refused[0]["refused"], refused
     assert kinds(found, "gen") == {"one surface over its parts"}, found.get("gen")
     assert kinds(found, "stool") == {"own paint"} and kinds(found, "bare") == {"no material"}, found
     assert kinds(found, "plain") == {"no material"}, found.get("plain")

@@ -50,6 +50,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - on what moved: ready.Kept not told of the stage's changes (its ObjectsChanged listener left out, or a change under
   an object not letting that object go) -> the batch's kept solid of the box still stands where it was put, 2 m up,
   so the cup placed on it after `on` moved it down onto the slab is laid at 2.2 m, not 1.2 m (a kept Place, 2026-11-30)
+- on what was let go (ready.KEPT_ROOM one byte): Kept.kept not letting the least lately read mesh go past KEPT_ROOM ->
+  it holds more than one mesh at once (the street's build past 20 GB, 2026-11-30); Kept.mesh not making a let-go mesh
+  again from the stage -> the box, let go when the post was read, has no shape and the cup on it is refused
 - blocks against: place_build.touching left out of blocks -> the label set on the wall reads as set by hand (no
   score:relation); its gap check left out -> the label 5 cm off the wall is laid (blocks off their wall)
 - a door wall against: relation.place not recording a model's doorways again where it ends -> the door wall's
@@ -67,6 +70,7 @@ from PIL import Image
 from pxr import Gf, Usd, UsdGeom
 
 from score.stages import place_build
+from score.stages.place_build import ready
 
 SIZES = {"ground": (10.0, 0.1, 10.0), "slab": (2.0, 1.0, 2.0), "cup": (0.2, 0.2, 0.2), "wall": (0.2, 3.0, 4.0),
          "lamp": (0.3, 0.3, 0.3), "ceiling": (2.0, 0.2, 2.0), "leaf": (0.9, 2.0, 0.05), "wide_leaf": (1.5, 2.0, 0.05),
@@ -292,6 +296,12 @@ def on_moved(folder, answers):
         and marks["score:relation"] == "on box"
 
 
+def on_let_go(folder, answers):
+    low, high, _ = laid(folder, "cup")
+    return "refused" not in answers[-1] and near(low[1], 1.2) and near((low[0] + high[0]) / 2, 0.5) \
+        and max(KEPT_HELD) == 1
+
+
 def put_marked(folder, answers):
     return laid(folder, "slab")[2]["score:relation"] == "put"
 
@@ -355,6 +365,9 @@ CASES = {
                        place("post", "post", "on", "slab", spot=[-0.5, -0.5]),
                        {"step": "on", "name": "box", "support": "slab"},
                        place("cup", "cup", "on", "box")], on_moved),
+    "on what was let go": ([{"step": "put", "name": "box", "address": "kit/cup", "at": [0.5, 1.0, 0.5]},
+                            place("post", "post", "on", "slab", spot=[-0.5, -0.5]),
+                            place("cup", "cup", "on", "box")], on_let_go),
     "put marked": ([], put_marked),
     "a plan row target": ([place("cup", "cup", "on", "table_row")], on_row),
     "on a ground called floor": ([{"step": "put", "name": "floor", "address": "kit/slab", "at": [3.0, 0.0, -3.0],
@@ -406,10 +419,27 @@ CASES = {
 }
 
 
+ROOMS = {"on what was let go": 1}  # the ready.KEPT_ROOM a row runs with: one mesh kept at a time
+KEPT_HELD = []  # how many meshes the row's Kept holds after each one it keeps
+
+
+def counting(monkeypatch):
+    """Kept.kept counting the meshes held after each it keeps (KEPT_HELD)."""
+    kept = ready.Kept.kept
+
+    def counted(self, name, mesh):
+        kept(self, name, mesh)
+        KEPT_HELD.append(len(self.meshes))
+    monkeypatch.setattr(ready.Kept, "kept", counted)
+
+
 @pytest.mark.parametrize("case", list(CASES))
 def test_a_piece_placed_by_relation_lands_where_its_relation_says(case, tmp_path, monkeypatch):
     steps, holds = CASES[case]
     folder = scene(tmp_path, monkeypatch)
+    if case in ROOMS:
+        monkeypatch.setattr(ready, "KEPT_ROOM", ROOMS[case])
+        counting(monkeypatch)
     try:
         answers = place_build.batch(folder, steps) if steps else []
     except place_build.Refused as why:  # a batch is all or nothing: its refusal stands for its last answer

@@ -156,7 +156,8 @@ class Paint:
         return np.linalg.norm(colours[:, None] - centres[None], axis=-1).argmin(1)
 
 
-PICTURES = {}  # {resolved path: its pixels as sRGB floats}
+PICTURES = {}  # {resolved path: its pixels as sRGB floats} while one model's paint is read (`paint`), then let go: a
+# picture is 48 MB as floats, and the street's 52 models kept 1.8 GB of them for the whole batch (2026-11-30)
 
 
 def picture(path):
@@ -260,6 +261,7 @@ def paint(asset):
         for inside in Usd.PrimRange(top, Usd.TraverseInstanceProxies()) if top else ():
             if inside.IsA(UsdGeom.Mesh) and shown(inside):
                 meshes[str(inside.GetPath().MakeRelativePath(top.GetPath()))] = mesh_paint(inside)
+        PICTURES.clear()
         PAINTS[asset] = Paint(meshes)
     return PAINTS[asset]
 

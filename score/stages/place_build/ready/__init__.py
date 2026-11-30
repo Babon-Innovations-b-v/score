@@ -74,6 +74,7 @@ plan (plan_fit/: a room bigger than its plan, a plan item missing, stood in for 
 dressing the plan names left bare; null when no plan was taken in). The place is ready only with none of them.
 """
 import ast
+import collections.abc
 import contextlib
 import gc
 import json
@@ -165,6 +166,8 @@ COLLECTED = 200_000  # faces of a cast past which its ray structure is collected
 CACHE_ROOM = 2 * 2 ** 30  # bytes the measures' caches (each mesh's trimesh cache: its triangles, trees; the face
 # boxes) may hold past the place's own solids before they are let go (Place.forget): 2099's street, 79 million made
 # faces, held 17.6 GB of them by its walkers' floor, though its solids were 4.7 GB (2026-11-28)
+KEPT_ROOM = 2 * 2 ** 30  # bytes of meshes a batch keeps from step to step (Kept), the least lately read let go past
+# it: 2099's street, 355 models of about 20 MB each kept, held past 20 GB (2026-11-30)
 FACES_AT_ONCE = 2_000_000  # faces one ray structure is built over at most, a larger cast taken a part at a time
 # (2099 pad, 2026-11-28: its made poles and legs, ~500k faces each, 19.8 million in all, met by one far look, built
 # one structure past 20 GB)
@@ -411,21 +414,21 @@ def role_of(prim):
     return "prop"
 
 
-def out_of_reach(roles, meshes, bodies):
+def out_of_reach(roles, bounds, bodies):
     """The ground and fixed pieces lying wholly more than GROUND_REACH past every walker's reach on the plan (the box
     of every object a walker meets, REACHED, and of the people): far scenery (a far shore, the horizon's mesas), only
-    seen, so no physics measure reads it; none when nothing is reached."""
-    boxes = [mesh.bounds for name, mesh in meshes.items() if roles[name] in REACHED and mesh is not None
-             and len(mesh.faces)] + [body.mesh.bounds for body in bodies.values() if body is not None]
+    seen, so no physics measure reads it; none when nothing is reached. `bounds`: each object's mesh's, None for none."""
+    boxes = [box for name, box in bounds.items() if roles[name] in REACHED and box is not None] \
+        + [body.mesh.bounds for body in bodies.values() if body is not None]
     if not boxes:
         return []
     low = np.min([box[0] for box in boxes], axis=0)[[0, 2]] - GROUND_REACH
     high = np.max([box[1] for box in boxes], axis=0)[[0, 2]] + GROUND_REACH
     far = []
-    for name, mesh in meshes.items():
-        if roles[name] not in SCENERY or mesh is None or not len(mesh.faces):
+    for name, box in bounds.items():
+        if roles[name] not in SCENERY or box is None:
             continue
-        plan = mesh.bounds[:, [0, 2]]
+        plan = box[:, [0, 2]]
         if np.any(plan[0] > high) or np.any(plan[1] < low):
             far.append(name)
     return far
@@ -528,17 +531,20 @@ TRANSFORMING = ("xformOpOrder", "visibility", "purpose")  # with every xformOp:*
 
 
 class Kept:
-    """The solids of the stage a batch holds open (place_build.HELD), each object's role and mesh kept from one step's
+    """The solids of the stage a batch holds open (place_build.HELD), each object's role and box kept from one step's
     Place to the next until a change to the stage touches that object (its own prim or anything under it, heard as
     USD's ObjectsChanged notice: added, moved, re-laid, removed, its file reloaded), so a step costs what it changed,
     never every object's solid again (2099's street, 2026-11-30: 7-11 s a `place` step, an hour a build). A change to
-    an ancestor's transform, visibility or purpose, or to any instance's prototype, lets every object go. `bytes` is
-    what the kept meshes hold, so a Place's caches are let go at CACHE_ROOM past the solids, as when made anew."""
+    an ancestor's transform, visibility or purpose, or to any instance's prototype, lets every object go. The meshes
+    are kept at most KEPT_ROOM, the least lately read let go first and made again from the stage when read (the
+    street's 355 models, about 20 MB each kept, took the build past 20 GB, 2026-11-30); `bytes` is what the kept
+    meshes hold, so a Place's caches are let go at CACHE_ROOM past them, as when made anew."""
 
     def __init__(self, stage, place):
         self.stage, self.place = stage, place
         self.objects = Sdf.Path(f"/{place}/Objects")
-        self.solids = {}  # {name: (role, mesh)}
+        self.solids = {}  # {name: (role, its mesh's bounds or None)}
+        self.meshes = {}  # {name: mesh}, the least lately read first, at most KEPT_ROOM (`bytes`)
         self.base = in_use()  # what the process held before the kept solids (moved down when caches are let go)
         self.bytes = 0
         self.listener = Tf.Notice.Register(Usd.Notice.ObjectsChanged, self.changed, stage)
@@ -559,21 +565,82 @@ class Kept:
                 self.cleared()
 
     def dropped(self, name):
-        role_mesh = self.solids.pop(name, None)
-        if role_mesh is not None:
-            self.bytes -= mesh_bytes(role_mesh[1])
+        self.solids.pop(name, None)
+        self.unkept(name)
+
+    def unkept(self, name):
+        mesh = self.meshes.pop(name, None)
+        if mesh is not None:
+            self.bytes -= mesh_bytes(mesh)
 
     def cleared(self):
-        self.solids, self.bytes = {}, 0
+        self.solids, self.meshes, self.bytes = {}, {}, 0
 
     def solid(self, name, prim):
-        """The object's (role, mesh), kept, else made (role_of, solid_of: None for an unsolid role) and kept."""
+        """The object's (role, its mesh's bounds: None for an unsolid role or no mesh), kept, else made and kept."""
         if name not in self.solids:
             role = role_of(prim)
             mesh = None if role in UNSOLID else solid_of(prim)
-            self.solids[name] = (role, mesh)
-            self.bytes += mesh_bytes(mesh)
+            self.solids[name] = (role, None if mesh is None else np.array(mesh.bounds))
+            if mesh is not None:
+                self.kept(name, mesh)
         return self.solids[name]
+
+    def mesh(self, name, prim):
+        """The object's mesh (None when it has none): the kept one, else made again from the stage and kept."""
+        if name in self.meshes:
+            self.meshes[name] = self.meshes.pop(name)  # read last: let go last
+            return self.meshes[name]
+        role, bounds = self.solid(name, prim)
+        if bounds is None:
+            return None
+        if name not in self.meshes:
+            self.kept(name, solid_of(prim))
+        return self.meshes[name]
+
+    def kept(self, name, mesh):
+        """`mesh` kept as the object's, the least lately read ones let go while all pass KEPT_ROOM (never it)."""
+        self.meshes[name] = mesh
+        self.bytes += mesh_bytes(mesh)
+        while self.bytes > KEPT_ROOM and len(self.meshes) > 1:
+            self.unkept(next(iter(self.meshes)))
+
+
+class Meshes(collections.abc.MutableMapping):
+    """A kept Place's meshes by name: each read from its Kept (made again when let go), never all held at once; a
+    mesh the Place sets itself (its ground near the place) is its own."""
+
+    def __init__(self, kept, prims, names):
+        self.kept, self.prims, self.own = kept, prims, {}
+        self.names = dict.fromkeys(names)  # in order
+
+    def __getitem__(self, name):
+        if name in self.own:
+            return self.own[name]
+        if name not in self.names:
+            raise KeyError(name)
+        return self.kept.mesh(name, self.prims[name])
+
+    def __contains__(self, name):
+        return name in self.names
+
+    def __setitem__(self, name, mesh):
+        self.names[name] = None
+        self.own[name] = mesh
+
+    def __delitem__(self, name):
+        del self.names[name]
+        self.own.pop(name, None)
+
+    def __iter__(self):
+        return iter(list(self.names))
+
+    def __len__(self):
+        return len(self.names)
+
+    def held(self):
+        """The meshes held now (the kept ones and its own), to let their caches go."""
+        return [*self.kept.meshes.values(), *self.own.values()]
 
 
 KEPT = {}  # {scene path: its Kept} while a batch holds the scene open
@@ -620,10 +687,12 @@ class Place:
             self.roles = {name: role_of(prim) for name, prim in self.prims.items()}
             self.meshes = {name: solid_of(prim) for name, prim in self.prims.items()
                            if self.roles[name] not in UNSOLID}
+            bounds = {name: None if mesh is None else mesh.bounds for name, mesh in self.meshes.items()}
         else:
             solids = {name: self.kept.solid(name, prim) for name, prim in self.prims.items()}
             self.roles = {name: role for name, (role, _) in solids.items()}
-            self.meshes = {name: mesh for name, (role, mesh) in solids.items() if role not in UNSOLID}
+            bounds = {name: box for name, (role, box) in solids.items() if role not in UNSOLID}
+            self.meshes = Meshes(self.kept, self.prims, bounds)
         self.people, self.walking = {}, set()  # a crowd's copies by the package's names; those that walk (crowd.py)
         for name, prim in self.prims.items():
             if self.roles[name] != "character":
@@ -635,20 +704,20 @@ class Place:
             self.people.update(copies)
             if prim.HasAttribute("score:walks_to"):
                 self.walking.update(copies)
-        for name in out_of_reach(self.roles, self.meshes, self.people):
+        for name in out_of_reach(self.roles, bounds, self.people):
             self.roles[name] = "scenery"
-            del self.meshes[name]
-        laid = [mesh.bounds for name, mesh in self.meshes.items() if mesh is not None and len(mesh.faces)
-                and self.roles[name] != "ground"]
+            del self.meshes[name], bounds[name]
+        laid = [box for name, box in bounds.items() if box is not None and self.roles[name] != "ground"]
         if laid:
-            low, high = np.min([bounds[0] for bounds in laid], axis=0), np.max([bounds[1] for bounds in laid], axis=0)
-            self.meshes.update({name: near_ground(mesh, low, high) for name, mesh in self.meshes.items()
-                                if mesh is not None and self.roles[name] == "ground"})
-        self.names = sorted(name for name, mesh in self.meshes.items() if mesh is not None and len(mesh.faces))
+            low, high = np.min([box[0] for box in laid], axis=0), np.max([box[1] for box in laid], axis=0)
+            for name in [name for name, box in bounds.items() if box is not None and self.roles[name] == "ground"]:
+                self.meshes[name] = near_ground(self.meshes[name], low, high)
+                bounds[name] = self.meshes[name].bounds if len(self.meshes[name].faces) else None
+        self.names = sorted(name for name, box in bounds.items() if box is not None)
         if not self.names:
             raise place_build.Refused("the scene holds no object with triangles to check")
         self.number = {name: index for index, name in enumerate(self.names)}
-        self.boxes = np.array([self.meshes[name].bounds for name in self.names])
+        self.boxes = np.array([bounds[name] for name in self.names])
         self.backdrop = backdrop_of(stage)
         self.face_boxes, self.boxes_held = {}, 0
         self.held = in_use() if self.kept is None else self.kept.base + self.kept.bytes  # what the solids hold:
@@ -659,7 +728,7 @@ class Place:
         out again when asked, once they hold CACHE_ROOM past the solids."""
         if in_use() <= self.held + CACHE_ROOM:
             return
-        for mesh in self.meshes.values():
+        for mesh in self.meshes.values() if self.kept is None else self.meshes.held():
             if mesh is not None:
                 mesh._cache.clear()
         self.face_boxes, self.boxes_held = {}, 0
@@ -1145,8 +1214,8 @@ def person_faults(laid, name):
                                "why": f"its {side} foot stands {abs(gap) * 100:.1f} cm "
                                       f"{'over' if gap > 0 else 'into'} {support} (at most {CONTACT * 100:.0f})"})
     others = [other for other in laid.names if laid.roles[other] != "ground"
-              and np.all(laid.meshes[other].bounds[0] <= body.mesh.bounds[1])
-              and np.all(laid.meshes[other].bounds[1] >= body.mesh.bounds[0])]
+              and np.all(laid.boxes[laid.number[other]][0] <= body.mesh.bounds[1])
+              and np.all(laid.boxes[laid.number[other]][1] >= body.mesh.bounds[0])]
     if others:
         faults += [{"fault": "penetration", "other": other, "depth": round(depth, 3),
                     "why": f"its skin lies {depth * 100:.1f} cm inside {other}"}
@@ -1730,7 +1799,7 @@ def slide_of(laid, name):
     standing out of the face): {"by": [x, y, z]}."""
     middle, axes, half = frame_of(laid, name)
     leaf = laid.meshes[name]
-    boxes = np.array([laid.meshes[other].bounds for other in laid.names
+    boxes = np.array([laid.boxes[laid.number[other]] for other in laid.names
                       if other != name and laid.roles[other] != "ground"]).reshape(-1, 2, 3)
     best = None
     for way in (1.0, -1.0):

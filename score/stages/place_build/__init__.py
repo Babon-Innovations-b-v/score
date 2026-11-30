@@ -675,7 +675,7 @@ def riders_of(laid, name, low, high, yaw):
     for other in laid.names:
         if other == name or laid.roles[other] == "ground":
             continue
-        bounds = laid.meshes[other].bounds
+        bounds = laid.boxes[laid.number[other]]  # never its mesh: a kept Place makes a let-go one again
         middle = bounds.mean(axis=0) @ yaw_matrix(yaw).T
         on_top = abs(bounds[0][1] - high[1]) <= TOLERANCE and np.all(middle[[0, 2]] > low[[0, 2]]) and np.all(
             middle[[0, 2]] < high[[0, 2]])
@@ -2812,6 +2812,29 @@ def batch_step(folder, number, given):
         raise Refused(f"step {number} ({step}): {why}") from why
 
 
+TOLD_STEPS = 50  # steps between a batch's progress lines on stderr (`told`)
+
+
+def told(number, steps):
+    """A batch's progress line on stderr every TOLD_STEPS steps and at its last: the step done of all, its kind and
+    the memory the process holds, so a long build is never silent (2099's street, 2026-11-30: 8 minutes with no word
+    before its memory cap killed it)."""
+    if (number + 1) % TOLD_STEPS and number + 1 != len(steps):
+        return
+    from score.stages.place_build import ready
+    print(f"batch: step {number + 1}/{len(steps)} ({steps[number].get('step')}), rss {ready.in_use() / 2 ** 30:.1f} GB",
+          file=sys.stderr, flush=True)
+
+
+def batch_steps(folder, steps):
+    """Each step's answer in order, its progress told."""
+    answers = []
+    for number, given in enumerate(steps):
+        answers.append(batch_step(folder, number, given))
+        told(number, steps)
+    return answers
+
+
 def batch(folder, steps):
     """Many steps in one process, the scene composed once (`steps`: [{"step": <one of STEPS>, its arguments by name}],
     points as lists); each step's answer in order. All or nothing (#242): a refused step stops the batch and leaves
@@ -2821,7 +2844,7 @@ def batch(folder, steps):
     before = folder_state(folder)
     HELD[path] = Usd.Stage.Open(path)
     try:
-        answers = [batch_step(folder, number, given) for number, given in enumerate(steps)]
+        answers = batch_steps(folder, steps)
     except BaseException:
         undone(folder, before, HELD.pop(path))
         raise
