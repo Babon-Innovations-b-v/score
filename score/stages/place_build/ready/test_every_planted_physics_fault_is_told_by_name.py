@@ -62,6 +62,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.support_faults: `bedded` taken as False -> the rock sunk 30 cm reads as standing on nothing; a structure left
   out of `bedded` -> the footing sunk 0.4 m reads as standing on nothing (2099 #161: the square's plaza read floating)
 - ready.crossing_depths: `% 2 == 1` made `% 2 == 0` -> the overlapping crates pass
+- ready.penetration_faults: a surface lying in another by less than PENETRATION (which the crossing itself lets
+  pass) taken as lying in it for the middle rule -> the plate whose cut-out's rim lies 3 mm into its key is told its
+  middle lies inside the key (2099's capsule: plate_2 round screen_flight, 2 mm)
 - ready.penetration_faults: PENETRATION taken as TOLERANCE (3 cm) -> the hob sunk 2 cm into its counter passes
 - ready.stands_level: a prop alone -> the crate laid fixed, 3 degrees off level, passes
 - ready.crossing_depths: the piece's middle inside the other left out (`odd` alone) -> the stud whose middle lies in
@@ -765,7 +768,8 @@ def adopted_settle_colliders():
 
 def seated_key():
     """A panel plate (a ring 0.4 m across, 1 cm thick, its cut-out 12 cm across) round a key seated in its cut-out
-    (a cylinder 11.8 cm across, 14 cm tall through it: the plate's middle lies inside the key), a stud 10 cm long
+    (a cylinder 11.8 cm across, 14 cm tall through it: the plate's middle lies inside the key), the same plate's
+    cut-out 11.8 cm across round a key 12.4 cm across, 3 mm into the plate all round its rim (an interference fit), a stud 10 cm long
     over the plate, its middle in the key, and a sheet with no inside (one quad) across the stud 3.5 cm from its end,
     its middle off the stud; a hob (a box 1 x 0.1 x 1 with no bottom) sunk 2 cm into a solid counter (told); a unit mounted on a
     wall, its back plate 4 mm thick, the plate's middle 0.5 mm into the wall; a shell laid as an open mesh (a floor
@@ -777,6 +781,8 @@ def seated_key():
     stage = Usd.Stage.CreateInMemory()
     shapes = {"plate": trimesh.creation.annulus(0.06, 0.2, 0.01, sections=48),
               "key": trimesh.creation.cylinder(0.059, 0.14, sections=48),
+              "tight_plate": trimesh.creation.annulus(0.059, 0.2, 0.01, sections=48, transform=moved((-3.0, 0.0, 0.0))),
+              "tight_key": trimesh.creation.cylinder(0.062, 0.14, sections=48, transform=moved((-3.0, 0.0, 0.0))),
               "stud": trimesh.creation.box((0.1, 0.02, 0.02), trimesh.transformations.translation_matrix((0.05, 0.0, 0.03))),
               "sheet": trimesh.Trimesh([(0.065, -0.05, 0.015), (0.065, 0.15, 0.015), (0.065, 0.15, 0.045),
                                         (0.065, -0.05, 0.045)], [(0, 1, 2), (0, 2, 3)]),
@@ -1160,7 +1166,9 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     seated = seated_key()  # a plate round the key in its cut-out passes, a stud 5 cm into the key is told, a sheet not
     assert seated["plate"] == [] and seated["key"] == [] and seated["sheet"] == [] \
         and [(fault["other"], fault["depth"]) for fault in seated["stud"]] == [("key", 0.05)], seated
-    assert all(seated[name] == [] for name in ("counter", "wall", "unit", "slabs", "lamp")), seated  # a flush unit,
+    assert all(seated[name] == [] for name in ("counter", "wall", "unit", "slabs", "lamp", "tight_plate",
+                                               "tight_key")), seated  # a plate whose cut-out's rim lies 3 mm
+    # into its key (2099's capsule: its screen seated in its panel plate's cut-out), a flush unit,
     # a lamp in an open shell; a hob sunk 2 cm into a solid counter lies past PENETRATION (1 cm, #246)
     assert [(fault["other"], fault["depth"]) for fault in seated["hob"]] == [("counter", 0.02)], seated["hob"]
     assert "door not in an opening" in told["hatch_free"], found.get("hatch_free")

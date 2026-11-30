@@ -982,8 +982,11 @@ def penetration_faults(laid, name):
               for other, depth in sorted(depths.items())
               if depth > (TOLERANCE if laid.roles[name] == "mount" and other == wall else PENETRATION)]
     named = {fault["other"] for fault in faults}
+    # its surface in another past what the crossing itself lets pass (PENETRATION), so a key seated in a plate's
+    # cut-out with a few mm of interference at its rim (2099's capsule: screen_flight in plate_2) is no fault
+    crossed = sorted(other for other, depth in depths.items() if depth > PENETRATION)
     faults += [{"fault": "penetration", "other": other, "depth": None, "why": f"its middle lies inside {other}"}
-               for other in middle_inside(laid, name, sorted(depths)) if other not in named]
+               for other in middle_inside(laid, name, crossed) if other not in named]
     return faults
 
 
