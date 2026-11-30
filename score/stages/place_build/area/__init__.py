@@ -68,14 +68,17 @@ def leaf_doorway(stage, place, name):
     sill = float(mesh.bounds[0][1])
     through = np.array([axes[2][0], 0.0, axes[2][2]])
     return {"middle": [float(middle[0]), sill, float(middle[2])], "through": through / np.linalg.norm(through),
-            "wide": round(2 * float(half[0]), 4), "sill": round(sill, 4), "head": round(float(mesh.bounds[1][1]), 4)}
+            "wide": round(2 * float(half[0]), 4), "sill": round(sill, 4), "head": round(float(mesh.bounds[1][1]), 4),
+            "depth": float(half[2])}
 
 
-def leaf_inward(folder, middle, through):
+def leaf_inward(folder, middle, through, depth=0.0):
     """The side of a leaf's plane its own place lies on, as ready.inward reads it (the shell or connector holding the
-    leaf's middle); None when it is set in none."""
+    leaf's middle within `depth`, the leaf's half depth, as swing_of asks: a door set at its room's edge; 2099's
+    flat@49, 2026-11-30: its front door's join read no room and, before, the stairwell's backdrop, recorded inward
+    into the stairwell while its leaf swung into the flat); None when it is set in none."""
     stage, place = place_build.opened(folder)
-    return ready.inward(ready.Place(stage, place), np.asarray(middle, float), through)
+    return ready.inward(ready.Place(stage, place), np.asarray(middle, float), through, depth)
 
 
 def join(folder, doorway, to, inward=None):
@@ -98,7 +101,7 @@ def join(folder, doorway, to, inward=None):
                 raise place_build.Refused(f"{doorway}'s inward {list(inward)} lies along its leaf, not through it")
             side = 1.0 if np.dot(way, leaf["through"]) > 0 else -1.0
         else:
-            side = leaf_inward(folder, leaf["middle"], leaf["through"])
+            side = leaf_inward(folder, leaf["middle"], leaf["through"], leaf["depth"])
             if side is None:
                 raise place_build.Refused(f"{doorway} is set in no shell or connector to read its inside from: "
                                           "give its --inward x,z")

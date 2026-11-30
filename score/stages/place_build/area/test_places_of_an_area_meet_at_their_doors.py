@@ -16,7 +16,9 @@ flat's own standing in the stairwell's core is told (seated shells may not stand
 flat's backdrop (a neighbour place stands for it) it is no shell of the flat and its package leaves it out; such a
 backdrop block standing across the way in from the flat's door walls no walker off (the game leaves it out). A slab of
 the flat's flush with its floor, reaching through its door onto the core's landing, is told (two seated places' floors
-may not lie at one height over each other: 2099 #161's street kerb under the stairwell's lobby).
+may not lie at one height over each other: 2099 #161's street kerb under the stairwell's lobby). A flat whose door
+stands at its room's edge (its walls ending just short of the leaf's middle) is joined with its inward read from the
+leaf, into its own room (2099's flat@49: its front door's join read into the stairwell).
 
 Breaks that turn this red (each applied once and seen red, then reverted):
 - area.seat_onto: `rise` left out of the seat's height -> the flat sits at the street's level, 3 m under its doorway
@@ -36,6 +38,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   own 2
 - area.area: shells_crossed unread -> the flat's block standing in the stairwell's core passes
 - area.area: floors_met unread -> the flat's slab on the core's landing passes
+- area.join: the leaf's half depth left out of leaf_inward -> the flat's door at its room's edge (its walls ending
+  1.5 cm short of the leaf's middle) reads no room, and its join is refused
 - scene_package.written_scene: the seat left out of scene.json -> the package carries no seat to lay its film path on
   (an engine's camera stands where the place stood unseated, #222 run 9)
 - scene_package.written_scene: the backdrop packaged when seated -> the flat's block is packaged beside its front door
@@ -98,10 +102,11 @@ def stairwell(folder, joined):
     return folder
 
 
-def flat(folder, joined_back, wide, backdrop, block):
+def flat(folder, joined_back, wide, backdrop, block, edge=False):
     """A room 4 x 4 m on its own floor at 0, its front door's leaf `wide` metres (marked to open) on its north edge,
     and its concept's `block` (low corner, size): beyond that door beside the way in, where the stairwell is seated,
-    or across the way in; listed as its backdrop (a neighbour place stands for it) when `backdrop`."""
+    or across the way in; listed as its backdrop (a neighbour place stands for it) when `backdrop`. At the room's
+    `edge`, its room's walls end 1.5 cm short of the leaf's middle and its join reads the leaf's inward itself."""
     folder = started(folder, "flat")
     stage, place = place_build.opened(folder)
     box(stage, place, "floor", (4.0, 0.2, 4.1), (-2.0, -0.2, -4.0), "structure")
@@ -109,10 +114,16 @@ def flat(folder, joined_back, wide, backdrop, block):
     leaf.CreateAttribute("score:opens", Sdf.ValueTypeNames.Bool).Set(True)
     box(stage, place, "block", block[1], block[0], "structure")
     stage.GetRootLayer().Save()
+    if edge:  # its room's side walls, ending 1.5 cm short of the leaf's middle
+        place_build.blocks(folder, "room", [[-2.0, 0.0, -4.0, -1.9, 2.5, -0.04, "wall"],
+                                            [1.9, 0.0, -4.0, 2.0, 2.5, -0.04, "wall"]])
     if backdrop:
         place_build.backdrop(folder, "block")
     if joined_back:
-        area.join(folder, "front_door", "stairwell", inward=(0.0, -1.0))
+        area.join(folder, "front_door", "stairwell", inward=None if edge else (0.0, -1.0))
+        if edge:
+            assert place_build.record_of(folder)["joins"]["front_door"]["inward"] == [0.0, 0.0, -1.0], \
+                place_build.record_of(folder)["joins"]
     return folder
 
 
@@ -125,6 +136,7 @@ ROWS = [  # (case, the core's joined storeys, the stairwell's flat door sill on 
     # leaf's width, metres the town's plan holds the flat apart, the place given to stand, the flat's block its
     # backdrop and where it stands, the area's outside, told)
     ("they meet", [1], 3.0, True, 0.96, 0.0, None, True, "town", None),
+    ("the flat's door stands at its room's edge", [1], 3.0, True, 0.96, 0.0, None, True, "town", None),
     ("the flat's backdrop stands across its way in", [1], 3.0, True, 0.96, 0.0, None, True, "town", None),
     ("the flat stands as laid", [1], 3.0, True, 0.96, 0.0, "flat", True, "town", "stands"),
     ("the stairwell holds the flat", [1], 3.0, True, 0.96, 0.0, None, True, "stairwell", "holder"),
@@ -150,7 +162,7 @@ def test_places_of_an_area_meet_at_their_doors(tmp_path, case, joined, sill, joi
     from score.stages.place_build import scene_package
     block = ACROSS if "across its way in" in case else LANDING if "landing" in case else BLOCK
     folders = {"stairwell": stairwell(tmp_path / "stairwell", joined),
-               "flat": flat(tmp_path / "flat", joined_back, wide, backdrop, block)}
+               "flat": flat(tmp_path / "flat", joined_back, wide, backdrop, block, edge="room's edge" in case)}
     if told == "holder":  # the outside drawn at 0.5, the flat at 2 by a 100 W bulb
         moon = {"elevation": 38.0, "heading": 112.0, "strength": 0.04, "colour": [0.5, 0.6, 1.0]}
         place_build.night(folders["stairwell"], [0.01, 0.02, 0.04], [0.0, 0.0, 0.01], 0.5, moon)
