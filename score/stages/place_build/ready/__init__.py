@@ -412,6 +412,16 @@ def cast(triangles, origins, directions, multiple_hits=True):
     return tuple(np.concatenate(parts) for parts in zip(*found))
 
 
+def backdrop_of(stage):
+    """The place's backdrop (place.json `backdrop` beside its scene file: what a neighbour place stands for, drawn by
+    the place's own renders, left out of its package and seated checks), as a set of names; empty for a scene with no
+    place.json beside it."""
+    folder = pathlib.Path(stage.GetRootLayer().realPath or "").parent
+    if not stage.GetRootLayer().realPath or not (folder / "place.json").exists():
+        return set()
+    return set(place_build.record_of(folder).get("backdrop") or [])
+
+
 class Place:
     """A place's objects as solids for rays: each one's role and mesh, and the faces a query reaches, gathered per
     query from the objects whose box meets it (never every face of the scene in one ray structure: 660 rocks on a
@@ -448,6 +458,7 @@ class Place:
             raise place_build.Refused("the scene holds no object with triangles to check")
         self.number = {name: index for index, name in enumerate(self.names)}
         self.boxes = np.array([self.meshes[name].bounds for name in self.names])
+        self.backdrop = backdrop_of(stage)
         self.face_boxes, self.boxes_held = {}, 0
         self.held = in_use()  # what the solids hold: the measures' caches past it are let go at CACHE_ROOM
 
@@ -1395,15 +1406,22 @@ def turned(mesh, hinge, degrees):
     return mesh.copy().apply_transform(trimesh.transformations.rotation_matrix(np.radians(degrees), (0, 1, 0), hinge))
 
 
-def inward(laid, middle, through):
+def inward(laid, middle, through, depth=0.0):
     """The side of a door's plane (+1, -1 along `through`) the shell or connector it is set in lies on (the one whose
     box holds the door's middle), else a structure's (blocks-built walls, #154: the capsule's hatch) whose box's
-    middle stands INWARD_LEAST or more off the door's plane; None when it is set in none."""
+    middle stands INWARD_LEAST or more off the door's plane; None when it is set in none. A box holds the middle
+    when it lies within `depth` (the door's half depth) of it along `through`: a door set at its room's edge (2099's
+    flat@48, 2026-11-30: its front door's middle 7 cm past its room's wall face). The place's own objects only, never
+    its backdrop (Place.backdrop: flat@48's front door read the stairwell's shaft, laid there as a backdrop, as its
+    inside and swung across the stair head)."""
+    reach_through = np.abs(through) * depth
     for roles, least in ((("shell", "connector"), 0.0), (("structure",), INWARD_LEAST)):
         for name in laid.with_role(*roles):
+            if name in laid.backdrop:
+                continue
             low, high = laid.meshes[name].bounds
             off = ((low + high) / 2 - middle) @ through
-            if np.all(middle >= low) and np.all(middle <= high) and abs(off) >= least:
+            if np.all(middle >= low - reach_through) and np.all(middle <= high + reach_through) and abs(off) >= least:
                 return 1.0 if off >= 0 else -1.0
     return None
 
@@ -1432,7 +1450,7 @@ def swing_of(laid, name, toward=None):
     middle, axes, half = frame_of(laid, name)
     leaf, others = laid.meshes[name], [laid.number[other] for other in laid.names
                                        if other != name and laid.roles[other] != "ground"]
-    side = toward if toward is not None else inward(laid, middle, axes[2])
+    side = toward if toward is not None else inward(laid, middle, axes[2], half[2])
     best = None
     for edge in (1.0, -1.0):
         hinge = middle + axes[0] * half[0] * edge

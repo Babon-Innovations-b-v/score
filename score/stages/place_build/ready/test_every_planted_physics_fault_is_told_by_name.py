@@ -123,6 +123,10 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.crouched_through: never called -> the hatch marked crouch joins nothing, its sides two pieces
 - ready.frame_of: its own y taken for up -> the hatch modelled lying down reads 2.5 cm tall
 - ready.levels_under: one ray at the middle -> the stick whose middle stands past the desk reads no level
+- ready.inward: the backdrop not left out (Place.backdrop unread) -> the door set at its room's edge swings into the
+  neighbour's shaft laid round it as a backdrop (2099's flat@48: its front door swung across the stairwell's stair head)
+- ready.inward: the door's half depth not counted (`depth` 0) -> the room ending 7 cm short of the door's middle holds
+  no door, which then swings outward, off its own room
 - ready.library_name: the whole address read -> the airlock's console reads as a door by its place's name
 - ready.mounted: the floor under a mount read from the ground, shells and connectors alone -> the plaque on the wall
   over the dais stands 1.0 m over the ground, not over the dais
@@ -516,6 +520,40 @@ def seated_rooms(folder, cut):
     return own, hall
 
 
+def edge_door(folder):
+    """A door's side its leaf swings to (+1 or -1 along its through axis, x): a room of walls 4 m deep ending at x 2.99,
+    its door 0.2 m thick standing in its front doorway with its middle at x 3.06, past the room's box, and round the
+    door a neighbour's shaft (x 3.0 to 6.4) laid as the place's backdrop (place.json `backdrop`)."""
+    folder.mkdir()
+    concept = folder / "concept.png"
+    Image.new("RGB", (8, 8)).save(concept)
+    place_build.start(folder / "place", "edge", concept)
+    folder = folder / "place"
+    place_build.ground(folder, "ground", 8.0, (0.0, -0.02, 0.0))
+    stage, place = place_build.opened(folder)
+    room_walls = box(stage, place, "room", (0.2, 2.5, 4.0), (-3.0, 0.0, -2.0))  # its back wall, then its sides and front
+    for name, size, middle in (("left", (5.99, 2.5, 0.2), (2.895, 0.0, -1.9)), ("right", (5.99, 2.5, 0.2), (2.895, 0.0, 1.9)),
+                               ("front_left", (0.2, 2.5, 1.4), (5.79, 0.0, -1.2)),
+                               ("front_right", (0.2, 2.5, 1.4), (5.79, 0.0, 1.2))):
+        block = UsdGeom.Cube.Define(stage, f"{room_walls.GetPath()}/{name}")
+        block.CreateSizeAttr(1.0)
+        block.AddTranslateOp().Set(Gf.Vec3d(*middle))
+        block.AddScaleOp().Set(Gf.Vec3f(*size))
+    room_walls.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("structure")
+    box(stage, place, "landing_shaft", (3.4, 3.4, 6.0), (3.0, 0.0, -3.0)).CreateAttribute(
+        "score:role", Sdf.ValueTypeNames.String).Set("structure")
+    box(stage, place, "door", (0.2, 2.0, 1.0), (2.96, 0.0, -0.5))
+    stage.GetRootLayer().Save()
+    record = place_build.record_of(folder)
+    record["backdrop"] = ["landing_shaft"]  # read before the room, by name
+    place_build.write_record(folder, record)
+    laid = ready.Place(*place_build.opened(folder))
+    middle, axes, _ = ready.frame_of(laid, "door")
+    swing = ready.swing_of(laid, "door")
+    opened = ready.turned(laid.meshes["door"], swing["hinge"], swing["degrees"])
+    return float(np.sign((opened.centroid - middle) @ axes[2] * axes[2][0]))
+
+
 def planted(folder):
     """The fixture place: a ground disc, a wall with a 1.2 m opening and its door, and every planted fault."""
     concept = folder / "concept.png"
@@ -734,6 +772,7 @@ def instanced_solid():
 
 
 def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
+    assert edge_door(tmp_path / "edge") == -1.0  # into its own room, never the backdrop's shaft
     assert climbed(tmp_path / "climbed", False) == []  # its foot, both levels and its top in one piece
     assert climbed(tmp_path / "blocked", True), "the slab over the second flight cut no level off"
     hull = hatched(tmp_path / "hatched")
