@@ -60,7 +60,8 @@ def launch_ring(outer=6.2, inner=3.4, top=6.0, thick=1.3, legs=6, clamps=12, hos
     ring girder at half height, over a round plinth with the flame diverter's steel cone under the ring's opening,
     `clamps` clamps on its top, its rim's hardware boxes lit orange, and `hoses` hoses down to the deck. With `skirt`
     the girder is a closed wall from the plinth up to the ring (the flame pit's wall, #243: suite 1 found the pit under
-    the pad's ring walkable and open to the outside under its girder, 2026-11-30): no one walks or sees into the pit."""
+    the pad's ring walkable and open to the outside under its girder, 2026-11-30), and a lid closes the pit under the
+    ring's opening (the pad's pit looked out past the ship's uneven base): no one walks or sees into the pit."""
     low = top - thick
     found = stood(turned("ring", [(inner, low), (outer, low), (outer, top), (inner, top), (inner, low)], segments=96))
     found += stood(turned("plinth", [(0.0, 0.0), (outer + 3.0, 0.0), (outer + 2.8, 0.35), (0.0, 0.35)], segments=96))
@@ -71,6 +72,8 @@ def launch_ring(outer=6.2, inner=3.4, top=6.0, thick=1.3, legs=6, clamps=12, hos
     foot, head = (0.35, low) if skirt else (girder - 0.45, girder + 0.45)
     found += stood(turned("leg", [(middle - 0.35, foot), (middle + 0.35, foot), (middle + 0.35, head),
                                   (middle - 0.35, head), (middle - 0.35, foot)], segments=96))
+    if skirt:  # the pit's lid under the ring's opening, so no look leaves the pit past a ship's uneven base either
+        found += stood(turned("ring", [(0.0, low - 0.1), (inner, low - 0.1), (inner, low), (0.0, low)], segments=96))
     half = column / 2
     for number in range(legs):
         angle = 360.0 * (number + 0.5) / legs
