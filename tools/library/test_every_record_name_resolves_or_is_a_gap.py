@@ -20,6 +20,9 @@ file's sha256 and blob, commits and pushes), and on the repository's own code an
 - a Pixal3D take freed from work/pixal (pixal_takes.py) comes back whole from the library, the same bytes under the
   same names, camera folder included, and is read back whole only when the library hands every file back at its size
   and hash;
+- a take-in into a library root that is a detached worktree runs that root's own source with the command's environment
+  (the root's save pushes HEAD to origin's main), and a root with no source or a command that is no environment's
+  score-lib is run as it is (rows of one table, on a checkout with a bare origin and a detached worktree);
 - every name the data gives is a reference, a repository file that is there, or an old release name (a gap);
 - a wording check guarding the owner's rule of 2026-10-09: no code, data or overlay names a Godot path (`res://`),
   the game's checkout (`projects/2099`, `2099/game`), the old `--world <the game's checkout>` option, or (outside
@@ -53,6 +56,9 @@ The break that turns the test red (applied once each, seen red, reverted):
   (the close-up and camera stay lost).
 - pixal_takes.read_back's `if library_files.sha256(there) != library_files.sha256(here):` -> `if False:` (a blob with
   other bytes passes).
+- pixal_takes.rooted_command's last line -> `return command` (the borrowed checkout's older code refuses: no branch),
+  or its guard reduced to `if not python.is_file():` (a root with no source is run from no source), or its
+  `len(command) != 1 or ... name != "score-lib"` dropped (another command's interpreter runs the root's source).
 
 Run: PROPS_HOME=$(mktemp -d) .venv/bin/python -m pytest tools/library/test_every_record_name_resolves_or_is_a_gap.py
 """
@@ -177,6 +183,48 @@ def library(tmp_path, monkeypatch):
     library_files.hub_token.cache_clear()
     yield root
     library_files.hub_token.cache_clear()
+
+
+# The source of a library root (src/score_lib/cli.py) that saves as score_lib's take-in does: commits, then pushes
+# HEAD to origin's main from a detached HEAD.
+SAVING_SOURCE = r'''
+import subprocess, sys
+def main():
+    root = sys.argv[sys.argv.index("--root") + 1]
+    git = lambda *words: subprocess.run(["git", "-C", root, *words], capture_output=True, text=True)
+    git("commit", "-q", "--allow-empty", "-m", "saved from a detached HEAD")
+    print("pushed" if git("push", "-q", "origin", "HEAD:refs/heads/main").returncode == 0 else "not pushed")
+'''
+# The older code of the checkout whose environment's command is borrowed: it refuses to save on no branch.
+REFUSING_COMMAND = "#!/bin/sh\necho 'the library is on no branch'\n"
+
+
+def saves(origin):
+    """How many saves origin's main holds."""
+    log = subprocess.run(["git", "-C", str(origin), "log", "--format=%s", "main"], capture_output=True, text=True)
+    return log.stdout.splitlines().count("saved from a detached HEAD")
+
+
+def detached_library(folder):
+    """A library checkout with a bare origin, a detached worktree of it holding the saving source, a root with no
+    source, and a virtual environment whose score-lib refuses on no branch (its python this test's); (the detached
+    worktree, the origin, the environment)."""
+    checkout, origin, venv = folder / "checkout", folder / "origin.git", folder / "venv"
+    checkout.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    for words in (["init", "-q", "-b", "main"], ["config", "user.email", "t@t"], ["config", "user.name", "t"],
+                  ["remote", "add", "origin", str(origin)], ["commit", "-q", "--allow-empty", "-m", "start"],
+                  ["push", "-q", "origin", "main"], ["worktree", "add", "-q", "--detach", str(folder / "detached")]):
+        subprocess.run(["git", "-C", str(checkout), *words], check=True, capture_output=True)
+    (folder / "detached/src/score_lib").mkdir(parents=True)
+    (folder / "detached/src/score_lib/__init__.py").write_text("")
+    (folder / "detached/src/score_lib/cli.py").write_text(SAVING_SOURCE)
+    (folder / "no-source").mkdir()
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin/score-lib").write_text(REFUSING_COMMAND)
+    (venv / "bin/score-lib").chmod(0o755)
+    (venv / "bin/python").symlink_to(sys.executable)
+    return folder / "detached", origin, venv
 
 
 def tracked():
@@ -371,6 +419,19 @@ def test_every_record_name_resolves_or_is_a_gap(library, tmp_path, monkeypatch):
     sha = hashlib.sha256(TAKE["cup-s1.svviews/input.png"]).hexdigest()
     (tmp_path / "lib/blobs" / sha).write_bytes(b"PNG close-UP")  # the same size, other bytes
     assert pixal_takes.read_back("cup-s1", pixal, tmp_path) == "cup-s1.svviews/input.png came back with other bytes"
+
+    # A take-in into a library root that is a detached worktree runs that root's own code (its save pushes HEAD to
+    # origin's main), not the older code of the checkout whose environment's score-lib is the command (it refuses on
+    # no branch). Rows: the command, the root, whether the source ran and origin's main holds the save.
+    detached, origin, venv = detached_library(tmp_path / "detached")
+    for command, root, saved in ((venv / "bin/score-lib", detached, True),  # the root's own source runs
+                                 (venv / "bin/score-lib", tmp_path / "detached/no-source", False),  # none: kept
+                                 (f"{sys.executable} {venv / 'bin/score-lib'}", detached, False)):  # not one: kept
+        values = {"SCORE_LIB_COMMAND": str(command), "SCORE_LIB_ROOT": str(root)}
+        before = saves(origin)
+        done = pixal_takes.library_command(values, "take-in", "--save")
+        assert (done.stdout.strip() == "pushed") == saved and saves(origin) == before + saved, (
+            command, root, done.stdout, done.stderr)
 
     # The repository's data: every file name (a .glb, .gltf, .ogg or .wav) is a reference, a repository file that is
     # there, or an old release name (`models/...`, `sound/...`): a gap the remake fills.

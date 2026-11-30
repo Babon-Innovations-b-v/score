@@ -141,10 +141,29 @@ def listing(takes, folder, commit):
             "entries": entries}
 
 
-def library_command(values, *words):
-    """The library's own command with `words` in its root, the blob store in its environment only; the finished
-    process."""
+# The library's command line run from the source folder it is given first (rooted_command).
+FROM_SOURCE = "import sys; sys.path.insert(0, sys.argv.pop(1)); from score_lib.cli import main; sys.exit(main())"
+
+
+def rooted_command(values):
+    """The library's command as words, running the code of the library root it writes into: a command that is a
+    virtual environment's `score-lib`, given a root holding the library's source (src/score_lib/cli.py), runs that
+    source with that environment's python. Every score worktree's library root is a worktree of its own while the
+    command is the main checkout's, so its take-ins ran that checkout's older code, which refused to save from a
+    detached HEAD ('the library is on no branch'; 2099 #161, SCORE #243). Any other command is kept as it is."""
     command = library_files.library.command(values)
+    source = pathlib.Path(values["SCORE_LIB_ROOT"]) / "src"
+    python = pathlib.Path(command[0]).parent / "python" if command else None
+    if (len(command) != 1 or pathlib.Path(command[0]).name != "score-lib" or not python.is_file()
+            or not (source / "score_lib" / "cli.py").is_file()):
+        return command
+    return [str(python), "-c", FROM_SOURCE, str(source)]
+
+
+def library_command(values, *words):
+    """The library's own command (rooted_command) with `words` in its root, the blob store in its environment only;
+    the finished process."""
+    command = rooted_command(values)
     return subprocess.run([*command, "--root", values["SCORE_LIB_ROOT"], *words],
                           env=library_files.blob_store(values, write=True), cwd=values["SCORE_LIB_ROOT"], capture_output=True,
                           text=True, timeout=library_files.TIMEOUT * 6)

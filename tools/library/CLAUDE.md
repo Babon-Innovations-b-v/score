@@ -17,6 +17,10 @@ score_lib (#22). `library_files.py` is the way in (its docstring has the names a
   is one `take` entry, every file under its work/pixal name (models, record, `.svviews` close-up and camera);
   `taken_in` commits and pushes takes through `score-lib take-in --save`, `read_back` fetches them again and compares
   size and sha256, `take_back` puts a missing take back. It is in `_code.FRAMEWORK`: it never changes a take's bytes.
+- **A take-in runs the code of the root it saves into** (`pixal_takes.rooted_command`, SCORE #243): every score
+  worktree's library root is a detached worktree of its own while SCORE_LIB_COMMAND defaults to the main checkout's
+  `.venv/bin/score-lib`, whose older code refused to save on no branch; so that environment's python runs the root's
+  `src/score_lib` instead. Every place_build take-in (maker, hardware, suite) goes through `library_command`.
 - **The library's store is its public Hugging Face copy** (#141; owner 2026-11-19: "agree and retire, we use the same
   lib as everyone else"): `blob_store` names it (HUB_REPO) when no store is set, read with no key; a take-in
   (`write=True`) gets its write token from the scaleway secret `hf-write-token`, in the command's environment only. The bucket the library was copied from was retired on 2026-11-22.
