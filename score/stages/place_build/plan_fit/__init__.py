@@ -18,8 +18,9 @@ The faults, each with its measure:
   (the square's CROWD 1, 2099's prologue 2026-11-23: its crowd of laid people read missing, the podium too small).
 - `block stands in`: a plan item where only made blocks stand (an algorithm's or no library address), the library
   thing the plan names left out.
-- `too big` / `too small`: the library thing standing for a plan item (the one covering most of its box) with its
-  long side over SCALE times the item's, or under 1/SCALE.
+- `too big` / `too small`: the library thing standing for a plan item (the one covering most of its box; two or more
+  named for its rows together, by the length they cover along its long side: a line of barriers the plan draws as one
+  item) with its long side over SCALE times the item's, or under 1/SCALE.
 - `undressed`: a row of the plan's walls (environment_plan.WALLS_ITEM) that is a dressing (DRESSINGS: panels,
   grates, plates, pipes, rivets, seams, ducts, vents, cables, tiles) with no object dressed as it (`dress`,
   score:dress).
@@ -293,8 +294,29 @@ def item_faults(plan, laid):
                           "why": f"only made blocks stand where the plan names {', '.join(rows) or item['name']}: "
                                  "lay its library thing"})
             continue
-        found += scale_faults(item, covering(item, things))
+        found += scale_faults(item, row_of_things(item, things) or covering(item, things))
     return found
+
+
+def row_of_things(item, things):
+    """The library things named for the item's rows standing in its box, as one thing when two or more do: a plan item
+    drawn round a line of them (the street's five barriers) measured by the length they cover together along its long
+    side (their spans merged, so two small ones at its ends cover little of it), never by one of its pieces; None
+    when fewer."""
+    named = [each for each in things if named_by(item, each)]
+    if len(named) < 2:
+        return None
+    x0, z0, x1, z1 = item["box"]
+    axis = 0 if x1 - x0 >= z1 - z0 else 2
+    covered, reach = 0.0, -np.inf
+    for start, end in sorted((float(each["low"][axis]), float(each["high"][axis])) for each in named):
+        covered += max(0.0, end - max(start, reach))
+        reach = max(reach, end)
+    low = np.min([each["low"] for each in named], axis=0)
+    high = np.max([each["high"] for each in named], axis=0)
+    high[axis] = low[axis] + covered
+    return {"name": f"{len(named)} pieces named for {item['name']}", "address": named[0]["address"],
+            "role": named[0]["role"], "dress": None, "low": low, "high": high}
 
 
 def scale_faults(item, thing):

@@ -14,6 +14,9 @@ Breaks (each applied once, seen red, reverted), in plan_fit unless named:
 - item_faults: the crowd left out of the things -> the place laid as planned is told its crowd of twelve
 - standing_in: a structure over the room read as standing in -> the roof stands in for the missing lamp
 - scale_faults: the long side read as the short side -> the 3 m engine on a 1.2 m item passes
+- item_faults: row_of_things unread (a line read by one of its pieces) -> the place laid as planned is told its
+  barrier line too small; row_of_things' covered length read as the pieces' union box -> two short barriers at the
+  line's two ends pass
 - covering: the rows' names unread -> the lamp on its desk reads as the desk, too big
 - named_by: score:plan_row unread -> the lamp_table, named for the lamp row by its words, reads as the lamp, too big
 - laid_objects: `left_out` unread -> the backdrop's far block makes the room oversized
@@ -44,6 +47,7 @@ PLAN = {"place": "room", "walls": {"wide": 10.0, "deep": 8.0}, "doors": [], "flo
                   {"name": "CONSOLE 1", "box": [1.0, -3.0, 2.0, -2.5], "kind": "item", "rows": ["console"]},
                   {"name": "LAMP 1", "box": [3.0, 2.0, 3.3, 2.3], "kind": "item", "rows": ["lamp"]},
                   {"name": "CROWD 1", "box": [-4.0, 1.5, -1.5, 3.5], "kind": "item", "rows": ["crowd"]},
+                  {"name": "BARRIER 1", "box": [0.5, 0.5, 5.0, 0.8], "kind": "item", "rows": ["barrier"]},
                   {"name": "KEEP CLEAR", "box": [-1.0, 1.0, 1.0, 3.0], "kind": "zone", "rows": []}],
         "standing": [{"at": [0.0, -2.0], "level": 0.0, "looks_at": None}],
         "doorways": [{"name": "door-1", "middle": [0.0, 0.0, -4.0], "inward": [0.0, 0.0, 1.0], "wide": 1.2,
@@ -57,6 +61,8 @@ PLANNED = [("wall_north", -5.3, -4.3, 5.3, -4.0, None, "structure", None),
            ("lamp", 3.4, 2.4, 3.6, 2.6, "model/lamp@1", None, None),
            ("panel_N0", -2.0, -4.0, -1.0, -3.9, "kit/panel@1", "mount", "wall_panel"),
            ("grate_floor0", -1.0, -1.0, 0.0, 0.0, "kit/grate@1", None, "floor_grating")]
+PLANNED += [(f"barrier{k}", 0.5 + 1.5 * k, 0.5, 2.0 + 1.5 * k, 0.8, "model/barrier@1", None, None)
+            for k in range(3)]  # a line of three on BARRIER 1, edge to edge
 PLANNED += [(f"person{k}", -3.9 + 0.6 * (k % 4), 1.6 + 0.6 * (k // 4), -3.6 + 0.6 * (k % 4), 1.9 + 0.6 * (k // 4),
              "character/crowd@1", "character", None) for k in range(12)]  # the crowd on CROWD 1
 
@@ -121,6 +127,11 @@ CASES = [
      [("too big", "ENGINE 1")]),
     ("a 0.4 m engine is too small", lambda tmp: told(changed("engine", x0=-2.6, x1=-2.2, z0=-0.6, z1=-0.4)),
      [("too small", "ENGINE 1")]),
+    ("two short barriers at a line's two ends cover too little of its item",
+     lambda tmp: told([each for each in PLANNED if not each[0].startswith("barrier")]
+                      + [("barrier0", 0.5, 0.5, 1.0, 0.8, "model/barrier@1", None, None),
+                         ("barrier2", 4.5, 0.5, 5.0, 0.8, "model/barrier@1", None, None)]),
+     [("too small", "BARRIER 1")]),
     ("a roof whose middle stands over the missing lamp stands in for nothing",
      lambda tmp: told([each for each in PLANNED if each[0] != "lamp"]
                       + [("roof", 1.3, 0.3, 5.0, 4.0, None, "structure", None)]),
