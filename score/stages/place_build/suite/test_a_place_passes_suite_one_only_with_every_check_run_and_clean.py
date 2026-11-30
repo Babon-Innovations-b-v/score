@@ -12,7 +12,8 @@ join), and none of the square's and street's alone nor of a place whose name onl
 suite on a place with no plan, no library and no settle runs every check, fails on each and never passes; take-in
 makes one Place for the physics check and the player's floor and lets it go before the area's check; take-in
 refuses no script, no suite, a failing suite and a suite of an older scene, and lets a passing suite of the scene as
-it is through.
+it is through; a take-in writes the place's piece list (pieces/scene.json, `rests` from the suite's own ready.json)
+before the library is asked, and refuses one with no check of the scene to give its rests.
 
 Breaks that turn this red (each applied once, seen red, reverted):
 - ready.PLAYER_STEP taken as 0.5 -> the 0.45 m ridge passes
@@ -33,8 +34,12 @@ Breaks that turn this red (each applied once, seen red, reverted):
   into the area's check (`del laid` left out) -> one still held there (2099's stairwell among the flat, square and
   street: 97 million faces made twice and held while the area seated all four again, OOM at 22 GB)
 - suite.take_in_refused: the scene_sha compare left out -> the older suite lets take-in through
+- suite.take_in: pieces_written left out -> the library is asked with no pieces/scene.json (flat@51, 2026-11-30: the
+  game's "scene.json is missing"); its `rests != []` test made `rests` truthy -> a place with no ready.json (rests
+  None) is taken in
 """
 import json
+import pathlib
 import weakref
 
 import numpy as np
@@ -168,6 +173,23 @@ def take_in_answers(folder):
     return answers
 
 
+def taken_in_with_pieces(tmp_path, monkeypatch):
+    """take_in on a passing suite of a laid place before and after its ready.json, the library's take-in replaced by
+    one telling whether the folder held its piece list then: [the first's refusal, the second's answer]."""
+    folder = laid_place(tmp_path / "take", [("wall", (0.2, 2.0, 4.0), (5.0, 0.0, -2.0), "structure", None)])
+    (folder / suite.SCRIPT).write_text(json.dumps({"place": "yard", "steps": []}))
+    (folder / suite.SUITE).write_text(json.dumps({"pass": True, "failures": [], "scene_sha": suite.scene_sha(folder)}))
+    monkeypatch.setattr(suite, "saved_in_library", lambda given: (pathlib.Path(given) / "pieces/scene.json").is_file())
+    answers = []
+    try:
+        answers.append(suite.take_in(folder))
+    except place_build.Refused as refused:
+        answers.append(str(refused))
+    ready.check(folder, False)
+    answers.append(suite.take_in(folder))
+    return answers
+
+
 FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "doubled door", "footprint")
 
 
@@ -185,6 +207,7 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "doubled door", "footp
     ("placed", None, [("relation", "crate_1")]),
     ("area", None, [("area joins", "core"), ("area joins", "core_door3")]),
     ("whole", None, None),
+    ("take in", None, None),
 ], ids=lambda value: value if isinstance(value, str) else None)
 def test_a_place_passes_suite_one_only_with_every_check_run_and_clean(tmp_path, monkeypatch, scene, plan, expected):
     if scene == "whole":
@@ -199,6 +222,10 @@ def test_a_place_passes_suite_one_only_with_every_check_run_and_clean(tmp_path, 
         assert [bool(answer) for answer in answers] == [True, True, True, True, False], answers
         assert "no script.json" in answers[0] and "no suite.json" in answers[1] and "failed" in answers[2] \
             and "another scene" in answers[3], answers
+        return
+    if scene == "take in":
+        refused, held = taken_in_with_pieces(tmp_path, monkeypatch)
+        assert "no ready.json" in str(refused) and held is True, (refused, held)
         return
     folder = laid_place(tmp_path, SCENES[scene])
     assert told(judged(folder, scene, plan), FLOOR_CHECKS + ("plan row", "relation", "area joins")) == expected

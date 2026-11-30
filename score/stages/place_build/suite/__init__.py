@@ -5,7 +5,8 @@ suite runs every check, always; nothing is skipped, and a check that cannot run 
 
     suite(folder, neighbours=None, plans=None) -> <folder>/suite.json {"pass", "failures": [{"check", "object", "why"}],
                                                   "ran": [check names], "scene_sha", "place"}
-    take_in(folder) -> the place version's address    refused without a passing suite.json of the scene as it is
+    take_in(folder) -> the place version's address    refused without a passing suite.json of the scene as it is;
+                                                      its piece list (pieces/scene.json, rests []) taken in with it
 
 The checks (`ran`, CHECKS):
 - `plan`: the place's plan taken in (`plan`); no plan, no pass. Its strays (plan_fit/) are failures.
@@ -60,6 +61,7 @@ from score.stages.place_build import plan_fit, ready
 from score.stages.place_build.ready import reach
 
 SUITE = "suite.json"
+PIECES = "pieces"  # the piece list's folder, score-lib take-in's pieces/ (taken in with the version)
 SCRIPT = "script.json"  # the version's build script (place_build build), stored with the version at take-in
 CHECKS = ("plan", "physics", "settle", "doubled door", "footprint", "drop edge", "ridge", "outside the plan",
           "plan row", "relation", "area joins", "library", "usd")
@@ -570,10 +572,31 @@ def take_in_refused(folder):
 
 def take_in(folder):
     """The place at `folder` taken into score_lib as its next place version (score-lib take-in --place, its
-    script.json and suite.json with it), refused without a passing suite of the scene as it is; its address."""
+    script.json, suite.json and piece list with it), refused without a passing suite of the scene as it is or
+    without a piece list every copy of which rests; its address."""
     why = take_in_refused(folder)
     if why:
         raise place_build.Refused(why)
+    pieces_written(folder)
+    return saved_in_library(folder)
+
+
+def pieces_written(folder):
+    """The piece list (pieces.py, score.scene version 2: what 2099 loads) written to <folder>/pieces from the scene the
+    suite passed, its `rests` read from the suite's own ready.json; Refused when it fails its check, or when its
+    `rests` is not [] (a copy floating or tipping, or no check of this scene to tell). The package's summary."""
+    from score.stages.place_build import pieces
+    out = pathlib.Path(folder) / PIECES
+    written = pieces.packaged(folder, out)
+    rests = json.loads((out / "scene.json").read_text())["rests"]
+    if rests != []:
+        raise place_build.Refused(f"the piece list's rests are {rests}, not []: no ready.json of this scene (run the "
+                                  "suite again)" if rests is None else f"the piece list's copies do not rest: {rests}")
+    return written
+
+
+def saved_in_library(folder):
+    """The place at `folder` taken into the configured library under its take-in lock; its address."""
     from score.stages.place_build import maker
     sys.path.insert(0, str(ready.REPO / "tools/library"))
     import fcntl

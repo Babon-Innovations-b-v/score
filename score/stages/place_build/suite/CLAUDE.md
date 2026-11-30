@@ -4,6 +4,8 @@ Suite 1 (#246, PRD #243): the one template suite every place passes in SCORE bef
 `take-in` it gates. CLI: `suite <folder> [--among place=folder ...] [--plans <folder>]` writes `<folder>/suite.json`
 {"pass", "failures": [{"check", "object", "why"}], "ran", "scene_sha", "among"} (exit 3 on a fail); `take-in <folder>`
 refuses a folder whose suite.json is missing, failing or of another scene (`scene_sha`), or that has no script.json.
+Take-in then writes the piece list (`pieces/`, pieces.py: what 2099 loads) from the passed scene, its `rests` from the
+suite's own ready.json, and refuses it unless `rests` is [] (none, or no check of this scene); score-lib takes it in.
 
 - **Nothing is skipped.** Every check of CHECKS runs on every place; a check that cannot run (no plan, no settle
   Python, no SCORE_LIB_ROOT, a join with no neighbour given) is a failure, never a pass. Never add a switch that turns
