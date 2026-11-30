@@ -9,7 +9,8 @@ named support.
     swing_of(laid, door) -> {hinge, degrees}    how a door marked `score:opens` swings open for the walkers
     slide_of(laid, door) -> {by}                how a door marked `score:move` slide slides open for them
 
-Each object of /<place>/Objects has a role, from its `score:role` when it has one, else from what it is: `ground` (a
+Each object of /<place>/Objects has a role, from its `score:role` where the library lets it (`relabel_allowed`: a
+library entry's own role, `library_role`, or a prop, mount or door for anything but a door), else from what it is: `ground` (a
 laid ground or terrain), `shell` and `connector` (the dome shell algorithm's domes and tubes), `door` (a door, hatch or
 airlock), `structure` (a wall, bulkhead, frame), `fixed` (a rock bedded in the ground, or `score:fixed`), `mount` (on a
 wall: `on ... wall:<object>`), `character` (a person, posed as the renderer poses it: people.py), `light` (a sky dome
@@ -74,6 +75,7 @@ import gc
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -287,20 +289,71 @@ def library_name(address):
     return entry.split(".", 1)[0]
 
 
+RELABELS = ("prop", "mount", "door")  # what a step may call an entry the library reads as anything but a door: each is
+# judged by its own measure (a prop tipping and tilting, a mount touching its wall, a door in its wall) and none may
+# sink or skip the penetration check; never fixed or structure unless the library reads it so, as those may sink any
+# depth and are spared tipping (#242: props laid fixed, the pad's base door relabelled mount)
+DOOR_PARTS = ("knob", "handle", "lever", "peephole", "mat", "canopy", "frame", "ramp", "strip", "lamp", "light",
+              "window", "grille", "sign", "intercom", "bell", "plate")  # a door's fitting, never its leaf
+
+
+def name_words(address):
+    """A library address's own name (`library_name`) as its words: split at every mark, a plural read as its
+    singular, numbers and its maker (trellis) left out, so an outdoor unit holds no door and a framed menu no frame."""
+    words = [word for word in re.split(r"[^a-z]+", library_name(address).lower()) if word and word != "trellis"]
+    return {word[:-1] if word.endswith("s") and len(word) > 3 else word for word in words}
+
+
+def library_role(kind, address):
+    """The role the library gives an entry laid from it (#242): from its kind and its address's own name's words
+    (`name_words`; a door's fitting, DOOR_PARTS, no door), never from the name or mark the laying agent gives it; None
+    for no library entry or a piece made in code (kind algorithm, an effect, a place), whose role its step's own list
+    gives (place_build.BLOCK_ROLES, PIPE_ROLES, a dome's)."""
+    if not address or kind in (None, "algorithm", "effect", "place"):
+        return None
+    if kind in ("character", "light"):
+        return kind
+    words = name_words(address)
+    if words & set(DOOR_WORDS) and not words & set(DOOR_PARTS):
+        return "door"
+    if words & set(STRUCTURE_WORDS):
+        return "structure"
+    return "fixed" if words & set(BEDDED_WORDS) else "prop"
+
+
+def relabel_allowed(own, given):
+    """Whether a step may call an entry the library reads as `own` a `given`: the library's own role, or one of
+    RELABELS for anything but a door; anything for a piece the library gives no role."""
+    return own is None or given == own or (own != "door" and given in RELABELS)
+
+
+def role_refused(name, kind, address, given):
+    """Why a step may not call the laid entry `name` (of `kind`, from `address`) a `given`; None when it may."""
+    own = library_role(kind, address)
+    if not given or relabel_allowed(own, given):
+        return None
+    other = "" if own == "door" else f" or as a {', '.join(RELABELS)}"
+    return f"{name}: the library reads {address} as a {own}, the step calls it a {given}; lay it with no role{other}"
+
+
 def role_of(prim):
-    """An object's role (ROLES): its `score:role`, else read from its marks, kind, name and library address."""
+    """An object's role (ROLES): its `score:role` where the library allows it (`relabel_allowed`), else read from its
+    marks and kind, for a library entry from its address alone (`library_role`), for anything else from its name."""
+    kind = text_of(prim, "score:kind")
+    own = library_role(kind, text_of(prim, "score:library"))
     given = text_of(prim, "score:role")
-    if given:
+    if given and relabel_allowed(own, given):
         return given
     if text_of(prim, "score:ground"):
         return "ground"
     words = f"{prim.GetName()} {library_name(text_of(prim, 'score:library'))}".lower()
-    kind = text_of(prim, "score:kind")
     if kind in ("character", "light"):
         return kind
     if kind == "algorithm":
         tube = "tube_" in str(prim.GetMetadata("references")) or any(word in words for word in CONNECTOR_WORDS)
         return "connector" if tube else "shell"
+    if own is not None:  # an inventory row's fixed piece (tools/usd/export.py) stays fixed
+        return "fixed" if own == "prop" and text_of(prim, "score:fixed") else own
     if any(word in words for word in DOOR_WORDS):
         return "door"
     if any(word in words for word in STRUCTURE_WORDS):
@@ -2233,6 +2286,10 @@ def mounted(laid, name, wall, height, pose):
     wall itself left out), moved straight to the wall's nearest face until it touches."""
     if wall not in laid.meshes or laid.meshes[wall] is None:
         raise place_build.Refused(f"no wall {wall} in the scene")
+    refused = role_refused(name, text_of(laid.prims[name], "score:kind"), text_of(laid.prims[name], "score:library"),
+                           "mount")
+    if refused:
+        raise place_build.Refused(refused)
     at, turn, scale = pose
     mesh = laid.meshes[name]
     middle = mesh.bounds.mean(axis=0)

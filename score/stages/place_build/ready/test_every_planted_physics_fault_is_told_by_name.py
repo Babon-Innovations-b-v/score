@@ -11,7 +11,10 @@ while what rests right passes (the walls, a walker stepping with its left foot 1
 panel mounted `on` a wall, a panel plate round the key seated in its cut-out (its middle in the key), a block over an adopted bench's gap held by the convex hull its MuJoCo physics
 collides by, a crate on the ground, a rock sunk 30 cm into it, a footing sunk 0.4 m into it, a round hatch in the doorway its tunnel's end wall cut to its own
 outline (`tube --cap_door`), a person laid at rest on the ground though its SkelRoot's box
-reaches 40 cm under its feet); and `on` lays an object in contact with its support, `upright` standing a leaning one level first;
+reaches 40 cm under its feet); and `on` lays an object in contact with its support, `upright` standing a leaning one level first,
+but never mounts a door leaf on a wall; a role a step gives a library entry holds only where the library lets it (a
+crate laid fixed or structure is refused and judged a prop, a door leaf laid a mount or fixed is refused and judged a door,
+while a crate, an outdoor unit, a door's knob or a wall socket laid a mount is one);
 and a walker's route goes round a crate in its way on that same floor and through every spot it is sent through, every point of it standing there, and is refused
 where no floor is (the walkers' ground, `solids`, holds the wall and the shut door, a solid in its doorway); a knob
 mounted on a hatch's leaf swings open with it, so the walkers' floor still joins through the hatch, while the same
@@ -111,6 +114,11 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   ready.surface_gaps: its pairs unchunked -> the dense ball's distances hold more pairs than `pairs`
 - ready.ray_box: the box left open on every axis -> a rock's support query reaches every rock's faces
 - ready.role_of: `light` read as a prop -> the sky dome is stood on in `solids` (and its box spans the walkers' grid)
+- ready.role_of: a given `score:role` taken as it stands (`relabel_allowed` left out) -> the crate laid fixed reads
+  fixed and the door leaf laid a mount a mount; ready.role_refused: `relabel_allowed` taken as True -> neither is
+  refused; ready.mounted: its role_refused left out -> the door leaf is mounted on the wall (#242)
+- ready.name_words: the name read whole (`door` in `outdoor`) -> the outdoor unit laid a mount is refused as a door;
+  DOOR_PARTS left out -> the door's knob laid a mount is refused as a door
 - ready.support_faults on the field: `gaps[nearest] > TOLERANCE` made `> 1.0` -> the floating rock passes
 - ready.out_of_reach: `far` left empty -> the far shore reads no collision geometry and the far rocks penetrate
 - ready.open_faults: ROOFED made 0.0 -> the roofless room's looks judge nothing and it passes
@@ -197,7 +205,8 @@ from score.stages.place_build import launch_kit, ready
 
 
 def box(stage, place, name, size, low, kind="model"):
-    """An object of one cube `size` (x, y, z metres) whose lowest corner is `low`."""
+    """An object of one cube `size` (x, y, z metres) whose lowest corner is `low`: a library model's, or with kind
+    algorithm a piece built in code (place_build.blocks), whose role its `score:role` gives."""
     path = f"/{place}/Objects/{name}"
     holder = UsdGeom.Xform.Define(stage, path)
     holder.AddTranslateOp().Set(Gf.Vec3d(*(np.asarray(low) + np.asarray(size) / 2)))
@@ -208,7 +217,8 @@ def box(stage, place, name, size, low, kind="model"):
     cube.AddScaleOp().Set(Gf.Vec3f(*size))
     prim = holder.GetPrim()
     prim.CreateAttribute("score:kind", Sdf.ValueTypeNames.String).Set(kind)
-    prim.CreateAttribute("score:library", Sdf.ValueTypeNames.String).Set(f"model/{name}")
+    prim.CreateAttribute("score:library", Sdf.ValueTypeNames.String).Set(
+        "algorithm/blocks" if kind == "algorithm" else f"model/{name}")
     return prim
 
 
@@ -509,7 +519,8 @@ def seated_rooms(folder, cut):
                             ("alcove_right", (0.2, 2.5, 2.5), (1.2, 0.0, -4.7)),
                             ("alcove_roof", (2.8, 0.2, 2.5), (-1.4, 2.5, -4.7)),
                             ("far_post", (0.5, 3.0, 0.5), (150.0, 0.0, 0.0))):  # past the room's sight
-        box(stage, place, name, size, low).CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("structure")
+        box(stage, place, name, size, low, "algorithm").CreateAttribute(
+            "score:role", Sdf.ValueTypeNames.String).Set("structure")
     stage.GetRootLayer().Save()
     seat = np.identity(4)
     seat[:3, :3], seat[:3, 3] = [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]], [3.0, 0.0, 1.0]
@@ -531,7 +542,7 @@ def edge_door(folder):
     folder = folder / "place"
     place_build.ground(folder, "ground", 8.0, (0.0, -0.02, 0.0))
     stage, place = place_build.opened(folder)
-    room_walls = box(stage, place, "room", (0.2, 2.5, 4.0), (-3.0, 0.0, -2.0))  # its back wall, then its sides and front
+    room_walls = box(stage, place, "room", (0.2, 2.5, 4.0), (-3.0, 0.0, -2.0), "algorithm")  # its back wall, then its sides and front
     for name, size, middle in (("left", (5.99, 2.5, 0.2), (2.895, 0.0, -1.9)), ("right", (5.99, 2.5, 0.2), (2.895, 0.0, 1.9)),
                                ("front_left", (0.2, 2.5, 1.4), (5.79, 0.0, -1.2)),
                                ("front_right", (0.2, 2.5, 1.4), (5.79, 0.0, 1.2))):
@@ -540,7 +551,7 @@ def edge_door(folder):
         block.AddTranslateOp().Set(Gf.Vec3d(*middle))
         block.AddScaleOp().Set(Gf.Vec3f(*size))
     room_walls.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("structure")
-    box(stage, place, "landing_shaft", (3.4, 3.4, 6.0), (3.0, 0.0, -3.0)).CreateAttribute(
+    box(stage, place, "landing_shaft", (3.4, 3.4, 6.0), (3.0, 0.0, -3.0), "algorithm").CreateAttribute(
         "score:role", Sdf.ValueTypeNames.String).Set("structure")
     box(stage, place, "door", (0.2, 2.0, 1.0), (2.96, 0.0, -0.5))
     stage.GetRootLayer().Save()
@@ -584,7 +595,8 @@ def planted(folder):
         np.radians(3)), -4.3))
     for name, size, low in (("footing", (1.0, 0.6, 1.0), (4.0, -0.42, -3.0)),  # a structure sunk 0.4 m in the ground
                             ("slab_float", (1.0, 0.2, 1.0), (-4.5, 0.2, -5.5))):  # one 22 cm over it
-        box(stage, place, name, size, low).CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("structure")
+        box(stage, place, name, size, low, "algorithm").CreateAttribute(
+            "score:role", Sdf.ValueTypeNames.String).Set("structure")
     box(stage, place, "crate_a", (0.5, 0.5, 0.5), (1.5, 0.0, -3.5))
     box(stage, place, "crate_b", (0.5, 0.5, 0.5), (1.9, 0.0, -3.5))
     desk(stage, place)
@@ -625,7 +637,8 @@ def hatched(folder):
     for name, size, low in (("hull_left", (6.45, 2.5, 0.2), (-7.0, 0.0, -0.1)), ("hull_right", (6.45, 2.5, 0.2),
                             (0.55, 0.0, -0.1)), ("hull_sill", (1.1, 0.26, 0.2), (-0.55, 0.0, -0.1)),
                             ("hull_head", (1.1, 1.15, 0.2), (-0.55, 1.35, -0.1))):
-        box(stage, place, name, size, low).CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("structure")
+        box(stage, place, name, size, low, "algorithm").CreateAttribute(
+            "score:role", Sdf.ValueTypeNames.String).Set("structure")
     box(stage, place, "hatch", (1.1, 1.09, 0.05), (-0.55, 0.26, -0.025))
     stage.GetRootLayer().Save()
     return folder
@@ -657,7 +670,7 @@ def climbed(folder, blocked):
     stair.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set("structure")
     stair.CreateAttribute(ready.WAYS, Sdf.ValueTypeNames.String).Set(json.dumps(launch_kit.ways("switchback", sizes)))
     if blocked:
-        box(stage, place, "slab", (1.0, 0.1, 1.2), (-0.5, 4.0, 0.08)).CreateAttribute(
+        box(stage, place, "slab", (1.0, 0.1, 1.2), (-0.5, 4.0, 0.08), "algorithm").CreateAttribute(
             "score:role", Sdf.ValueTypeNames.String).Set("structure")
     stage.GetRootLayer().Save()
     walkways, _ = ready.walkway_faults(ready.Place(*place_build.opened(folder)))
@@ -952,7 +965,7 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     monitor = ready.on(folder, "monitor", "desk")
     panel = ready.on(folder, "panel", "wall:wall", height=1.2)
     stage, place = place_build.opened(folder)  # a deck of blocks (a structure) 0.4 m high before the wall
-    box(stage, place, "dais", (1.0, 0.4, 0.6), (-3.0, 0.0, 0.15)).CreateAttribute(
+    box(stage, place, "dais", (1.0, 0.4, 0.6), (-3.0, 0.0, 0.15), "algorithm").CreateAttribute(
         "score:role", Sdf.ValueTypeNames.String).Set("structure")
     box(stage, place, "plaque", (0.3, 0.2, 0.05), (-2.65, 0.6, 0.5))
     stage.GetRootLayer().Save()
@@ -965,6 +978,29 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     stick = ready.on(folder, "stick", "desk")
     assert abs(stick["at"][1] - (0.75 + 0.1)) < 0.02, stick
     assert ready.role_of(place_build.opened(folder)[0].GetPrimAtPath(f"/{place}/Objects/console")) == "prop"
+    try:  # a door leaf is never mounted out of its door's checks (#242: the pad's base door relabelled mount)
+        refused = ready.on(folder, "door", "wall:wall")
+    except place_build.Refused as why:
+        refused = str(why)
+    assert "reads model/door as a door" in str(refused), refused
+    stage, place = place_build.opened(folder)  # a role a step gives a library entry counts only where the library lets it
+    for address, given, judged in (("model/crate@1", "fixed", "prop"), ("model/crate@1", "structure", "prop"),
+                                   ("model/crate@1", "mount", "mount"), ("model/crate@1", None, "prop"),
+                                   ("model/door_unmarked_1.walkway@1", "mount", "door"),
+                                   ("model/door_unmarked_1.walkway@1", "fixed", "door"),
+                                   ("model/hatch_cover@1", None, "door"), ("model/rock_big@1", "structure", "fixed"),
+                                   ("model/split_ac_outdoor_unit.street@1", "mount", "mount"),  # no door in outdoor
+                                   ("model/door_knob_trellis.flat@1", "mount", "mount"),  # a door's fitting
+                                   ("model/wall_socket.flat@1", "mount", "mount"),
+                                   ("algorithm/blocks", "fixed", "fixed")):
+        kind = address.split("/")[0]
+        piece = box(stage, place, "relabelled", (0.3, 0.3, 0.3), (9.0, 0.0, -9.0), kind)
+        piece.GetAttribute("score:library").Set(address)
+        if given:
+            piece.CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set(given)
+        refused = ready.role_refused("relabelled", kind, address, given)
+        assert ready.role_of(piece) == judged and (refused is None) == (given in (None, judged)), (address, refused)
+        stage.RemovePrim(piece.GetPath())
     stage, place = place_build.opened(folder)  # a hatch modelled lying down, stood up by its turn
     lying = box(stage, place, "hatch_lying", (1.0, 0.05, 2.0), (8.0, 0.0, 8.0))
     UsdGeom.Xformable(lying).GetOrderedXformOps()[1].Set(Gf.Vec3f(-90.0, 0.0, 0.0))

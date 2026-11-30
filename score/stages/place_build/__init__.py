@@ -465,12 +465,17 @@ def put(folder, name, address, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), scale=(
     height (a model whose origin is not at its foot stands on the floor or table it is put on); `on_ground` takes
     `at`'s height as above the laid ground under it (a rock on a real terrain's relief, sunk in by a negative one);
     `role` and `support` are written as its `score:role` and `score:support` (a window laid flush on its building's
-    wall: role "mount", support "wall:<building>"), which the physics check (ready/) reads. An effect entry (a smoke's
+    wall: role "mount", support "wall:<building>"), which the physics check (ready/) reads; a role the library does
+    not allow for the entry (ready.role_refused: a door laid a mount, a prop laid fixed) is refused, nothing laid. An effect entry (a smoke's
     emitter) is laid as Effects/<name>, role "effect": no solid, as the rain is. A model or kit piece laid as the
     replacement of the withdrawn entry asked for is laid in that one's footprint (`in_footprint`), and what rested on
     the old one is set back on it."""
+    from score.stages.place_build import ready
     asked = address
     address, record, copied = fetch(folder, address)
+    refused = None if ground else ready.role_refused(name, record["kind"], address, role)
+    if refused:
+        raise Refused(refused)
     asset = usd_file(record, copied)
     stage, place = opened(folder)
     path = f"/{place}/Objects/{name}"

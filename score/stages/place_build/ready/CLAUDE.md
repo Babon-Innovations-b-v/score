@@ -4,9 +4,9 @@ Physics ready (#128, owner 2026-11-16: "this is alll very much not physics ready
 a place_build scene for the walkers (sim body) and pushed objects, and its `on` helper. The CLI is place_build's
 (`check`, `on`); this module tells, it never moves anything but what `on` is asked to lay.
 
-- **Roles come from the scene**: `score:role` when set, else the object's marks, kind, name and library address
-  (`role_of`). A role word list is not a judgement of quality: when a role reads wrong, set `score:role`, never widen
-  a tolerance.
+- **A library entry's role is the library's** (#242, `library_role`: its kind and its address's words, never the
+  agent's name or mark); a step may lay it only as that or a prop, mount or door (`role_refused`), never fixed or
+  structure the library does not read, and a door entry is always a door. A role that reads wrong is fixed at the source.
 - **Reuse, no new physics**: resting.py's tolerances, weight and footprint; reach.py's Recast-style walker floor with
   the walkway's own erosion; MuJoCo (settle_mujoco.py, in the physics trial's own Python,
   score/stages/physics/inside/newton_env.sh) for the settle, free on this PC's CPU.
