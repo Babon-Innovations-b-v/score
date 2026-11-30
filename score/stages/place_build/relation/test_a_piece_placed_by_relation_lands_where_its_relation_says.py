@@ -173,7 +173,8 @@ def over_the_band(folder, answers):
 def hung_by_its_hook(folder, answers):
     low, high, marks = laid(folder, "lamp")
     touch = 3.0 - 0.05 * np.tan(np.radians(20.0))  # the slope's underside over the knob's low edge (pivot x -3, y 3)
-    return near(high[1], touch, 0.005) and near((low[0] + high[0]) / 2, -3.0) and marks["score:relation"] == "hung slope"
+    return near(high[1], touch, 0.005) and near((low[0] + high[0]) / 2, -3.0) \
+        and marks["score:relation"] == "hung slope"
 
 
 def turned_from_wall(folder, answers):
