@@ -474,14 +474,15 @@ def covered(corners, points):
 
 def seated_floors(folder, seat):
     """{object: its upward faces (ready.solids, UPWARD), seated in the area (n x 3 x 3)} of every solid the place's
-    walkers meet; its place.json `backdrop` (a neighbour place stands for it) left out."""
+    walkers meet; its place.json `backdrop` (a neighbour place stands for it) left out. Each object's triangles are
+    made and let go one at a time (ready.each_solid), only its upward faces kept."""
     import trimesh
     neighbours = set(place_build.record_of(folder).get("backdrop") or [])
     found = {}
-    for name, triangles in ready.solids(folder).items():
+    for name, triangles in ready.each_solid(folder):
         if name in neighbours or not len(triangles):
             continue
-        triangles = trimesh.transform_points(np.asarray(triangles).reshape(-1, 3), seat).reshape(-1, 3, 3)
+        triangles = trimesh.transform_points(triangles.reshape(-1, 3), seat).reshape(-1, 3, 3)
         normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
         upward = normals[:, 1] > UPWARD * (np.linalg.norm(normals, axis=1) + 1e-12)
         if upward.any():

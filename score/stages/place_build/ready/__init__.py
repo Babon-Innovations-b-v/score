@@ -1626,12 +1626,27 @@ def solids(folder):
     """{object: its triangles in the scene's frame (n x 3 x 3)} of every object a walker may stand on or run into:
     each one the check reads, every door as it stands for the walkers (doors_standing: shut, or swung open), characters
     never."""
+    return dict(each_solid(folder))
+
+
+def each_solid(folder):
+    """solids' (object, triangles) one object at a time, none kept here or in its mesh's cache (the square's 118
+    million faces as one dict of triangles, 72 bytes a face, beside the meshes' cached copies, ran the area's seating
+    out of 22 GB, 2099 #161 2026-11-30)."""
     stage, place = place_build.opened(folder)
     laid = Place(stage, place)
     carried = door_fittings(laid)  # each stands in its door's mesh, moved with its leaf (doors_standing)
-    found = {name: np.asarray(laid.meshes[name].triangles) for name in laid.names
-             if laid.roles[name] != "door" and name not in carried}
-    return {**found, **{name: np.asarray(mesh.triangles) for name, mesh in doors_standing(laid).items()}}
+    for name in laid.names:
+        if laid.roles[name] != "door" and name not in carried:
+            yield name, triangles_of(laid.meshes[name])
+    for name, mesh in doors_standing(laid).items():
+        yield name, triangles_of(mesh)
+
+
+def triangles_of(mesh):
+    """A mesh's triangles (n x 3 x 3), made from its vertices and faces, never left in its cache as trimesh's own
+    `triangles` is."""
+    return np.asarray(mesh.vertices)[np.asarray(mesh.faces)]
 
 
 def span_at(grid, span_cells, span_heights, standing, spot):
