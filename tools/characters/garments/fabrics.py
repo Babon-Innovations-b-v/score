@@ -10,6 +10,8 @@ construction at its real thread counts:
 - denim: a 3/1 right-hand warp-faced twill, 26 ends and 26 picks a centimetre (a 12 oz jeans denim's 25 to 30 ends), an
   indigo warp ring-dyed (each end its own depth of shade, slubs along it, ridge tops worn lighter) over a weft that
   shows as the grey-blue an ecru weft takes from the indigo beside it after washing;
+- flannel: a brushed cotton 2/2 twill, 24 ends and 22 picks a centimetre, its weave softened by the nap and a fibre
+  fuzz over it; grey, laid under a garment whose woven check is its own paint;
 - jersey: a single jersey knit, 12.8 wales and 16 courses a centimetre (a 160 g/m2 tee jersey's 12 to 16), each loop
   two legs in a V, a heather melange of a dark and a light fibre.
 
@@ -48,6 +50,11 @@ PATCH_PX_PER_MM = 8.0  # patch marks
 
 DENIM = {"ends": 256, "picks": 256, "warp": (0.021, 0.042, 0.115), "worn": (0.115, 0.188, 0.352),
          "weft": (0.30, 0.30, 0.33), "relief_mm": 0.18, "roughness": 0.82}
+# A brushed cotton flannel (an overshirt's, about 200 to 270 g/m2): a 2/2 twill of 24 ends and 22 picks a cm, both
+# sides napped, so the weave's relief is low and soft under a fibre fuzz; its colour is its piece's own (a woven
+# check is the garment's paint), this tile its thread-level light and dark only.
+FLANNEL = {"ends": 240, "picks": 220, "warp": (0.46, 0.46, 0.46), "weft": (0.40, 0.40, 0.40), "relief_mm": 0.10,
+           "nap_mm": 0.06, "roughness": 0.93}
 JERSEY = {"wales": 128, "courses": 160, "dark": (0.30, 0.30, 0.295), "light": (0.40, 0.40, 0.39),
           "light_share": 0.55, "relief_mm": 0.22, "roughness": 0.88}
 GOLD_THREAD = (0.58, 0.26, 0.045)  # jeans' tobacco gold topstitch thread, sRGB (200, 140, 60)
@@ -106,6 +113,30 @@ def denim_maps(spec=DENIM, size=TILE_PX):
     colour = np.where(warp_up[..., None], warp_colour, weft_colour) * (0.75 + 0.25 * height)[..., None]
     roughness = spec["roughness"] + 0.03 * slubs
     return colour, height * spec["relief_mm"], roughness
+
+
+def flannel_maps(spec=FLANNEL, size=TILE_PX):
+    """Brushed flannel's colour (linear, grey: its light and dark under the garment's own paint), height (mm) and
+    roughness: a 2/2 twill's cells softened by the nap (each thread's height blurred over a cell), and the nap's fibre
+    fuzz over it."""
+    pixel = np.arange(size)
+    across, along = np.meshgrid(pixel * spec["ends"] / size, pixel * spec["picks"] / size, indexing="xy")
+    end, pick = np.floor(across).astype(int), np.floor(along).astype(int)
+    inside_u, inside_v = across - end, along - pick
+    warp_up = (end - pick) % 4 < 2  # 2 up, 2 down, stepping one end each pick
+    warp_height = np.clip(np.sin(np.pi * inside_u), 0.0, 1.0) ** 0.7
+    weft_height = 0.9 * np.clip(np.sin(np.pi * inside_v), 0.0, 1.0) ** 0.7
+    height = np.where(warp_up, warp_height, weft_height)
+    cell = size / spec["ends"]
+    soft = np.real(np.fft.ifft2(np.fft.fft2(height) * np.exp(-(np.hypot(*np.meshgrid(
+        np.fft.fftfreq(size), np.fft.fftfreq(size), indexing="ij")) * cell / 1.2) ** 2)))
+    fuzz = periodic_noise(size, size / 3.0, 31) * 0.6 + periodic_noise(size, size / 12.0, 32) * 0.4
+    height_mm = soft * spec["relief_mm"] + fuzz * spec["nap_mm"] * 0.5
+    yarn = periodic_noise(size, spec["ends"] / 3.0, 33)  # slubs and the yarns' own shade along them
+    colour = np.where(warp_up[..., None], np.asarray(spec["warp"]), np.asarray(spec["weft"]))
+    colour = colour * (0.9 + 0.1 * soft + 0.04 * yarn + 0.05 * fuzz)[..., None]
+    roughness = spec["roughness"] + 0.02 * fuzz
+    return colour, height_mm - height_mm.min(), roughness
 
 
 def jersey_maps(spec=JERSEY, size=TILE_PX):
@@ -502,6 +533,9 @@ FABRICS = {
     "denim_indigo_twill": {"title": "Denim, mid indigo 3/1 twill", "maps": denim_maps, "spec": DENIM,
                            "why": "a 12 oz jeans denim: 3/1 right-hand twill, 26 ends and picks a cm, ring-dyed "
                                   "indigo warp (each end its own shade, slubs, worn ridges) over a washed ecru weft"},
+    "flannel_cotton_twill": {"title": "Cotton flannel, brushed 2/2 twill", "maps": flannel_maps, "spec": FLANNEL,
+                             "why": "an overshirt's brushed cotton flannel: 2/2 twill, 24 ends and 22 picks a cm, "
+                                    "napped both sides; grey, its colour the garment's own woven check"},
     "jersey_heather_grey": {"title": "Cotton jersey, heather grey", "maps": jersey_maps, "spec": JERSEY,
                             "why": "a 160 g/m2 single jersey: 12.8 wales and 16 courses a cm, V loops, a melange of "
                                    "a dark and a light grey fibre"},

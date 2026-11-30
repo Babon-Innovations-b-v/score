@@ -46,6 +46,16 @@ met (`scalp.NAPE_COS` 2: the back at z -0.0866, past the scalp's foot); the jaw 
 or `scalp.JAW_OUT` 0: the jaw's directions left out of the scalp); the ear held as the jaw (`scalp.EAR_LOWEST_M`
 -1 m: 51 directions held to the ear's skin).
 
+Ready-made garments (worn.py, #223 step 2e, 2026-11-30), each break applied once, seen red, reverted: the moves
+spread with no evenness (`worn.spread` stiffness ~0: neighbours 1 cm apart); no one-sided faces found
+(`worn.unoriented` empty); the inner cloth laid over the outer one (`worn.layered` with the gap reversed); the paint
+left untoned (`worn.toned_paint` passing it through: its median 72 L off the photo's); the arm turned the wrong way
+(`worn.arm_posed` with the turn's sign flipped: -10 degrees); the film read from the first walk on
+(`worn.drawn_frames` with every walk counted after the first: passing at frame 3, four film frames); a sleeve left
+its length (`worn.sleeves_to_wrists` ending 10 cm past the wrist: 0.85 m); the forearm never read (no weights on it:
+the face past the cuff kept) or nothing covered (`worn.first_hits` meeting nothing: the face through the jacket
+kept).
+
 Round 2 of the hair (2026-11-26): the skin at the hole's edge is laid onto the scalp (`scalp.laid`, over the toy with
 its hair's foot raised 3 mm more into a lip, standing up to 11 mm); the layer runs from the scalp's side to the outer
 surface of a 2 cm spherical shell (`volume.layered`); the grooves of a corrugated plane and the streaks painted 30
@@ -362,7 +372,7 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_tether, colour, curl, eyes, fibre, flow,
                                         head, head_swap, labels, lids, over_cloth, painted, person, scalp, skin,
-                                        strands, volume)
+                                        strands, volume, worn)
 from tools.characters.whole import hair
 
 NOSE_Y = 0.06
@@ -2928,6 +2938,154 @@ def beard_mirrored_unseen():
     return [round(float(value), 2) for value in read[:, 4]]
 
 
+def worn_spread():
+    """[the middle of a 10 cm cloth pushed 1 cm out keeps 4 mm or more of its push in one solve, the cloth's corner 7
+    cm off moves under 2 mm, and no two neighbours move more than 2 mm apart]."""
+    points, faces = flat_grid(count=21, step=0.005)
+    middle = np.hypot(points[:, 0] - 0.05, points[:, 1] - 0.05) < 0.012
+    moves = np.where(middle[:, None], [0.0, 0.0, 0.01], 0.0)
+    made = worn.spread(moves, middle, faces)
+    apart = np.linalg.norm(made[faces] - made[np.roll(faces, 1, axis=1)], axis=2).max()
+    return [bool(made[middle, 2].min() > 0.004), bool(abs(made[0, 2]) < 0.002), bool(apart < 0.002)]
+
+
+def worn_one_sided():
+    """[two faces on one edge wound the same way are both found, wound against each other none]."""
+    return [worn.unoriented(np.array([[0, 1, 2], [0, 1, 3]])).tolist(),
+            worn.unoriented(np.array([[0, 1, 2], [1, 0, 3]])).tolist()]
+
+
+def worn_layered():
+    """[an inner cloth laid 2 mm over an outer one 1 cm over the skin ends under it by half the gap or more, and none
+    of its edges passes through the outer cloth; neither comes nearer the skin than the room kept]."""
+    skin = trimesh.creation.box(extents=[0.2, 0.2, 0.2])
+    skin.apply_translation([0.05, 0.05, -0.1])
+    skin = skin.subdivide_to_size(0.005)  # a skin's points some 5 mm apart, as the body's
+    outer, faces = flat_grid(count=11, step=0.01)
+    outer = outer + [0.0, 0.0, 0.01]
+    inner = outer + [0.0, 0.0, 0.002]
+    inner, outer, record = worn.layered(inner, faces, outer, faces, np.asarray(skin.vertices),
+                                        np.asarray(skin.faces), lambda points: np.zeros(len(points), bool))
+    return [bool(np.all(inner[:, 2] < outer[:, 2] - worn.GAP_M / 2)), record[-1]["crossings"],
+            bool(inner[:, 2].min() > worn.CLEAR_M - 1e-4)]
+
+
+def worn_toned():
+    """[a paint's median lightness moved onto the photo's (CIELAB L within 1), its light and dark kept in order]."""
+    from skimage.color import rgb2lab
+    paint = np.array([[0.2, 0.2, 0.2], [0.4, 0.4, 0.4], [0.6, 0.6, 0.6]])
+    toned, record = worn.toned_paint(paint, np.ones(3, bool), np.full((5, 3), 0.6))
+    lightness = rgb2lab(toned[None])[0][:, 0]
+    return [bool(abs(np.median(lightness) - record["photo"][0]) < 1.0),
+            bool(lightness[2] > lightness[1] > lightness[0])]
+
+
+def worn_arm_turned():
+    """[an arm turned 10 degrees out at its shoulder carries its hand away from the hips by the turn, the other arm
+    and the trunk kept]."""
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    places = [[0, 1, 0], [0.2, 1.4, 0], [0.2, 1.1, 0], [0.2, 0.85, 0], [-0.2, 1.4, 0], [-0.2, 1.1, 0], [-0.2, 0.85, 0]]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = places
+    posed = worn.arm_posed(joints, names, "Left", 10.0, 0.0)
+    hand = posed[names.index("LeftHand")][:3, 3]
+    return [round(float(np.degrees(np.arctan2(hand[0] - 0.2, 1.4 - hand[1]))), 1),
+            bool(np.allclose(posed[names.index("RightHand")], joints[names.index("RightHand")]))]
+
+
+def worn_frames():
+    """[the run's keys the drawing reads: the standing rest's last frame, the stride's passing on the last walk at its
+    time, the film every walking frame after the first walk]."""
+    body_record = {"clip": np.array(["standing", "standing", "walking", "walking", "walking", "walking"]),
+                   "seconds": np.array([0.0, 0.0, 0.0, 1 / 30, 0.0, 1 / 30]),
+                   "cycle": np.array([-1, -1, 0, 0, 1, 1]), "arms_out_deg": np.array(12.0)}
+    drape = {"hoodie": np.arange(6)[:, None, None] * np.ones((6, 2, 3))}
+    frames = worn.drawn_frames(drape, ["hoodie"], body_record, {"left_ahead": 0.0, "passing": 1 / 30,
+                                                                 "right_ahead": 0.0})
+    return [float(frames["standing/standing/hoodie"][0, 0, 0]), float(frames["walking/passing/hoodie"][0, 0, 0]),
+            frames["walking/film/hoodie"][:, 0, 0].tolist(), float(frames["arms_out_deg"][0])]
+
+
+def worn_sleeve_shortened():
+    """[a sleeve running 10 cm past the wrist along a straight arm ends 1 cm past it, its points by the armhole kept,
+    its offset round the arm kept]."""
+    names = ["LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.2, 1.4, 0], [0.5, 1.4, 0], [0.75, 1.4, 0], [-0.2, 1.4, 0], [-0.5, 1.4, 0], [-0.75, 1.4, 0]]
+    skin = np.array([[x, 1.4, 0.0] for x in np.linspace(0.2, 0.85, 40)] + [[-x, 1.4, 0.0] for x in
+                                                                           np.linspace(0.2, 0.85, 40)])
+    weights = np.zeros((len(skin), len(names)))
+    weights[:40, 1], weights[40:, 4] = 1.0, 1.0
+    sleeve = np.array([[x, 1.45, 0.0] for x in np.linspace(0.25, 0.85, 30)])
+    made, found = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names)
+    return [round(float(made[:, 0].max()), 3), bool(np.isclose(made[0, 0], 0.25)), bool(np.allclose(made[:, 1], 1.45)),
+            found["Left"]]
+
+
+def worn_hidden_cut():
+    """[of an inner cloth under an outer one, a face passing up through the outer cloth where it covers it is cut, a
+    face on the forearm past the outer cloth's end is cut, the rest kept]."""
+    skin = trimesh.creation.box(extents=[0.2, 0.2, 0.2])
+    skin.apply_translation([0.05, 0.05, -0.1])
+    skin = skin.subdivide_to_size(0.005)
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    weights = np.zeros((len(skin.vertices), len(names)))
+    weights[:, 0] = 1.0
+    weights[np.asarray(skin.vertices)[:, 0] > 0.1, 0] = 0.0
+    weights[np.asarray(skin.vertices)[:, 0] > 0.1, 2] = 1.0  # the skin past x 0.1 is the forearm's
+    outer = np.array([[-0.05, -0.05, 0.01], [0.09, -0.05, 0.01], [0.09, 0.15, 0.01], [-0.05, 0.15, 0.01]])
+    outer_faces = np.array([[0, 1, 2], [0, 2, 3]])
+    inner = np.array([[0.0, 0.0, 0.005], [0.02, 0.0, 0.005], [0.0, 0.02, 0.02],  # through the outer cloth
+                      [0.03, 0.03, 0.005], [0.05, 0.03, 0.005], [0.03, 0.05, 0.005],  # under it
+                      [0.12, 0.03, 0.005], [0.14, 0.03, 0.005], [0.12, 0.05, 0.005]])  # on the forearm past it
+    inner_faces = np.array([[0, 1, 2], [3, 4, 5], [6, 7, 8]])
+    kept, cut = worn.hidden_kept(inner, inner_faces, outer, outer_faces, np.asarray(skin.vertices),
+                                 np.asarray(skin.faces), weights, names, lambda points: np.zeros(len(points), bool))
+    return kept.tolist() + [cut["through"], cut["past_cuff"]]
+
+
+def worn_hood_root():
+    """[on a strip of cloth whose top half lies over the outer cloth, the root is the band's points two steps either
+    side of where the two halves meet and no others; a root point under the outer cloth's top rises a gap over it, one
+    with no outer cloth near it across stays]."""
+    points, faces = flat_grid(count=11, step=0.01)
+    lying = points[:, 1] > 0.05
+    root = worn.root_of(lying, faces, np.ones(len(points), bool))
+    rows = sorted(set(np.round(points[root, 1], 3).tolist()))
+    outer = np.array([[0.0, 0.08, 0.0], [0.5, 0.5, 0.0]])
+    inner = np.array([[0.0, 0.05, 0.01], [0.3, 0.05, 0.01]])
+    moves = worn.raised_root(inner, np.array([True, True]), outer, 0.004)
+    return [rows, round(float(moves[0, 1]), 3), float(moves[1, 1])]
+
+
+def worn_main_cloth():
+    """[of a 30 cm cloth and a 2 cm flap beside it, the cloth is kept, renumbered, and the flap dropped]."""
+    cloth, cloth_faces = flat_grid(count=7, step=0.05)
+    flap, flap_faces = flat_grid(count=3, step=0.01)
+    points = np.concatenate([cloth, flap + [1.0, 0.0, 0.0]])
+    faces = np.concatenate([cloth_faces, flap_faces + len(cloth)])
+    kept, kept_faces = worn.main_cloth(points, faces)
+    return [len(kept), len(kept_faces), int(kept_faces.max())]
+
+
+def worn_held():
+    """[a jacket's cloth hanging 30 cm from his yoke: tethered 1.5 cm at the yoke, a quarter of its way down the cloth
+    10 cm under it (2.5 cm), and 5 cm at its hem 30 cm down; its weights the trunk's, summing to one]."""
+    names = ["Chest", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0, 1.3, 0], [0.2, 1.4, 0], [0.4, 1.3, 0], [0.6, 1.2, 0], [-0.2, 1.4, 0], [-0.4, 1.3, 0],
+                        [-0.6, 1.2, 0]]
+    cloth, faces = flat_grid(count=31, step=0.01)
+    cloth = cloth[:, [0, 1, 2]] + [-0.15, 1.08, 0.1]  # x across, y from 1.08 up to 1.38
+    skin = cloth - [0.0, 0.0, 0.1]
+    weights = np.zeros((len(skin), len(names)))
+    weights[:, 0] = 1.0
+    made, tether = worn.held(cloth, faces, skin, np.zeros((0, 3), int), weights, joints, names, "jacket")
+    top, ten, hem = (np.argmin(np.abs(cloth[:, 1] - level) + np.abs(cloth[:, 0])) for level in (1.38, 1.24, 1.08))
+    return [round(float(tether[top]), 3), round(float(tether[ten]), 3), round(float(tether[hem]), 3),
+            bool(np.allclose(made.sum(axis=1), 1.0))]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -3133,6 +3291,23 @@ def beard_mirrored_unseen():
      beard_mirrored_unseen, [1.0, 0.0, 1.0]),
     ("a pale blot in the beard takes the beard's colour, a darker hair and the nape kept", beard_evened,
      [0.2, 0.5, 0.05, 1.0, 0.0, 0.0]),
+    ("a worn garment's push is carried over its cloth smoothly and fades out round it", worn_spread,
+     [True, True, True]),
+    ("faces wound against a neighbour are found to be cut", worn_one_sided, [[0, 1], []]),
+    ("an inner garment is laid under the outer one by the gap, crossing it nowhere", worn_layered, [True, 0, True]),
+    ("a garment's paint is toned onto the photo's median, its pattern kept", worn_toned, [True, True]),
+    ("an arm turned out at the shoulder carries its hand round, the other arm kept", worn_arm_turned, [10.0, True]),
+    ("the run's keys the drawing reads are the rest, the stride on the last walk and the film after the first",
+     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0]),
+    ("a sleeve longer than the body's arm ends just past the wrist, its armhole kept", worn_sleeve_shortened,
+     [0.76, True, True, [0.1, 0.01]]),
+    ("an inner garment's hidden faces through the outer one and past its cuff are cut", worn_hidden_cut,
+     [False, True, False, 1, 1]),
+    ("a hood's root rises over the outer cloth's top where it leaves the neckline", worn_hood_root,
+     [[0.04, 0.05, 0.06, 0.07], 0.034, 0.0]),
+    ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
+    ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
+     [0.015, 0.025, 0.05, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

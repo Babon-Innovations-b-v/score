@@ -27,6 +27,14 @@ runs them (an outfit file per look in `data/people/outfits/`).
   ends torn across them), a neckline's halves kept inside the planes either side of
   the neck (`holds`, GarmentCode's attachments: one-sided, a point inside its plane left), speeds capped only while
   sewing.
+- **Ready-made garments** (`inside/worn.py`, for `../generated/worn.py`, #223 step 2e): a generated person's own
+  TRELLIS.2 garment models worn as cloth in one VBD world, nothing sewn or laid: each garment's sim mesh rests at its
+  worn shape (triangles and hinges read off its points as added), nothing held, the pairs already crossing as worn left
+  out of self contact; drape.py's kernels and `laying.crossing_filters`, `garments.DRAPE`'s solver and contact. It
+  comes to rest on the still body first with its speeds capped at drape.SEW_SPEED and gravity off for half of it
+  (`settling`): uncapped, self contact pushing apart the model's layers laid within its gap threw the jacket off his
+  shoulders into a heap within a second (2026-11-30; with self contact off both garments stayed on). A run that blows
+  up writes its frames up to there (`blown_at`), the turn's one in ten, rather than failing and being retried.
 - **Runs on this PC's card through the card queue** (`tools/cloud/backends/card_queue.py`), each step in its own
   Python: the score venv (body, measures, cache), GarmentCode's (`inside/pattern.py`), Newton's
   (`inside/drape.py`), Blender (`inside/render.py`, its missing libSM/libICE from `blender-mcp/libs`).

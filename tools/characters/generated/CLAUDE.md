@@ -252,6 +252,46 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   cheek behind the beard line carried no mark and drew bald; spread from the seen beard round it, it stayed faint and
   pale, and the jaw there, unseen, was cut to the library's skin as neck paint.) The beard wears the head's relief and
   the beard's finish (flat, it read as a shadow).
+  **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
+  worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
+  panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'
+  own atlas (the check woven in the grain from the garment's own picture: projected off the TRELLIS.2 model, worn
+  over a hoodie with its own folds, the check bent into camouflage) under the library fabric's tile (its light and
+  dark, normal, roughness) and a nap's sheen tinted by the cloth's own colour; the film is the run's own frames, with
+  close-ups of the hem, armpits, cuffs and chest. The arms are turned out at the shoulders as the run turned them
+  (`arms_out`, the run's `arms_out_deg`): hanging 2 mm off his thighs below the armpit, his hands crushed the jacket
+  between them as the arms came down from the A-pose, and it tore at the armhole and slid off his shoulder.
+- **Ready-made garments** (`worn.py`, simulated by `../garments/inside/worn.py`, drawn by `blender_worn.py` through
+  blender_body.py's garment folder when it holds worn.json; #223 step 2e, 2026-11-30; owner of the GarmentCode
+  jackets: "it needs to be scaled and fit properly, also be complete, i feel like it misses details"): each garment's
+  own TRELLIS.2 model as placed on the full-person model is the garment, worn as cloth, no pattern. Carried into the
+  body's frame by body.py's stand (step 2b's similarity); one layer of cloth made off its two-walled shell (the outer
+  wall by the skin's normal, averaged over neighbouring faces; cut where a wall runs on round a rim into the other,
+  which made pieces one-sided and crashed or starved gpytoolbox's remesher; thinned, remeshed a piece at a time at 12
+  mm); a sleeve held at another angle than the arm (the hoodie's own picture: 7.5 degrees lower) carried onto it by
+  skinning (`unposed`: the arm pose that sets the arm inside the sleeve, the posed body's weights smoothed over the
+  cloth, faces stretched past STRETCH_MOST cut); cleared 4 mm off the skin and the inner garment laid under the outer
+  along the skin's normals, a hood out over the jacket's back kept over it (`hood_band`), every move a smooth sparse
+  solve over the cloth and the cloth lying near it (`spread`: pushed neighbour to neighbour, the fused underarms and
+  cuffs stretched up to 15 times; joined through the mesh alone, the jacket's flaps and collar were folded through
+  it at 3112 points). The SOMA arm is 11 cm shorter than the full-person model's, so each sleeve is drawn in along it
+  to end 1 cm past the wrist (`sleeves_to_wrists`). The run's rest is the fitted shape (Newton reads each triangle's
+  and hinge's rest off its points), nothing held: rested at the cut before the fit's pushes, the settled cloth kept
+  edges up to 9.5 times their rest where it had been pushed and blew up in the settle or the turn (round 1,
+  2026-11-30). VBD's self contact is off: on, it pushed apart the model's own layers lying within its gap (a flap on
+  its pocket, a collar's fold) and threw the jacket off his shoulders into a heap within a second, capped or not;
+  the garments keep their order by a projection each substep instead (`../garments/inside/worn.py` `Layer`: the
+  jacket 4 mm out from the hoodie's surface, the hood out from the jacket's). Small sim pieces (drawstrings, flaps,
+  buttons) are dropped from the cloth (`main_cloth`: alone they hung on nothing and fell); their drawn detail rides
+  the cloth by the surface deform. The model is
+  bound by surface deform to its sim mesh as carried, so every fit move and the run carry its pockets, flaps, buttons,
+  collar, hood and paint; its paint is toned onto the photo garment in CIELAB (`toned_paint`, one median move), the
+  library fabric's normal laid on its atlas scaled to metres, the nap's sheen tinted by the paint.
+  Run: `python -m tools.characters.generated.worn fit <body.npz> <fit> hoodie=<placed glb>=<target npz> jacket=...`
+  (body.npz from step 2c's body_frames at the A-pose bind; 5 to 10 min, under 6 GB), `... worn job <body.npz> <fit>
+  <job.json> hoodie=jersey jacket=flannel`, the job on the cluster (`tools/cloud/people_cloud.py`, engine newton,
+  script `../garments/inside/worn.py`), `... worn draw <body.npz> <body.json> <fit> <run.npz> <folder> <name>=<photo>=
+  <mask>=<fabric>=<sheen> ...`, then blender_body.py with that folder.
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
   (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the

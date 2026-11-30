@@ -2,7 +2,11 @@
 standing and walking, with close-ups of the face, the neck, the hands, knees and ankles, and the walking film.
 
     blender -b --python blender_body.py -- <repo> <body out> <head out> <library> <renders> <samples> <size> \
-        <film samples> <film size> <film frames> <height m>
+        <film samples> <film size> <film frames> <height m> [<garment folder> [preview]]
+
+With <garment folder> (blender_garment.py's) a sewn garment is worn, laid at the Newton run's cloth at every drawn
+frame (its frames.npz holds the stills' keys and the film's own: `walking/film/time`, one drawn frame each, the film's
+<film frames> then the run's own count), with close-ups of its hem and both armpits.
 
 The body is body.py's body.glb on the dressed skeleton, at the person's own height: one mesh (SOMA's, its head pulled
 onto the head model's) in one material (`one_skin`): score_lib's skin (its light under the surface, oil coat, scanned
@@ -29,6 +33,8 @@ from mathutils import Matrix, Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 REPO, MADE, HEAD, LIBRARY, OUT, SAMPLES, SIZE, FILM_SAMPLES, FILM_SIZE, FILM_FRAMES, HEIGHT = ARGS[:11]
+GARMENT = pathlib.Path(ARGS[11]) if len(ARGS) > 11 else None  # blender_garment's folder: a sewn garment worn
+PREVIEW = len(ARGS) > 12 and ARGS[12] == "preview"  # a garment's quick look: PREVIEW_CLOSE, denoised, no film
 MADE, HEAD, OUT = pathlib.Path(MADE), pathlib.Path(HEAD), pathlib.Path(OUT)
 HERE = pathlib.Path(__file__).resolve().parent
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # glTF (y up) to Blender (z up)
@@ -39,6 +45,11 @@ CLOSE = {"face_front": ("Head", 0.36, 180.0), "face_three_quarter": ("Head", 0.3
          "neck_front": ("Neck1", 0.24, 180.0), "neck_side": ("Neck1", 0.24, 250.0), "neck_back": ("Neck1", 0.24, 0.0),
          "hand_right": ("RightHand", 0.26, 200.0), "hand_left": ("LeftHand", 0.26, 160.0),
          "knee": ("RightShin", 0.36, 235.0), "ankle": ("RightFoot", 0.32, 235.0)}
+GARMENT_CLOSE = {"hem_front": ("Hips", 0.40, 200.0), "hem_back": ("Hips", 0.40, 20.0),
+                 "chest_front": ("Chest", 0.35, 200.0),  # the pockets and buttons
+                 "armpit_right": ("RightArm", 0.30, 250.0), "armpit_left": ("LeftArm", 0.30, 110.0),
+                 "cuff_right": ("RightHand", 0.30, 250.0), "cuff_left": ("LeftHand", 0.30, 110.0)}
+PREVIEW_CLOSE = ("neck_front", "neck_back", "chest_front", "cuff_right", "hem_front", "armpit_right")
 FACE_UNDER_JOINT_M = -0.06  # the face's close-ups aimed this far over the Head joint
 CLOSE_FSTOP = 8.0
 FILM_FPS = 24
@@ -261,15 +272,37 @@ def main():
     frame, eyes = eyes_dressed(armature, work, record)
     tone = [float(value) for value in record["skin_srgb"]]
     print(f"one skin: {skinned(work, record, tone)} over tone {np.round(tone, 3).tolist()}", flush=True)
+    garments, garment_data, arms_out = ({}, {}, 0.0)
+    if GARMENT is not None:
+        sys.path.insert(0, str(HERE))
+        import blender_garment
+        drawn_by = blender_garment
+        if (GARMENT / "worn.json").exists():  # ready-made garments (worn.py), their models bound to the cloth
+            import blender_worn as drawn_by
+        garments, garment_data = drawn_by.made(GARMENT, armature)
+        arms_out = float(garment_data.pop("arms_out_deg", [0.0])[0])
+        CLOSE.update(GARMENT_CLOSE)
+
+    def at(action, key, index):
+        """The person at `key` frame `index` (blender_cloth.at), the arms turned out as the cloth's run turned them."""
+        if armature.animation_data.action is not action:  # arms_out took it off
+            armature.animation_data.action = action
+            if hasattr(armature.animation_data, "action_slot") and action.slots:
+                armature.animation_data.action_slot = action.slots[0]
+        cloth.at(armature, action, garments, data, key, index, holder)
+        if arms_out:
+            blender_garment.arms_out(armature, arms_out)
+
     armature.data.pose_position = "POSE"
     scale = float(HEIGHT) / float(record["height"])
     holder, turntable = cloth.staged(scale)
     bpy.context.view_layer.update()
     scene = bpy.context.scene
     data = {"standing/standing/time": [0.0], **{f"walking/{point}/time": [float(record[f"walking/{point}"])]
-                                                  for point in ("left_ahead", "passing", "right_ahead")}}
+                                                  for point in ("left_ahead", "passing", "right_ahead")},
+            **garment_data}
     standing = cloth.playing(armature, "standing")
-    cloth.at(armature, standing, {}, data, "standing/standing", 0, holder)
+    at(standing, "standing/standing", 0)
     items = [item for item in scene.objects if item.type == "MESH" and not item.hide_render]
     low, high = render.bounds(items)
     middle = Vector((0.0, 0.0, (low.z + high.z) / 2))
@@ -286,15 +319,20 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     picture = itertools.count()
     for view, degrees in STANDING.items():
+        if PREVIEW and view not in ("front", "three_quarter"):
+            continue
         render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
         if in_share(next(picture)):
             render.drawn(scene, turntable, degrees, OUT, f"standing_{view}")
     scene.render.resolution_x = int(SIZE) * 4 // 5
+    if PREVIEW:
+        preview(scene, camera, turntable, armature, at, middle, high)
+        return
     for name, (joint, frame_m, degrees) in CLOSE.items():
         if in_share(next(picture)):
             close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees)
     walking = cloth.playing(armature, "walking")
-    cloth.at(armature, walking, {}, data, "walking/passing", 0, holder)
+    at(walking, "walking/passing", 0)
     for name, (joint, frame_m, degrees) in CLOSE.items():
         if not name.startswith("face") and in_share(next(picture)):
             close_drawn(scene, camera, turntable, armature, f"walking_{name}", joint, frame_m, degrees)
@@ -302,10 +340,10 @@ def main():
     render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
     for view, degrees in cloth.VIEWS:
         for point in ("left_ahead", "passing", "right_ahead"):
-            cloth.at(armature, walking, {}, data, f"walking/{point}", 0, holder)
+            at(walking, f"walking/{point}", 0)
             if in_share(next(picture)):
                 render.drawn(scene, turntable, degrees, OUT, f"walk_{view}_{point}")
-    cloth.at(armature, walking, {}, data, "walking/passing", 0, holder)
+    at(walking, "walking/passing", 0)
     if in_share(next(picture)):
         render.drawn(scene, turntable, 0.0, OUT, "walk_back_passing")
     print("SHEET RENDER DONE", flush=True)
@@ -317,16 +355,33 @@ def main():
     film.mkdir(exist_ok=True)
     start, end = walking.frame_range
     seconds = (end - start) / (scene.render.fps / scene.render.fps_base)
-    for index in range(int(FILM_FRAMES)):
+    own_film = "walking/film/time" in garment_data  # the run's own frames, each its time in the clip
+    for index in range(len(garment_data["walking/film/time"]) if own_film else int(FILM_FRAMES)):
         path = film / f"{index:03d}.png"
         if not in_share(next(picture)) or path.exists():
             continue
-        data["walking/film/time"] = [(index / FILM_FPS) % seconds]  # real time, the clip looped
-        cloth.at(armature, walking, {}, data, "walking/film", 0, holder)
+        if not own_film:
+            data["walking/film/time"] = [(index / FILM_FPS) % seconds]  # real time, the clip looped
+        at(walking, "walking/film", index if own_film else 0)
         turntable.rotation_euler = (0.0, 0.0, -math.radians(cloth.FILM_DEGREES))
         scene.render.filepath = str(path)
         bpy.ops.render.render(write_still=True)
     print("FILM RENDER DONE", flush=True)
+
+
+def preview(scene, camera, turntable, armature, at, middle, high):
+    """A garment's quick look (blender_body's `preview`): denoised, the stand standing from three quarters, the
+    PREVIEW_CLOSE close-ups standing, and the walk's passing from the side."""
+    scene.cycles.use_denoising = True
+    for name in PREVIEW_CLOSE:
+        joint, frame_m, degrees = CLOSE[name]
+        close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees)
+    scene.render.resolution_x = int(SIZE) * 2 // 3
+    render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
+    walking = cloth.playing(armature, "walking")
+    at(walking, "walking/passing", 0)
+    render.drawn(scene, turntable, cloth.VIEWS[0][1], OUT, "walk_side_passing")
+    print("PREVIEW RENDER DONE", flush=True)
 
 
 def blender_head_face(frame, eyes):

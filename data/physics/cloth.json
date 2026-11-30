@@ -18,6 +18,24 @@
    "poisson": 0.2609,
    "bending": 0.0011,
    "source": "Larionov, Eckert, Wolff and Stuyck, arXiv:2212.08790v1 (2022), Table 2, denim (the same table and units as the cotton row): density 0.0324 g/cm2, E_u 34182 and E_v 33735, shear 5592, Poisson 0.2609, bending 11.0, read as the cotton row is (moduli in N/m, bending 11.0 kg cm2/s2 = 1.10e-3 J). Read 2026-11-25 (#225): drawn as the cotton row, woman_stair_modern's jeans hung as soft as a shirt, a third lighter and bending a ninth as hard as denim, and gathered in folds at the calf as she walked."
+  },
+  "flannel": {
+   "is": "a cotton flannel overshirt's woven cloth (brushed twill)",
+   "density": 0.22,
+   "young": 2025.8,
+   "shear": 1008.3,
+   "poisson": 0.0045,
+   "bending": 0.000207,
+   "source": "Wang H., O'Brien J. F., Ramamoorthi R. 2011, Data-Driven Elastic Models for Cloth: Modeling and Measurement, ACM TOG 30(4) 71: Table 1 and the authors' supplemental document (graphics.berkeley.edu/papers/Wang-DDE-2011-08/material_parameters.pdf, read 2026-11-30, not ARCSim's copies), 'Royal target' (65% cotton 35% polyester, pants; the database's only cotton-rich woven besides 11 oz denim, no flannel in it): density 0.220 kg/m2; at the origin c11 2016.55, c22 2034.98, c12 9.17, c33 104.76 N/m (sigma = C epsilon, Green strain); bending b0 at 0, 45, 90 degrees 125.4, 108.0, 125.4 e-6 (Bridson's k, N m). Read as: young the mean of c11 and c22, poisson c12 / c22; shear E / (2 (1 + nu)), the isotropic membrane's that keeps the measured tension (the measured shear c33 / 2 = 52.4 N/m is 19 times under it: Newton's membrane is isotropic and holds one or the other, and a tee sewn at a 30 N/m membrane slid off a shoulder, 2026-11-24); bending the hinge's J per squared radian on an even mesh, 2 sqrt(3) B with B = k / 2 the continuum stiffness (Bridson's moment k |e| theta / (2 (h1 + h2)) against B kappa |e| with kappa = theta / (h1 + h2)), k the mean of the three biases. Licence: the authors' file permits use with citation in scholarly work and asks other users to notify them."
+  },
+  "jersey": {
+   "is": "a cotton-polyester knit (a hoodie's or a tee's; fabrics.py's jersey_heather_grey tile)",
+   "density": 0.187,
+   "young": 226.1,
+   "shear": 93.8,
+   "poisson": 0.2057,
+   "bending": 3.59e-05,
+   "source": "Wang H., O'Brien J. F., Ramamoorthi R. 2011, Data-Driven Elastic Models for Cloth: Modeling and Measurement, ACM TOG 30(4) 71: the authors' supplemental document (graphics.berkeley.edu/papers/Wang-DDE-2011-08/material_parameters.pdf, read 2026-11-30, not ARCSim's copies), 'Gray Interlock' (T-shirt, 60% cotton 40% polyester, the database's cotton-polyester knit and the nearest to a hoodie's cotton-polyester fleece; its other knits are 95% cotton rib with spandex, polyester-spandex sweat and ponte): density 0.187 kg/m2; c11 at 0 degrees 46.36, c22 at 90 degrees 405.87, c12 and c22 at 0 degrees 53.69 and 261.01 N/m; bending b0 at 0, 45, 90 degrees 23.19, 24.75, 14.27 e-6 (Bridson's k, N m). Read as: young the mean of c11 along 0 degrees and c22 along 90 degrees, each where the knit is pulled along it (a knit's origin, c11 16.6 and c22 34.5, is its toe region before the loops lock; Newton's membrane is linear, and the flannel note's tee at a 30 N/m membrane slid off a shoulder), poisson c12 / c22 at 0 degrees (at the origin it is negative); shear E / (2 (1 + nu)) as flannel's; bending 2 sqrt(3) B with B = k / 2, k the mean of the three biases, as flannel's. Its density is a jersey's: a hoodie's brushed fleece weighs more (about 0.28 to 0.34 kg/m2), a gap named here, not made up. Licence as flannel's row (citation in scholarly work; other users notify the authors)."
   }
  }
 }

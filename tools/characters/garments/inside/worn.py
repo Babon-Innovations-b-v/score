@@ -1,0 +1,362 @@
+"""Runs in Newton's own Python (as drape.py): ready-made garments (a generated person's TRELLIS.2 garment models, each
+as its single-layer sim mesh, tools/characters/generated/worn.py) worn together over the body's run on Newton's
+SolverVBD, against the body as one moving triangle mesh. Nothing is sewn or laid: each garment's triangles and hinges
+rest at its worn shape as fitted (Newton reads a triangle's rest and a hinge's rest angle off its points as they are
+added; rested at the model's cut before the fit's pushes, the settled cloth kept edges up to 9.5 times their rest and
+blew up, 2026-11-30), so the cloth keeps its cut, and nothing is held: it hangs on the shoulders by contact and
+friction.
+
+    <env>/bin/python tools/characters/garments/inside/worn.py <job.json> <out.npz>
+
+job.json: {"device", "rate" (frames a second), "substeps", "iterations", "gravity" (m/s2), "settle_seconds" (gravity
+on, the body still at its bind, before it turns), "still_seconds" (standing at the clip's first frame before it
+plays), "body": <npz as drape.py reads it: `bind`, `faces`, `frames`, `clip_start`>, "dry" (optional: build and step
+this many frames on the still body only, each kept), "frames" (optional: the clip cut to so many frames), "garments": [{"name", "sim": <npz:
+`points` (m, the worn shape on the bind), `faces`, and optionally `weights` (points x joints) and `tether` (m):
+the hold, `Tether`>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
+"radius" m}}], innermost first, "contact": {"mu", "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
+(optional, default true)}, "layer_gap" (m, the room each garment keeps off the one under it, `Layer`)}.
+
+Garments are kept in their order by `Layer` (each substep, the outer one's points kept `layer_gap` out from the inner
+one's surface, a hood lying out over the outer one kept out from it); VBD's self contact is off unless the job's
+`self.on` says (it threw the jacket's own layers apart and him out of it, 2026-11-30), and when on, the pairs already
+crossing as laid are left out of it (`laying.crossing_filters`: self contact holds a crossed pair crossed). The body's mesh points and
+velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed.
+
+out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end, the first the standing rest),
+`<name>/rest` (the worn shape), `<name>/settled` (after settling), `<name>/faces`, `inside/<name>` clip frames x points
+(each point's signed distance to the body, m, negative inside), `seconds/clip`, `engine`, `blown_at` (-1, or the
+body frame where the cloth went non-finite: then each garment's frames are the turn's, one in ten, and the clip's up to
+it).
+"""
+import json
+import pathlib
+import sys
+import time
+
+import newton
+import numpy as np
+import warp as wp
+
+import drape
+import laying
+
+WORN_SO_FAR = {}  # each garment's frames so far and the settled points: written when the cloth blows up
+
+
+def arguments():
+    given = sys.argv[1:]
+    if len(given) != 2:
+        raise SystemExit(__doc__)
+    return pathlib.Path(given[0]), pathlib.Path(given[1])
+
+
+def masses_of(points, faces, density):
+    """Each point's mass: a third of each of its triangles' area times the cloth's density (kg)."""
+    corners = points[faces]
+    areas = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+    masses = np.zeros(len(points))
+    np.add.at(masses, faces.ravel(), np.repeat(areas / 3.0 * density, 3))
+    return masses
+
+
+class Worn:
+    """The body and every garment in one Newton model, each garment resting at its worn shape."""
+
+    def __init__(self, job, body):
+        builder = newton.ModelBuilder(up_axis=newton.Axis.Y, gravity=(0.0, 0.0, 0.0))
+        self.frames, self.bind = body["frames"].astype(np.float32), body["bind"].astype(np.float32)
+        self.faces = body["faces"].astype(np.int32)
+        contact = job["contact"]
+        shape = newton.ModelBuilder.ShapeConfig(mu=contact["mu"], ke=contact["ke"], kd=contact["kd"],
+                                               margin=contact["margin"])
+        self.body = newton.Mesh(self.bind, self.faces.ravel())
+        builder.add_shape_mesh(body=-1, mesh=self.body, cfg=shape)
+        self.garments, self.tethers = [], []
+        self.worlds = np.asarray(body["worlds"], np.float64)
+        self.unbound = np.linalg.inv(np.asarray(body["joints"], np.float64))
+        for spec in job["garments"]:
+            sim = np.load(spec["sim"])
+            points, faces = sim["points"].astype(float), sim["faces"].astype(np.int64)
+            material, first = spec["material"], builder.particle_count
+            builder.add_particles([tuple(point) for point in points], [(0.0, 0.0, 0.0)] * len(points),
+                                  masses_of(points, faces, material["density"]).tolist(),
+                                  radius=[material["radius"]] * len(points))
+            placed = faces + first
+            before = builder.tri_count
+            builder.add_triangles(placed[:, 0], placed[:, 1], placed[:, 2], tri_ke=[material["mu"]] * len(faces),
+                                  tri_ka=[material["lambda"]] * len(faces), tri_kd=[0.0] * len(faces),
+                                  tri_drag=[0.0] * len(faces), tri_lift=[0.0] * len(faces))
+            if builder.tri_count - before != len(faces):
+                raise RuntimeError(f"{spec['name']}: a degenerate triangle left out by Newton")
+            hinges = np.array([corners for corners, _ in drape.bending_edges(faces)], dtype=np.int64) + first
+            builder.add_edges(hinges[:, 0].tolist(), hinges[:, 1].tolist(), hinges[:, 2].tolist(),
+                              hinges[:, 3].tolist(), rest=None, edge_ke=[material["bending"]] * len(hinges),
+                              edge_kd=[0.0] * len(hinges))  # rest None: each hinge rests at its worn angle
+            self.garments.append({"name": spec["name"], "first": first, "count": len(points), "faces": faces,
+                                  "rest": points, "over": sim["over"] if "over" in sim.files else
+                                  np.zeros(len(points), bool)})
+            if "tether" in sim.files:
+                self.tethers.append(Tether(sim["weights"], sim["tether"], points, first))
+        builder.color(include_bending=True)
+        self.model = builder.finalize(device=job["device"])
+        self.model.soft_contact_mu, self.model.soft_contact_ke = contact["mu"], contact["ke"]
+        self.model.soft_contact_kd = contact["kd"]
+        self.mesh = self.body.mesh
+        self.pipeline = newton.CollisionPipeline(self.model, soft_contact_gap=contact["margin"])
+        self.contacts = self.pipeline.contacts()
+        self.now, self.next = self.model.state(), self.model.state()
+        self.control = self.model.control()
+        self.rate, self.substeps = job["rate"], job["substeps"]
+        self.frames_card = wp.array(self.frames.reshape(-1, 3), dtype=wp.vec3)
+        points_to, edges_to = {}, {}
+        if job["self"].get("on", True):
+            triangles, edges = self.model.tri_indices.numpy(), self.model.edge_indices.numpy()[:, 2:4]
+            points_to, edges_to = laying.crossing_filters(self.now.particle_q.numpy(), triangles, edges)
+            print(f"self contact: {len(points_to)} points of cloth crossing cloth as worn left out of it", flush=True)
+        self.solver = newton.solvers.SolverVBD(
+            self.model, iterations=job["iterations"], particle_enable_self_contact=job["self"].get("on", True),
+            particle_self_contact_margin=job["self"]["margin"], particle_self_contact_gap=job["self"]["gap"],
+            particle_external_vertex_contact_filtering_map=points_to,
+            particle_external_edge_contact_filtering_map=edges_to)
+        self.model.set_gravity((0.0, -job["gravity"], 0.0))
+        self.layers = [Layer(under, over, job["layer_gap"]) for under, over in zip(self.garments[:-1],
+                                                                                    self.garments[1:])]
+
+    def frame(self, frame, moving=True, capped=False):
+        """Every substep from `frame` to the next (not `moving`: the body held at `frame`; `capped`: the cloth's
+        speeds held to drape.SEW_SPEED, as GarmentCode's drape holds them while the cloth comes to rest)."""
+        after = min(frame + 1, len(self.frames) - 1)
+        for number in range(self.substeps):
+            share = (number + 1) / self.substeps * moving
+            wp.launch(drape.skin_at, dim=len(self.bind), inputs=[self.frames_card, len(self.bind), frame, after,
+                                                                  share, self.rate * moving, self.mesh.points,
+                                                                  self.mesh.velocities])
+            self.mesh.refit()
+            moves = None
+            if self.tethers:  # the skinned places at the substep's end: each joint's move from the bind, eased
+                worlds = self.worlds[frame] * (1.0 - share) + self.worlds[after] * share
+                moves = wp.array((worlds @ self.unbound).astype(np.float32), dtype=wp.mat44)
+            self.now.clear_forces()
+            self.pipeline.collide(self.now, self.contacts)
+            self.solver.step(self.now, self.next, self.control, self.contacts, 1.0 / (self.rate * self.substeps))
+            self.now, self.next = self.next, self.now
+            if capped:
+                wp.launch(drape.capped, dim=self.model.particle_count, inputs=[self.now.particle_qd, drape.SEW_SPEED])
+            for layer in self.layers:
+                layer.kept(self.now.particle_q)
+            for tether in self.tethers:
+                tether.held(moves, self.now.particle_q)
+
+    def points(self, garment):
+        return self.now.particle_q.numpy()[garment["first"]:garment["first"] + garment["count"]].copy()
+
+    def inside(self, frame, points):
+        """Each point's signed distance to the body at `frame` (m, negative inside)."""
+        mesh = wp.Mesh(points=wp.array(self.frames[frame], dtype=wp.vec3),
+                       indices=wp.array(self.faces.ravel(), dtype=wp.int32), support_winding_number=True)
+        found = wp.zeros(len(points), dtype=wp.float32)
+        wp.launch(drape.signed_distance, dim=len(points), inputs=[mesh.id, wp.array(points, dtype=wp.vec3), 0.1,
+                                                                   found])
+        return found.numpy()
+
+    def finite(self, found, frame):
+        """Raises Blown at `frame` when a point has gone non-finite (the frames before it are kept in `found`)."""
+        if np.isfinite(self.now.particle_q.numpy()).all():
+            return
+        for frames in found.values():
+            if frames:
+                frames.pop()
+        raise Blown(frame)
+
+
+@wp.kernel
+def copied(positions: wp.array[wp.vec3], first: int, points: wp.array[wp.vec3]):
+    index = wp.tid()
+    points[index] = positions[first + index]
+
+
+@wp.kernel
+def kept_out(mesh: wp.uint64, rim: wp.array[wp.int32], particles: wp.array[wp.int32], gap: float, reach: float,
+             positions: wp.array[wp.vec3]):
+    """Each particle within `reach` of the mesh and less than `gap` out from it along its nearest face's normal
+    (the faces wound outward) moved out to `gap`; a particle nearest a rim face (an open edge's) is left."""
+    index = wp.tid()
+    particle = particles[index]
+    point = positions[particle]
+    query = wp.mesh_query_point_no_sign(mesh, point, reach)
+    if query.result:
+        if rim[query.face] == 0:
+            nearest = wp.mesh_eval_position(mesh, query.face, query.u, query.v)
+            normal = wp.mesh_eval_face_normal(mesh, query.face)
+            height = wp.dot(point - nearest, normal)
+            if height < gap:
+                positions[particle] = point + normal * (gap - height)
+
+
+def rim_faces(faces):
+    """1 for each face with an edge no other face shares, else 0."""
+    edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    _, inverse, counts = np.unique(edges, axis=0, return_inverse=True, return_counts=True)
+    single = (counts[inverse.ravel()] == 1).reshape(3, -1)
+    return single.any(axis=0).astype(np.int32)
+
+
+class Layer:
+    """Two garments worn one over the other, kept in that order each substep (VBD's self contact is off: it threw
+    the jacket's own layers apart, 2026-11-30): the outer garment's points kept `gap` out from the inner one's
+    surface, and the inner one's points lying out over it (a hood, its `over`) kept `gap` out from the outer one's."""
+
+    def __init__(self, under, over, gap):
+        self.gap, self.reach = gap, 4.0 * gap
+        self.surfaces = []
+        lying = np.asarray(under["over"], bool)
+        hidden = under["faces"][~lying[under["faces"]].any(axis=1)]  # the inner surface under the outer garment
+        for garment, faces, kept in ((under, hidden, over["first"] + np.arange(over["count"])),
+                                     (over, over["faces"], under["first"] + np.flatnonzero(lying))):
+            if not len(kept) or not len(faces):
+                continue
+            points = wp.array(garment["rest"].astype(np.float32), dtype=wp.vec3)
+            mesh = wp.Mesh(points=points, indices=wp.array(faces.astype(np.int32).ravel(), dtype=wp.int32))
+            self.surfaces.append((garment["first"], points, mesh, wp.array(rim_faces(faces), dtype=wp.int32),
+                                  wp.array(kept.astype(np.int32), dtype=wp.int32)))
+
+    def kept(self, positions):
+        for first, points, mesh, rim, particles in self.surfaces:
+            wp.launch(copied, dim=len(points), inputs=[positions, first, points])
+            mesh.refit()
+            wp.launch(kept_out, dim=len(particles), inputs=[mesh.id, rim, particles, self.gap, self.reach, positions])
+
+
+@wp.kernel
+def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest: wp.array[wp.vec3],
+             moves: wp.array[wp.mat44], first: int, positions: wp.array[wp.vec3]):
+    """Each point drawn back within its tether of its skinned place (its rest point moved by its joints' moves)."""
+    index = wp.tid()
+    place = wp.vec3(0.0, 0.0, 0.0)
+    for joint in range(moves.shape[0]):
+        weight = weights[index, joint]
+        if weight > 0.0:
+            place = place + weight * wp.transform_point(moves[joint], rest[index])
+    particle = first + index
+    off = positions[particle] - place
+    length = wp.length(off)
+    if length > tether[index]:
+        positions[particle] = place + off * (tether[index] / length)
+
+
+class Tether:
+    """A garment's hold, as the cloth code's tether (tools/characters/generated/cloth_tether.py, game cloth's max
+    distance): each point kept within its tether of its skinned place; nothing pinned."""
+
+    def __init__(self, weights, tether, rest, first):
+        self.weights = wp.array(np.asarray(weights, np.float32), dtype=wp.float32)
+        self.tether = wp.array(np.asarray(tether, np.float32), dtype=wp.float32)
+        self.rest = wp.array(np.asarray(rest, np.float32), dtype=wp.vec3)
+        self.first = first
+
+    def held(self, moves, positions):
+        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.rest, moves, self.first,
+                                                        positions])
+
+
+class Blown(Exception):
+    """The cloth went non-finite at a body frame (its argument)."""
+
+
+def settling(world, job, frames=None):
+    """The cloth come to rest on the still body at its bind (a generator of frame numbers, `frames` of them, the job's
+    `settle_seconds` by default): its speeds capped throughout and gravity off for the first half, as GarmentCode's
+    drape sews (self contact pushing apart cloth laid within its gap, uncapped, threw the jacket off his shoulders into
+    a heap within a second, 2026-11-30), gravity on after."""
+    count = int(frames if frames is not None else job["settle_seconds"] * job["rate"])
+    world.model.set_gravity((0.0, 0.0, 0.0))
+    for number in range(count):
+        if number == count // 2:
+            world.model.set_gravity((0.0, -job["gravity"], 0.0))
+        world.frame(0, moving=False, capped=True)
+        yield number
+    world.model.set_gravity((0.0, -job["gravity"], 0.0))
+
+
+def worn(world, job, clip_start):
+    """Settled at the bind, turned to the clip's first frame, `still_seconds` standing, then the clip: each garment's
+    points at each clip frame's end ({name: frames x points x 3}), the settled points and the clip's wall seconds."""
+    found = {garment["name"]: [] for garment in world.garments}
+    WORN_SO_FAR.clear()
+    WORN_SO_FAR.update(found)
+    WORN_SO_FAR["settled"] = {garment["name"]: garment["rest"] for garment in world.garments}
+    for count in settling(world, job):
+        world.finite(found, -1)
+    settled = {garment["name"]: world.points(garment) for garment in world.garments}
+    WORN_SO_FAR["settled"] = settled
+    for frame in range(clip_start):
+        world.frame(frame)
+        world.finite(found, frame)
+        if frame % 10 == 0:  # the turn kept a frame in ten, so a blow-up in it can be seen
+            for garment in world.garments:
+                found[garment["name"]].append(world.points(garment))
+    for garment in world.garments:
+        found[garment["name"]].clear()
+    for _ in range(int(job["still_seconds"] * job["rate"])):
+        world.frame(clip_start, moving=False)
+    for garment in world.garments:
+        found[garment["name"]].append(world.points(garment))
+    wp.synchronize()
+    began = time.monotonic()
+    for frame in range(clip_start, len(world.frames) - 1):
+        world.frame(frame)
+        for garment in world.garments:
+            found[garment["name"]].append(world.points(garment))
+        world.finite(found, frame)
+        if (frame - clip_start) % 30 == 0:
+            print(f"clip frame {frame - clip_start} of {len(world.frames) - 1 - clip_start}, "
+                  f"{time.monotonic() - began:.0f} s", flush=True)
+    wp.synchronize()
+    return {name: np.asarray(value) for name, value in found.items()}, settled, time.monotonic() - began
+
+
+def run(job_path, out_path):
+    job = json.loads(job_path.read_text())
+    body = dict(np.load(job["body"]))
+    if job.get("frames"):  # a short run: the body's frames cut to this many after the clip's start
+        body["frames"] = body["frames"][:int(body["clip_start"]) + int(job["frames"])]
+    wp.init()
+    with wp.ScopedDevice(job["device"]):
+        world = Worn(job, body)
+        if job.get("dry"):  # a dry build: the model made and `dry` frames stepped on the still body, each kept
+            kept = {garment["name"]: [] for garment in world.garments}
+            for _ in settling(world, job, int(job["dry"])):
+                for garment in world.garments:
+                    kept[garment["name"]].append(world.points(garment))
+            moved = {name: float(np.nanmax(np.abs(frames[-1] - garment["rest"])))
+                     for (name, frames), garment in zip(kept.items(), world.garments)}
+            print(json.dumps({"dry": True, "particles": world.model.particle_count, "most_moved_m": moved}), flush=True)
+            np.savez_compressed(out_path, **{name: np.asarray(frames) for name, frames in kept.items()})
+            print("WORN DRY DONE", flush=True)
+            return
+        clip_start = int(body["clip_start"])
+        try:
+            found, settled, clip_seconds, blown = (*worn(world, job, clip_start), -1)
+        except Blown as stop:  # the frames before it written all the same, so the run's last good state can be seen
+            found = {garment["name"]: np.asarray(WORN_SO_FAR[garment["name"]]) for garment in world.garments}
+            settled, clip_seconds, blown = WORN_SO_FAR["settled"], 0.0, int(stop.args[0])
+            print(f"the cloth blew up at body frame {blown}", flush=True)
+        out = {"engine": np.array(f"newton {newton.__version__} SolverVBD on warp {wp.__version__} "
+                                  f"({job['iterations']} iterations, {job['substeps']} substeps a frame) on "
+                                  f"{wp.get_device()}"), "seconds/clip": np.array(clip_seconds)}
+        for garment in world.garments:
+            name = garment["name"]
+            out[name], out[f"{name}/rest"], out[f"{name}/faces"] = found[name], garment["rest"], garment["faces"]
+            out[f"{name}/settled"] = settled[name]
+            out[f"inside/{name}"] = np.array([world.inside(min(clip_start + number, len(world.frames) - 1), points)
+                                              for number, points in enumerate(found[name])])
+        out["blown_at"] = np.array(blown)
+        np.savez_compressed(out_path, **out)
+    print(json.dumps({"clip seconds": round(clip_seconds, 1), "clip frames": len(found[world.garments[0]["name"]])}),
+          flush=True)
+    print("WORN DONE", flush=True)
+
+
+if __name__ == "__main__":
+    run(*arguments())
