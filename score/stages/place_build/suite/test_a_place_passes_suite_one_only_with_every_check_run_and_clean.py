@@ -8,7 +8,9 @@ corner posts does not; a crate the plan's rows name traces, and so does a keg it
 row, while a barrel none names and a lamp whose score:plan_row is none of the plan's do not; a crate set by hand fails
 `relation`, a keg placed on it by relation and the plan's wall do not; of the area's faults (area.area's sentences)
 the stairwell is told those naming it, on its object they name (its core crossing the square's tiers, its doorway's
-join), and none of the square's and street's alone nor of a place whose name only starts with its own. The whole
+join), and none of the square's and street's alone nor of a place whose name only starts with its own; a backdrop
+stand-in standing in a seated neighbour's wall fails `backdrop` (the game draws it), one clear of it does not, and one
+judged among no neighbour fails. The whole
 suite on a place with no plan, no library and no settle runs every check, fails on each and never passes; take-in
 makes one Place for the physics check and the player's floor and lets it go before the area's check; take-in
 refuses no script, no suite, a failing suite and a suite of an older scene, and lets a passing suite of the scene as
@@ -33,6 +35,10 @@ Breaks that turn this red (each applied once, seen red, reverted):
 - suite.suite: the physics check given no Place (ready.check making its own) -> two Places made; the Place held
   into the area's check (`del laid` left out) -> one still held there (2099's stairwell among the flat, square and
   street: 97 million faces made twice and held while the area seated all four again, OOM at 22 GB)
+- suite.backdrop_failures: the crossed volume's limit taken as 100 -> the stand-in in the neighbour's wall passes
+  (the square's terraces, 12-01, drawn in the stairwell and the street's west row); the neighbours' seat left unread
+  (identity) -> the stand-in clear of the wall, seated, is told in it; a backdrop with no neighbours returning [] ->
+  the unjudged backdrop passes
 - suite.take_in_refused: the scene_sha compare left out -> the older suite lets take-in through
 - suite.take_in: pieces_written left out -> the library is asked with no pieces/scene.json (flat@51, 2026-11-30: the
   game's "scene.json is missing"); its `rests != []` test made `rests` truthy -> a place with no ready.json (rests
@@ -111,6 +117,8 @@ SCENES = {
              ("lamp", (0.3, 0.3, 0.3), (3.0, 0.0, 1.0), None, "lamp_row"),
              ("keg", (0.3, 0.3, 0.3), (4.0, 0.0, 1.0), None, "crate")],
     "area": [],
+    **{f"backdrop {where}": [("stand_in", (2.0, 1.0, 2.0), (1.0, 0.1, 1.0), "structure", None)]
+       for where in ("in a neighbour", "clear of it", "unjudged")},
     "placed": [("crate_1", (0.5, 0.5, 0.5), (1.0, 0.0, 1.0), None, None),
                ("keg", (0.3, 0.3, 0.3), (1.1, 0.5, 1.1), None, None),
                ("wall", (0.2, 2.0, 4.0), (5.0, 0.0, -2.0), "structure", None)],
@@ -121,6 +129,26 @@ AREA_FAULTS = ["square's plaza_tiers_left and stairwell's core stand 47.5 m3 ins
                "flat's front_door to stairwell's core_door3: no walker's way through it"]
 ROWS_PLAN = {"items": [{"name": "crates", "kind": "item", "rows": ["crate"], "box": [0.5, 0.5, 1.5, 1.5]}],
              "walls": []}
+
+
+def seated(folder, offset):
+    """`folder` seated in the area `yard`, moved `offset` (x, y, z) there."""
+    record = place_build.record_of(folder)
+    seat = np.eye(4)
+    seat[:3, 3] = offset
+    record["seat"] = {"area": "yard", "matrix": seat.T.reshape(-1).tolist(), "from": "the test's"}
+    place_build.write_record(folder, record)
+
+
+def backdrop_judged(folder, scene):
+    """The `backdrop` failures of the place's stand-in (its backdrop, x 1..3) among a neighbour whose wall stands at
+    x 2..2.2 of its own frame, seated 0 m (in the stand-in) or 5 m east (clear of it); among none when unjudged."""
+    place_build.backdrop(folder, "stand_in")
+    seated(folder, (0.0, 0.0, 0.0))
+    other = laid_place(folder.parent / "neighbour", [("wall", (0.2, 2.0, 4.0), (2.0, 0.0, 0.0), "structure", None)])
+    seated(other, (5.0 if scene == "backdrop clear of it" else 0.0, 0.0, 0.0))
+    neighbours = {} if scene == "backdrop unjudged" else {"street": other}
+    return suite.backdrop_failures(folder, place_build.record_of(folder), neighbours)
 
 
 def told(found, checks):
@@ -135,6 +163,8 @@ def judged(folder, scene, plan):
         return suite.plan_row_failures(stage, place, plan, set())
     if scene == "area":
         return suite.area_told("stairwell", AREA_FAULTS)
+    if scene.startswith("backdrop"):
+        return backdrop_judged(folder, scene)
     if scene == "placed":  # the keg placed on the crate by relation, the crate set by hand, the wall the plan's
         stage.GetPrimAtPath(f"/{place}/Objects/keg").CreateAttribute("score:relation", Sdf.ValueTypeNames.String) \
             .Set("on crate_1")
@@ -206,6 +236,9 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "doubled door", "footp
     ("rows", ROWS_PLAN, [("plan row", "barrel"), ("plan row", "lamp")]),
     ("placed", None, [("relation", "crate_1")]),
     ("area", None, [("area joins", "core"), ("area joins", "core_door3")]),
+    ("backdrop in a neighbour", None, [("backdrop", "stand_in")]),
+    ("backdrop clear of it", None, []),
+    ("backdrop unjudged", None, [("backdrop", None)]),
     ("whole", None, None),
     ("take in", None, None),
 ], ids=lambda value: value if isinstance(value, str) else None)
@@ -228,4 +261,5 @@ def test_a_place_passes_suite_one_only_with_every_check_run_and_clean(tmp_path, 
         assert "no ready.json" in str(refused) and held is True, (refused, held)
         return
     folder = laid_place(tmp_path, SCENES[scene])
-    assert told(judged(folder, scene, plan), FLOOR_CHECKS + ("plan row", "relation", "area joins")) == expected
+    assert told(judged(folder, scene, plan), FLOOR_CHECKS + ("plan row", "relation", "area joins", "backdrop")) \
+        == expected

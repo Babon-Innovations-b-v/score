@@ -22,3 +22,6 @@ suite's own ready.json, and refuses it unless `rests` is [] (none, or no check o
   take-in (and each `join`) writes as place.json `keep_out`, which the game's suite 2 (`no_go`) reads.
 - Test: `test_a_place_passes_suite_one_only_with_every_check_run_and_clean.py` (one function, a row a check; small
   laid places, no Blender, no library).
+- **A backdrop is drawn in the game** (2099 only keeps the player off it): `backdrop` fails one standing inside a
+  seated neighbour's solid (the square's terraces in the stairwell and the street's west row, 12-01). A place lays
+  only what its plan names; a stand-in where its area seats a neighbour is not laid, never hidden behind `backdrop`.

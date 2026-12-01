@@ -35,6 +35,11 @@ The checks (`ran`, CHECKS):
   (`--among`), with area/'s joins check over the kept plans (`--plans`, else {home}/design/plans): a join not judged is
   a failure, so a joined leaf's far side is never left unjudged. Each area fault naming the place is told on the
   place's object it names; one between two neighbours alone is left to their suites.
+- `backdrop`: a backdrop object (place.json `backdrop`) standing over BACKDROP_CROSSED cubic metres inside a seated
+  neighbour's solid (`--among`; its own backdrop, props and people aside). The game draws a backdrop copy (2099 only
+  keeps the player off it: the square's terraces, its backdrop, filled the stairwell and the street's west row, 12-01),
+  so a place lays only what its plan names, never a stand-in where its area seats a neighbour. A backdrop judged among
+  no neighbour is a failure.
 - `library`: complete/library's trace of the scene (SCORE_LIB_ROOT required).
 - `usd`: complete/usd's rule set on the scene; its errors fail, its warnings do not.
 
@@ -64,7 +69,7 @@ SUITE = "suite.json"
 PIECES = "pieces"  # the piece list's folder, score-lib take-in's pieces/ (taken in with the version)
 SCRIPT = "script.json"  # the version's build script (place_build build), stored with the version at take-in
 CHECKS = ("plan", "physics", "settle", "doubled door", "footprint", "drop edge", "ridge", "outside the plan",
-          "plan row", "relation", "area joins", "library", "usd")
+          "plan row", "relation", "area joins", "backdrop", "library", "usd")
 DROP = 1.0  # metres of fall past which an edge needs a rail (Bouwbesluit 2012, art. 2.16: a floor more than 1 m over
 # what lies beside it is guarded)
 RIDGE_HIGH = 1.0  # metres over the walked floor under which a built strip is a ridge to jump, not a wall
@@ -77,6 +82,8 @@ OWNED = 0.1  # metres down from a fault's spot (5 cm over its floor) its floor's
 SHOWN = 6  # spots shown a fault (the rest counted)
 PLAN_OWN = ("ground", "light", "character", "scenery", "effect")  # roles that are the plan's floor, light or cast
 BUILT_FLOOR = ("ground", "structure", "shell", "connector")  # what a ridge is built of (a crate is in the way, no ridge)
+BACKDROP_CROSSED = 0.01  # cubic metres a backdrop object may stand inside a seated neighbour's solid (a face laid
+# flush on it, counted at a few of area.crossed's points)
 
 
 def failure(check, name, why):
@@ -474,6 +481,63 @@ def default_plans():
     return pathlib.Path(PROPS_HOME) / "design/plans" if PROPS_HOME else None
 
 
+def seated_pieces(prim, seat):
+    """An object's closed pieces (its solid, ready.solid_of) put by `seat` (a 4 x 4 column matrix) into the area; []
+    when it draws nothing."""
+    mesh = ready.solid_of(prim)
+    if mesh is None or not len(mesh.faces):
+        return []
+    mesh.apply_transform(seat)
+    return [piece for piece in mesh.split(only_watertight=False) if abs(piece.volume) > 1e-6]
+
+
+def backdrop_failures(folder, record, neighbours):
+    """Each backdrop object of the place standing over BACKDROP_CROSSED cubic metres inside a solid of a neighbour
+    (`neighbours`, {place: folder}), both seated in their area (area.crossed); a backdrop with no neighbour to judge
+    it among is a failure."""
+    names = sorted(record.get("backdrop") or [])
+    if not names:
+        return []
+    if not neighbours:
+        return [failure("backdrop", None, f"its backdrop ({len(names)} objects and lights) is drawn in the game, judged "
+                        "among no neighbour: give --among <place>=<folder> for each its area seats round it")]
+    from pxr import Usd, UsdGeom
+    from score.stages.place_build import area
+    own, _ = ready.seat_of(folder)
+    stage, place = place_build.opened(folder)
+    pieces = {name: seated_pieces(stage.GetPrimAtPath(f"/{place}/Objects/{name}"), own) for name in names
+              if stage.GetPrimAtPath(f"/{place}/Objects/{name}")}
+    spans = {name: (np.min([piece.bounds[0] for piece in found], axis=0),
+                    np.max([piece.bounds[1] for piece in found], axis=0)) for name, found in pieces.items() if found}
+    found = []
+    for neighbour, other in sorted(neighbours.items()):
+        seat, _ = ready.seat_of(other)
+        source, source_place = place_build.opened(other)
+        left_out = set(place_build.record_of(other).get("backdrop") or [])
+        boxes = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "render"])
+        for prim in source.GetPrimAtPath(f"/{source_place}/Objects").GetChildren():
+            if prim.GetName() in left_out or ready.role_of(prim) in ready.LENT + ready.UNSOLID:
+                continue
+            box = boxes.ComputeWorldBound(prim).ComputeAlignedRange()
+            if box.IsEmpty():
+                continue
+            corners = np.array([[x, y, z] for x in (box.GetMin()[0], box.GetMax()[0])
+                                for y in (box.GetMin()[1], box.GetMax()[1]) for z in (box.GetMin()[2], box.GetMax()[2])])
+            put = corners @ seat[:3, :3].T + seat[:3, 3]
+            low, high = put.min(axis=0), put.max(axis=0)
+            met = [name for name, (near, far) in spans.items() if np.all(near < high) and np.all(low < far)]
+            if not met:
+                continue
+            theirs = seated_pieces(prim, seat)
+            for name in met:
+                volume = area.crossed(pieces[name], theirs)
+                if volume > BACKDROP_CROSSED:
+                    found.append(failure("backdrop", name, f"drawn in the game, it stands {volume:.2f} m3 inside "
+                                         f"{neighbour}'s {prim.GetName()}, seated: a place lays only what its plan "
+                                         "names, never a stand-in where its area seats a neighbour"))
+    return found
+
+
 def library_failures(folder):
     """complete/library's trace of the scene: each finding a failure; no library configured is one."""
     from score.stages.complete.library import __main__ as library_check
@@ -544,7 +608,8 @@ def suite(folder, neighbours=None, plans=None):
         found += [failure(check, None, "no plan: nothing to judge it by")
                   for check in ("drop edge", "ridge", "outside the plan", "plan row")]
     found += hand_laid_failures(own_stage, own_place, set(record.get("backdrop") or []))
-    found += area_failures(folder, record, neighbours, plans) + library_failures(folder) + usd_failures(folder)
+    found += area_failures(folder, record, neighbours, plans) + backdrop_failures(folder, record, neighbours)
+    found += library_failures(folder) + usd_failures(folder)
     written = {"place": record.get("place"), "pass": not found, "failures": found, "ran": list(CHECKS),
                "scene_sha": sha, "among": sorted(neighbours or {})}
     if scene_sha(folder) != sha:
