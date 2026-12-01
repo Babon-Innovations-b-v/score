@@ -566,7 +566,15 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   at full size): the jacket passes; the hoodie and coat fail only on sleeve or hem length against the old models
   (6.5 and 8 cm), the puffer and roll-neck do not lie on the mannequin (a puffer's sleeves drawn at about 33 degrees),
   the tee comes back long; trousers are drawn to the floor without shoes (5 to 14 cm under the old breaks over the
-  shoes), so they and the scarf keep their old models.
+  shoes), so they and the scarf keep their old models. Round 2 (r5): two gates misjudged. The armpit is now lowered
+  to where the garment's own side meets its sleeve (`side_standoff`, `garment_armpit`; webbing counted past that
+  side): the man's boxy jacket side hung 3 to 4 cm past the 2.5 cm ease and its clean TRELLIS.2 model read as fused
+  3.7 cm under the armpit (now 0.6 and 1.3 cm, webbing 9.9 cm2). A long sleeve's length is judged from the fit's goal
+  (wrist and SLEEVE_PAST_M, where `worn.sleeves_to_wrists` ends it anyway) to the old sleeve, a tee's against the old
+  alone (`fit_off`): the hoodie's cuffs drawn at the wrist as asked failed as 6.5 cm short of the old knuckle-length
+  sleeve, and the roll-neck's old sleeve hanging under the coat (0.50 m) asked for sleeves short of the wrist. The
+  wording asks the hands wholly bare, the puffer's and roll-neck's cuffs at the wrist, the coat just below the knee
+  (its old hem 8 cm under the knee joint) and the tee's short sleeves standing out on the top third of the arm.
 - **A garment's paint from its own pictures** (`projected.py`; #223 flannel, 2026-12-01): TRELLIS.2 paints the
   jacket's check faint and mottled with baked dirt (lifting specks and dividing out shading only partly helped), so
   the paint is made again from the clean front and back pictures the model was made from: each picture's camera

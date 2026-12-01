@@ -518,7 +518,10 @@ turned to 45 degrees from straight down whatever its bind (`mannequin.posed_join
 it red); a picture whose sleeve stands apart from the side opens within 3 cm of the armpit (the mannequin's grown by
 the garment's ease) and is 3 cm wide 6 cm under it, and one whose sleeve is webbed to the side some 15 cm down fails
 both (`mannequin.measures`, `picture_gates`: the armpit read on the bare mannequin turns it red: eased cloth parts
-2.6 times its ease under it); the sleeve's angle and length are read off its silhouette (`sleeve_angle`,
+2.6 times its ease under it), one whose side hangs 5 cm off the trunk parts at its own side line and passes
+(`side_standoff`, `garment_armpit`: the grown armpit alone turns it red, as the man's jacket model was read fused
+3.7 cm under it); a long sleeve's length is judged from the fit's goal past the wrist to the photo's sleeve, a
+short one's at the photo's (`fit_off`: every sleeve judged against the old one alone turns it red); the sleeve's angle and length are read off its silhouette (`sleeve_angle`,
 `sleeve_length`: the middle of the arc's runs from the first to the last instead of the outermost run's reads the
 trunk and turns it red); a picture drawn smaller and to one side is laid back on its mannequin (`registered`: left
 as drawn turns it red); the wording copies no A-pose or arm angle off the person (`wording`: the old GHOST's "same
@@ -4465,11 +4468,11 @@ def hands_fielded():
     return [[round(float(rows[number][0]), 2), round(float(rows[number][1]), 1)] for number in (0, 1)]
 
 
-def toy_arms(webbed=False, ease_m=0.025, metres_px=0.005):
+def toy_arms(webbed=False, ease_m=0.025, metres_px=0.005, side_m=0.0):
     """A mannequin's front silhouette (a trunk 38 cm wide, both arms 45 degrees out from shoulder joints at 1.42 m
     inside it) and a garment's
-    over it (the mannequin grown by `ease_m`; webbed: the gap under each arm filled some 15 cm down), at `metres_px`:
-    (garment, body, places, top m)."""
+    over it (the mannequin grown by `ease_m`; webbed: the gap under each arm filled some 15 cm down; its side hanging
+    `side_m` further off the trunk from 1.30 m down, a boxy jacket's), at `metres_px`: (garment, body, places, top m)."""
     from PIL import Image, ImageDraw
     from scipy import ndimage
     top, width, height = 1.7, 1.6, 1.0
@@ -4487,6 +4490,10 @@ def toy_arms(webbed=False, ease_m=0.025, metres_px=0.005):
         draw.line([px(*shoulder), px(*hand)], fill=255, width=int(0.09 / metres_px))
     body_mask = np.asarray(picture) > 0
     garment = ndimage.binary_dilation(body_mask, iterations=int(ease_m / metres_px))
+    if side_m:
+        boxy = Image.new("L", size, 0)
+        ImageDraw.Draw(boxy).rectangle([px(-0.19 - ease_m - side_m, 1.30), px(0.19 + ease_m + side_m, 0.8)], fill=255)
+        garment = garment | (np.asarray(boxy) > 0)
     if webbed:
         web = Image.new("L", size, 0)
         for side in (1, -1):
@@ -4510,15 +4517,31 @@ def mannequin_arms():
 
 
 def mannequin_gap_gated():
-    """The free picture gate on a clean 45-degree garment and on one webbed under the arms: (the clean one's gap
-    gates passed, the webbed one's)."""
+    """The free picture gate and the model gate on a clean 45-degree garment, on one whose side hangs 5 cm off the
+    trunk (the boxy jacket's, parting cleanly at its own side line) and on one webbed under the arms: (each one's gap
+    and model gates passed)."""
     found = []
-    for webbed in (False, True):
-        garment, body_mask, places, top = toy_arms(webbed)
+    for webbed, side_m in ((False, 0.0), (False, 0.05), (True, 0.0)):
+        garment, body_mask, places, top = toy_arms(webbed, side_m=side_m)
         new = dict(mannequin.measures(garment, body_mask, places, 0.005, top, "jacket"), laid_overlap=1.0)
-        old = dict(new, floor_m=0.0)
+        old = dict(new, floor_m=0.0, wrist_m={"Left": 0.55, "Right": 0.55})
         gates = mannequin.picture_gates(new, old, 0.0, "jacket")
-        found.append(all(value for key, value in gates.items() if "gap" in key))
+        gates.update(mannequin.model_gate_of(new, "jacket"))
+        found.append(all(value for key, value in gates.items() if "angle" not in key and "fit" not in key))
+    return found
+
+
+def mannequin_sleeve_fit():
+    """The sleeve-length gate (`fit_off`) against an old sleeve 0.69 m from the shoulder joint (the photo's, to the
+    knuckles) and a wrist 0.55 m out: a long sleeve drawn to the wrist as asked, one 4 cm short of the fit's goal
+    (wrist and SLEEVE_PAST_M), one 8 cm past the old; a tee's short sleeve at the old's length and 6 cm past it:
+    (each within FIT_M)."""
+    old = {"hem_m": 1.0, "floor_m": 0.0, "wrist_m": {"Left": 0.55, "Right": 0.55},
+           "Left": {"sleeve_m": 0.69}, "Right": {"sleeve_m": 0.69}}
+    found = []
+    for item, drawn in (("hoodie", 0.6), ("hoodie", 0.535), ("hoodie", 0.77), ("tee", 0.69), ("tee", 0.75)):
+        new = {"hem_m": 1.0, "Left": {"sleeve_m": drawn}, "Right": {"sleeve_m": drawn}}
+        found.append(all(value <= mannequin.FIT_M for value in mannequin.fit_off(new, old, item).values()))
     return found
 
 
@@ -5124,9 +5147,12 @@ def face_refused():
      [[0.5, 1.0], [0.5, -1.0]]),
     ("each upper arm of the mannequin stands 45 degrees from straight down, whatever its bind", mannequin_arms,
      [45.0, 45.0]),
-    ("a sleeve standing apart passes the picture's gap gate, one webbed to the side fails it", mannequin_gap_gated,
-     [True, False]),
+    ("a sleeve standing apart passes the gap gates, a boxy side parting at its own line too, a webbed one fails",
+     mannequin_gap_gated,
+     [True, True, False]),
     ("a 45-degree sleeve is read at 45 degrees and its length", mannequin_sleeve_read, [[45, 0.6], [45, 0.6]]),
+    ("a long sleeve ends between the fit's goal past the wrist and the photo's, a short one at the photo's",
+     mannequin_sleeve_fit, [True, False, False, True, False]),
     ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
     ("a model laid on the mannequin by its matrix lands as laid, its trunk's depth on the mannequin's",
      mannequin_placed, [True, 0.05]),

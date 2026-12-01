@@ -63,6 +63,7 @@ RATIOS = {"1:1": 1.0, "3:4": 0.75, "4:3": 4 / 3, "2:3": 2 / 3, "3:2": 1.5, "4:5"
 KINDS = {"jacket": "top", "hoodie": "top", "puffer": "top", "tee": "top", "rollneck": "top", "scarf": "top",
          "coat": "long", "trousers": "lower", "jeans": "lower"}
 SLEEVED = ("jacket", "hoodie", "puffer", "tee", "rollneck", "coat")
+SHORT_SLEEVED = ("tee",)  # its sleeve ends where the photo's does; every other sleeve the fit ends at the wrist
 GAP_OPEN_M = 0.03        # the sleeve parts from the side no more than this below the armpit
 GAP_LOW_M = 0.06         # and this far below the armpit
 GAP_WIDE_M = 0.03        # the gap is at least this wide
@@ -72,6 +73,7 @@ COLOUR_DE = 6.0          # the garment's median CIELAB a*b* within this of the p
 MODEL_FUSED_M = 0.03     # the model's sleeve split off the side within this below the armpit
 WEB_CM2 = 50.0           # the model's cloth in the arm-trunk gap, past WEB_CLEAR_M off the mannequin
 WEB_CLEAR_M = 0.04       # a sleeve's or side's own loft over the gap is no webbing
+SIDE_BAND_M = (0.08, 0.16)  # a garment's side is read this far under the grown armpit, clear of the underarm seam
 TRUNK_BAND_M = 0.12      # a top's hem is read within this of the middle (its cuffs hang beside it)
 HIPS_OVER_M = 0.10       # a model's trunk depth is read from this far over the hip joint (`depth_shift`)
 SHOULDER_UNDER_M = 0.05  # ... to this far under the shoulder joints
@@ -103,8 +105,8 @@ GHOST = ("It is shown as an invisible-mannequin (ghost mannequin) photograph: th
 SLEEVES = ("each sleeve following the mannequin's arm 45 degrees out from the body, a separate round tube with a "
            "clear wedge of the background between it and the side of the garment all the way from the underarm seam "
            "down to the cuff, the underarm seam set high and close, right in the mannequin's armpit, so the "
-           "background shows from the armpit down, each cuff ending round the mannequin's wrist and never over the "
-           "hand,")
+           "background shows from the armpit down, each cuff ending round the mannequin's wrist where its hand begins, "
+           "the hand left wholly bare,")
 LEGS = ("the two legs following the mannequin's legs, full and round as if worn, with a clear gap of the background "
         "between them from just under the crotch down to the hems, the hems open and level, NO feet and NO shoes,")
 CLOSED = ("The front is closed all the way ({how}): no lining and no inside of the garment shows anywhere. ")
@@ -131,22 +133,22 @@ ITEMS = {
                "image 2. Keep it identical: the same soft sage green, the same high-shine wet-look nylon shell with "
                "its bright reflections, the horizontal quilted baffles puffed with down and the stitched channels "
                "between them on the body and the sleeves, the high stand-up funnel collar, the full-length front "
-               "zip, the long sleeves with their cuffs, the cropped length ending at the waist, the same loose boxy "
+               "zip, the sleeves with their cuffs ending at the wrist, the cropped length ending at the waist, the same loose boxy "
                "fit; nothing added, nothing removed, no logo, no label. ", SLEEVES, "zipped up"),
     "tee": ("A real studio product photograph of ONE garment alone: EXACTLY the plain white cotton crew-neck t-shirt "
             "in image 2. Keep it identical: plain bright white cotton jersey, a round ribbed crew neck, short set-in "
-            "sleeves ending above the elbow, a regular length with its straight hem at the top of the hips, well above the crotch, a close but easy fit; nothing "
+            "sleeves covering only the top third of the upper arm, a regular length with its straight hem at the top of the hips, well above the crotch, a close but easy fit; nothing "
             "added, no print, no logo, no label. ",
-            "each short sleeve following the mannequin's upper arm 45 degrees out from the body, a separate tube "
-            "with the background showing under it,", None),
+            "each short sleeve standing out along the mannequin's upper arm 45 degrees out from the body, NOT "
+            "hanging down beside the body, a separate tube with the background showing under it,", None),
     "jeans": ("A real studio product photograph of ONE garment alone: EXACTLY the light-blue wide-leg jeans in image "
               "2. Keep them identical: the same light-to-mid blue washed denim with its fading and whiskers, the high "
               "waist with belt loops, a button and zip fly, the five pockets, the wide straight legs falling full "
               "length, the same loose fit and length; nothing added, no logo, no label, no text. ", LEGS, None),
     "coat": ("A real studio product photograph of ONE garment alone: EXACTLY the long camel wool coat in image 2. "
              "Keep it identical: the same warm camel colour, the dense brushed wool melton cloth, the notched lapels "
-             "and collar, single-breasted, the side pockets, the long set-in sleeves, the length ending a hand's "
-             "width above the knee, the straight relaxed fit; nothing added, nothing removed, no logo, no label. ", SLEEVES,
+             "and collar, single-breasted, the side pockets, the long set-in sleeves, the length ending just "
+             "below the knee, the straight relaxed fit; nothing added, nothing removed, no logo, no label. ", SLEEVES,
              "buttoned, the two fronts overlapping, the lapels lying flat"),
     "scarf": ("A real studio product photograph of ONE garment alone: EXACTLY the cream chunky cable-knit wool scarf "
               "in image 2. Keep it identical: the same warm cream colour, the thick wool yarn with its raised cables "
@@ -156,7 +158,7 @@ ITEMS = {
               None),
     "rollneck": ("A real studio product photograph of ONE garment alone: EXACTLY the navy roll-neck sweater in image "
                  "2. Keep it identical: the same very deep navy, almost black, the fine wool knit, the folded-over roll neck standing "
-                 "round the neck, the long fitted sleeves with ribbed cuffs, the ribbed hem ending at the hip bones, a close fit; "
+                 "round the neck, the fitted sleeves with ribbed cuffs ending at the wrist, the ribbed hem ending at the hip bones, a close fit; "
                  "nothing added, no logo, no label. ", SLEEVES, None),
     "trousers": ("A real studio product photograph of ONE garment alone: EXACTLY the dark navy trousers in image 2. "
                  "Keep them identical: the same very dark navy, the smooth woven twill, the waistband, the front "
@@ -378,10 +380,11 @@ def hem_of(mask, centre, metres_px, top_m, band_m=None):
     return None if len(rows) == 0 else float(top_m - (rows[-1] + 1) * metres_px)
 
 
-def webbing_cm2(garment, body, centre, outward, armpit, metres_px):
-    """The garment's area (cm2) in the body's arm-trunk gap on one side more than WEB_CLEAR_M off the body: per row
-    from the armpit down to the body's lowest, the background between the body's outermost run (the arm) and the run
-    inside it."""
+def webbing_cm2(garment, body, centre, outward, armpit, metres_px, side_m=0.0):
+    """The garment's area (cm2) in the body's arm-trunk gap on one side more than WEB_CLEAR_M off the body and past
+    `side_m` off the trunk (the garment's own side, `side_standoff`: a boxy side hanging 5 cm off the trunk is no
+    web): per row from the armpit down to the body's lowest, the background between the body's outermost run (the
+    arm) and the run inside it."""
     from scipy import ndimage
     if armpit is None:
         return 0.0
@@ -391,11 +394,42 @@ def webbing_cm2(garment, body, centre, outward, armpit, metres_px):
         found = runs_of(half_row(body, row, centre, outward))
         if len(found) < 2:
             continue
-        start, end = found[-2][1] + 1, found[-1][0]
+        start, end = found[-2][1] + 1 + int(round(side_m / metres_px)), found[-1][0]
+        if start >= end:
+            continue
         span = (slice(centre + start, centre + end) if outward > 0 else
                 slice(max(centre - end + 1, 0), centre - start + 1))
         count += int((garment[row, span] & clear[row, span]).sum())
     return round(count * metres_px * metres_px * 1e4, 1)
+
+
+def side_standoff(garment, grown, centre, outward, armpit, metres_px):
+    """How far the garment's side stands off the trunk past the grown mannequin's (metres, at least 0): over the rows
+    SIDE_BAND_M under the grown armpit where both the grown mannequin and the garment part into arm and trunk, the
+    median of the garment's trunk run's outer edge less the grown mannequin's; 0 where the garment does not part
+    there (a webbed garment is judged at the grown armpit)."""
+    if armpit is None:
+        return 0.0
+    offsets = []
+    for row in range(armpit + int(round(SIDE_BAND_M[0] / metres_px)),
+                     min(armpit + int(round(SIDE_BAND_M[1] / metres_px)), grown.shape[0])):
+        body_runs, cloth_runs = runs_of(half_row(grown, row, centre, outward)), \
+            runs_of(half_row(garment, row, centre, outward))
+        if len(body_runs) > 1 and len(cloth_runs) > 1:
+            offsets.append(cloth_runs[-2][1] - body_runs[-2][1])
+    return max(float(np.median(offsets)) * metres_px, 0.0) if len(offsets) >= 3 else 0.0
+
+
+def garment_armpit(grown, centre, outward, armpit, side_m, metres_px):
+    """Where the garment's own sleeve and side part: the first row from the grown armpit down where the grown
+    mannequin's arm-trunk gap is wider than the side's standoff past it (`side_standoff`), or None."""
+    if armpit is None:
+        return None
+    wide = side_m / metres_px
+    for row in range(armpit, grown.shape[0]):
+        if gap_at(grown, row, centre, outward) > wide:
+            return row
+    return None
 
 
 def measures(garment, body, places, metres_px, top_m, item):
@@ -404,7 +438,9 @@ def measures(garment, body, places, metres_px, top_m, item):
     the arm-trunk gap; the hem's height. `places` holds the shoulder joints and the middle in pixels. The armpit is
     the body's grown by the garment's EASE_M: two surfaces eased by e meeting at 45 degrees part 2.6 e under the
     bare ones' apex, so a clean jacket, hoodie, coat and roll-neck at 2.5 cm all parted 5.6 to 7.1 cm under the bare
-    mannequin's armpit (#223 step 6)."""
+    mannequin's armpit (#223 step 6); then lowered to where the garment's own side, standing off the trunk past that
+    ease (`side_standoff`), meets the sleeve (`garment_armpit`): the man's boxy jacket's side hung 5 cm off his trunk,
+    its TRELLIS.2 model parted cleanly 3.7 cm under the 2.5 cm armpit and was read as fused (#223 r5)."""
     centre = int(round(places["centre"][0]))
     hold = max(int(round(SPLIT_HOLD_M / metres_px)), 1)
     shoulder_row = int(round(min(places["Left"][1], places["Right"][1])))
@@ -416,16 +452,20 @@ def measures(garment, body, places, metres_px, top_m, item):
     grown = ndimage.binary_dilation(body, iterations=max(int(round(EASE_M.get(item, EASE_M["other"]) / metres_px)), 1))
     for side in SIDES:
         outward = 1 if places[side][0] > centre else -1
-        armpit = split_row(grown, centre, outward, shoulder_row, hold)
+        grown_armpit = split_row(grown, centre, outward, shoulder_row, hold)
+        side_m = side_standoff(garment, grown, centre, outward, grown_armpit, metres_px)
+        armpit = garment_armpit(grown, centre, outward, grown_armpit, side_m, metres_px)
         split = split_row(garment, centre, outward, shoulder_row, hold)
         angle, length = sleeve_of(garment, places[side], outward, metres_px)
         low = None if armpit is None else armpit + int(round(GAP_LOW_M / metres_px))
         found[side] = {"split_below_armpit_m": None if armpit is None or split is None else
                        round((split - armpit) * metres_px, 3),
                        "gap_low_m": None if low is None else round(gap_at(garment, low, centre, outward) * metres_px, 3),
-                       "sleeve_deg": None if angle is None else round(angle, 1), "sleeve_m": round(length, 3)}
+                       "sleeve_deg": None if angle is None else round(angle, 1), "sleeve_m": round(length, 3),
+                       "side_m": round(side_m, 3)}
+        ease = EASE_M.get(item, EASE_M["other"])
         found["webbing_cm2"] = round(found["webbing_cm2"] + webbing_cm2(garment, body, centre, outward, armpit,
-                                                                          metres_px), 1)
+                                                                          metres_px, ease + side_m), 1)
     return found
 
 
@@ -468,6 +508,9 @@ def old_measures(body, placed, matrix, item):
     found = measures(raster(points, faces, box, size), raster(body["bind"], body_faces, box, size), places,
                      BIND_M_PX, box[3], item)
     found["floor_m"] = float(body["bind"][:, 1].min())
+    found["wrist_m"] = {side: round(float(np.linalg.norm(
+        body["joints"][names.index(worn.ARM_BONES[side][2])][:3, 3] -
+        body["joints"][names.index(worn.ARM_BONES[side][0])][:3, 3])), 3) for side in SIDES}
     return found
 
 
@@ -547,18 +590,26 @@ def colour_off(cutout, photo):
 
 def fit_off(new, old, item):
     """How far the new hem and sleeve ends lie from the old on-person model's, both measured from the same body's
-    joints (metres): the photo garment's own lengths, its sleeves to the knuckles included (the jacket's old and new
-    both 0.65 to 0.67 m from the shoulder joint against the wrist's 0.55; the fit draws them in to the wrist,
-    `worn.sleeves_to_wrists`). Trousers whose old model wore its shoes: their end over the floor less SHOELESS_HEM_M.
-    An old sleeve not read takes its mirror's."""
+    joints (metres): the photo garment's own lengths. A long sleeve (not SHORT_SLEEVED) is ended by the fit
+    SLEEVE_PAST_M past the wrist whatever its drawn length (`worn.sleeves_to_wrists`), and the request asks its cuff at
+    the wrist, so it is off only by how far it ends short of that goal or past the old sleeve (the photo's, to the
+    knuckles: the jacket's old and new both 0.65 to 0.67 m from the shoulder joint against the wrist's 0.55): judged
+    against the old sleeve alone, the hoodie's cuffs drawn 7 cm past the wrist as asked failed twice as 6.5 cm short,
+    and an old sleeve hanging under the coat (the roll-neck's, read 0.50 m) asked for sleeves short of the wrist (#223
+    r5). Trousers whose old model wore its shoes: their end over the floor less SHOELESS_HEM_M. An old sleeve not read
+    takes its mirror's."""
     off = {}
     if kind_of(item) == "lower" and old["hem_m"] - old["floor_m"] < FLOOR_HEM_M:
         off["hem_m"] = round(max(new["hem_m"] - old["floor_m"] - SHOELESS_HEM_M, 0.0), 3)
     else:
         off["hem_m"] = round(abs(new["hem_m"] - old["hem_m"]), 3)
     for side, other in zip(SIDES if item in SLEEVED else (), SIDES[::-1]):
-        kept = old[side]["sleeve_m"] or old[other]["sleeve_m"]
-        off[f"{side}_sleeve_m"] = round(abs(new[side]["sleeve_m"] - kept), 3)
+        kept, drawn = old[side]["sleeve_m"] or old[other]["sleeve_m"], new[side]["sleeve_m"]
+        if item in SHORT_SLEEVED:
+            off[f"{side}_sleeve_m"] = round(abs(drawn - kept), 3)
+            continue
+        goal = old["wrist_m"][side] + worn.SLEEVE_PAST_M
+        off[f"{side}_sleeve_m"] = round(max(goal - drawn, drawn - max(kept, goal), 0.0), 3)
     return off
 
 
