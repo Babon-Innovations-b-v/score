@@ -598,6 +598,16 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   `figure_misfit`: the keyed parts on the mannequin times the mannequin covered; one overlap with the grown mannequin
   let a figure drawn larger lie as well as the true one), so a scarf is laid as surely as a coat. The puffer's first
   picture this way passed every gate (laid 0.97, sleeves 44 and 42 degrees, hem 2.2 cm off the old, dE 1.3).
+  Round 4 (#223 gate, t5): **the fit is gated only where the photo shows the part.** a's tee lies between her open
+  puffer's fronts and is tucked into her jeans: no sleeve and no hem shows, so its old model's 14 cm sleeves and hem
+  were guesses and the clean picture failed against them (15, 11.5, 9.5 cm). `gate --over <the masked photos of the
+  garments worn over it>` reports a part whose photo edge lies against one of them along more than UNSEEN_SHARE as
+  `unseen` and leaves it ungated (`unseen_parts`: the hem's lowest edge, each sleeve's outermost edge per row; c's
+  roll-neck's sleeves under her coat, never its hem, hanging free over her trousers). The colour is read on each
+  one's lit half (`lit_median`): the navy roll-neck's photo sits at L 4, where shade drains its chroma (9.2 dE over
+  all its pixels, 3.8 lit). Seen and still failing at t5: the tee's right sleeve at 39 degrees, the roll-neck's hem
+  8.6 cm over its old (that old hem came from `place_body`'s 9 cm under the hips, not the photo), the scarf's ends
+  35 cm under its old (its ends hang free in the photo, seen).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

@@ -535,6 +535,10 @@ ghost's "NOT shown" put back turns it red); the key covers the mannequin and lea
 none of the mannequin (`key_removed`); a scarf drawn 0.8 times as large and to one side is laid back by the dressed
 figure (`registered` with the figure, `figure_misfit`: scored as one overlap with the grown mannequin it was laid 12%
 too large, overlap 0.76, and turns it red). Each break applied once, seen red, reverted, 2026-12-02.
+Round 4 (#223 gate, 2026-12-02): a hem or sleeve the photo hides under a garment worn over it is reported unseen
+and not gated, a seen hem off by 8.6 cm still fails (`unseen_parts`, `picture_gates`: the unseen list ignored turns it
+red; OVER_REACH 0 turns it red; every part called unseen when one is turns it red); a dark garment's colour is read
+on its lit pixels (`lit_median`: LIT_SHARE 1, every pixel, turns it red). Each break applied once, seen red, reverted.
 The face's proportions (#223 face, 2026-12-01: TRELLIS.2's close-up heads some 10% too wide for their height): a toy
 head whose face is 10% too wide comes back within 3% of the photo's width across the cheeks, its crown, the back of
 its head and its neck unmoved (`proportion.face_weight`, `proportion.narrowed`), and a head whose x over y stays
@@ -4604,6 +4608,51 @@ def mannequin_sleeve_fit():
     return found
 
 
+def mannequin_unseen():
+    """Toy photos (400 x 300 px): a's tee seen as a strip between her open jacket's fronts, its hem tucked under her
+    jeans; c's roll-neck between her coat's fronts, its hem hanging free over her trousers (worn under it); the tee
+    with nothing over it. Then the gates on a tee whose hem and sleeves lie 15, 11.5 and 9.5 cm off its old model (all
+    hidden) and on a roll-neck whose hem lies 8.6 cm off (seen): (each photo's unseen parts, the tee passes, the
+    roll-neck's hem gate passes)."""
+    def cloth(*boxes):
+        mask = np.zeros((400, 300), bool)
+        for top, bottom, left, right in boxes:
+            mask[top:bottom, left:right] = True
+        return mask
+    fronts = cloth((90, 231, 90, 130), (90, 231, 171, 211))
+    found = [mannequin.unseen_parts(cloth((100, 240, 130, 171)), fronts | cloth((240, 380, 110, 191)), "tee"),
+             mannequin.unseen_parts(cloth((100, 261, 130, 171)), cloth((90, 300, 90, 130), (90, 300, 171, 211)),
+                                    "rollneck"),
+             mannequin.unseen_parts(cloth((100, 240, 130, 171), (100, 130, 100, 201)), cloth(), "tee")]
+    stand = {"split_below_armpit_m": 0.0, "gap_low_m": 0.05, "sleeve_deg": 45.0}
+    old = {"hem_m": 1.0, "floor_m": 0.0, "wrist_m": {"Left": 0.55, "Right": 0.55},
+           "Left": {"sleeve_m": 0.14}, "Right": {"sleeve_m": 0.14}}
+    tee = {"hem_m": 0.847, "laid_overlap": 1.0, "Left": dict(stand, sleeve_m=0.255), "Right": dict(stand, sleeve_m=0.235)}
+    found.append(all(mannequin.picture_gates(tee, old, 1.2, "tee", found[0]).values()))
+    rollneck = {"hem_m": 0.914, "laid_overlap": 1.0, "Left": dict(stand, sleeve_m=0.6), "Right": dict(stand, sleeve_m=0.6)}
+    found.append(mannequin.picture_gates(rollneck, dict(old, Left={"sleeve_m": 0.5}, Right={"sleeve_m": 0.5}), 1.2,
+                                         "rollneck", found[1])["fit_hem_m"])
+    return found
+
+
+def mannequin_lit_colour():
+    """A navy photo garment 60% in near-black shade (on the masked photo's grey ground) against a navy picture and a
+    dark green one: (each within COLOUR_DE)."""
+    import tempfile
+    from PIL import Image
+    photo = np.full((100, 100, 3), mannequin.GREY, np.uint8)
+    photo[20:80, 20:44], photo[20:80, 44:80] = (30, 35, 90), (6, 6, 10)
+    found = []
+    with tempfile.TemporaryDirectory() as folder:
+        Image.fromarray(photo).save(f"{folder}/photo.png")
+        for drawn in ((30, 35, 90), (30, 80, 40)):
+            picture = np.zeros((100, 100, 4), np.uint8)
+            picture[20:80, 20:80] = (*drawn, 255)
+            Image.fromarray(picture).save(f"{folder}/cut.png")
+            found.append(mannequin.colour_off(f"{folder}/cut.png", f"{folder}/photo.png")[0] <= mannequin.COLOUR_DE)
+    return found
+
+
 def mannequin_sleeve_read():
     """The clean toy garment's sleeves read at 45 degrees and some 0.6 m long (rounded to 5 degrees and 5 cm)."""
     garment, body_mask, places, top = toy_arms()
@@ -5404,6 +5453,10 @@ def patterned_baked():
     ("a 45-degree sleeve is read at 45 degrees and its length", mannequin_sleeve_read, [[45, 0.6], [45, 0.6]]),
     ("a long sleeve ends between the fit's goal past the wrist and the photo's, a short one at the photo's",
      mannequin_sleeve_fit, [True, False, False, True, False]),
+    ("a hem or sleeve the photo hides under a garment worn over it is unseen and not gated, a seen one off still fails",
+     mannequin_unseen, [["hem_m", "Left_sleeve_m", "Right_sleeve_m"], ["Left_sleeve_m", "Right_sleeve_m"], [], True,
+                        False]),
+    ("a dark garment's colour is read on its lit pixels, a wrong hue still fails", mannequin_lit_colour, [True, False]),
     ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
     ("a model laid on the mannequin by its matrix lands as laid, its trunk's depth on the mannequin's",
      mannequin_placed, [True, 0.05]),

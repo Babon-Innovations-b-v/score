@@ -23,9 +23,10 @@ left (the lumps). So:
    (`picture_gates`): the gap between sleeve and side opens
    no more than GAP_OPEN_M below the mannequin's armpit and is at least GAP_WIDE_M wide GAP_LOW_M below the armpit;
    the sleeve stands within ANGLE_DEG of POSE_DEG; the hem and the sleeve's end lie within FIT_M of the old on-person
-   model's, measured from the same body's joints (`old_measures`: the placed model in the bind); the median colour is
-   within COLOUR_DE of the photo's garment. The picture is then looked at full size beside the photo (lining, closed
-   front) before TRELLIS.2 is paid. A picture that fails is drawn again once; a second failure is a gap on #223.
+   model's, measured from the same body's joints (`old_measures`: the placed model in the bind), unless the photo hides
+   that part under a garment worn over it (`unseen_parts`: then its old model only guessed it and it is reported
+   unseen, not gated); the lit pixels' median colour is within COLOUR_DE of the photo garment's lit pixels'. The
+   picture is then looked at full size beside the photo (lining, closed front) before TRELLIS.2 is paid. A picture that fails is drawn again once; a second failure is a gap on #223.
 4. `model_gates`: the TRELLIS.2 model laid in the picture's frame by its front outline (`laid_model`), then measured as
    the pictures were: its sleeve split off the side no more than MODEL_FUSED_M below the armpit, under WEB_CM2 of it in
    the mannequin's arm-trunk gap (past a sleeve's own loft, WEB_CLEAR_M), its sleeve within ANGLE_DEG of POSE_DEG.
@@ -39,6 +40,7 @@ models on the mannequin are read the same way.
     python -m tools.characters.generated.mannequin cut <picture png>=<cut-out png> ...
     python -m tools.characters.generated.mannequin gate <frame folder> <item> <cut-out png> <photo masked png>
         <body.npz> <placed glb> <matrix npz> [--out <json>] [--key <ask's _key.png>]
+        [--over <masked photo png of a garment worn over it> ...]
     python -m tools.characters.generated.mannequin model <frame folder> <item> <cut-out png> <model glb>
         <body.npz> <placed glb> <matrix npz> [--out <json>] [--key <ask's _key.png>]
     python -m tools.characters.generated.mannequin place <frame folder> <item> <cut-out png> <model glb>
@@ -76,6 +78,12 @@ GAP_WIDE_M = 0.03        # the gap is at least this wide
 ANGLE_DEG = 5.0          # the sleeve within this of POSE_DEG
 FIT_M = 0.03             # the hem and the sleeve's end within this of the old on-person model's
 COLOUR_DE = 6.0          # the garment's median CIELAB a*b* within this of the photo's
+LIT_SHARE = 0.5          # the colour is read on this brightest share of each one's pixels (shade drains a dark
+                         # garment's chroma: the navy roll-neck's darkest quarter at L 2 read a*b* 1, -2, its lit 6, -13)
+OVER_REACH = 0.01        # a photo garment's edge within this share of the photo's longer side of one worn over it ...
+UNSEEN_SHARE = 0.5       # ... along more than this share of a part's edge hides that part (its measure is not gated)
+HEM_BAND = 0.1           # the hem's edge: each column's lowest cloth within this share of the garment's height of the
+                         # lowest
 MODEL_FUSED_M = 0.03     # the model's sleeve split off the side within this below the armpit
 WEB_CM2 = 50.0           # the model's cloth in the arm-trunk gap, past WEB_CLEAR_M off the mannequin
 WEB_CLEAR_M = 0.04       # a sleeve's or side's own loft over the gap is no webbing
@@ -648,20 +656,53 @@ def registered(mask, outline, item, metres_px, figure=None):
     return warped(mask, scale, (row_shift / shrink, column_shift / shrink), mask.shape), 1.0 - float(best.fun)
 
 
-def lab_median(pixels):
-    """The median CIELAB of RGB pixels (n x 3, 0 to 255)."""
+def lit_median(pixels):
+    """The median CIELAB of RGB pixels' brightest LIT_SHARE (by CIELAB lightness)."""
     from skimage.color import rgb2lab
-    return np.median(rgb2lab(pixels.reshape(1, -1, 3) / 255.0).reshape(-1, 3), axis=0)
+    lab = rgb2lab(pixels.reshape(1, -1, 3) / 255.0).reshape(-1, 3)
+    lit = np.argsort(lab[:, 0], kind="stable")[-max(int(round(len(lab) * LIT_SHARE)), 1):]
+    return np.median(lab[lit], axis=0)
+
+
+def photo_cloth(path):
+    """A masked photo's garment pixels (bool): everything off its GREY ground."""
+    return np.abs(np.asarray(Image.open(path).convert("RGB")).astype(int) - GREY).sum(axis=2) > 6
+
+
+def unseen_parts(cloth, over, item):
+    """The fit measures (`fit_off`'s keys) the photo hides: the garment's own edge where that part would end lies
+    against a garment worn over it (`over`, bool, the photo's frame) along more than UNSEEN_SHARE of it. The hem's edge
+    is each column's lowest cloth within HEM_BAND of the garment's lowest; a sleeve's is each row's outermost cloth on
+    its side (the front photo's Left on its right), where a sleeve hanging free borders the ground or the hand (a's
+    tee under her open puffer, tucked into her jeans: no sleeve and no hem shows; its old model's guessed them)."""
+    from scipy import ndimage
+    rows, columns = np.nonzero(cloth)
+    if len(rows) == 0 or not over.any():
+        return []
+    near = ndimage.distance_transform_edt(~over) <= OVER_REACH * max(cloth.shape)
+    lowest = np.full(cloth.shape[1], -1)
+    np.maximum.at(lowest, columns, rows)
+    kept = np.flatnonzero(lowest >= rows.max() - HEM_BAND * (rows.max() - rows.min() + 1))
+    edges = {"hem_m": (lowest[kept], kept)}
+    middle = int(round(columns.mean()))
+    for side, outward in zip(SIDES if item in SLEEVED else (), (1, -1)):
+        half = cloth[:, middle:] if outward > 0 else cloth[:, :middle + 1][:, ::-1]
+        held = np.flatnonzero(half.any(axis=1))
+        reach = half.shape[1] - 1 - np.argmax(half[held, ::-1], axis=1)
+        edges[f"{side}_sleeve_m"] = (held, middle + reach if outward > 0 else middle - reach)
+    return [key for key, (edge_rows, edge_columns) in edges.items()
+            if near[edge_rows, edge_columns].mean() > UNSEEN_SHARE]
 
 
 def colour_off(cutout, photo):
     """The cut-out garment's median colour against the masked photo garment's: (the distance in CIELAB's a*b* plane,
     the lightness difference). The photos are shot darker than a studio picture (the old accepted pictures read 7 to 9
-    dE off them by lightness alone) and the worn route tones lightness onto the photo, so only hue and chroma gate."""
+    dE off them by lightness alone) and the worn route tones lightness onto the photo, so only hue and chroma gate,
+    each read on its lit pixels (`lit_median`): the navy roll-neck's photo, at L 4, read 9.2 off its picture over all
+    its pixels and 3.7 over the lit half (#223 mannequin3)."""
     drawn_rgba = np.asarray(Image.open(cutout).convert("RGBA"))
     photo_rgb = np.asarray(Image.open(photo).convert("RGB")).astype(int)
-    seen = np.abs(photo_rgb - GREY).sum(axis=2) > 6
-    drawn, wanted = lab_median(drawn_rgba[..., :3][drawn_rgba[..., 3] > 127]), lab_median(photo_rgb[seen])
+    drawn, wanted = lit_median(drawn_rgba[..., :3][drawn_rgba[..., 3] > 127]), lit_median(photo_rgb[photo_cloth(photo)])
     return float(np.linalg.norm(drawn[1:] - wanted[1:])), float(drawn[0] - wanted[0])
 
 
@@ -690,10 +731,11 @@ def fit_off(new, old, item):
     return off
 
 
-def picture_gates(new, old, colour, item):
-    """The free gates on a front picture's measures (`measures` in the mannequin's frame): {gate: passed}."""
+def picture_gates(new, old, colour, item, unseen=()):
+    """The free gates on a front picture's measures (`measures` in the mannequin's frame): {gate: passed}. A fit
+    measure the photo hides (`unseen`, from `unseen_parts`) has no gate: the old model only guessed it."""
     gates = {"colour": colour <= COLOUR_DE, "laid": new["laid_overlap"] >= LAID_LEAST}
-    gates.update({f"fit_{key}": value <= FIT_M for key, value in fit_off(new, old, item).items()})
+    gates.update({f"fit_{key}": value <= FIT_M for key, value in fit_off(new, old, item).items() if key not in unseen})
     for side in SIDES if item in SLEEVED else ():
         one = new[side]
         gates[f"{side}_gap_opens"] = one["split_below_armpit_m"] is not None and \
@@ -907,10 +949,14 @@ def gate_command(arguments):
     body = np.load(arguments.body)
     old = old_measures(body, arguments.placed, np.load(arguments.matrix)["matrix"], arguments.item)
     colour, lightness = colour_off(arguments.cutout, arguments.photo)
-    gates = picture_gates(new, old, colour, arguments.item)
+    over = np.zeros_like(photo_cloth(arguments.photo))
+    for path in arguments.over or ():
+        over |= photo_cloth(path)
+    unseen = unseen_parts(photo_cloth(arguments.photo), over, arguments.item)
+    gates = picture_gates(new, old, colour, arguments.item, unseen)
     new["lightness_off"] = round(lightness, 1)
     said(arguments, {"item": arguments.item, "passed": all(gates.values()), "gates": gates, "new": new, "old": old,
-                     "colour_de": round(colour, 2), "fit_off": fit_off(new, old, arguments.item)})
+                     "colour_de": round(colour, 2), "fit_off": fit_off(new, old, arguments.item), "unseen": unseen})
 
 
 def model_command(arguments):
@@ -972,6 +1018,7 @@ def main():
             one.add_argument(field)
         one.add_argument("--out", help="also write the json line here")
         one.add_argument("--key", help="the picture's keyed mannequin (`ask`'s <stem>_key.png)")
+    commands.choices["gate"].add_argument("--over", nargs="+", help="the masked photos of the garments worn over it")
     place = commands.add_parser("place")
     for field in ("frame", "item", "cutout", "model", "body", "out"):
         place.add_argument(field)
