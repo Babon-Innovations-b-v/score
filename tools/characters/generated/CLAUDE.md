@@ -392,6 +392,19 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   puffer's nylon and the shoes' leather are glossy) and `paint_bump` (the scarf's cables and the puffer's channels
   drawn as relief from the paint, PAINT_BUMP_M); their cloth rows are data/physics/cloth.json's `puffer_shell`,
   `melton`, `cable_knit` and `rib_knit` (Wang 2011's nearest measured, each gap named).
+  Their full-person models stand wider and hold their arms otherwise than the women's bodies, so the fit takes opt-in
+  flags the hoodie man does not use: `--sleeved` (a puffer's fat sleeves lie past ARM_COVER_M of 92% of the arm),
+  `--hold-reach 0.05` (`under_hold` only within 5 cm: a tee's sides took a puffer sleeve's arm hold 11 cm out and
+  tore), `--centre-legs` (`legs_centred`: each trouser leg moved onto the body's leg under the hip; the jeans stood 10
+  cm out of her shins), `--as-placed` (the arm pose looked for within AS_PLACED_DEG: unbounded, the coat's wide side
+  panels pulled it 25 degrees down) and `--weld` (`slits_welded`). The drawing takes `--arms-in` the body's
+  `arms_out_deg`, as step 2i's did. A paint greyer than CHROMA_LEAST is toned by one shift. projected.py fits none
+  of these garments (cameras 28 to 40 px off), so each keeps its TRELLIS.2 paint; the scarf's own model made its
+  loop a flat ring, so the scarf is cut out of her full-person model by its labels. Open (2026-12-01, three rounds
+  each): c's coat sleeves hang 10 degrees steeper than her arms and the arm pose search, scoring the arm skin
+  against every coat point, is fooled by the wide side panels (it needs scoring against the sleeve alone); the jeans
+  open at each inner hem though the sim's slit is welded; a crumpled lump at the puffer's side in the walk
+  (TRELLIS.2's fused webbing under the arm, 20k drawn points over 3 cm off the kept sim).
 - **A garment's paint from its own pictures** (`projected.py`; #223 flannel, 2026-12-01): TRELLIS.2 paints the
   jacket's check faint and mottled with baked dirt (lifting specks and dividing out shading only partly helped), so
   the paint is made again from the clean front and back pictures the model was made from: each picture's camera
