@@ -806,14 +806,18 @@ def gate_command(arguments):
 
 def model_command(arguments):
     """`model`: the TRELLIS.2 model laid on the mannequin and measured, beside the old model in the bind; one json
-    line."""
+    line. Its shaded front (`<model>.front.png`) and its silhouette over the mannequin's (`<model>.laid.png`) are
+    saved beside it."""
     frame, outline, metres_px = frame_parts(arguments.frame)
     size, box = tuple(frame["size"]), tuple(frame["box"])
     points, faces = loaded_mesh(arguments.model)
     laid = laid_model(points, faces, registered(mask_of(arguments.cutout, size), outline, arguments.item,
                                                 metres_px)[0], box, size)
-    found = measures(raster(laid, faces, box, size), outline, frame["places"]["front"], metres_px, box[3],
-                     arguments.item)
+    silhouette = raster(laid, faces, box, size)
+    found = measures(silhouette, outline, frame["places"]["front"], metres_px, box[3], arguments.item)
+    drawn(laid, faces, box, size, "front")[0].save(pathlib.Path(arguments.model).with_suffix(".front.png"))
+    Image.fromarray((np.stack([outline, silhouette, silhouette & outline], axis=-1) * 255).astype(np.uint8)).save(
+        pathlib.Path(arguments.model).with_suffix(".laid.png"))
     old = old_measures(np.load(arguments.body), arguments.placed, np.load(arguments.matrix)["matrix"],
                        arguments.item)
     gates = model_gate_of(found, arguments.item)
