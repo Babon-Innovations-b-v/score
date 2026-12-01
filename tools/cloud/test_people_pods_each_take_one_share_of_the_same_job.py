@@ -6,7 +6,9 @@ Breaks (each applied once, seen red, reverted), in people_cloud.py: every pod gi
 times, others never); the script's folder left out of the inputs (its sibling imports missing up there); the newton
 engine run in Blender's command (no newton-run); the kernel cache dropped from Blender's pods (a cold OptiX compile a
 pod); `missing` returning [] (a short return reported as done, the run of 2026-11-30 that was blamed for it); `resume`
-bringing back no job's outputs (a finished run whose runner died, 2026-11-30, left short with its frames in the store).
+bringing back no job's outputs (a finished run whose runner died, 2026-11-30, left short with its frames in the store);
+a spec's `share` ignored (a rerun of one timed-out share renders every item again, or its pods miss some of it,
+2026-12-01).
 """
 import pathlib
 import sys
@@ -44,21 +46,23 @@ class FinishedRun:
             (pathlib.Path(local) / "film" / f"00{job}.png").write_bytes(b"made")
 
 
-@pytest.mark.parametrize("engine, pods, first_word, kernels, expect, made, resumed", [
-    ("blender", 4, "/opt/blender/blender", True, ["out/a.png", "out/film/000.png", "out/film/001.png"],
+@pytest.mark.parametrize("engine, pods, share, first_word, kernels, expect, made, resumed", [
+    ("blender", 4, None, "/opt/blender/blender", True, ["out/a.png", "out/film/000.png", "out/film/001.png"],
      ["out/film/000.png"], None),
-    ("newton", 1, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"], None),
-    ("blender", 2, "/opt/blender/blender", True, [], [], None),
-    ("blender", 3, "/opt/blender/blender", True, ["out/film/000.png", "out/film/001.png", "out/film/002.png"], [],
-     ["0", "2"]),
+    ("newton", 1, None, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"], None),
+    ("blender", 2, None, "/opt/blender/blender", True, [], [], None),
+    ("blender", 3, None, "/opt/blender/blender", True, ["out/film/000.png", "out/film/001.png", "out/film/002.png"],
+     [], ["0", "2"]),
+    ("blender", 3, "6/10", "/opt/blender/blender", True, ["out/film/006.png", "out/film/016.png"],
+     ["out/film/016.png"], None),
 ])
-def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, engine, pods, first_word, kernels,
-                                                         expect, made, resumed):
+def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, engine, pods, share, first_word,
+                                                         kernels, expect, made, resumed):
     script = tmp_path / "scripts" / "render.py"
     script.parent.mkdir()
     script.write_text("")
     spec = {"engine": engine, "script": str(script), "args": ["/in/frames.npz", "/out"], "inputs": ["/in/frames.npz"],
-            "outputs": ["/out"], "pods": pods, "minutes": 12}
+            "outputs": ["/out"], "pods": pods, "minutes": 12, **({"share": share} if share else {})}
     jobs = people_cloud.jobs_of(spec)
     assert len(jobs) == pods
     assert {tuple(job["command"]) for job in jobs} == {tuple(jobs[0]["command"])}
@@ -67,7 +71,7 @@ def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, 
     assert all(("kernel_cache" in job) == kernels for job in jobs)
     owners = [[share for share in (job["env"]["SCORE_SHARE"] for job in jobs) if people_cloud.in_share(item, share)]
               for item in range(105)]
-    assert all(len(owner) == 1 for owner in owners)
+    assert all(len(owner) == people_cloud.in_share(item, share or "0/1") for item, owner in enumerate(owners))
     for name in made:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"made")

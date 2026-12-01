@@ -15,6 +15,7 @@ A spec:
      "outputs": ["/abs/out"],              files and folders it writes, brought back to the same paths here
      "expect": ["/abs/out/a.png", ...],    every file the whole run makes (all shares), checked after it
      "pods": 8,                            card pods side by side (default 1)
+     "share": "6/10",                      only this share's items, split over the pods (default: every item)
      "minutes": 40,                        about how long one pod's share runs
      "classes": ["gpu-24gb"]}              card classes in order (default gpu-24gb, the L4)
 
@@ -24,7 +25,9 @@ come back into the same folders, so the shares' frames land side by side. A shar
 the others' outputs still come back. Every file in `expect` must be here after the run, else it fails naming the
 missing ones (a spec without `expect` is refused before anything runs): a short return is never a success.
 `--resume <run>` brings back an already finished run's outputs (its runner died before it did) through the door's
-own bring-back, no pod started, checked and summed up the same way. The one
+own bring-back, no pod started, checked and summed up the same way. A spec with `"share": "k/n"` renders only share k
+of n (an earlier run's share that ran out of time), split over its pods: pod j takes SCORE_SHARE="<k + j*n>/<n*pods>",
+so the pods hold exactly that share's items between them. The one
 summary line gives the wall minutes, the pods and the euros the
 submitter booked for the run (its ledger rows). The cluster's nodes go when idle (its autoscaler); nothing here holds
 one after the run.
@@ -73,12 +76,13 @@ def jobs_of(spec):
     if not script.is_absolute() or not script.is_file():
         raise SystemExit(f"the script {script} is no file at an absolute path")
     pods = int(spec.get("pods", 1))
+    mine, count = (int(word) for word in spec.get("share", "0/1").split("/"))
     inputs = [str(script.parent), *(str(path) for path in spec.get("inputs", ()))]
     jobs = []
     for number in range(pods):
         job = {"command": command_of(spec), "code": [], "inputs": inputs,
                "outputs": [str(path) for path in spec.get("outputs", ())], "minutes": float(spec.get("minutes", 30)),
-               "env": {"SCORE_SHARE": f"{number}/{pods}", "FARM_CYCLES_GPU": "1"}}
+               "env": {"SCORE_SHARE": f"{mine + number * count}/{count * pods}", "FARM_CYCLES_GPU": "1"}}
         if spec["engine"] == "blender":
             job["kernel_cache"] = KERNELS
         jobs.append(job)
