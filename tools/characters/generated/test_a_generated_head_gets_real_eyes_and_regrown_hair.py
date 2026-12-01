@@ -515,7 +515,8 @@ both (`mannequin.measures`, `picture_gates`: the armpit read on the bare mannequ
 `sleeve_length`: the middle of the arc's runs from the first to the last instead of the outermost run's reads the
 trunk and turns it red); a picture drawn smaller and to one side is laid back on its mannequin (`registered`: left
 as drawn turns it red); the wording copies no A-pose or arm angle off the person (`wording`: the old GHOST's "same
-angle as her arms" turns it red). Breaks (each applied once, seen red, reverted, 2026-12-01): the arm turned by 45
+angle as her arms" turns it red); a model laid by its matrix lands where `laid_model` lays it and its trunk's depth
+is moved onto the mannequin's (`laid_matrix`, `depth_shift`: the shift left out turns it red, 0.338 for 0.05). Breaks (each applied once, seen red, reverted, 2026-12-01): the arm turned by 45
 not 45 less its bind; the armpit read on the bare mannequin; the middle of the arc's runs from the first to the last
 instead of the outermost run's; the registration skipped; the old A-pose line put back.
 The face's proportions (#223 face, 2026-12-01: TRELLIS.2's close-up heads some 10% too wide for their height): a toy
@@ -4446,6 +4447,25 @@ def mannequin_registered():
     return bool((laid & garment).sum() / (laid | garment).sum() > 0.85)
 
 
+def mannequin_placed():
+    """A toy model laid by its matrix lands where `laid_model` lays it, and its trunk's depth, 30 cm in front of a toy
+    mannequin's, is moved onto it: (the matrix and the laying agree, the shift in m)."""
+    names = ["Hips", "LeftArm", "RightArm"]
+    posed = np.repeat(np.eye(4)[None], 3, axis=0)
+    posed[0][:3, 3], posed[1][:3, 3], posed[2][:3, 3] = (0.0, 1.0, 0.0), (0.17, 1.42, 0.0), (-0.17, 1.42, 0.0)
+    across, up, deep = np.meshgrid(np.linspace(-0.15, 0.15, 7), np.linspace(1.0, 1.5, 11), np.linspace(-0.1, 0.2, 7))
+    skin = np.stack([across.ravel(), up.ravel(), deep.ravel()], axis=1)
+    garment, body_mask, _, top = toy_arms()
+    box, size = (-0.8, 0.8, top - 1.0, top), garment.shape[::-1]
+    model = trimesh.creation.box(extents=(0.4, 0.6, 0.3)).subdivide_to_size(0.03)
+    points, faces = np.asarray(model.vertices) + [0.0, 0.0, 0.3], np.asarray(model.faces)
+    matrix = mannequin.laid_matrix(points, faces, body_mask, box, size)
+    laid = points @ matrix[:3, :3].T + matrix[:3, 3]
+    shifted = laid + [0.0, 0.0, mannequin.depth_shift(laid, skin, posed, names)]
+    return [bool(np.allclose(laid, mannequin.laid_model(points, faces, body_mask, box, size))),
+            round(float(shifted[:, 2].min() + shifted[:, 2].max()) / 2.0, 3)]
+
+
 def mannequin_worded():
     """The picture's wording names the mannequin and copies no A-pose or arm angle off the person, every garment."""
     texts = [mannequin.wording(item, "front") for item in mannequin.ITEMS]
@@ -4997,6 +5017,8 @@ def face_refused():
      [True, False]),
     ("a 45-degree sleeve is read at 45 degrees and its length", mannequin_sleeve_read, [[45, 0.6], [45, 0.6]]),
     ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
+    ("a model laid on the mannequin by its matrix lands as laid, its trunk's depth on the mannequin's",
+     mannequin_placed, [True, 0.05]),
     ("the picture's wording is the mannequin's, never the person's A-pose", mannequin_worded, [True, False]),
     ("a face 10% too wide comes back within 3% of the photo's, its crown, back, neck and eyes' distance unmoved",
      face_narrowed, [True, 0.0, 0.0, 0.0, 0.0]),

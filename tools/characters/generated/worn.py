@@ -44,7 +44,8 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         reads] [--hold-reach <m>: an inner garment held by the outer one only where it lies this near, `under_hold`]
         [--centre-legs: each trouser leg moved onto the body's leg, `legs_centred`] [--as-placed <name,...>: the arm
         pose looked for within AS_PLACED_DEG] [--weld <name,...>: the sim's slits closed, `slits_welded`]
-        [--by-sleeve <name,...>: the arm pose read off the sleeve alone, `arm_pose_by_sleeve`]
+        [--by-sleeve <name,...>: the arm pose read off the sleeve alone, `arm_pose_by_sleeve`] [--inputs-only: stop
+        at <out>/fit_inputs.npz, the fit run elsewhere: `fitting`'s module on a card pod]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
         binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
@@ -1765,7 +1766,7 @@ def command():
         print("WORN SHEET DONE")
     else:
         person = tuple(given[given.index("--person") + 1].split("=")) if "--person" in given else None
-        every, centre = "--every" in given, "--centre-legs" in given
+        every, centre, inputs_only = "--every" in given, "--centre-legs" in given, "--inputs-only" in given
         sleeved = tuple(given[given.index("--sleeved") + 1].split(",")) if "--sleeved" in given else ()
         reach = float(given[given.index("--hold-reach") + 1]) if "--hold-reach" in given else LAYER_REACH_M
         placed = tuple(given[given.index("--as-placed") + 1].split(",")) if "--as-placed" in given else ()
@@ -1776,10 +1777,11 @@ def command():
         given = [item for number, item in enumerate(given) if not {"--person", "--sleeved", "--hold-reach",
                                                                     "--as-placed", "--weld", "--by-sleeve",
                                                                     "--fabrics"} & set(
-            given[max(number - 1, 0):number + 1]) and item not in ("--every", "--centre-legs")]
-        fitted(*given[1:3], given[3:], fabrics, person, every, sleeved, reach, centre, placed, weld, by_sleeve) \
+            given[max(number - 1, 0):number + 1]) and item not in ("--every", "--centre-legs", "--inputs-only")]
+        fitted(*given[1:3], given[3:], fabrics, person, every, sleeved, reach, centre, placed, weld, by_sleeve,
+               inputs_only) \
             if given[0] == "fit" else fitted(*given[0:2], given[2:], fabrics, person, every, sleeved, reach, centre,
-                                             placed, weld, by_sleeve)
+                                             placed, weld, by_sleeve, inputs_only)
 
 
 def slits_welded(points, faces, reach=SLIT_M, apart=SLIT_APART):
@@ -1867,7 +1869,7 @@ def layer_pairs(made, every=False):
 
 
 def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sleeved=(), hold_reach=LAYER_REACH_M,
-           centre_legs=False, as_placed=(), weld=(), by_sleeve=()):
+           centre_legs=False, as_placed=(), weld=(), by_sleeve=(), inputs_only=False):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
     first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`), each of its fabric's cloth.json row
     in `fabrics` {name: row} (its standoff, `standoff_of`); with `every`, each garment kept
@@ -1881,8 +1883,10 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
     sleeves lay near her arms as placed, and the arm pose found turned her arm 25 degrees down into the coat's wide
     side and raised the sleeves level with her shoulders; kept as placed, they ran 10 degrees steeper than her arms and
     her forearm came out through them); a garment named in `by_sleeve` has its arm pose read off its sleeve alone
-    (`arm_pose_by_sleeve`); a garment named in `weld` has its sim's slits closed (`slits_welded`). Refused (after
-    writing every file, for a look) when the fit leaves a crossing: that sheet's build is at fault."""
+    (`arm_pose_by_sleeve`); a garment named in `weld` has its sim's slits closed (`slits_welded`); with `inputs_only`
+    it stops at the fit's arrays (<out>/fit_inputs.npz and fit.json), the fit left to a card pod where this PC's card
+    queue is not. Refused (after writing every file, for a look) when the fit leaves a crossing: that sheet's build is
+    at fault."""
     missing = [given.split("=")[0] for given in garments_given if given.split("=")[0] not in fabrics]
     if missing:
         raise SystemExit(f"{', '.join(missing)}: no fabric row given (--fabrics name=row,...): its thickness keeps it "
@@ -1975,6 +1979,12 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
         next(garment for garment in made if garment["name"] == name)["trusted"] = trusted
     for garment, start in zip(made, born_apart(*fit_body(body), made)):  # the sheets as carried cross: the fit
         garment["start"] = start  # starts from them laid apart, its rest the sheets as carried
+    if inputs_only:
+        np.savez(out / "fit_inputs.npz", **fit_inputs(body, made))
+        (out / "fit.json").write_text(json.dumps(record, indent=1))
+        print(json.dumps(record))
+        print("WORN FIT INPUTS DONE")
+        return
     fits, fit = sheets_fitted(out, body, made)
     for garment, points in zip(made, fits):
         garment["points"] = points

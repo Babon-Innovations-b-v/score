@@ -35,6 +35,8 @@ models on the mannequin are read the same way.
         <body.npz> <placed glb> <matrix npz>
     python -m tools.characters.generated.mannequin model <frame folder> <item> <cut-out png> <model glb>
         <body.npz> <placed glb> <matrix npz>
+    python -m tools.characters.generated.mannequin place <frame folder> <item> <cut-out png> <model glb>
+        <body.npz> <out matrix npz>: the matrix `worn fit` carries the model into the body's bind with
 """
 import argparse
 import base64
@@ -71,6 +73,8 @@ MODEL_FUSED_M = 0.03     # the model's sleeve split off the side within this bel
 WEB_CM2 = 50.0           # the model's cloth in the arm-trunk gap, past WEB_CLEAR_M off the mannequin
 WEB_CLEAR_M = 0.04       # a sleeve's or side's own loft over the gap is no webbing
 TRUNK_BAND_M = 0.12      # a top's hem is read within this of the middle (its cuffs hang beside it)
+HIPS_OVER_M = 0.10       # a model's trunk depth is read from this far over the hip joint (`depth_shift`)
+SHOULDER_UNDER_M = 0.05  # ... to this far under the shoulder joints
 FLOOR_HEM_M = 0.02       # an old trouser model reaching this near the floor wore its shoes: no hem to keep
 SHOELESS_HEM_M = 0.06    # then the new legs end within this of the floor
 SLEEVE_FROM_M = 0.10     # a sleeve is read from this far off the shoulder joint
@@ -585,8 +589,14 @@ def model_gate_of(found, item):
 
 
 def laid_model(points, faces, alpha, box, size):
-    """A TRELLIS.2 model (y up, its front +z) laid in the picture's frame: scaled and moved so its front outline's box
-    is the cut-out's, mirrored in x when that overlaps the cut-out better. Returns the points."""
+    """A TRELLIS.2 model (y up, its front +z) laid in the picture's frame (`laid_matrix`). Returns the points."""
+    matrix = laid_matrix(points, faces, alpha, box, size)
+    return points @ matrix[:3, :3].T + matrix[:3, 3]
+
+
+def laid_matrix(points, faces, alpha, box, size):
+    """The move laying a TRELLIS.2 model (y up, its front +z) in the picture's frame: scaled and moved so its front
+    outline's box is the cut-out's, mirrored in x when that overlaps the cut-out better (4 x 4)."""
     rows, columns = np.nonzero(alpha)
     metres_px = (box[1] - box[0]) / size[0]
     height_m = (rows.max() + 1 - rows.min()) * metres_px
@@ -594,16 +604,33 @@ def laid_model(points, faces, alpha, box, size):
     bottom_m = box[3] - (rows.max() + 1) * metres_px
     best = None
     for mirror in (1.0, -1.0):
-        laid = points * np.array([mirror, 1.0, 1.0])
-        scale = height_m / float(np.ptp(laid[:, 1]))
-        laid = laid * scale
-        laid += np.array([middle_m - (laid[:, 0].min() + laid[:, 0].max()) / 2.0, bottom_m - laid[:, 1].min(), 0.0])
+        scale = height_m / float(np.ptp(points[:, 1]))
+        laid = points * np.array([mirror, 1.0, 1.0]) * scale
+        shift = np.array([middle_m - (laid[:, 0].min() + laid[:, 0].max()) / 2.0, bottom_m - laid[:, 1].min(), 0.0])
+        laid += shift
         sample = faces[:: max(len(faces) // 60000, 1)]
         seen = raster(laid, sample, box, size)
         overlap = (seen & alpha).sum() / max((seen | alpha).sum(), 1)
         if best is None or overlap > best[0]:
-            best = (overlap, laid)
+            matrix = np.diag([mirror * scale, scale, scale, 1.0])
+            matrix[:3, 3] = shift
+            best = (overlap, matrix)
     return best[1]
+
+
+def depth_shift(laid, skin, posed, names, half_m=TRUNK_BAND_M):
+    """How far along z a model laid in the picture's frame (`laid_matrix`: the picture holds no depth) moves so the
+    middle of its trunk's depth is the mannequin's: both read between HIPS_OVER_M over the hip joint and
+    SHOULDER_UNDER_M under the lower shoulder joint, within `half_m` of the hips' middle (m)."""
+    hips = posed[names.index("Hips")][:3, 3]
+    top = min(float(posed[names.index(f"{side}Arm")][1, 3]) for side in SIDES) - SHOULDER_UNDER_M
+
+    def middle(points):
+        band = points[(points[:, 1] > hips[1] + HIPS_OVER_M) & (points[:, 1] < top)
+                      & (np.abs(points[:, 0] - hips[0]) < half_m)]
+        return float(np.percentile(band[:, 2], 2) + np.percentile(band[:, 2], 98)) / 2.0
+
+    return middle(skin) - middle(laid)
 
 
 def cropped(path):
@@ -743,6 +770,24 @@ def model_command(arguments):
                       "old": old}), flush=True)
 
 
+def place_command(arguments):
+    """`place`: the matrix carrying the TRELLIS.2 model into the body's bind at the mannequin's pose (laid as `model`
+    lays it, its depth set on the mannequin's trunk, `depth_shift`), the placed model's matrix for `worn fit`; one json
+    line."""
+    frame, outline, metres_px = frame_parts(arguments.frame)
+    size, box = tuple(frame["size"]), tuple(frame["box"])
+    points, faces = loaded_mesh(arguments.model)
+    alpha, overlap = registered(mask_of(arguments.cutout, size), outline, arguments.item, metres_px)
+    matrix = laid_matrix(points, faces, alpha, box, size)
+    body = np.load(arguments.body)
+    skin, _, posed = mannequin_skin(body)
+    shift = depth_shift(points @ matrix[:3, :3].T + matrix[:3, 3], skin, posed, [str(name) for name in body["names"]])
+    matrix[2, 3] += shift
+    np.savez(arguments.out, matrix=matrix)
+    print(json.dumps({"item": arguments.item, "laid_overlap": round(float(overlap), 3), "depth_shift_m": round(shift, 4),
+                      "matrix": matrix.round(5).tolist()}), flush=True)
+
+
 def main():
     """The command line (module docstring)."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -760,9 +805,12 @@ def main():
         for field in ("frame", "item", "cutout") + (("photo",) if name == "gate" else ("model",)) + (
                 "body", "placed", "matrix"):
             one.add_argument(field)
+    place = commands.add_parser("place")
+    for field in ("frame", "item", "cutout", "model", "body", "out"):
+        place.add_argument(field)
     arguments = parser.parse_args()
-    {"draw": draw_command, "cut": cut_command, "ask": ask_command, "gate": gate_command, "model": model_command}[arguments.command](
-        arguments)
+    {"draw": draw_command, "cut": cut_command, "ask": ask_command, "gate": gate_command, "model": model_command,
+     "place": place_command}[arguments.command](arguments)
 
 
 if __name__ == "__main__":

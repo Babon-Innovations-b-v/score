@@ -549,7 +549,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   GAP_LOW_M under it, the sleeve within ANGLE_DEG of 45, hem and sleeve ends within FIT_M of the old on-person model
   measured from the same joints (`old_measures`; both the photo's own sleeves to the knuckles, drawn in by the fit).
   Then a look at full size beside the photo. `model` lays the TRELLIS.2 model on the cut-out's place and measures it
-  the same way. Run: `python -m tools.characters.generated.mannequin draw <body.npz> <item> <frame>`, `ask <frame>
+  the same way; `place` writes the matrix carrying it into the body's bind for `worn fit` (`laid_matrix`, its depth
+  set on the mannequin's trunk, `depth_shift`: the picture holds none), and `worn fit --inputs-only` stops at
+  fit_inputs.npz so the fit runs on a card pod. Run: `python -m tools.characters.generated.mannequin draw <body.npz>
+  <item> <frame>`, `ask <frame>
   <item> front <photo masked png> <out png>` (paid, about EUR 0.12; `--front` for a back view), `cut`, `gate <frame>
   <item> <cut-out> <photo masked> <body.npz> <placed glb> <matrix npz>`, `model ... <model glb> ...`. Round 1 (judged
   at full size): the jacket passes; the hoodie and coat fail only on sleeve or hem length against the old models
