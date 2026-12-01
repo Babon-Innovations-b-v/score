@@ -60,6 +60,10 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - crowd.lanes_of: LANE_ANGLE alone tried -> the wall across one side's lane leaves the crowd a single lane
 - crowd.instanced: orientationsf left out -> a copy's turn reads stretched off even (the package converts each apart)
 - people.copies_posed: each copy's move left out -> every copy reads as its prototype at the origin, inside the stage
+- people.moved: a copy's moved skin made and held (a Body, not a Copy) -> each copy holds its own points and its
+  shape is worked out again (2099's square: 1,752 copies, 10 GB of points and caches, 10 of 14 s a person)
+- people.Copy.samples: its piece's middle taken unmoved (the prototype's) -> a copy's samples are not its own
+  skin's
 - pieces.walks_of: the end left in the instancer's own frame -> the walker's far end is off by the crowd's offset
 - place_build.posed: the rotate op left out -> the turned piece's box stays unturned
 - pipe_run.round_run: the elbow sleeves left out -> the drainpipe's bend carries no elbow
@@ -3099,6 +3103,12 @@ def crowded(folder):
     standing = {name: [fault["fault"] for fault in ready.person_faults(laid, name)
                        if fault["fault"] in ("person sinks", "person floating", "penetration")] for name in laid.people}
     assert not any(standing.values()), {name: faults for name, faults in standing.items() if faults}
+    held = [vars(laid.people[name]) for name in copies]  # a copy holds its prototype and move, never moved points
+    assert not any("mesh" in fields for fields in held) and len({id(fields["body"]) for fields in held}) < len(held) \
+        and all(laid.people[name].body.shape is not None for name in copies), sorted(held[0])  # its shape once
+    assert all(np.allclose(laid.people[name].samples()[part], ready.body_samples(laid.people[name].mesh)[part],
+                           atol=1e-9)
+               for name in copies[:4] for part in (0, 1))  # its prototype's samples, moved: its own skin's
     assert all(abs(off(np.array([0.0, 0.0, -1.0]) @ np.asarray(world)[:3, :3], spot)) < 3.0 for world, spot in zip(worlds, at))
     gaps = np.linalg.norm(at[:, None, [0, 2]] - at[None, :, [0, 2]], axis=2) + np.eye(len(at)) * 9
     assert gaps.min() >= crowd.NEAREST - 1e-6

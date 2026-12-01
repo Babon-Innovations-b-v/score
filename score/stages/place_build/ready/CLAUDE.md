@@ -47,8 +47,13 @@ a place_build scene for the walkers (sim body) and pushed objects, and its `on` 
   measures at most PAIRS point and face pairs at once (`nearest_to_surface`, `surface_gaps`; never trimesh's
   closest_point over a whole set), rays CAST_AT_ONCE a batch against the faces its box meets, ray structures over
   COLLECTED faces freed at once, first-hit looks through `Place.nearest`; the measures' caches let go and the freed
-  heap handed back (`forget`, `trimmed`) through the people and wholly before the settle, so `in_use` reads what is held. The check prints one progress line a stage
-  to stderr (`told`). A new phase that grows with the scene gets its estimate there; never loosen a measure to fit.
+  heap handed back (`forget`, `trimmed`) through the people and wholly before the settle, so `in_use` reads what is held.
+  A crowd's copy holds only its prototype and its move (`people.Copy`): its skin is moved when read and its shape
+  judged once a prototype, never 1,752 skins and caches held (2099's square, 10 GB). A query of many ray batches casts
+  them all at each part's one structure (`Place.casters`), and one object's queries at its one kept Caster
+  (`caster_of`, within CACHE_ROOM); a face kilometres wide is cut to the walkers' grid before its points are drawn
+  (reach.clipped). The check prints one progress line a stage to stderr (`told`). A new phase that grows with the
+  scene gets its estimate there; never loosen a measure to fit.
 - **A batch keeps its solids** (`Kept`, 2099's street 2026-11-30: a `place` step spent 7-11 s making every object's
   solid again): while place_build.HELD holds the stage, each Place takes every object's role and mesh from the one
   Kept, which lets an object go on USD's ObjectsChanged notice for anything under it (added, moved, re-laid, removed,

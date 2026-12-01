@@ -61,6 +61,9 @@ MAX_SLOPE = 45.0
 SPAN_GAP = 0.1
 TOUCH = 0.01
 EDGE_STEP = CELL / 4
+WIDE_FACE = 2_000.0  # square metres (about a CHUNK of points): a face wider, reaching CLIP_MARGIN past a grid, is cut
+# to it (`clipped`)
+CLIP_MARGIN = 1.0  # metres past a grid's rectangle a wide face is cut at: past its reach (a cell and twice TOUCH)
 CHUNK = 2_000_000  # points of a surface sampled at a time (each about 150 bytes while a chunk is read)
 MERGE = 20_000_000  # floor heights made distinct at a time (16 bytes each while sorted)
 SCENES = REPO / "data/scene"
@@ -168,16 +171,46 @@ class Grid:
 
 def over_grid(mesh, bounds):
     """The part of a mesh whose faces reach over the grid's rectangle (None when none does; read off its box first,
-    so a mesh far from a small grid costs nothing: a door's swing is judged on a grid round it, ready.door_window)."""
+    so a mesh far from a small grid costs nothing: a door's swing is judged on a grid round it, ready.door_window),
+    each face of more than WIDE_FACE reaching CLIP_MARGIN past it cut to the rectangle so grown (`clipped`)."""
     low, high = mesh.bounds
     if high[0] < bounds[0] or low[0] > bounds[2] or high[2] < bounds[1] or low[2] > bounds[3]:
         return None
     corners = mesh.vertices[mesh.faces]
     over = ((corners[:, :, 0].max(axis=1) >= bounds[0]) & (corners[:, :, 0].min(axis=1) <= bounds[2])
             & (corners[:, :, 2].max(axis=1) >= bounds[1]) & (corners[:, :, 2].min(axis=1) <= bounds[3]))
-    if over.all():
+    if not over.any():
+        return None
+    return clipped(mesh if over.all() else mesh.submesh([np.flatnonzero(over)], append=True), bounds)
+
+
+def clipped(mesh, bounds):
+    """`mesh` with each face of more than WIDE_FACE square metres reaching more than CLIP_MARGIN past the rectangle
+    (x low, z low, x high, z high) cut to the rectangle grown by CLIP_MARGIN (its pieces after the mesh's other faces,
+    in their order); the mesh itself when it has none. Every point read of a face is drawn over its whole area and those
+    past the grid's reach let go, so a face kilometres wide was drawn whole at every read for the few hundred square
+    metres over the grid (2099's square, 2026-12-01: its harbour's 84 faces, 8.1 square kilometres, 8.3 billion points
+    a read, ten minutes each of the walkers' floors). Cut, the points over the grid are drawn as densely, from that
+    much of the face alone; its new edges lie past the grid's reach, so none of their points is read."""
+    wide = WIDE_FACE * 2.0  # twice a face's area, as trimesh.triangles.cross's length gives it
+    corners = mesh.vertices.view(np.ndarray)[mesh.faces]
+    past = ((corners[:, :, 0].min(axis=1) < bounds[0] - CLIP_MARGIN) | (corners[:, :, 0].max(axis=1) > bounds[2]
+            + CLIP_MARGIN) | (corners[:, :, 2].min(axis=1) < bounds[1] - CLIP_MARGIN)
+            | (corners[:, :, 2].max(axis=1) > bounds[3] + CLIP_MARGIN))
+    cut = past & (np.linalg.norm(trimesh.triangles.cross(corners), axis=1) > wide)
+    if not cut.any():
         return mesh
-    return mesh.submesh([np.flatnonzero(over)], append=True) if over.any() else None
+    vertices, faces = np.asarray(mesh.vertices), np.asarray(mesh.faces)[cut]
+    for normal, edge in (((1.0, 0.0, 0.0), (bounds[0] - CLIP_MARGIN, 0.0, 0.0)),
+                         ((-1.0, 0.0, 0.0), (bounds[2] + CLIP_MARGIN, 0.0, 0.0)),
+                         ((0.0, 0.0, 1.0), (0.0, 0.0, bounds[1] - CLIP_MARGIN)),
+                         ((0.0, 0.0, -1.0), (0.0, 0.0, bounds[3] + CLIP_MARGIN))):
+        if not len(faces):
+            break
+        vertices, faces = trimesh.intersections.slice_faces_plane(vertices, faces, np.array(normal), np.array(edge))[:2]
+    kept = mesh.submesh([np.flatnonzero(~cut)], append=True) if (~cut).any() else None
+    pieces = trimesh.Trimesh(vertices, faces, process=False)
+    return pieces if kept is None else trimesh.util.concatenate([kept, pieces])
 
 
 def cropped(laid, bounds):

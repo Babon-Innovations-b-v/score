@@ -837,8 +837,9 @@ def suite(folder, neighbours=None, plans=None):
     # among the flat, square and street, 2026-11-30: 97 million faces, made twice and held into the area's check)
     physics, engine = physics_failures(folder, neighbours, laid)
     found += physics + settle_failures(engine)
-    laid.forget()
+    laid.forget(whole=True)  # each step's caches let go before the next (2099's square, 2026-12-01: its player's
     found += [item for item in doubled_doors(laid) + footprint_faults(laid) if item["object"] not in lent]
+    laid.forget(whole=True)  # floor refused at 17.7 GB of 18, 2.2 GB grown past the settle)
     if plan is not None:
         found += floor_failures(laid, plan, ready.unseated_joins(record.get("joins"), neighbours), lent, record)
     del laid, stage

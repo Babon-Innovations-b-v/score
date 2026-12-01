@@ -195,6 +195,12 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   CAST_AT_ONCE unread -> they reach `cast` past 7 at once
 - ready.cast: FACES_AT_ONCE unread (every face in one ray structure) -> the walled look's 13 faces are built into one
   structure past the 5 at once (the pad's 19.8 million made faces built one past 20 GB)
+- ready.Place.casters: a Caster made for each batch (a part's structure built again a batch) -> the closed room's
+  met casts each of its 8 batches at a structure of its own (the square's looks, 2026-12-01: two hours)
+- ready.Place.caster_of: unread (hits casting one object a part at a time) -> its three inside_every_way queries
+  build three structures of it, not one (the square's objects, 15 minutes building them)
+- ready.body_pieces: not kept in the mesh's cache -> the wall is split again each time it is read (the square's
+  objects split twice, a fifth of its check)
 - ready.cast_in_parts: the nearest per ray not kept -> the walled look's first hits keep the far wall's too
 - ready.cast: its `gc.collect()` left out -> the ball's cast leaves its Trimesh (and its ray structure) alive until
   the collector runs (the square's looks held every batch's, past 12 GB); its exact re-cast's left out -> the look past the face
@@ -211,6 +217,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   the floor reads scenery and the grid stops at the floor
 - reach.surface_chunks: `lengths.bit_generator.advance(count)` left out -> the chunked points are not sample_surface's
 - reach.surface_chunks: `chunk` taken as 10 ** 12 (the whole surface at once) -> the floor holds 419 MB
+- reach.clipped: a wide face left whole -> the plate's faces are read over all 6,400 m² for the grid's 16 (2099's
+  square: its harbour's 8.3 billion points a floor read, ten minutes each)
 - ready.Place.forget: its caches never let go -> the place's caches past CACHE_ROOM are kept (2099's street held
   17.6 GB by its walkers' floor, its solids 4.7 GB); its CACHE_ROOM unread -> caches within it are let go
 - ready.Place.parts_in: FACES_AT_ONCE unread (a query's faces all in one part) -> the rock's rays down cast against
@@ -1001,18 +1009,20 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     origins = np.tile([0.3, 1.2, 0.4], (50, 1)) + np.linspace(0.0, 1.0, 50)[:, None] * [0.5, 0.0, 0.5]
     ways = np.array([[np.cos(turn), 0.3, np.sin(turn)] for turn in np.linspace(0.0, 6.0, 50)])
     whole_hits, whole_met = closed.hits(origins, ways), ready.met(closed, origins, ways, 40.0)
-    widest, casting = [], ready.cast
+    widest, casting, built = [], ready.Caster.cast, []
     monkeypatch.setattr(ready, "CAST_AT_ONCE", 7)
-    monkeypatch.setattr(ready, "cast", lambda triangles, origins, *rest, **given: (
-        widest.append(len(origins)), casting(triangles, origins, *rest, **given))[1])
+    monkeypatch.setattr(ready.Caster, "cast", lambda caster, origins, *rest, **given: (
+        widest.append(len(origins)), built.append(caster), casting(caster, origins, *rest, **given))[2])
     batched_hits, batched_met = closed.hits(origins, ways), ready.met(closed, origins, ways, 40.0)
     monkeypatch.undo()
-    assert max(widest) <= 7 and np.array_equal(batched_met, whole_met) and whole_met.all(), (widest, batched_met)
+    assert max(widest) <= 7 and np.array_equal(batched_met, whole_met) and whole_met.all() \
+        and len({id(caster) for caster in built}) < len(built), (widest, batched_met)  # met's batches: one
+    # structure a part
     first_hits = []  # the first-hit looks (rooms, walled, own_spots) hold one hit a ray, a batch at a time
     monkeypatch.setattr(ready, "CAST_AT_ONCE", 7)
-    monkeypatch.setattr(ready, "cast", lambda triangles, origins, *rest, **given: (lambda found: (
+    monkeypatch.setattr(ready.Caster, "cast", lambda caster, origins, *rest, **given: (lambda found: (
         first_hits.append((len(origins), len(found[1]), len(np.unique(found[1])))), found)[1])(
-        casting(triangles, origins, *rest, **given)))
+        casting(caster, origins, *rest, **given)))
     owners, along = closed.nearest(origins, ways, length=40.0)
     walled, _ = ready.walled(closed, origins), ready.rooms(closed, origins)
     monkeypatch.undo()
@@ -1022,6 +1032,20 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
         and np.allclose(along, nearest) and (owners >= 0).all() and walled.all(), (first_hits, along, nearest, walled)
     assert all(np.allclose(np.sort(one, axis=0), np.sort(two, axis=0)) for one, two in zip(whole_hits, batched_hits)), \
         (whole_hits[1], batched_hits[1])
+    made, making = [], ready.Caster.__init__  # one object's queries cast at its one kept structure, answering the same
+    monkeypatch.setattr(ready.Caster, "__init__", lambda caster, triangles: (made.append(len(triangles)),
+                                                                             making(caster, triangles))[1])
+    wall = max(closed.names, key=lambda name: len(closed.meshes[name].faces))
+    inside = [ready.inside_every_way(closed, origins, wall) for _ in range(3)]
+    kept_hits = closed.hits(origins, ways, among=[wall])
+    monkeypatch.undo()
+    monkeypatch.setattr(closed, "caster_of", lambda number: None)  # cast a part at a time, its faces in the box
+    parted_hits = closed.hits(origins, ways, among=[wall], length=1e9)
+    monkeypatch.undo()
+    pieces = ready.body_pieces(closed.meshes[wall])  # its pieces split once, kept with its mesh's caches
+    assert ready.body_pieces(closed.meshes[wall]) is pieces and len(ready.bodies(closed.meshes[wall])) == len(pieces)
+    assert len(made) == 1 and all(np.array_equal(one, inside[0]) for one in inside) \
+        and np.array_equal(np.sort(kept_hits[3]), np.sort(parted_hits[3])), (made, len(kept_hits[3]))
     ball = trimesh.creation.icosphere(subdivisions=4)  # 5,120 faces: a large cast's ray structure freed at once
     monkeypatch.setattr(ready, "COLLECTED", 5_000)
     gc.collect()
@@ -1323,6 +1347,11 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     tracemalloc.stop()
     assert held < 64 * 2 ** 20 and len(spans[0]) == grid.shape[0] * grid.shape[1] and clear.all(), \
         (held, len(spans[0]), grid.shape)
+    monkeypatch.setattr(reach, "WIDE_FACE", 1_000.0)  # the plate's two 3,200 m² faces cut to the grid, read the same
+    cut = reach.over_grid(plate, (-2.0, -2.0, 2.0, 2.0))
+    cut_spans = reach.spans(*reach.floor_points(grid, [cut], lambda middles: np.full(len(middles), np.nan)))
+    assert cut.area <= (4.0 + 2 * reach.CLIP_MARGIN) ** 2 + 1e-6 and all(map(np.array_equal, cut_spans, spans)) \
+        and reach.clear_overhead(grid, [cut], *cut_spans).all(), (cut.area, len(cut_spans[0]))
     role, (_, _, east, north) = skyline(tmp_path / "skyline")  # a tower 1 km off never stretches the grid
     assert role == "scenery" and 15.0 <= east < 20.0 and north < 20.0, (role, east, north)  # the near frame does
     far = ready.Place(*place_build.opened(folder))  # a post 300 m off stretches the walkers' grid past the budget

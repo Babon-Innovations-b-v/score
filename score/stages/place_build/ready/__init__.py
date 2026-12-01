@@ -171,6 +171,7 @@ CACHE_ROOM = 2 * 2 ** 30  # bytes the measures' caches (each mesh's trimesh cach
 # faces, held 17.6 GB of them by its walkers' floor, though its solids were 4.7 GB (2026-11-28)
 KEPT_ROOM = 2 * 2 ** 30  # bytes of meshes a batch keeps from step to step (Kept), the least lately read let go past
 # it: 2099's street, 355 models of about 20 MB each kept, held past 20 GB (2026-11-30)
+CASTER_BYTES = 700  # bytes a kept Caster holds a face: 396 measured with embree's structure, 686 with the exact one's
 FACES_AT_ONCE = 2_000_000  # faces one ray structure is built over at most, a larger cast taken a part at a time
 # (2099 pad, 2026-11-28: its made poles and legs, ~500k faces each, 19.8 million in all, met by one far look, built
 # one structure past 20 GB)
@@ -514,43 +515,72 @@ def cast_in_parts(triangles, origins, directions, multiple_hits):
 
 
 def cast(triangles, origins, directions, multiple_hits=True):
-    """Where rays meet triangles (n, 3, 3): (where, which ray, which triangle). Embree (trimesh's mesh.ray) casts them,
-    and every ray it gave up on is cast again by trimesh's exact ray_triangle, RAYS at a time: trimesh drops a ray whose
-    hit face lies along it (its plane and the ray meet nowhere), and every later hit with it, so a look grazing a bevel
-    read open (#128, 2026-11-20: engineroom's look from (-1.988, 0.76, -1.388) towards (0.707, 0, 0.707) first meets
-    core_frame's 45-degree face edge on and kept none of the 13 faces it crosses). A ray was given up on when embree
-    still meets a face past the last hit kept of it (from its origin when none was kept)."""
-    origins, directions = np.asarray(origins, float), np.asarray(directions, float)
+    """Where rays meet triangles (n, 3, 3): (where, which ray, which triangle), cast by a Caster made for them and let
+    go after (FACES_AT_ONCE at a time past that many)."""
     if len(triangles) > FACES_AT_ONCE:
         return cast_in_parts(triangles, origins, directions, multiple_hits)
-    local = trimesh.Trimesh(triangles.reshape(-1, 3), np.arange(3 * len(triangles)).reshape(-1, 3), process=False)
-    where, rays, faces = local.ray.intersects_location(origins, directions, multiple_hits=multiple_hits)
-    ways = trimesh.util.unitize(directions)
-    farthest = np.full(len(origins), -np.inf)
-    np.maximum.at(farthest, rays, np.einsum("ij,ij->i", where - origins[rays], ways[rays]))
-    kept = np.isfinite(farthest)
-    past = origins + ways * np.where(kept, farthest + PAST, 0.0)[:, None]
-    doubtful = local.ray.intersects_first(past, ways) >= 0
-    doubtful = np.flatnonzero(doubtful & ~kept if not multiple_hits else doubtful)
-    if len(triangles) >= COLLECTED:
-        del local
-        gc.collect()  # a Trimesh holds itself round (its cache, its ray caster), so only the collector frees its ray
-        # structure: the square's looks kept every batch's, past 12 GB (2099 #161, 2026-11-22)
-    if not len(doubtful):
-        return where, rays, faces
-    exact = trimesh.ray.ray_triangle.RayMeshIntersector(trimesh.Trimesh(
-        triangles.reshape(-1, 3), np.arange(3 * len(triangles)).reshape(-1, 3), process=False))
-    unsure = np.isin(rays, doubtful)
-    found = [(where[~unsure], rays[~unsure], faces[~unsure])]
-    for start in range(0, len(doubtful), RAYS):
-        batch = doubtful[start:start + RAYS]
-        at, which, face = exact.intersects_location(origins[batch], directions[batch], multiple_hits=multiple_hits)
-        found.append((at.reshape(-1, 3), batch[which], face))
-    if len(triangles) >= COLLECTED:
-        del exact
-        gc.collect()  # its Trimesh and the face tree it searched (about 200 bytes a face, measured at a million)
-        # are freed only by the collector, like embree's ray structure
-    return tuple(np.concatenate(parts) for parts in zip(*found))
+    caster = Caster(triangles)
+    try:
+        return caster.cast(origins, directions, multiple_hits)
+    finally:
+        caster.close()
+
+
+class Caster:
+    """Rays cast at one set of triangles (n, 3, 3, at most FACES_AT_ONCE), its ray structures (embree's, and trimesh's
+    exact one when a ray is doubtful) made once and kept for every batch cast at it until `close`: a query of many
+    batches builds each part's structures once, never once a batch (2099's square, 2026-12-01: its looks built every
+    part of its 132 million faces again for each batch of rays, two hours).
+
+    Embree (trimesh's mesh.ray) casts the rays, and every ray it gave up on is cast again by trimesh's exact
+    ray_triangle, RAYS at a time: trimesh drops a ray whose hit face lies along it (its plane and the ray meet
+    nowhere), and every later hit with it, so a look grazing a bevel read open (#128, 2026-11-20: engineroom's look
+    from (-1.988, 0.76, -1.388) towards (0.707, 0, 0.707) first meets core_frame's 45-degree face edge on and kept none
+    of the 13 faces it crosses). A ray was given up on when embree still meets a face past the last hit kept of it
+    (from its origin when none was kept)."""
+
+    def __init__(self, triangles):
+        self.triangles = triangles
+        self.local = trimesh.Trimesh(triangles.reshape(-1, 3), np.arange(3 * len(triangles)).reshape(-1, 3),
+                                     process=False)
+        self.exact = None  # made when a ray is first doubtful
+        self.held = contextlib.ExitStack()  # its mesh never changes: its caches (and its ray caster's) are held
+        self.held.enter_context(self.local._cache)  # unchecked, never its arrays hashed again at each read (a
+        self.held.enter_context(self.local.ray._cache)  # fifth of the stairwell's looks, 2026-12-01)
+
+    def cast(self, origins, directions, multiple_hits=True):
+        """Where the rays meet the triangles: (where, which ray, which triangle)."""
+        origins, directions = np.asarray(origins, float), np.asarray(directions, float)
+        where, rays, faces = self.local.ray.intersects_location(origins, directions, multiple_hits=multiple_hits)
+        ways = trimesh.util.unitize(directions)
+        farthest = np.full(len(origins), -np.inf)
+        np.maximum.at(farthest, rays, np.einsum("ij,ij->i", where - origins[rays], ways[rays]))
+        kept = np.isfinite(farthest)
+        past = origins + ways * np.where(kept, farthest + PAST, 0.0)[:, None]
+        doubtful = self.local.ray.intersects_first(past, ways) >= 0
+        doubtful = np.flatnonzero(doubtful & ~kept if not multiple_hits else doubtful)
+        if not len(doubtful):
+            return where, rays, faces
+        if self.exact is None:
+            self.exact = trimesh.ray.ray_triangle.RayMeshIntersector(trimesh.Trimesh(
+                self.triangles.reshape(-1, 3), np.arange(3 * len(self.triangles)).reshape(-1, 3), process=False))
+        unsure = np.isin(rays, doubtful)
+        found = [(where[~unsure], rays[~unsure], faces[~unsure])]
+        for start in range(0, len(doubtful), RAYS):
+            batch = doubtful[start:start + RAYS]
+            at, which, face = self.exact.intersects_location(origins[batch], directions[batch],
+                                                             multiple_hits=multiple_hits)
+            found.append((at.reshape(-1, 3), batch[which], face))
+        return tuple(np.concatenate(parts) for parts in zip(*found))
+
+    def close(self):
+        """Its ray structures let go: a Trimesh holds itself round (its cache, its ray caster), so only the collector
+        frees embree's structure and the exact one's face tree (about 200 bytes a face, measured at a million); the
+        square's looks kept every batch's, past 12 GB (2099 #161, 2026-11-22)."""
+        large = len(self.triangles) >= COLLECTED
+        self.local = self.exact = self.triangles = self.held = None
+        if large:
+            gc.collect()
 
 
 def backdrop_of(stage):
@@ -763,6 +793,7 @@ class Place:
         self.boxes = np.array([bounds[name] for name in self.names])
         self.backdrop = backdrop_of(stage)
         self.face_boxes, self.boxes_held = {}, 0
+        self.whole, self.whole_held = {}, 0  # {object's number: its whole mesh's Caster} (caster_of)
         self.held = in_use() if self.kept is None else self.kept.base + self.kept.bytes  # what the solids hold:
         # the measures' caches past it are let go at CACHE_ROOM (kept ones' caches too, grown over earlier steps)
 
@@ -775,12 +806,37 @@ class Place:
         for mesh in self.meshes.values() if self.kept is None else self.meshes.held():
             if mesh is not None:
                 mesh._cache.clear()
+        for body in self.people.values():  # a person's own skin (a crowd's copies hold none: people.Copy)
+            if body is not None and not isinstance(body, people.Copy):
+                body.mesh._cache.clear()
         self.face_boxes, self.boxes_held = {}, 0
+        self.let_casters_go()
         gc.collect()
         trimmed()
         self.held = min(self.held, in_use()) if self.kept is None else in_use()  # kept: every cache just let go
         if self.kept is not None:
             self.kept.base = self.held - self.kept.bytes
+
+    def caster_of(self, number):
+        """One object's whole mesh's Caster (at most FACES_AT_ONCE faces), kept while all kept hold CASTER_BYTES a face
+        within CACHE_ROOM (the others let go first when it would not), so the many queries of one object an object's
+        measures ask (inside_every_way's rays at each object it meets) build its ray structures once: built per query,
+        2099's square's check spent its objects' 15 minutes building them (2026-12-01). None for a larger object."""
+        if number not in self.whole:
+            mesh = self.meshes[self.names[number]]
+            size = CASTER_BYTES * len(mesh.faces)
+            if len(mesh.faces) > FACES_AT_ONCE or size > CACHE_ROOM:
+                return None
+            if self.whole_held + size > CACHE_ROOM:
+                self.let_casters_go()
+            self.whole[number] = Caster(np.asarray(mesh.vertices)[np.asarray(mesh.faces)])
+            self.whole_held += size
+        return self.whole[number]
+
+    def let_casters_go(self):
+        for caster in self.whole.values():
+            caster.close()
+        self.whole, self.whole_held = {}, 0
 
     def face_box_parts(self, number):
         """One object's face boxes FACES_AT_ONCE faces at a time: (its first face, lows, highs). Its triangles are
@@ -859,6 +915,12 @@ class Place:
                                          zip(parts, range(0, len(origins), CAST_AT_ONCE))]) for index in range(4))
         numbers = None if among is None else [self.number[name] for name in among]
         found = [empty]
+        caster = self.caster_of(numbers[0]) if numbers is not None and len(numbers) == 1 else None
+        if caster is not None:  # one object: its whole mesh's kept structure (a face past the rays' box lies past
+            where, rays, _ = caster.cast(origins, directions, multiple_hits=True)  # `length` along every ray)
+            along = np.linalg.norm(where - origins[rays], axis=1)
+            kept = along <= length
+            return where[kept], rays[kept], np.full(int(kept.sum()), numbers[0]), along[kept]
         for triangles, owners in self.parts_in(*ray_box(origins, directions, length), among=numbers):
             where, rays, faces = cast(triangles, origins, directions, multiple_hits=True)
             along = np.linalg.norm(where - origins[rays], axis=1)
@@ -875,14 +937,28 @@ class Place:
         origins, directions = np.asarray(origins, float), np.asarray(directions, float)
         owner, along = np.full(len(origins), -1), np.full(len(origins), np.inf)
         numbers = None if among is None else [self.number[name] for name in among]
-        for start in range(0, len(origins), CAST_AT_ONCE):
-            batch, ways = origins[start:start + CAST_AT_ONCE], directions[start:start + CAST_AT_ONCE]
-            for triangles, owners in self.parts_in(*ray_box(batch, ways, length), among=numbers):
-                where, rays, faces = cast(triangles, batch, ways, multiple_hits=False)
+        for caster, owners in self.casters(origins, directions, length, numbers):
+            for start in range(0, len(origins), CAST_AT_ONCE):
+                batch, ways = origins[start:start + CAST_AT_ONCE], directions[start:start + CAST_AT_ONCE]
+                where, rays, faces = caster.cast(batch, ways, multiple_hits=False)
                 far, rays = np.linalg.norm(where - batch[rays], axis=1), rays + start
                 nearer = (far <= length) & (far < along[rays])
                 along[rays[nearer]], owner[rays[nearer]] = far[nearer], owners[faces[nearer]]
         return owner, along
+
+    def casters(self, origins, directions, length, numbers=None):
+        """A Caster over each part (parts_in) of the faces of the objects `numbers` (every object when None) in the
+        box of all the rays (ray_box), with each face's owner's number, let go when the next is made: every batch of
+        the rays is cast at a part's one structure. A face outside a batch's own box lies past `length` along each of
+        its rays, so only a first hit within `length` is read from it."""
+        if not len(origins):
+            return
+        for triangles, owners in self.parts_in(*ray_box(origins, directions, length), among=numbers):
+            caster = Caster(triangles)
+            try:
+                yield caster, owners
+            finally:
+                caster.close()
 
     def with_role(self, *roles):
         return [name for name in self.names if self.roles[name] in roles]
@@ -1015,32 +1091,59 @@ def judged_others(laid, name):
 def bodies(mesh):
     """An object's pieces (its connected parts holding at least PIECE of its surface; the whole when none does), so a
     wall with a doorway is three blocks, each with a middle inside itself, never one middle in its doorway."""
-    pieces = mesh.split(only_watertight=False) if len(mesh.faces) <= MAX_SPLIT else [mesh]
-    kept = [piece for piece in pieces if piece.area >= PIECE * mesh.area]
-    return kept or [mesh]
+    return [piece for piece, _ in body_pieces(mesh)]
+
+
+def body_pieces(mesh):
+    """bodies' pieces, each with its corners' indices in `mesh` (None for the whole mesh): [(piece, indices)], kept in
+    the mesh's own cache (let go with it, Place.forget): an object's crossing and its middles read them both, and
+    split twice they were a fifth of 2099's square's check (2026-12-01)."""
+    if "score_pieces" not in mesh._cache:
+        mesh._cache["score_pieces"] = split_pieces(mesh)
+    return mesh._cache["score_pieces"]
+
+
+def split_pieces(mesh):
+    """body_pieces worked out."""
+    if len(mesh.faces) <= MAX_SPLIT:
+        groups = trimesh.graph.connected_components(edges=mesh.face_adjacency, nodes=np.arange(len(mesh.faces)),
+                                                    min_len=1)
+        pieces = [(piece, np.unique(np.asarray(mesh.faces)[group]))
+                  for piece, group in zip(mesh.submesh(groups, only_watertight=False, repair=True), groups)]  # as
+        # mesh.split makes them (trimesh.graph.split: its holes filled from its own corners)
+    else:
+        pieces = [(mesh, None)]
+    kept = [(piece, corners) for piece, corners in pieces if piece.area >= PIECE * mesh.area]
+    return kept or [(mesh, None)]  # the whole: its middle is its referenced corners' box's (Trimesh.bounds)
 
 
 def body_samples(mesh):
     """Points of an object's surface and, for each, the middle of the piece it lies on: (points, middles)."""
-    points, middles = [], []
-    pieces = bodies(mesh)
+    return pieces_sampled(bodies(mesh))[:2]
+
+
+def pieces_sampled(pieces):
+    """Points of the pieces' surfaces (bodies'), each one's piece's middle and its piece's number: (points, middles,
+    numbers)."""
+    points, middles, numbers = [], [], []
     total = sum(piece.area for piece in pieces)
-    for piece in pieces:
+    for number, piece in enumerate(pieces):
         found = surface_samples(piece, max(20, int(SAMPLES * piece.area / total)))
         points.append(found)
         middles.append(np.tile(piece.bounds.mean(axis=0), (len(found), 1)))
-    return np.vstack(points), np.vstack(middles)
+        numbers.append(np.full(len(found), number))
+    return np.vstack(points), np.vstack(middles), np.concatenate(numbers)
 
 
-def crossing_depths(laid, name, others, mesh=None):
+def crossing_depths(laid, name, others, mesh=None, samples=None):
     """How deep this object's surface (or `mesh`, a person's skin) lies inside each other object it lies in at all:
     {other: the furthest such point's distance to the other's surface}. A point is a candidate where a ray from the
     middle of its piece to it crosses the other an odd number of times (an even one when that middle lies inside the
     other: a plate's middle in the key seated in its cut-out, 2099 #246; never in a HOLLOW one, whose open walls read
     a middle inside by noise: 2099's stairwell core read its cable brackets 9.4 cm inside it), and counted inside
     where rays from it every way of INSIDE_WAYS cross the other an odd number of times too (a ray along an edge counts
-    a face twice or not at all)."""
-    points, middles = body_samples(laid.meshes[name] if mesh is None else mesh)
+    a face twice or not at all). `samples`: body_samples' (points, middles) when worked out already (a person's)."""
+    points, middles = body_samples(laid.meshes[name] if mesh is None else mesh) if samples is None else samples
     lengths = np.linalg.norm(points - middles, axis=1)
     keep = lengths > 1e-6
     points, middles, lengths = points[keep], middles[keep], lengths[keep]
@@ -1251,8 +1354,7 @@ def person_faults(laid, name):
     if name in laid.walking or (name in laid.prims and walks(laid.prims[name])):  # a walker always has a foot in the air: its planted (lower) foot is held to CONTACT
         planted = min(feet, key=lambda side: abs(feet[side][0]) if np.isfinite(feet[side][0]) else np.inf)
         feet = {planted: feet[planted]}
-    seat_joints = body.seat_joints()
-    seat = contact_of(laid, np.asarray(body.mesh.vertices)[[path in seat_joints for path in body.joint_of]])
+    seat = contact_of(laid, body.points_on(body.seat_joints()))
     standing = all(abs(gap) <= CONTACT for gap, _ in feet.values())
     faults = []
     if not standing and not abs(seat[0]) <= CONTACT:
@@ -1265,15 +1367,16 @@ def person_faults(laid, name):
                 faults.append({"fault": kind, "foot": side, "gap": round(gap, 3), "support": support,
                                "why": f"its {side} foot stands {abs(gap) * 100:.1f} cm "
                                       f"{'over' if gap > 0 else 'into'} {support} (at most {CONTACT * 100:.0f})"})
+    mesh = body.mesh  # a crowd's copy's made once here, let go with its caches when its measures are done
     others = [other for other in laid.names if laid.roles[other] != "ground"
-              and np.all(laid.boxes[laid.number[other]][0] <= body.mesh.bounds[1])
-              and np.all(laid.boxes[laid.number[other]][1] >= body.mesh.bounds[0])]
+              and np.all(laid.boxes[laid.number[other]][0] <= mesh.bounds[1])
+              and np.all(laid.boxes[laid.number[other]][1] >= mesh.bounds[0])]
     if others:
         faults += [{"fault": "penetration", "other": other, "depth": round(depth, 3),
                     "why": f"its skin lies {depth * 100:.1f} cm inside {other}"}
-                   for other, depth in sorted(crossing_depths(laid, name, others, body.mesh).items())
+                   for other, depth in sorted(crossing_depths(laid, name, others, mesh, body.samples()).items())
                    if depth > TOLERANCE]
-    return faults + people.shape_faults(body)
+    return faults + people.shape_faults_of(body)
 
 
 # --- walkways -----------------------------------------------------------------------------------------------------
@@ -1579,15 +1682,12 @@ def met(laid, origins, directions, length):
     """Whether each ray meets any solid of the place (a door as laid, shut in its opening; glass; a window) within
     `length`."""
     origins, directions = np.asarray(origins, float), np.asarray(directions, float)
-    if len(origins) > CAST_AT_ONCE:
-        return np.concatenate([met(laid, origins[start:start + CAST_AT_ONCE], directions[start:start + CAST_AT_ONCE],
-                                   length) for start in range(0, len(origins), CAST_AT_ONCE)])
     reached = np.zeros(len(origins), bool)
-    if not len(origins):
-        return reached
-    for triangles, _ in laid.parts_in(*ray_box(origins, directions, length)):  # a part's nearest hit within
-        where, rays, _ = cast(triangles, origins, directions, multiple_hits=False)  # `length`: met by that part
-        reached[rays[np.linalg.norm(where - origins[rays], axis=1) <= length]] = True
+    for caster, _ in laid.casters(origins, directions, length):  # a part's nearest hit within `length`: met by it
+        for start in range(0, len(origins), CAST_AT_ONCE):
+            batch, ways = origins[start:start + CAST_AT_ONCE], directions[start:start + CAST_AT_ONCE]
+            where, rays, _ = caster.cast(batch, ways, multiple_hits=False)
+            reached[rays[np.linalg.norm(where - batch[rays], axis=1) <= length] + start] = True
     return reached
 
 
