@@ -113,6 +113,16 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   205 of his moustache roots were on the nose's underside, the nostrils' dark paint labelled beard). groom.npz keeps
   the nose (`beard_nose`) and `blender_body.beard_rooted` keeps the strands off it again once moved onto the skin
   (moved up to 2 cm, a root under the nose landed in a nostril).
+- **No beard on the ears, no beard root piled on a lobe or a nostril's rim** (#223 beard, 2026-12-01: that fix changed
+  almost nothing at full size; stubble still piled on both nostril rims, a dark whisker clump at each earlobe, black
+  blotches in the ears). Two causes, read off the saved groom.npz and body: the beard's room reached 1 cm behind the
+  head's middle, so the ears' dark crease and lobes, joined to the beard at the jaw's corner, were beard (1672 roots);
+  now it ends EARS_FRONT_M (2 cm) in front of it (`beard.beard_room`; `hair.is_ear` finds only the ears' tops here).
+  And `blender_body.beard_rooted` moved each root to the body skin's closest place, the roots standing 7 mm (most 21)
+  off it, so a root by the jaw's corner or under the nose took the ear or the nostril's rim standing beside it: the
+  roots piled there in lines. Each root's way out of its skin goes to groom.npz (`beard_normals`; an older groom is
+  refused: make the hair step again) and the root is cast along it onto the skin (`over_cloth.rooted_along`: in
+  first, out where it is buried), dropped where it meets nothing within ROOT_REACH_M or skin edge-on (ROOT_FACING).
 - **A hair-white bit is hair.** A fringe's white bits the clothes' colours claim (a cream scarf) are still strays
   above any collar (`labels.over_clothes`), and only paint darker than the skin is brows; the forehead never roots
   under hair.py's table less 2 cm under a fringe (`strands.FOREHEAD`): a painted fringe lies on skin (round 3, 2026-11-27: a white
@@ -341,7 +351,7 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   places, the scalp wearing the step's scalp colour (skin darkened toward the hair at full roots) in the hair's finish
   (no oil, no light under the skin: in the skin's, a white bob's crown showed red lines). A man's beard faces stay the
   head's (laid on the step's smoothed beard, the paint read there drew pale radial streaks): `blender_body.beard_rooted`
-  moves each beard strand whole so its root lies on the skin (half buried they drew as black blots). The strands are
+  moves each beard strand whole so its root lies on the skin along its way (half buried they drew as black blots). The strands are
   `blender_sheet.strand_pieces` riding the Head (score_lib's `hair_strands_ash_brown` fitted by `fibre.py`), and at
   every drawn frame the head hair is laid on and over the worn garments and the skin under its roots
   (`blender_body.hair_over`, `over_cloth`, the design's fallback): the strands do not swing yet (no strand solver in

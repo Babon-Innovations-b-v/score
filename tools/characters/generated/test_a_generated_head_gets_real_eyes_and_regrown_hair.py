@@ -361,6 +361,14 @@ it ends before it (`beard.off_nose`, `over_cloth.ended_before`). Breaks (each ap
 root); `nose_base`'s column not kept in front of the head's middle (the back of the head read as the nose's front: the
 base 2 mm under the tip); `ended_before` keeping every strand.
 
+No beard on the ears and no beard root piled on an earlobe or a nostril's rim (#223 beard, 2026-12-01: the hoodie man's
+stubble on both nostril rims, a dark whisker clump at each earlobe, black blotches in his ears). The beard's room ends
+EARS_FRONT_M in front of the head's middle (`beard.beard_room`), and a strand is moved onto the body's skin along its
+root's own way out of the skin (`over_cloth.rooted_along`), dropped where it meets no skin or skin edge-on. Breaks
+(each applied once, seen red, reverted, 2026-12-01): EARS_FRONT_M -0.01 (the old reach, 1 cm behind the middle: the
+earlobe kept); the skin's closest place in place of the cast (the root laid on the flap); no cast out along the way (the
+buried root dropped); ROOT_FACING 0 (the edge-on root kept).
+
 The photo's light is fitted to the model's normal smoothed as the photo is (`skin.shading`; the older woman's face
 washed out with deep wrinkles, 2026-11-28: the 0.5 mm grid's own creases were divided into the face texture as light
 and dark lines beside each fold). Break (applied once, seen red, reverted, 2026-11-28): the normal read per pixel
@@ -2011,7 +2019,7 @@ def beard_trimmed():
     square = np.array([[-0.02, -0.06, 0.05], [0.06, -0.06, 0.05], [0.06, -0.02, 0.05], [-0.02, -0.02, 0.05],
                        [1.0, 1.0, 1.0]])
     frame = {"centre": np.zeros(3), "nose": np.array([0.0, 0.0, 0.1]), "middle_x": 0.0}
-    counts, path, radius, grey = beard.beard_strands(
+    counts, path, radius, grey, _ = beard.beard_strands(
         square, np.array([[0, 1, 2], [0, 2, 3], [4, 4, 4]]), np.array([True, True, False]),
         np.tile([0.0, 0.0, 1.0], (5, 1)), frame,
         {"beard_length_m": 0.006, "beard_stubble_m": 0.002, "beard_white_share": 0.5, "beard_density_m2": 0.4e6})
@@ -2968,6 +2976,34 @@ def beard_off_nose():
     steps = np.linalg.norm(np.diff(kept_strands[1], axis=0), axis=1)
     return [kept.tolist(), bool(kept_strands[1, -1, 1] <= -over_cloth.NOSTRIL_CLEAR_M + 1e-9) and bool(np.allclose(
         steps, steps[0])), bool(np.array_equal(kept_strands[2], falling))]
+
+
+def beard_before_ears():
+    """Where a beard may be (`beard.beard_room`), a head whose middle is at z = 0: [a cheek's triangle 3 cm in front
+    of the middle, an earlobe's 1 cm in front of it]."""
+    frame = {"nose": np.array([0.0, 0.0, 0.1]), "eyes_middle": np.array([0.0, 0.035, 0.08]),
+             "centre": np.array([0.0, 0.035, 0.0])}
+    corners = np.array([[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, 0.001, 0.0]])
+    points = np.vstack([corners + [0.07, -0.03, 0.03], corners + [0.07, -0.03, 0.01]])
+    return beard.beard_room(points, np.array([[0, 1, 2], [3, 4, 5]]), frame).tolist()
+
+
+def beard_rooted_along():
+    """Beard strands moved onto the skin along their roots' ways (`over_cloth.rooted_along`), the skin a plate at z = 0
+    with a flap (an ear) standing on it at x = 0.02: [which are kept (a root 9 mm over the plate and 8 mm beside the
+    flap, one past the plate's edge, one 4 mm under the plate, one whose way meets the plate at 64 degrees off its
+    normal), the first landing on the plate under it (not the flap, its closest place), the buried one on the plate,
+    the first's strand moved whole]."""
+    plate = np.array([[-0.05, -0.05, 0.0], [0.05, -0.05, 0.0], [0.05, 0.05, 0.0], [-0.05, 0.05, 0.0]])
+    flap = np.array([[0.02, -0.05, 0.0], [0.02, 0.05, 0.0], [0.02, 0.05, 0.03], [0.02, -0.05, 0.03]])
+    cast = strands.skin_caster(np.vstack([plate, flap]), np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]]))
+    roots = np.array([[0.012, 0.0, 0.009], [0.08, 0.0, 0.005], [-0.01, 0.0, -0.004], [-0.02, 0.0, 0.005]])
+    ways = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.9, 0.436]])
+    ways = ways / np.linalg.norm(ways, axis=1, keepdims=True)
+    strands_in = roots[:, None] + np.linspace(0.0, 0.006, 8)[None, :, None] * np.array([0.0, -1.0, 0.0])
+    moved, kept = over_cloth.rooted_along(strands_in, ways, cast)
+    return [kept.tolist(), bool(np.allclose(moved[0, 0], [0.012, 0.0, 0.0], atol=1e-6)),
+            bool(abs(moved[2, 0, 2]) < 1e-6), bool(np.allclose(moved[0] - moved[0, 0], strands_in[0] - roots[0]))]
 
 
 def body_fitted_inside():
@@ -4839,6 +4875,9 @@ def face_refused():
      [0.012, 0.015]),
     ("a beard strand rooted at the nose is dropped, one growing into it ends before it", beard_off_nose,
      [[False, True, True], True, True]),
+    ("a beard may lie on the cheek in front of the ears, never on an earlobe", beard_before_ears, [True, False]),
+    ("a beard strand is moved onto the skin along its root's way, never to a flap beside it; one meeting no skin, or "
+     "skin edge-on, is dropped", beard_rooted_along, [[True, False, True, False], True, True, True]),
     ("the body is fitted to the skin and stays inside every garment", body_fitted_inside, [True, True]),
     ("SOMA's head refined stays closed, its surface kept, its weights and places carried", soma_head_refined,
      [True, True, True, True]),

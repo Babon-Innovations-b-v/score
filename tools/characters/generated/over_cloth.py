@@ -15,6 +15,12 @@ BVH as they stand at the frame.
 
 A strand that must never reach a place (a beard hair and the nostrils, `beard.off_nose`, `blender_body.beard_rooted`)
 ends before it (`ended_before`), or is dropped when its root or first step is there.
+
+A beard strand grown on the hair step's smoothed beard is moved whole onto the body's skin along its root's own way
+out of the skin (`rooted_along`), never to the skin's closest place: its roots stand up to 21 mm off the body's skin
+(the hoodie man's, median 7 mm), and the closest place of a root by the jaw's corner or under the nose was the ear
+standing out beside it or the nostril's rim over it, so the roots piled there in lines (#223 beard, 2026-12-01: 1327
+roots on his ears and their lobes, 523 at his nostrils; along the way 754 and 439, scattered).
 """
 import numpy as np
 
@@ -22,6 +28,10 @@ CLEAR_M = 0.002  # a strand point lies this far (metres) off the cloth on its si
 TRIES = 3  # a step slid again at most this often where the cloth curves under it
 SLACK_M = 0.005  # added to the voxel past the longest step and cloth edge
 NOSTRIL_CLEAR_M = 0.002  # a beard strand never comes this near the nose under its tip (`ended_before`)
+ROOT_REACH_M = 0.03  # a beard root is moved at most this far along its way onto the body's skin (`rooted_along`)
+ROOT_LIFT_M = 0.001  # its cast starts this far out along its way, so a root on the skin meets it
+ROOT_FACING = 0.5  # the skin met faces the root's way at least this much (cosine; either side): a nostril's or an
+# ear's wall met edge-on is no place for a beard root
 
 
 def voxel_size(steps, edges):
@@ -121,6 +131,24 @@ def ended_before(strands, near):
         wanted = np.linspace(0.0, along[-1], strands.shape[1])
         ended[index] = np.stack([np.interp(wanted, along, path[:, axis]) for axis in range(3)], axis=1)
     return ended, kept
+
+
+def rooted_along(strands, ways, cast):
+    """The strands (strands x points x 3, roots first) each moved whole along its root's way out of its skin (`ways`,
+    unit) onto the skin `cast` meets (`caster`'s): in against the way first (from ROOT_LIFT_M out), out along it where
+    nothing lies under the root, within ROOT_REACH_M; a root meeting nothing, or skin facing its way less than
+    ROOT_FACING, is dropped: (the strands, which are kept)."""
+    roots = strands[:, 0]
+    reaches = np.full(len(roots), ROOT_REACH_M + ROOT_LIFT_M)
+    hit, location, normal = cast(roots + ways * ROOT_LIFT_M, -ways, reaches)
+    under = ~hit
+    if under.any():
+        hit[under], location[under], normal[under] = cast(roots[under], ways[under], reaches[under])
+    lengths = np.maximum(np.linalg.norm(normal, axis=1), 1e-12)
+    facing = np.abs(np.einsum("pi,pi->p", normal, ways)) / lengths >= ROOT_FACING
+    kept = hit & facing
+    shift = np.where(kept[:, None], location - roots, 0.0)
+    return strands + shift[:, None], kept
 
 
 def caster(tree):

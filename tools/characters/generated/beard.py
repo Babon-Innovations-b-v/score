@@ -24,7 +24,14 @@ subnasale: the first place under the tip, NOSE["recede_m"] behind it, where the 
 beard's, a root within over_cloth.NOSTRIL_CLEAR_M of it is dropped and a strand reaching it ends before it. The nostrils' dark
 paint is labelled beard, and on the hoodie man moustache hairs rooted on the nose's underside grew up into his
 nostrils (#223 hair fix, 2026-12-01: 134 roots within 12 mm under his nose's tip). The nose's places go to the groom
-(`beard_nose`) so the drawing keeps the beard off it again once the strands are moved onto the body's skin."""
+(`beard_nose`) so the drawing keeps the beard off it again once the strands are moved onto the body's skin.
+
+No beard on the ear (`beard_room`, EARS_FRONT_M): TRELLIS.2 paints the crease along the ear's lower rim and its lobe
+dark, joined to the beard at the jaw's corner, and while the room reached 1 cm behind the head's middle (the ears lie
+some 2 to 5 cm in front of it on the hoodie man's head) 1672 of his beard's roots stood on his ears' rims and lobes
+(#223 beard, 2026-12-01, read off groom.npz), drawn as a dark whisker clump at each earlobe and black blotches in the
+ear once moved onto the body's skin. Each root's way out of its skin goes to the groom (`beard_normals`), so the
+drawing moves it onto the body's skin along that way (`over_cloth.rooted_along`)."""
 import numpy as np
 from PIL import Image
 from scipy.sparse import coo_matrix
@@ -45,7 +52,9 @@ MOUTH_UNDER_NOSE_M = 0.035
 LIP_UNDER_NOSE_M = 0.05
 GREY_UNDER_NOSE_M = 0.085  # over this (the chin's bottom), a triangle the clothes' colours claim is a beard's grey
 # hairs (a grey hood's colour took the grey of a beard's chin, 2026-11-26)
-EARS_BEHIND_M = 0.01  # the beard reaches back to this far behind the head's middle (the ears' front)
+EARS_FRONT_M = 0.02  # the beard reaches back to this far in front of the head's middle (the ears' front: the hoodie
+# man's ear bands lay 0 to 2.3 cm in front of it, his beard's back edge at the jaw's corner 2.3 to 2.8 cm; at 1 cm
+# behind it, the room took his ears in whole)
 OVER_NOSE_M = 0.004  # and up to just over the nose's tip (the moustache under it)
 # rounds, shrink, swell: the pass band (1/shrink + 1/swell, 0.01) keeps only the jaw's broad shape, some 5 cm and up.
 # At (400, 0.5, -0.53) (pass band 0.11) and (1200, 0.5, -0.51) (0.04) the hoodie man's chin knobs, 1.5 to 2 cm across
@@ -91,7 +100,7 @@ def beard_room(points, faces, frame):
     middles = points[faces].mean(axis=1)
     eyes = frame["eyes_middle"]
     return ((middles[:, 1] < frame["nose"][1] + OVER_NOSE_M) & (middles[:, 1] > eyes[1] - THROAT_M)
-            & (middles[:, 2] > frame["centre"][2] - EARS_BEHIND_M))
+            & (middles[:, 2] > frame["centre"][2] + EARS_FRONT_M))
 
 
 def nose_base(points, frame):
@@ -332,7 +341,7 @@ def photo_beard_colour(path):
 
 def beard_strands(smooth, faces, beard, normals, frame, style, nose=np.zeros((0, 3))):
     """The beard's strands, kept off the `nose` (`off_nose`): (counts, points (n x 3), radius per point, which
-    strands are grey)."""
+    strands are grey, each root's way out of its skin)."""
     rng = np.random.default_rng(SEED)
     triangles = faces[beard]
     corners = smooth[triangles]
@@ -361,4 +370,5 @@ def beard_strands(smooth, faces, beard, normals, frame, style, nose=np.zeros((0,
     thick = np.where(white, WHITE_THICKER, np.where(over_mouth(places, frame), MOUSTACHE_THINNER, 1.0))
     radius = (RADIUS * thick)[:, None] * taper[None, :]
     path, kept = off_nose(path, nose)
-    return np.full(int(kept.sum()), POINTS, np.int64), path[kept].reshape(-1, 3), radius[kept].ravel(), white[kept]
+    return (np.full(int(kept.sum()), POINTS, np.int64), path[kept].reshape(-1, 3), radius[kept].ravel(), white[kept],
+            normal[kept])

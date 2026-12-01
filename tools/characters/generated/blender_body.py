@@ -412,10 +412,12 @@ def hair_dressed(frame, record):
 
 
 def beard_rooted(hair, body):
-    """Each beard strand moved whole so its root lies on the `body`'s skin at the bind (its closest place): the skin
-    lies on the head model's lumpy painted beard, the strands grew on the hair step's smoothed one, and half buried
-    they drew as black blots (2026-12-01). Moved, a strand is kept off the nose again (`off_nose`). The beard's
-    [(object, its points as laid)] in place of the old."""
+    """Each beard strand moved whole so its root lies on the `body`'s skin at the bind, along its root's way out of its
+    skin (`root_ways`, `over_cloth.rooted_along`; a root meeting no skin facing it is dropped): the skin lies on the
+    head model's lumpy painted beard, the strands grew on the hair step's smoothed one, and half buried they drew as
+    black blots (2026-12-01); moved to the skin's closest place, the roots by the jaw's corner and under the nose piled
+    on the ears' lobes and the nostrils' rims (#223 beard). Moved, a strand is kept off the nose again (`off_nose`).
+    The beard's [(object, its points as laid)] in place of the old."""
     from mathutils.bvhtree import BVHTree
     world = np.array(body.matrix_world)
     points = cloth.coordinates(body.data) @ world[:3, :3].T + world[:3, 3]
@@ -428,16 +430,18 @@ def beard_rooted(hair, body):
         if item.name.startswith("beard"):
             frame = np.array(item.matrix_world)
             strands = rest.reshape(len(item.data.curves), -1, 3)
-            roots = strands[:, 0] @ frame[:3, :3].T + frame[:3, 3]
-            shift = np.array([np.array(tree.find_nearest(tuple(root))[0]) - root for root in roots])
-            strands = strands + (shift @ np.linalg.inv(frame[:3, :3]).T)[:, None]
+            placed = strands @ frame[:3, :3].T + frame[:3, 3]
+            moved, kept = over_cloth.rooted_along(placed, root_ways(item, frame), over_cloth.caster(tree))
+            shift = (moved - placed)[kept, 0]
+            strands = (moved - frame[:3, 3]) @ np.linalg.inv(frame[:3, :3]).T
+            radius_dropped(item, kept)
             strands = off_nose(item, strands)
             rest = strands.reshape(-1, 3)
             item.data.attributes["position"].data.foreach_set("vector", rest.astype(np.float32).ravel())
             item.data.update_tag()
-            moved = np.linalg.norm(shift, axis=1) * 1000.0
-            print(f"{item.name}: roots moved onto the skin, median {np.median(moved):.1f} mm, most {moved.max():.1f} mm",
-                  flush=True)
+            millimetres = np.r_[0.0, np.linalg.norm(shift, axis=1) * 1000.0]
+            print(f"{item.name}: roots moved onto the skin along their ways, median {np.median(millimetres):.1f} mm, "
+                  f"most {millimetres.max():.1f} mm, {int((~kept).sum())} dropped", flush=True)
         laid.append((item, rest))
     return laid
 
@@ -458,14 +462,31 @@ def off_nose(item, strands):
     tree.balance()
     near = np.array([tree.find(tuple(point))[2] < over_cloth.NOSTRIL_CLEAR_M for point in strands.reshape(-1, 3)])
     ended, kept = over_cloth.ended_before(strands, near.reshape(strands.shape[:2]))
-    radius = np.zeros(len(item.data.points), np.float32)
-    item.data.attributes["radius"].data.foreach_get("value", radius)
-    radius = radius.reshape(len(strands), -1)
-    radius[~kept] = 0.0
-    item.data.attributes["radius"].data.foreach_set("value", radius.ravel())
+    radius_dropped(item, kept)
     print(f"{item.name}: kept off the nose, {int((~kept).sum())} dropped, "
           f"{int((kept & np.any(ended != strands, axis=(1, 2))).sum())} shortened", flush=True)
     return ended
+
+
+def root_ways(item, frame):
+    """A beard object's roots' ways out of their skin in the world (unit): groom.npz's `beard_normals`, chosen as
+    `blender_sheet.strand_pieces` chose the object's strands (the grey ones `<name>_white`), turned by its `frame`."""
+    groom = np.load(HAIR_FOLDER / "groom.npz")
+    if "beard_normals" not in groom.files:
+        raise SystemExit(f"{HAIR_FOLDER / 'groom.npz'} has no beard_normals: make the hair step again (#223 beard)")
+    white = groom["beard_white"].astype(bool)
+    ways = blender_face.z_up(groom["beard_normals"][white if item.name.endswith("_white") else ~white].astype(float))
+    ways = ways @ frame[:3, :3].T
+    return ways / np.linalg.norm(ways, axis=1, keepdims=True)
+
+
+def radius_dropped(item, kept):
+    """A strands object's strands not `kept` drawn at no radius."""
+    radius = np.zeros(len(item.data.points), np.float32)
+    item.data.attributes["radius"].data.foreach_get("value", radius)
+    radius = radius.reshape(len(kept), -1)
+    radius[~kept] = 0.0
+    item.data.attributes["radius"].data.foreach_set("value", radius.ravel())
 
 
 def positions_of(item):
