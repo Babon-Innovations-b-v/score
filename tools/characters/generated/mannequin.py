@@ -11,10 +11,16 @@ left (the lumps). So:
    from straight down, its head left off; `framed`: a box round the part of it the garment covers (KINDS), widened to
    the nearest picture ratio Nano Banana Pro draws; `drawn`: the mannequin rendered orthographic, front and back,
    flat grey on the light grey ground, with its silhouette and its joints in pixels (`frame.json`).
-2. `wording` / `request`: the mannequin is image 1, the garment cut out of the person's photo (`cropped`) image 2,
-   for colour, cloth and detail only; the sleeves follow the mannequin's arms, each its own tube; the front is closed
-   with no lining showing; trousers have no shoes. A back view also takes the chosen front picture.
-3. Free gates on the front cut-out, in the mannequin's frame (`picture_gates`): the gap between sleeve and side opens
+2. `wording` / `request`: the mannequin is image 1, shown flat KEY magenta (`keyed_mannequin`), and the picture
+   dresses it and keeps it, its pose and the framing; the garment cut out of the person's photo (`cropped`) is image
+   2, for colour, cloth and detail only; the sleeves follow the mannequin's arms, each its own tube; the front is
+   closed with no lining showing; trousers have no shoes. A back view also takes the chosen front picture. The
+   magenta's mask is kept (`key_mask`) and taken off the cut-out (`key_removed`): asked to leave the mannequin out (a ghost
+   picture), Nano Banana Pro drew a stock product shot whatever image 1 held, sleeves hanging by the side, a scarf a
+   flat strip (#223 mannequin2).
+3. The cut-out is laid on the mannequin by the dressed figure, its keyed parts on the mannequin and the mannequin
+   covered (`registered`, `figure_misfit`). Free gates on the front cut-out, in the mannequin's frame
+   (`picture_gates`): the gap between sleeve and side opens
    no more than GAP_OPEN_M below the mannequin's armpit and is at least GAP_WIDE_M wide GAP_LOW_M below the armpit;
    the sleeve stands within ANGLE_DEG of POSE_DEG; the hem and the sleeve's end lie within FIT_M of the old on-person
    model's, measured from the same body's joints (`old_measures`: the placed model in the bind); the median colour is
@@ -32,9 +38,9 @@ models on the mannequin are read the same way.
         [--front <front png>] [--take <n>]
     python -m tools.characters.generated.mannequin cut <picture png>=<cut-out png> ...
     python -m tools.characters.generated.mannequin gate <frame folder> <item> <cut-out png> <photo masked png>
-        <body.npz> <placed glb> <matrix npz> [--out <json>]
+        <body.npz> <placed glb> <matrix npz> [--out <json>] [--key <ask's _key.png>]
     python -m tools.characters.generated.mannequin model <frame folder> <item> <cut-out png> <model glb>
-        <body.npz> <placed glb> <matrix npz> [--out <json>]
+        <body.npz> <placed glb> <matrix npz> [--out <json>] [--key <ask's _key.png>]
     python -m tools.characters.generated.mannequin place <frame folder> <item> <cut-out png> <model glb>
         <body.npz> <out matrix npz>: the matrix `worn fit` carries the model into the body's bind with
 """
@@ -93,15 +99,22 @@ REGISTER_PX = 400        # a picture is laid on its mannequin at this longer sid
 EASE_M = {"puffer": 0.06, "coat": 0.04, "jeans": 0.05, "scarf": 0.05, "other": 0.025}  # a garment's ease and loft
 LOWER_SHARE = 0.35       # trousers are laid by this upper share of their height (the hips and thighs)
 LAID_LEAST = 0.8         # a picture lying on its mannequin overlaps it (grown by its ease) at least this much
+KEY = (232, 0, 232)      # the mannequin's flat magenta in the request: no garment here comes near its hue
+KEY_HUE_DEG = (270.0, 345.0)  # a picture's pixel in this hue band (the inside of a hem in shade reads 325 to 333) ...
+KEY_SATURATION = 0.35    # ... at least this saturated ...
+KEY_VALUE = 0.06         # ... and this bright is the mannequin's (that shade 0.11 to 0.15)
+KEY_LEAST_SHARE = 0.0005  # a magenta patch smaller than this share of the picture is a reflection on the garment
+KEY_FRINGE_PX = 3        # the mannequin's edge taken off this far into the garment (its magenta fringe)
+KEY_HALO_PX = 12         # and the matte's soft edge round it this far out
 
-GHOST = ("It is shown as an invisible-mannequin (ghost mannequin) photograph: the garment is worn on the plain grey "
-         "mannequin in image 1 and takes exactly the shape it has on it, at exactly the same place, size and framing "
-         "in the picture as the mannequin in image 1 and at its size (its shoulder seams on the mannequin's shoulders), "
-         "{limbs} but the mannequin itself is NOT shown: there is NO "
-         "mannequin, NO person, NO hands, NO head, NO neck, NO hair and NO other garment anywhere; where the "
-         "mannequin would show (inside the neck opening and the cuffs) is empty. Image 2 is the same garment cut out "
-         "of a photo of the person wearing it: copy only its true colour, cloth, pattern and details from it, never "
-         "its pose or its folds. ")
+WORN = ("Edit image 1: it shows a plain flat magenta mannequin (a headless dress form with arms and legs) on a light "
+        "grey studio background; dress THIS mannequin in the garment, worn on it as a person wears it, its shoulder "
+        "seams on the mannequin's shoulders, {limbs} Keep everything else of image 1 exactly as it is: the "
+        "mannequin's pose, its place, its size and the picture's framing are unchanged, and every part of the "
+        "mannequin the garment does not cover (the neck, the hands, the legs) stays visible in the same flat magenta. "
+        "NO person, NO head, NO hair and NO other garment anywhere. Image 2 is the same garment cut out of a photo of "
+        "the person wearing it: copy only its true colour, cloth, pattern and details from it, never its pose, its "
+        "folds or its framing. The magenta never tints the garment: the light is neutral white. ")
 SLEEVES = ("each sleeve following the mannequin's arm 45 degrees out from the body, a separate round tube with a "
            "clear wedge of the background between it and the side of the garment all the way from the underarm seam "
            "down to the cuff, the underarm seam set high and close, right in the mannequin's armpit, so the "
@@ -111,66 +124,68 @@ LEGS = ("the two legs following the mannequin's legs, full and round as if worn,
         "between them from just under the crotch down to the hems, the hems open and level, NO feet and NO shoes,")
 CLOSED = ("The front is closed all the way ({how}): no lining and no inside of the garment shows anywhere. ")
 ITEMS = {
-    "jacket": ("A real studio product photograph of ONE garment alone: EXACTLY the olive-brown and black plaid "
+    "jacket": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the olive-brown and black plaid "
                "flannel overshirt jacket in image 2. Keep it identical: the same olive-brown base colour, the same "
                "black and dark-brown check, its stripe widths, spacing and alignment, the same brushed flannel weave, "
                "the two buttoned flap chest pockets, the pointed shirt collar, the button placket, the curved "
                "shirt-tail hem, the buttoned cuffs, the same length and the same loose fit; nothing added, nothing "
                "removed, no logo, no label. ", SLEEVES, "buttoned"),
-    "hoodie": ("A real studio product photograph of ONE garment alone: EXACTLY the light heather-grey pullover hooded "
+    "hoodie": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the light heather-grey pullover hooded "
                "sweatshirt (hoodie) in image 2. Keep it identical: the same light grey melange cotton fleece knit "
                "with its fine heather speckle, the two flat white drawstrings with metal tips, the lined two-layer "
                "hood lying down on the back round the neck, the front kangaroo pocket, the ribbed knit cuffs and "
                "waistband, the set-in sleeves, the same length and the same regular fit; nothing added, no logo, no "
                "print, no label. ", SLEEVES, None),
-    "trousers_man": ("A real studio product photograph of ONE garment alone: EXACTLY the black cotton twill cargo "
+    "trousers_man": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the black cotton twill cargo "
                      "trousers in image 2. Keep them identical: the same deep black cotton twill, the slim-straight "
                      "leg tapering a little to the hem, the waistband with belt loops and a button and zip fly, the "
                      "slanted front hand pockets, the large bellowed cargo pocket with its flap on the side of each "
                      "thigh, the back pockets, the seams and topstitching, the same length and fit; nothing added, no "
                      "logo, no label, no text. ", LEGS, None),
-    "puffer": ("A real studio product photograph of ONE garment alone: EXACTLY the sage-green glossy puffer jacket in "
+    "puffer": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the sage-green glossy puffer jacket in "
                "image 2. Keep it identical: the same soft sage green, the same high-shine wet-look nylon shell with "
                "its bright reflections, the horizontal quilted baffles puffed with down and the stitched channels "
                "between them on the body and the sleeves, the high stand-up funnel collar, the full-length front "
                "zip, the sleeves with their cuffs ending at the wrist, the cropped length ending at the waist, the same loose boxy "
                "fit; nothing added, nothing removed, no logo, no label. ", SLEEVES, "zipped up"),
-    "tee": ("A real studio product photograph of ONE garment alone: EXACTLY the plain white cotton crew-neck t-shirt "
+    "tee": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the plain white cotton crew-neck t-shirt "
             "in image 2. Keep it identical: plain bright white cotton jersey, a round ribbed crew neck, short set-in "
             "sleeves covering only the top third of the upper arm, a regular length with its straight hem at the top of the hips, well above the crotch, a close but easy fit; nothing "
             "added, no print, no logo, no label. ",
             "each short sleeve standing out along the mannequin's upper arm 45 degrees out from the body, NOT "
             "hanging down beside the body, a separate tube with the background showing under it,", None),
-    "jeans": ("A real studio product photograph of ONE garment alone: EXACTLY the light-blue wide-leg jeans in image "
+    "jeans": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the light-blue wide-leg jeans in image "
               "2. Keep them identical: the same light-to-mid blue washed denim with its fading and whiskers, the high "
               "waist with belt loops, a button and zip fly, the five pockets, the wide straight legs falling full "
               "length, the same loose fit and length; nothing added, no logo, no label, no text. ", LEGS, None),
-    "coat": ("A real studio product photograph of ONE garment alone: EXACTLY the long camel wool coat in image 2. "
+    "coat": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the long camel wool coat in image 2. "
              "Keep it identical: the same warm camel colour, the dense brushed wool melton cloth, the notched lapels "
              "and collar, single-breasted, the side pockets, the long set-in sleeves, the length ending just "
              "below the knee, the straight relaxed fit; nothing added, nothing removed, no logo, no label. ", SLEEVES,
              "buttoned, the two fronts overlapping, the lapels lying flat"),
-    "scarf": ("A real studio product photograph of ONE garment alone: EXACTLY the cream chunky cable-knit wool scarf "
+    "scarf": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the cream chunky cable-knit wool scarf "
               "in image 2. Keep it identical: the same warm cream colour, the thick wool yarn with its raised cables "
               "running along its length and the knit between them, its width, its two ends hanging side by side "
               "straight down the front to the waist from a loop round the neck, the ends' straight edges; nothing "
-              "added, no fringe, no label. ", "the scarf lying round the mannequin's neck, its two ends hanging,",
+              "added, no fringe, no label. ",
+              "the scarf wrapped once round the mannequin's neck, the loop standing round the neck and lying on the "
+              "shoulders, its two ends hanging down the front of the chest to the waist, full and round as worn, "
+              "never laid out flat,",
               None),
-    "rollneck": ("A real studio product photograph of ONE garment alone: EXACTLY the navy roll-neck sweater in image "
+    "rollneck": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the navy roll-neck sweater in image "
                  "2. Keep it identical: the same very deep navy, almost black, the fine wool knit, the folded-over roll neck standing "
                  "round the neck, the fitted sleeves with ribbed cuffs ending at the wrist, the ribbed hem ending at the hip bones, a close fit; "
                  "nothing added, no logo, no label. ", SLEEVES, None),
-    "trousers": ("A real studio product photograph of ONE garment alone: EXACTLY the dark navy trousers in image 2. "
+    "trousers": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the dark navy trousers in image 2. "
                  "Keep them identical: the same very dark navy, the smooth woven twill, the waistband, the front "
                  "pockets, slim straight legs to the ankle, the same fit; nothing added, no logo, no label. ", LEGS,
                  None)}
 VIEWS = {"front": "Seen straight from the front, exactly as image 1. ",
          "back": ("Seen straight from BEHIND, exactly as image 1 (the mannequin from behind) and opposite the front "
                   "view of image 3 (the same garment): the whole back of it, nothing lying over it. ")}
-FRAME = ("The whole garment on the same plain, even, light grey seamless studio background as image 1, filling the "
-         "whole frame: no floor line, no hard shadow, no objects, no text. Soft, even, diffuse studio light; true "
-         "photographic detail: real fabric weave, seams, stitching and folds. A photograph, not an illustration or a "
-         "render.")
+FRAME = ("The picture keeps image 1's framing and its plain, even, light grey seamless studio background: no floor "
+         "line, no hard shadow, no objects, no text. Soft, even, diffuse studio light; true photographic detail: real "
+         "fabric weave, seams, stitching and folds. A photograph, not an illustration or a render.")
 
 
 def kind_of(item):
@@ -265,6 +280,51 @@ def drawn(points, faces, box, size, view):
         paint.polygon(polygon, fill=(grey, grey, grey))
         mark.polygon(polygon, fill=255)
     return picture, np.asarray(outline) > 0
+
+
+def keyed_mannequin(picture, outline):
+    """The grey mannequin picture with the mannequin flat KEY magenta, its shading kept (its grey over SHADE's
+    brightest scales the key): Nano Banana Pro asked to draw a garment on a grey mannequin and then leave the mannequin
+    out drew a stock product shot instead, the sleeves hanging down by the side whatever the mannequin's arms (#223
+    mannequin2: the puffer, tee and roll-neck), so it is asked to dress this mannequin, kept in the picture, and the
+    magenta is keyed out after (`key_mask`, `key_removed`)."""
+    grey = np.asarray(picture.convert("L")).astype(float)
+    shade = np.clip(grey / SHADE[1], 0.0, 1.0)[..., None]
+    coloured = np.asarray(picture.convert("RGB")).copy()
+    coloured[outline] = np.round(shade * np.array(KEY, float))[outline].astype(np.uint8)
+    return Image.fromarray(coloured)
+
+
+def key_mask(picture):
+    """Where a picture shows the KEY mannequin (bool): the pixels in the key's hue band, saturated and bright enough,
+    in patches of at least KEY_LEAST_SHARE of the picture (a smaller one is a reflection on the garment)."""
+    from scipy import ndimage
+    hsv = np.asarray(picture.convert("RGB").convert("HSV")).astype(float) / 255.0
+    hue = hsv[..., 0] * 360.0
+    found = (hue >= KEY_HUE_DEG[0]) & (hue <= KEY_HUE_DEG[1]) & (hsv[..., 1] >= KEY_SATURATION) & \
+        (hsv[..., 2] >= KEY_VALUE)
+    labels, count = ndimage.label(found)
+    sizes = ndimage.sum(found, labels, np.arange(1, count + 1))
+    return np.isin(labels, 1 + np.flatnonzero(sizes >= KEY_LEAST_SHARE * found.size))
+
+
+def key_removed(cutout, key):
+    """A cut-out (RGBA) with the KEY mannequin taken off: its alpha cleared over the key's mask grown KEY_FRINGE_PX
+    (its magenta fringe), the matte's soft edge round it (alpha under a half within KEY_HALO_PX: the hands and legs
+    drawn as faint grey outlines), and what is left in pieces smaller than KEY_LEAST_SHARE of the picture (slivers of the
+    mannequin's edge) cleared too. The matte cuts the dressed mannequin whole off its ground; the key leaves the
+    garment."""
+    from scipy import ndimage
+    rgba = np.asarray(cutout.convert("RGBA")).copy()
+    grown = ndimage.binary_dilation(key, iterations=KEY_FRINGE_PX) if KEY_FRINGE_PX and key.any() else key
+    rgba[grown, 3] = 0
+    halo = ndimage.binary_dilation(key, iterations=KEY_HALO_PX) if key.any() else key
+    rgba[halo & (rgba[..., 3] < 128), 3] = 0
+    kept = rgba[..., 3] > 127
+    labels, count = ndimage.label(kept)
+    sizes = ndimage.sum(kept, labels, np.arange(1, count + 1))
+    rgba[np.isin(labels, 1 + np.flatnonzero(sizes < KEY_LEAST_SHARE * kept.size)), 3] = 0
+    return Image.fromarray(rgba)
 
 
 def joints_px(posed, names, box, size, view):
@@ -539,25 +599,42 @@ def overlap_misfit(garment, body, slack_px, share=1.0):
     return 1.0 - float((both & grown).sum()) / max(float((both | grown).sum()), 1.0)
 
 
-def registered(mask, outline, item, metres_px):
+def figure_misfit(key, dressed, body):
+    """One less how well a dressed mannequin's picture lies on the mannequin (all bool, one frame): the share of its
+    keyed parts (`key_mask`) on the mannequin times the share of the mannequin the dressed figure (garment and key)
+    covers. Scored as one overlap with the mannequin grown by the garment's ease instead, a figure drawn larger lies
+    inside it as well as the true one (a toy scarf laid back 12% too large, its overlap with the true one 0.76)."""
+    on_body = float((key & body).sum()) / max(float(key.sum()), 1.0)
+    covered = float((dressed & body).sum()) / max(float(body.sum()), 1.0)
+    return 1.0 - on_body * covered
+
+
+def registered(mask, outline, item, metres_px, figure=None):
     """The garment's silhouette (bool, at the mannequin picture's size) laid on the mannequin's: Nano Banana Pro keeps
     the mannequin's pose but not its framing (the man's jacket came back 0.8 times as large and to one side). At
     REGISTER_PX, its middle column on the mannequin's, a grid of scales and heights, the best refined (Nelder-Mead,
     the column free too), scored by `overlap_misfit` with the mannequin grown by the garment's EASE_M. (A top's
     resting outline and its sleeves' axes were tried: along 45-degree sleeves the scale is barely held, and a loose
     sleeve's axis hangs under the arm's.) Trousers are scored over their upper LOWER_SHARE only, where they sit
-    snug on the hips (scored whole, wide jeans were laid 14 cm low). Returns (the laid silhouette, its overlap with the grown mannequin)."""
+    snug on the hips (scored whole, wide jeans were laid 14 cm low). Given the dressed `figure` (the garment and the
+    mannequin's keyed parts, `key_mask`) the move is fitted on that whole figure against the whole mannequin, so a
+    garment covering little of it (a scarf) is laid as surely as a coat. Returns (the laid silhouette, its overlap with
+    the grown mannequin, the figure's when given)."""
     from scipy import optimize
     shrink = REGISTER_PX / max(mask.shape)
     small = (int(round(mask.shape[0] * shrink)), int(round(mask.shape[1] * shrink)))
-    garment = warped(mask, shrink, (0.0, 0.0), small)
+    garment = warped(mask if figure is None else (mask | figure), shrink, (0.0, 0.0), small)
     body = warped(outline, shrink, (0.0, 0.0), small)
     slack = EASE_M.get(item, EASE_M["other"]) / metres_px * shrink
     share = LOWER_SHARE if kind_of(item) == "lower" else 1.0
     rows, columns = np.nonzero(garment)
     body_middle = float(np.mean(np.nonzero(body)[1]))
+    key = None if figure is None else warped(figure, shrink, (0.0, 0.0), small)
 
     def cost(values):
+        if key is not None:
+            return figure_misfit(warped(key, values[0], values[1:], small),
+                                 warped(garment, values[0], values[1:], small), body)
         return overlap_misfit(warped(garment, values[0], values[1:], small), body, slack, share)
 
     starts = []
@@ -696,7 +773,7 @@ def cropped(path):
 def wording(item, view, take=1):
     """The request's text for one garment and view."""
     what, limbs, closed = ITEMS[item]
-    text = what + GHOST.format(limbs=limbs) + (CLOSED.format(how=closed) if closed else "") + VIEWS[view] + FRAME
+    text = what + WORN.format(limbs=limbs) + (CLOSED.format(how=closed) if closed else "") + VIEWS[view] + FRAME
     return text + ("" if take == 1 else f" (take {take})")
 
 
@@ -757,27 +834,49 @@ def draw_command(arguments):
     print("MANNEQUIN DONE", out, ratio, size, flush=True)
 
 
+def key_path(out):
+    """Where `ask` keeps the mannequin's keyed mask beside its picture at `out` (`<stem>_key.png`, its alpha)."""
+    return out.with_name(out.stem + "_key.png")
+
+
 def ask_command(arguments):
-    """`ask`: one picture drawn on the mannequin."""
+    """`ask`: one picture drawn on the mannequin, shown it in KEY magenta (`keyed_mannequin`), saved at `out` with
+    the key's mask (`key_mask`) at `key_path`."""
     folder = pathlib.Path(arguments.frame)
     frame = json.loads((folder / "frame.json").read_text())
     front = Image.open(arguments.front) if arguments.front else None
-    body = request(arguments.item, arguments.view, Image.open(folder / f"mannequin_{arguments.view}.png"),
-                   cropped(arguments.photo), frame["ratio"], front, arguments.take)
-    asked(body, pathlib.Path(arguments.out))
-    print("ASKED", arguments.out, flush=True)
+    mannequin = keyed_mannequin(Image.open(folder / f"mannequin_{arguments.view}.png"),
+                                np.asarray(Image.open(folder / f"outline_{arguments.view}.png")) > 0)
+    body = request(arguments.item, arguments.view, mannequin, cropped(arguments.photo), frame["ratio"], front,
+                   arguments.take)
+    out = pathlib.Path(arguments.out)
+    asked(body, out)
+    key = key_mask(Image.open(out))
+    alpha = (key * 255).astype(np.uint8)
+    Image.fromarray(np.stack([alpha] * 4, axis=-1)).save(key_path(out))
+    print("ASKED", out, f"key {key.mean():.3f} of the picture", flush=True)
+
+
+def figure_of(arguments, size):
+    """The mannequin's keyed parts (bool, at `size`) from `--key`, or None (an older picture asked without a key)."""
+    return mask_of(arguments.key, size) if arguments.key else None
 
 
 def cut_command(arguments):
     """`cut`: each picture cut out of its ground by the object maker's own matte (vendor image-to-3dlab's
-    BiRefNet-lite through rembg, as every garment picture before)."""
+    BiRefNet-lite through rembg, as every garment picture before); a picture asked on the KEY mannequin has the
+    mannequin taken off by its key (`key_removed`)."""
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "vendor/image-to-3dlab"))
     from image_to_3dlab.matte import cut_out, new_session
     session = new_session()
     for pair in arguments.pairs:
         given, out = pair.split("=")
-        cut_out(Image.open(given).convert("RGB"), session)[0].save(out)
-        print("CUT", out, flush=True)
+        cut = cut_out(Image.open(given).convert("RGB"), session)[0]
+        key = key_path(pathlib.Path(given))
+        if key.is_file():
+            cut = key_removed(cut, np.asarray(Image.open(key).convert("RGBA"))[..., 3] > 127)
+        cut.save(out)
+        print("CUT", out, "keyed" if key.is_file() else "", flush=True)
 
 
 def frame_parts(folder):
@@ -799,7 +898,8 @@ def said(arguments, found):
 def gate_command(arguments):
     """`gate`: the free gates on a front picture's cut-out, against the old model; one json line."""
     frame, outline, metres_px = frame_parts(arguments.frame)
-    laid, fit = registered(mask_of(arguments.cutout, tuple(frame["size"])), outline, arguments.item, metres_px)
+    laid, fit = registered(mask_of(arguments.cutout, tuple(frame["size"])), outline, arguments.item, metres_px,
+                           figure_of(arguments, tuple(frame["size"])))
     new = measures(laid, outline, frame["places"]["front"], metres_px, frame["box"][3], arguments.item)
     new["laid_overlap"] = round(fit, 3)
     Image.fromarray((np.stack([outline, laid, laid & outline], axis=-1) * 255).astype(np.uint8)).save(
@@ -821,7 +921,7 @@ def model_command(arguments):
     size, box = tuple(frame["size"]), tuple(frame["box"])
     points, faces = loaded_mesh(arguments.model)
     laid = laid_model(points, faces, registered(mask_of(arguments.cutout, size), outline, arguments.item,
-                                                metres_px)[0], box, size)
+                                                metres_px, figure_of(arguments, size))[0], box, size)
     silhouette = raster(laid, faces, box, size)
     found = measures(silhouette, outline, frame["places"]["front"], metres_px, box[3], arguments.item)
     drawn(laid, faces, box, size, "front")[0].save(pathlib.Path(arguments.model).with_suffix(".front.png"))
@@ -840,7 +940,8 @@ def place_command(arguments):
     frame, outline, metres_px = frame_parts(arguments.frame)
     size, box = tuple(frame["size"]), tuple(frame["box"])
     points, faces = loaded_mesh(arguments.model)
-    alpha, overlap = registered(mask_of(arguments.cutout, size), outline, arguments.item, metres_px)
+    alpha, overlap = registered(mask_of(arguments.cutout, size), outline, arguments.item, metres_px,
+                                figure_of(arguments, size))
     matrix = laid_matrix(points, faces, alpha, box, size)
     body = np.load(arguments.body)
     skin, _, posed = mannequin_skin(body)
@@ -870,9 +971,11 @@ def main():
                 "body", "placed", "matrix"):
             one.add_argument(field)
         one.add_argument("--out", help="also write the json line here")
+        one.add_argument("--key", help="the picture's keyed mannequin (`ask`'s <stem>_key.png)")
     place = commands.add_parser("place")
     for field in ("frame", "item", "cutout", "model", "body", "out"):
         place.add_argument(field)
+    place.add_argument("--key", help="the picture's keyed mannequin (`ask`'s <stem>_key.png)")
     arguments = parser.parse_args()
     {"draw": draw_command, "cut": cut_command, "ask": ask_command, "gate": gate_command, "model": model_command,
      "place": place_command}[arguments.command](arguments)

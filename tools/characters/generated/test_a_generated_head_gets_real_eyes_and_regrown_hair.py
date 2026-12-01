@@ -529,6 +529,12 @@ angle as her arms" turns it red); a model laid by its matrix lands where `laid_m
 is moved onto the mannequin's (`laid_matrix`, `depth_shift`: the shift left out turns it red, 0.338 for 0.05). Breaks (each applied once, seen red, reverted, 2026-12-01): the arm turned by 45
 not 45 less its bind; the armpit read on the bare mannequin; the middle of the arc's runs from the first to the last
 instead of the outermost run's; the registration skipped; the old A-pose line put back.
+Round 3 (#223 mannequin3, 2026-12-02): the picture dresses the KEY magenta mannequin and keeps it (`wording`: the
+ghost's "NOT shown" put back turns it red); the key covers the mannequin and leaves a glint on the garment
+(`key_mask`: KEY_HUE_DEG moved off magenta, or KEY_LEAST_SHARE 0, turns it red), the cut-out keeps the garment and
+none of the mannequin (`key_removed`); a scarf drawn 0.8 times as large and to one side is laid back by the dressed
+figure (`registered` with the figure, `figure_misfit`: scored as one overlap with the grown mannequin it was laid 12%
+too large, overlap 0.76, and turns it red). Each break applied once, seen red, reverted, 2026-12-02.
 The face's proportions (#223 face, 2026-12-01: TRELLIS.2's close-up heads some 10% too wide for their height): a toy
 head whose face is 10% too wide comes back within 3% of the photo's width across the cheeks, its crown, the back of
 its head and its neck unmoved (`proportion.face_weight`, `proportion.narrowed`), and a head whose x over y stays
@@ -4614,6 +4620,54 @@ def mannequin_registered():
     return bool((laid & garment).sum() / (laid | garment).sum() > 0.85)
 
 
+def mannequin_keyed():
+    """A dressed toy mannequin's picture (a shaded KEY magenta figure on the grey ground, a navy garment over its
+    middle, a 3 px magenta glint on the garment) cut whole off its ground: (the key covers the figure's uncovered
+    part, the glint is left to the garment, the cut-out keeps nothing of the uncovered figure, it keeps the garment's
+    middle)."""
+    from PIL import Image
+    rgb = np.full((200, 200, 3), 226, np.uint8)
+    figure = np.zeros((200, 200), bool)
+    figure[20:190, 60:140] = True
+    shade = np.linspace(96.0, 196.0, 80) / mannequin.SHADE[1]
+    rgb[20:190, 60:140] = np.round(shade[None, :, None] * np.array(mannequin.KEY, float)).astype(np.uint8)
+    garment = np.zeros((200, 200), bool)
+    garment[40:120, 50:150] = True
+    rgb[garment] = (20, 25, 60)
+    rgb[80:83, 100:103] = mannequin.KEY
+    key = mannequin.key_mask(Image.fromarray(rgb))
+    cutout = np.dstack([rgb, ((figure | garment) * 255).astype(np.uint8)])
+    alpha = np.asarray(mannequin.key_removed(Image.fromarray(cutout), key))[..., 3] > 127
+    shown = figure & ~garment
+    return [bool((key & shown).sum() / shown.sum() > 0.95), not bool(key[80:83, 100:103].any()),
+            not bool((alpha & shown).any()), bool(alpha[60, 70] and alpha[80, 100])]
+
+
+def mannequin_scarf_laid():
+    """A scarf (a loop round the toy mannequin's neck, two ends down its front) drawn 0.8 times as large and to one
+    side, with the mannequin's keyed parts beside it: (laid back by the whole dressed figure, its overlap with the true
+    placing over 0.85; laid by its own overlap alone, as a ghost picture was)."""
+    from PIL import Image, ImageDraw
+    _, body_mask, _, top = toy_arms()
+    picture = Image.new("L", body_mask.shape[::-1], 0)
+    draw = ImageDraw.Draw(picture)
+
+    def px(x, y):
+        return ((x + 0.8) / 0.005, (top - y) / 0.005)
+
+    draw.rectangle([px(-0.11, 1.47), px(0.11, 1.40)], fill=255)
+    for inner, outer in ((0.02, 0.08), (-0.08, -0.02)):
+        draw.rectangle([px(inner, 1.47), px(outer, 1.05)], fill=255)
+    scarf = np.asarray(picture) > 0
+    shown = body_mask & ~scarf
+    drawn = mannequin.warped(scarf, 0.8, (40.0, 70.0), scarf.shape)
+    found = []
+    for figure in (mannequin.warped(shown, 0.8, (40.0, 70.0), scarf.shape), None):
+        laid, _ = mannequin.registered(drawn, body_mask, "scarf", 0.005, figure)
+        found.append(bool((laid & scarf).sum() / (laid | scarf).sum() > 0.85))
+    return found
+
+
 def mannequin_placed():
     """A toy model laid by its matrix lands where `laid_model` lays it, and its trunk's depth, 30 cm in front of a toy
     mannequin's, is moved onto it: (the matrix and the laying agree, the shift in m)."""
@@ -4634,10 +4688,13 @@ def mannequin_placed():
 
 
 def mannequin_worded():
-    """The picture's wording names the mannequin and copies no A-pose or arm angle off the person, every garment."""
+    """The picture's wording names the mannequin and copies no A-pose or arm angle off the person, every garment, and
+    asks the mannequin dressed and kept in the picture, never left out (a ghost picture's sleeves hung by the side)."""
     texts = [mannequin.wording(item, "front") for item in mannequin.ITEMS]
     return [all("mannequin in image 1" in text for text in texts),
-            any("A-pose" in text or "same angle" in text for text in texts)]
+            any("A-pose" in text or "same angle" in text for text in texts),
+            all("dress THIS mannequin" in text and "stays visible" in text for text in texts),
+            any("NOT shown" in text for text in texts)]
 
 
 def toy_wide_head():
@@ -5350,7 +5407,12 @@ def patterned_baked():
     ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
     ("a model laid on the mannequin by its matrix lands as laid, its trunk's depth on the mannequin's",
      mannequin_placed, [True, 0.05]),
-    ("the picture's wording is the mannequin's, never the person's A-pose", mannequin_worded, [True, False]),
+    ("the picture's wording dresses the mannequin and keeps it, never the person's A-pose", mannequin_worded,
+     [True, False, True, False]),
+    ("a dressed mannequin's magenta is keyed out, a glint on the garment and the garment kept", mannequin_keyed,
+     [True, True, True, True]),
+    ("a scarf drawn off its mannequin's framing is laid back by the whole dressed figure", mannequin_scarf_laid,
+     [True, False]),
     ("a face 10% too wide comes back within 3% of the photo's, its crown, back, neck and eyes' distance unmoved",
      face_narrowed, [True, 0.0, 0.0, 0.0, 0.0]),
     ("a head inside the limits is untouched, a steep and a shallow response both settle", face_searched,

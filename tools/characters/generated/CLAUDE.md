@@ -586,6 +586,18 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   sleeve, and the roll-neck's old sleeve hanging under the coat (0.50 m) asked for sleeves short of the wrist. The
   wording asks the hands wholly bare, the puffer's and roll-neck's cuffs at the wrist, the coat just below the knee
   (its old hem 8 cm under the knee joint) and the tee's short sleeves standing out on the top third of the arm.
+  Round 3 (#223 mannequin3, 2026-12-02): **the mannequin is dressed and kept, then keyed off.** Asked to draw the
+  garment on the grey mannequin and leave the mannequin out (a ghost picture), Nano Banana Pro drew a stock product
+  shot whatever image 1 held, twice each: the puffer's, tee's and roll-neck's sleeves hanging by the side (the puffer
+  laid entirely off), the scarf a flat strip with no loop. Image 1 is now the mannequin in flat KEY magenta
+  (`keyed_mannequin`, its shading kept), the request edits it (`WORN`: dress THIS mannequin, keep its pose, place, size
+  and framing, its uncovered neck, hands and legs magenta; a scarf wrapped round its neck, never laid flat); `ask`
+  keeps the key's mask beside the picture (`key_mask`, `<stem>_key.png`: the magenta hue band, a patch under
+  KEY_LEAST_SHARE a reflection) and `cut` takes the mannequin, its fringe and the matte's soft edge round it off the
+  cut-out (`key_removed`). The cut-out is laid by the dressed figure (`gate`/`model`/`place --key`,
+  `figure_misfit`: the keyed parts on the mannequin times the mannequin covered; one overlap with the grown mannequin
+  let a figure drawn larger lie as well as the true one), so a scarf is laid as surely as a coat. The puffer's first
+  picture this way passed every gate (laid 0.97, sleeves 44 and 42 degrees, hem 2.2 cm off the old, dE 1.3).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives
