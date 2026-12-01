@@ -783,6 +783,7 @@ def place_command(arguments):
     skin, _, posed = mannequin_skin(body)
     shift = depth_shift(points @ matrix[:3, :3].T + matrix[:3, 3], skin, posed, [str(name) for name in body["names"]])
     matrix[2, 3] += shift
+    pathlib.Path(arguments.out).parent.mkdir(parents=True, exist_ok=True)
     np.savez(arguments.out, matrix=matrix)
     print(json.dumps({"item": arguments.item, "laid_overlap": round(float(overlap), 3), "depth_shift_m": round(shift, 4),
                       "matrix": matrix.round(5).tolist()}), flush=True)
