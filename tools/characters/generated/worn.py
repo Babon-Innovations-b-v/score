@@ -40,7 +40,8 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         sleeve width m>] ... [--hem <m>: a trouser leg's lowest over the floor, HEM_OVER_FLOOR_M] [--every: each
         garment kept under every one worn over it] [--sleeved <name,...>: garments with sleeves whatever covers_arms
         reads] [--hold-reach <m>: an inner garment held by the outer one only where it lies this near, `under_hold`]
-        [--centre-legs: each trouser leg moved onto the body's leg, `legs_centred`]
+        [--centre-legs: each trouser leg moved onto the body's leg, `legs_centred`] [--as-placed <name,...>: sleeves
+        kept where placed, no arm pose]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
         binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
@@ -131,6 +132,7 @@ COVER_REACH_M = 0.06  # a body point is under a garment when a ray out along its
 BARE_KEEP_M = 0.04  # ... and drawn still this near the bare skin (a cuff, hem or neckline riding up shows skin)
 LAYER_REACH_M = 0.15  # an inner point is under the outer cloth when a ray out from its skin place meets it this near
 LAYER_ROUNDS = 16
+CHROMA_LEAST = 2.0  # a paint whose median chroma is under this is grey: toned by a shift (`toned_paint`)
 CONTRAST_MOST = 2.0  # the paint's lightness spread is widened toward the photo's at most this many times
 PROJECTED_CONTRAST_MOST = 1.0  # ... a paint laid from the garment's own pictures (projected.py) not widened: it holds
 # their light and dark already, and at 2 their fold shade read as dark smears on the jacket's sleeves (step2i)
@@ -1205,7 +1207,9 @@ def toned_paint(paint, used, photo, most=CONTRAST_MOST):
     garment's (`photo`: its pixels, sRGB 0..1), its own light and dark and its pattern kept (step 2b's one CIELAB
     move), its lightness spread round the median widened toward the photo's (its middle half), at most `most`
     times (the photo's spread holds its own light's shading too; the jacket's plaid read 22 to 30 L drawn against the
-    photo's 12 to 31, a muddy brown): (sRGB, {"photo": L C hue, "paint": L C hue, "contrast"})."""
+    photo's 12 to 31, a muddy brown). A paint greyer than CHROMA_LEAST is moved by one shift in a and b instead (#223
+    wdress: scaled 7 times and turned 100 degrees, a cream scarf's few bluish texels came out bright green): (sRGB,
+    {"photo": L C hue, "paint": L C hue, "contrast"})."""
     from skimage.color import lab2rgb, rgb2lab
     lab = rgb2lab(paint[None])[0]
     target = rgb2lab(photo[None])[0]
@@ -1218,9 +1222,13 @@ def toned_paint(paint, used, photo, most=CONTRAST_MOST):
     spread_of = lambda values: float(np.subtract(*np.percentile(values, [75, 25])))  # noqa: E731
     contrast = float(np.clip(spread_of(target[:, 0]) / max(spread_of(lab[used, 0]), 1e-6), 1.0, most))
     lab[:, 0] = goal[0] + (lab[:, 0] - have[0]) * contrast
-    chroma = np.hypot(lab[:, 1], lab[:, 2]) * goal[1] / max(have[1], 1e-6)
-    hue = np.arctan2(lab[:, 2], lab[:, 1]) + goal[2] - have[2]
-    lab[:, 1], lab[:, 2] = chroma * np.cos(hue), chroma * np.sin(hue)
+    if have[1] < CHROMA_LEAST:  # a grey paint: its colour moved by one shift, never scaled and turned
+        shift = goal[1] * np.array([np.cos(goal[2]), np.sin(goal[2])]) - np.median(lab[used, 1:], axis=0)
+        lab[:, 1:] += shift
+    else:
+        chroma = np.hypot(lab[:, 1], lab[:, 2]) * goal[1] / max(have[1], 1e-6)
+        hue = np.arctan2(lab[:, 2], lab[:, 1]) + goal[2] - have[2]
+        lab[:, 1], lab[:, 2] = chroma * np.cos(hue), chroma * np.sin(hue)
     record = {key: [round(float(value[0]), 1), round(float(value[1]), 1), round(float(np.degrees(value[2])), 1)]
               for key, value in (("photo", goal), ("paint", have))}
     record["contrast"] = round(contrast, 2)
@@ -1478,10 +1486,12 @@ def command():
         every, centre = "--every" in given, "--centre-legs" in given
         sleeved = tuple(given[given.index("--sleeved") + 1].split(",")) if "--sleeved" in given else ()
         reach = float(given[given.index("--hold-reach") + 1]) if "--hold-reach" in given else LAYER_REACH_M
-        given = [item for number, item in enumerate(given) if not {"--hem", "--sleeved", "--hold-reach"} & set(
+        placed = tuple(given[given.index("--as-placed") + 1].split(",")) if "--as-placed" in given else ()
+        given = [item for number, item in enumerate(given) if not {"--hem", "--sleeved", "--hold-reach",
+                                                                    "--as-placed"} & set(
             given[max(number - 1, 0):number + 1]) and item not in ("--every", "--centre-legs")]
-        fitted(*given[1:3], given[3:], hem, every, sleeved, reach, centre) if given[0] == "fit" else \
-            fitted(*given[0:2], given[2:], hem, every, sleeved, reach, centre)
+        fitted(*given[1:3], given[3:], hem, every, sleeved, reach, centre, placed) if given[0] == "fit" else \
+            fitted(*given[0:2], given[2:], hem, every, sleeved, reach, centre, placed)
 
 
 def hooded(name):
@@ -1501,13 +1511,16 @@ def layer_pairs(made, every=False):
 
 
 def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=(), hold_reach=LAYER_REACH_M,
-           centre_legs=False):
+           centre_legs=False, as_placed=()):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
     first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`); with `every`, each garment kept
     under every one worn over it (`layer_pairs`); a garment named in `sleeved` has sleeves whatever `covers_arms`
     reads (#223 wdress: a puffer's fat sleeves, held lower than the body's arms, lie past ARM_COVER_M of 70% of them);
     an inner garment takes the outer one's hold only where it lies within `hold_reach` of the skin (`under_hold`);
-    with `centre_legs` each trouser leg is moved onto the body's leg (`legs_centred`)."""
+    with `centre_legs` each trouser leg is moved onto the body's leg (`legs_centred`); a garment named in `as_placed`
+    keeps its sleeves where they were placed (#223 wdress: the older woman's coat sleeves lay on her arms as placed,
+    and the arm pose found, the arm turned 25 degrees down into the coat's side, raised them level with her
+    shoulders)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1532,8 +1545,8 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
         points, faces = main_cloth(points, faces)
         drawn = trimesh.load(out / f"{name}_render.glb", force="mesh")
         if name in sleeved or covers_arms(points, skin, body["weights"], names, body["joints"]):
-            carried_points, points, faces, turns = unposed(points, faces, skin, body["weights"], body["joints"],
-                                                           names)
+            carried_points, points, faces, turns = (points, points, faces, {"as_placed": True}) if name in as_placed \
+                else unposed(points, faces, skin, body["weights"], body["joints"], names)
             depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
             if width:  # the photo's width is the drawn sleeve's: the sim's less the model drawn out over it
                 points, turns["slimmed"] = sleeves_slimmed(points, faces, skin, skin_faces, body["weights"],

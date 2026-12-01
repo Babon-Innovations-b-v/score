@@ -59,7 +59,8 @@ The women's clothes (#223 wdress, 2026-12-01), each break applied once, seen red
 wrist (`worn.sleeves_to_wrists` with no short-sleeve rule: the tee's sleeve moved); every pair left out (`worn.layer_pairs`
 with `every` ignored: the roll-neck never under the coat); the hold's reach ignored (`under_hold` reading every
 hit within LAYER_REACH_M: the far point held by the outer cloth); a trouser leg moved whole from the hip
-(`worn.legs_centred` with no ease: 10 cm at 9 cm under the hip).
+(`worn.legs_centred` with no ease: 10 cm at 9 cm under the hip); a grey paint scaled and turned (`toned_paint` with
+no CHROMA_LEAST: the speck's chroma 80).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
@@ -3456,6 +3457,19 @@ def worn_legs_centred():
             round(float(moved[-12:, 0].mean()), 2) < 0, sorted(found)]
 
 
+def worn_grey_toned():
+    """[a grey paint toned onto a cream photo: its median lands on the photo's, a bluish speck in it keeps a chroma
+    under 10 (scaled with the paint's 13 times it read as a bright colour)]."""
+    from skimage.color import lab2rgb, rgb2lab
+    lab = np.tile([60.0, 0.5, 0.5], (100, 1))
+    lab[0] = [60.0, 0.0, -6.0]
+    paint = lab2rgb(lab[None])[0]
+    photo = lab2rgb(np.tile([80.0, 3.0, 9.0], (50, 1))[None])[0]
+    toned, _ = worn.toned_paint(paint, np.ones(100, bool), photo, most=1.0)
+    out = rgb2lab(toned[None])[0]
+    return [np.round(np.median(out[:, 1:], axis=0)).tolist(), bool(np.hypot(*out[0, 1:]) < 10.0)]
+
+
 def worn_layer_pairs():
     """[four garments innermost first: each under the next alone, or with `every` under each one over it, nearest
     first; a hoodie's hood may lie over the garment over it, a scarf's never]."""
@@ -4078,6 +4092,8 @@ def worn_held():
     ("a short sleeve stays as it is, a long one is drawn to the wrist", worn_sleeve_short, [True, "short", 0.76]),
     ("a trouser leg standing out of the body's leg is moved onto it under the knee", worn_legs_centred,
      [0.1, -0.02, True, ["Left", "Right"]]),
+    ("a grey paint is toned by a shift, a speck in it never made a bright colour", worn_grey_toned,
+     [[3.0, 9.0], True]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",
