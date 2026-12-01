@@ -64,6 +64,9 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         [--contrast <most>: the paint's lightness spread widened at most this much, for every garment (by default
         `contrast_most`'s)] [--separate <name,...>: those garments drawn without their faces across a sleeve's cut
         in the sim, `across_cut`].
+    python -m tools.characters.generated.worn sheet <drawn folder> <body.npz> <body.json> <run.npz> <out folder>
+        <name>=<thickness m> ...: blender_worn.py's folder drawing those garments as the run's own sheet, subdivided and
+        solidified about it at that thickness in a flat colour, the body in the run's own pose (`sheet_folder`).
 """
 import json
 import pathlib
@@ -1500,6 +1503,50 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     return frames
 
 
+SHEET_KEYS = ("sim_rest", "sim_weights", "sim_faces", "rounds")  # a drawing's keys the sheet drawing reads
+
+
+def sheet_colour(lab):
+    """A photo garment's median CIELAB (`look_written`'s tone record) as linear RGB, Blender's base colour: the sheet's
+    flat paint until its maps are baked (#223 foundation step 3)."""
+    from skimage.color import lab2rgb
+    encoded = np.clip(lab2rgb(np.asarray(lab, float)[None, None])[0, 0], 0.0, 1.0)
+    return np.where(encoded <= 0.04045, encoded / 12.92, ((encoded + 0.055) / 1.055) ** 2.4)
+
+
+def sheet_listing(listing, thickness):
+    """worn.json's entries with each garment named in `thickness` (name: metres) drawn as the run's own sheet
+    (`sheet`: its thickness and flat colour, `drawing` its sheet npz); the shoes and the rest kept."""
+    return [{**entry, "drawing": f"{entry['name']}_sheet.npz",
+             "sheet": {"thickness_m": float(thickness[entry["name"]]),
+                       "colour": sheet_colour(entry["tone"]["photo"]).round(5).tolist()}}
+            if entry["name"] in thickness else entry for entry in listing]
+
+
+def sheet_folder(drawn, body, stride, run, out, thickness):
+    """blender_worn.py's folder drawing each garment named in `thickness` as the run's own single-layer sheet (#223
+    foundation step 3, the decisive free test of drawing what the run solved): from a drawn folder (`drawn_folder`'s)
+    its shoes, hidden skin and fabrics, each garment's sim keys (`SHEET_KEYS`, and whom it lies under), and the run's
+    frames with the body posed as the run had it (no arms turned in: the sheet is where the run left it)."""
+    import shutil
+    out.mkdir(parents=True, exist_ok=True)
+    listing = json.loads((drawn / "worn.json").read_text())
+    for entry in listing:
+        if "skin" in entry:  # a shoe: its model, paint and skin as drawn
+            for key in ("render", "paint", "skin"):
+                shutil.copy(drawn / entry[key], out / entry[key])
+        elif entry["name"] in thickness:
+            drawing = np.load(drawn / entry["drawing"])
+            kept = [key for key in drawing.files if key in SHEET_KEYS or key.startswith(("outer", "more"))]
+            np.savez(out / f"{entry['name']}_sheet.npz", **{key: drawing[key] for key in kept})
+        if entry.get("hide_body"):
+            shutil.copy(drawn / entry["hide_body"], out / entry["hide_body"])
+        shutil.copytree(drawn / entry["fabric"], out / entry["fabric"], dirs_exist_ok=True)
+    (out / "worn.json").write_text(json.dumps(sheet_listing(listing, thickness), indent=1))
+    names = [entry["name"] for entry in listing if "drawing" in entry]
+    np.savez_compressed(out / "frames.npz", **drawn_frames(run, names, body, stride))
+
+
 def crossing_points(points, faces, other, other_faces):
     """Which points of one mesh lie on an edge passing through the other's triangles (a mask; the candidates looked
     for round each triangle, as a few stretched edges made the edge-wise search's reach take all memory)."""
@@ -1710,6 +1757,11 @@ def command():
         drawn_folder(body, stride, pathlib.Path(given[3]), dict(np.load(given[4])), pathlib.Path(given[5]), looks,
                      shoes, arms_in, contrast, separate)
         print("WORN DRAW DONE")
+    elif given[0] == "sheet":
+        thickness = {name: float(value) for name, value in (item.split("=") for item in given[6:])}
+        sheet_folder(pathlib.Path(given[1]), np.load(given[2]), json.loads(pathlib.Path(given[3]).read_text())["stride"],
+                     dict(np.load(given[4])), pathlib.Path(given[5]), thickness)
+        print("WORN SHEET DONE")
     else:
         hem = float(given[given.index("--hem") + 1]) if "--hem" in given else HEM_OVER_FLOOR_M
         every, centre = "--every" in given, "--centre-legs" in given

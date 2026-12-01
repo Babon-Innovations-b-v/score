@@ -450,9 +450,15 @@ by what it lacks of its RELAXED bend (`hands.flexion`, `hands.bends`) and the th
 the index's middle bone (`hands.thumb_rested`). Breaks (each applied once, seen red, reverted, 2026-12-01): the
 rest bend not taken off (the index 12 degrees short); the thumb not rested (its tip 4.6 cm off); the flexion's sign
 flipped (the fingers bent back).
+
+Draw what the run solved (#223 foundation step 3, 2026-12-01), each break applied once, seen red, reverted: the sheet
+folder's frames turned arms-in as the model route's (`worn.sheet_folder` passing the body's arms_out_deg as arms_in:
+the drawn skinning no longer the run's, arms out 0); the flat colour left in sRGB (`worn.sheet_colour` without the
+linear step: 0.466 for 0.184); the model's own drawing kept whole in the sheet npz (every key kept: its points too).
 """
 import ast
 import functools
+import json
 import pathlib
 import types
 
@@ -3362,9 +3368,8 @@ def worn_arm_turned():
             bool(np.allclose(posed[names.index("RightHand")], joints[names.index("RightHand")]))]
 
 
-def worn_frames():
-    """[the run's keys the drawing reads: the standing rest's last frame, the stride's passing on the last walk at its
-    time, the film every walking frame after the first walk]."""
+def worn_clip():
+    """A tiny run for the drawing's frames: (the body's record, the hoodie's cloth at six frames, the stride)."""
     names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
     joints = np.repeat(np.eye(4)[None], len(names), axis=0)
     joints[:, :3, 3] = [[0, 1, 0], [0.2, 1.4, 0], [0.3, 1.2, 0], [0.4, 1.0, 0], [-0.2, 1.4, 0], [-0.3, 1.2, 0],
@@ -3376,6 +3381,14 @@ def worn_frames():
                    "parents": np.array([-1, 0, 1, 2, 0, 4, 5])}
     drape = {"hoodie": np.arange(6)[:, None, None] * np.ones((6, 2, 3))}
     stride = {"left_ahead": 0.0, "passing": 1 / 30, "right_ahead": 0.0}
+    return body_record, drape, stride
+
+
+def worn_frames():
+    """[the run's keys the drawing reads: the standing rest's last frame, the stride's passing on the last walk at its
+    time, the film every walking frame after the first walk]."""
+    body_record, drape, stride = worn_clip()
+    joints = body_record["joints"]
     frames = worn.drawn_frames(drape, ["hoodie"], body_record, stride)
     turned = worn.drawn_frames(drape, ["hoodie"], body_record, stride, arms_in=12.0)
     hand = turned["walking/passing/skinning"][0, 3] @ np.r_[joints[3, :3, 3], 1.0]
@@ -3384,6 +3397,36 @@ def worn_frames():
             bool(np.allclose(frames["walking/film/skinning"], np.eye(4))),
             bool(np.allclose(turned["walking/film/cloth_skinning"], np.eye(4))), bool(hand[0] < 0.4 - 0.05),
             float(turned["arms_out_deg"][0])]
+
+
+def worn_sheet_drawn():
+    """[a drawn folder made into a sheet-drawn one: the garment's sheet npz holds the sim's keys alone, its flat colour
+    is its photo's median in linear light (L 50 grey: 0.184), the body is posed as the run had it (the drawing's
+    skinning the run's, its arms still out 12 degrees), and the shoe's entry and files are kept]."""
+    import tempfile
+    body_record, drape, stride = worn_clip()
+    with tempfile.TemporaryDirectory() as scratch:
+        drawn, out = pathlib.Path(scratch) / "drawn", pathlib.Path(scratch) / "sheet"
+        (drawn / "fabric_hoodie").mkdir(parents=True)
+        (drawn / "fabric_hoodie" / "surface.json").write_text("{}")
+        np.savez(drawn / "hoodie_drawing.npz", points=np.zeros((5, 3)), rest=np.zeros((5, 3)),
+                 sim_rest=np.zeros((2, 3)), sim_weights=np.ones((2, 7)) / 7, sim_faces=np.array([[0, 1, 1]]),
+                 rounds=np.array(20), outer=np.array("jacket"), outer_share=np.zeros(2))
+        np.savez(drawn / "body_hidden.npz", points=np.zeros((1, 3)))
+        for name in ("shoe_left_render.glb", "shoe_left_paint.png", "shoe_left_skin.npz"):
+            (drawn / name).write_bytes(b"shoe")
+        shoe = {"name": "shoe_left", "render": "shoe_left_render.glb", "paint": "shoe_left_paint.png",
+                "skin": "shoe_left_skin.npz", "fabric": "fabric_hoodie"}
+        listing = [{"name": "hoodie", "drawing": "hoodie_drawing.npz", "fabric": "fabric_hoodie", "sheen": 0.2,
+                    "tone": {"photo": [50.0, 0.0, 0.0]}, "hide_body": "body_hidden.npz"}, shoe]
+        (drawn / "worn.json").write_text(json.dumps(listing))
+        worn.sheet_folder(drawn, body_record, stride, drape, out, {"hoodie": 0.002})
+        written = json.loads((out / "worn.json").read_text())
+        sheet = np.load(out / "hoodie_sheet.npz")
+        frames = np.load(out / "frames.npz")
+        return [sorted(sheet.files), np.round(written[0]["sheet"]["colour"], 3).tolist(),
+                bool(np.allclose(frames["walking/film/skinning"], frames["walking/film/cloth_skinning"])),
+                float(frames["arms_out_deg"][0]), written[1] == shoe and (out / "shoe_left_skin.npz").exists()]
 
 
 def worn_drawing():
@@ -4462,6 +4505,9 @@ def hands_fielded():
     ("a shortened sleeve's cuff band moves whole with its end", worn_cuff_whole, [0.76, True, True]),
     ("a drawn model is moved out by its sim's drawn depth", worn_drawn_out, [[0.003, 0.008], True]),
     ("a drawn model takes its sim's fit move and weights at its place", worn_drawing, [0.01, 0.01, [1.0, 0.0]]),
+    ("a garment drawn as its run's sheet keeps the sim's keys alone, a flat photo colour and the run's own pose",
+     worn_sheet_drawn, [["outer", "outer_share", "rounds", "sim_faces", "sim_rest", "sim_weights"],
+                        [0.184, 0.184, 0.184], True, 12.0, True]),
     ("an inner garment's drawn point out over the outer cloth is laid under it, a hood's stays over",
      worn_kept_under, [[0.02, 0.024, 0.035], 1]),
     ("an inner garment's cloth takes the outer one's offset by how near it lies", worn_outer_followed,

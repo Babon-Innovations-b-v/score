@@ -401,6 +401,17 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   <job.json> hoodie=jersey jacket=flannel`, the job on the cluster (`tools/cloud/people_cloud.py`, engine newton,
   script `../garments/inside/worn.py`), `... worn draw <body.npz> <body.json> <fit> <run.npz> <folder> <name>=<photo>=
   <mask>=<fabric>=<sheen> ...`, then blender_body.py with that folder.
+- **Drawing what the run solved** (#223 foundation step 3, 2026-12-01; the garment plan's decisive free test): `worn
+  sheet <drawn folder> <body.npz> <body.json> <run.npz> <out> <name>=<thickness m> ...` makes blender_worn's folder
+  draw each named garment as the run's own single-layer sheet (`sheet_folder`: the sim's keys alone, a flat colour off
+  the photo's median, the body in the run's own arms-out pose, no `--arms-in`); `blender_worn.sheet_made` subdivides
+  it once and solidifies it about its middle (offset 0, rim on, even offset off), the back on its own darker material.
+  Measured on the hoodie man, a and c (standing and walk frames 10/30/50, at a provisional 2 mm, the puffer and scarf
+  3): the stack is the set thickness (p50 2.00 and 3.00 mm, 94 to 100% of rays within 0.3 mm; the model route's 9 to
+  16 mm) and no surface is open (0 m; the puffer's model +17 m). The drawing adds crossings only where the sim folds
+  sharper than the cloth's thickness allows (most at edges turning past 90 degrees: the jacket's 145 to 165 degrees
+  median, its sim non-orientable at 46 edges) and at hems: the sim's own, for the run's fix. A 0.4 mm rim bevel at
+  60 degrees caught those folds too, opened 0.7 to 1.9 m of surface and doubled the added crossings: no bevel.
 - **The women's clothes** (#223 wdress, 2026-12-01; a: a puffer, a tee, wide jeans, sneakers; c: a long coat, a cable
   scarf, a roll-neck, trousers, boots) go the same worn route, each garment its own TRELLIS.2 model. A garment the
   outer one hides but for a strip (the tee, the roll-neck) is placed on the body's own skin by its trunk and arms'

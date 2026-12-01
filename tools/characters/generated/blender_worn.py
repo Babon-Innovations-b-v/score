@@ -10,7 +10,9 @@ nap's sheen tinted by the cloth's own colour (#223 step 2b: a white sheen washed
 (worn.drawing_written's npz; a shoe instead names "skin", shoes.py's skin weights, and rides the armature),
 optionally "hide_body" (npz `points`: the body's skin in the shoes, left undrawn), "paint": its toned
 paint (png), "fabric": a fabric folder (colour.png, normal.png, orm.png, surface.json with `tile_m`),
-"metres_per_uv": the atlas' metres a texture unit, "sheen"}], innermost first) and
+"metres_per_uv": the atlas' metres a texture unit, "sheen"}, or with "sheet" ({"thickness_m", "colour"},
+worn.sheet_folder's; #223 foundation step 3) the run's own sheet drawn in place of the model, its "drawing" the sim's
+keys alone (`sheet_made`)], innermost first) and
 frames.npz (as blender_garment.py's: `<key>/time`, `<key>/skinning` the joints' moves from the bind as drawn and
 `<key>/cloth_skinning` as the run had them, `<key>/<name>` the sim mesh's points, `arms_out_deg`).
 """
@@ -26,6 +28,8 @@ ROUGHNESS = 0.85  # brushed cotton and fleece: no gloss but the sheen
 WEAVE_STRENGTH = 0.6  # the fabric tile's normal over the model's own relief
 PAINT_BUMP_M = 0.004  # a fabric naming `paint_bump`: its paint's light to dark drawn as this much relief
 HIDE_REACH_M = 0.002  # a body point this near one of a garment's or shoe's hidden skin points (worn.py's) is it
+SHEET_LEVELS = 1  # a sheet's subdivision (#223 foundation step 3: the run's 12 mm faces drawn smooth)
+SHEET_BACK_SHADE = 0.8  # the back of the fabric drawn this share of its front's colour
 
 
 def framed(item, frame_of):
@@ -238,6 +242,71 @@ def followed_by(render, drawing):
     return follower
 
 
+def sheet_object(name, drawing):
+    """The run's own sheet (worn.sheet_folder's npz: its fitted sim points and faces) as a mesh, its open rims
+    creased so the subdivision keeps them where the run left them."""
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(to_blender(drawing["sim_rest"]).tolist(), [], drawing["sim_faces"].tolist())
+    mesh.update()
+    faces = np.asarray(drawing["sim_faces"])
+    pairs = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    found, counts = np.unique(pairs, axis=0, return_counts=True)
+    rims = {tuple(pair) for pair in found[counts == 1].tolist()}
+    ends = np.zeros(len(mesh.edges) * 2, np.int64)
+    mesh.edges.foreach_get("vertices", ends)
+    crease = mesh.attributes.new("crease_edge", "FLOAT", "EDGE")
+    crease.data.foreach_set("value", [float(tuple(sorted(pair)) in rims) for pair in ends.reshape(-1, 2).tolist()])
+    item = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(item)
+    return item
+
+
+def sheet_material(name, colour, sheen, rough):
+    """A flat fabric: `colour` (linear RGB), its nap's sheen tinted by it, `rough` its roughness."""
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    principled = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    principled.inputs["Base Color"].default_value = (*colour, 1.0)
+    principled.inputs["Roughness"].default_value = rough
+    principled.inputs["Metallic"].default_value = 0.0
+    principled.inputs["Sheen Weight"].default_value = sheen
+    principled.inputs["Sheen Tint"].default_value = (*colour, 1.0)
+    principled.inputs["Sheen Roughness"].default_value = NAP_SHEEN_ROUGHNESS
+    return material
+
+
+def sheet_made(folder, wanted, frame_of):
+    """A garment drawn as the run's own sheet (worn.json's `sheet`; #223 foundation step 3): subdivided, solidified
+    about its middle (offset 0) at the fabric's thickness with its rim closed, its back on its own back-of-fabric
+    material, laid at the run's points each frame (`followed`): its follower. The rim is not bevelled: a 0.4 mm
+    bevel at edges turning past 60 degrees caught the sim's sharp folds too, opened 0.7 m of the hoodie's and 1.9 m of
+    the jacket's surface and doubled the crossings the drawing added (the hoodie man, standing)."""
+    drawing = np.load(folder / wanted["drawing"])
+    sheet = wanted["sheet"]
+    item = sheet_object(wanted["name"], drawing)
+    framed(item, frame_of)
+    surface = json.loads((folder / wanted["fabric"] / "surface.json").read_text())
+    rough = float(np.mean(surface.get("roughness_range", (ROUGHNESS - 0.1, 1.0))))
+    colour = np.asarray(sheet["colour"], float)
+    item.data.materials.append(sheet_material(wanted["name"], colour, float(wanted["sheen"]), rough))
+    item.data.materials.append(sheet_material(f"{wanted['name']}_back", colour * SHEET_BACK_SHADE,
+                                              float(wanted["sheen"]), rough))
+    item.data.polygons.foreach_set("use_smooth", [True] * len(item.data.polygons))
+    smooth = item.modifiers.new("subdivided", "SUBSURF")
+    smooth.levels = smooth.render_levels = SHEET_LEVELS
+    solid = item.modifiers.new("solid", "SOLIDIFY")
+    solid.thickness, solid.offset = float(sheet["thickness_m"]), 0.0
+    solid.use_rim, solid.use_even_offset = True, False
+    solid.material_offset, solid.material_offset_rim = 1, 0  # the inner wall the back, the rim the front
+    edges = np.concatenate([drawing["sim_faces"][:, pair] for pair in ([0, 1], [1, 2], [2, 0])])
+    follower = {"render": item, "sheet": True, "sim_rest": drawing["sim_rest"].astype(np.float64),
+                "sim_weights": drawing["sim_weights"], "edges": np.concatenate([edges, edges[:, ::-1]]),
+                "rounds": int(drawing["rounds"])}
+    print(f"{wanted['name']}: drawn as its run's sheet, {len(follower['sim_rest'])} points, "
+          f"{sheet['thickness_m'] * 1000:.1f} mm", flush=True)
+    return follower
+
+
 def skinned_by(points, weights, skinning):
     """`points` (glTF's frame) moved by linear blend skinning: `weights` (points x joints) over each joint's move from
     the bind (`skinning`, joints x 4 x 4)."""
@@ -294,7 +363,8 @@ def followed(data, key, index):
     offsets = cloth_offsets(FOLLOWERS, {name: data[f"{key}/{name}"][index] for name in FOLLOWERS},
                             np.asarray(data[f"{key}/cloth_skinning"][index], np.float64))
     for name, follower in FOLLOWERS.items():
-        points = to_blender(drawn_points(follower, offsets[name], skinning))
+        points = to_blender(data[f"{key}/{name}"][index] if follower.get("sheet") else
+                            drawn_points(follower, offsets[name], skinning))
         follower["render"].data.vertices.foreach_set("co", points.astype(np.float32).ravel())
         follower["render"].data.update()
 
@@ -314,6 +384,9 @@ def made(folder, armature):
                   f"under {name} left undrawn", flush=True)
         if "skin" in wanted:  # a shoe: skinned, no cloth
             shoe_made(folder, wanted, armature, body_mesh(armature))
+            continue
+        if "sheet" in wanted:  # the run's own sheet, no model
+            FOLLOWERS[name] = sheet_made(folder, wanted, skinned)
             continue
         render = render_object(name, folder / wanted["render"])
         framed(render, skinned)
