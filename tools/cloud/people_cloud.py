@@ -55,7 +55,7 @@ import detached  # noqa: E402
 
 KIND = "blender"  # the ledger's kind for the run, as blender_cloud books its cluster runs
 CLASSES = ("gpu-24gb", "gpu-48gb")  # a render or cloth pod: the L4, widened to the L40S when no L4 node comes (#223)
-PYTHON_CLASSES = ("cpu-48c-96gb",)  # a python step: head, hair and body are numpy alone, no card (2026-12-01)
+PYTHON_CLASSES = ("gpu-24gb", "gpu-48gb")  # a python step: numpy alone, but the CPU pools are in stock shortage and parked, so it takes a card node with room (2026-12-01)
 KERNELS = "blender-5.0.1"  # the blender image's compiled card kernels (blender_cloud.CLUSTER_KERNELS)
 ENGINES = {"blender": "blender", "newton": "newton", "python": "runner"}  # engine: its job image (tools/cloud/images)
 PYTHON = "/opt/score/env/bin/python"  # the runner image's environment (uv.lock's, as this PC's .venv)

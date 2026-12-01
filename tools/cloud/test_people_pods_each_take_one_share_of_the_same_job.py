@@ -79,7 +79,7 @@ def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, 
         engine == "python") for job in jobs)
     assert all(("kernel_cache" in job) == kernels for job in jobs)
     classes = people_cloud.classes_of(spec)
-    assert classes == (["cpu-48c-96gb"] if engine == "python" else ["gpu-24gb", "gpu-48gb"])
+    assert classes == ["gpu-24gb", "gpu-48gb"]
     assert cluster_jobs.one_kind(classes) == classes and people_cloud.classes_of({**spec, "classes": ["x"]}) == ["x"]
     owners = [[share for share in (job["env"]["SCORE_SHARE"] for job in jobs) if people_cloud.in_share(item, share)]
               for item in range(105)]
