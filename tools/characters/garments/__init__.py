@@ -37,6 +37,9 @@ RATE = 30.0  # the clips rig's frames a second (score/stages/sim_body/_body.py R
 # underarm cloth against the torso (up to 39 mm inside the body, 2026-11-24).
 TURN_SECONDS = 2.0
 THICKNESS_M = 0.003  # the cloth's thickness: the people gates' (tools/characters/maker/bodycloth.py MARGIN_MM)
+# A fabric's own thickness (cloth.json's thickness_m) lies in this range (m): a 10D down-proof taffeta measures 0.03 mm
+# (the puffer shell's row), a 7-gauge cable knit 1.8 mm; past it a row's figure is in the wrong unit.
+FABRIC_THICKNESS_RANGE_M = (0.00002, 0.005)
 RESOLUTION_CM = 1.5  # GarmentCode's mesh spacing (its datasets' 1.0 to 2.0 cm)
 # 40 substeps a frame: at 20 woven cotton's membrane (3e4 N/m) on a walking body blew up at frame 33 (2026-11-24).
 DRAPE = {"device": "cuda:0", "rate": RATE, "substeps": 40, "iterations": 10, "gravity": 9.81, "sew_seconds": 4.0,
@@ -172,6 +175,20 @@ def cloth_material(surface):
     edge = RESOLUTION_CM / 100.0
     triangle = np.array([[0.0, 0.0, 0.0], [edge, 0.0, 0.0], [0.0, edge, 0.0]])
     return material_of(table[surface["recipe"]], triangle, np.array([[0, 1, 2]]), THICKNESS_M)
+
+
+def fabric_thickness(recipe, table=CLOTH_TABLE):
+    """A recipe's fabric thickness (m): its row's measured thickness_m in data/physics/cloth.json (its source in
+    thickness_source). A row without a sourced figure, or one out of FABRIC_THICKNESS_RANGE_M, refuses only the
+    garment made of it."""
+    row = json.loads(pathlib.Path(table).read_text())["recipes"].get(recipe, {})
+    thickness, source = row.get("thickness_m"), row.get("thickness_source")
+    least, most = FABRIC_THICKNESS_RANGE_M
+    if thickness is None or not source:
+        raise SystemExit(f"{recipe}: no sourced thickness_m in {pathlib.Path(table).name}")
+    if not least <= thickness <= most:
+        raise SystemExit(f"{recipe}: thickness_m {thickness} m is outside {least} to {most} m")
+    return float(thickness)
 
 
 def environment(script, env):

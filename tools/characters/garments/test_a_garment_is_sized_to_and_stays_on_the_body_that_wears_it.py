@@ -58,7 +58,10 @@ by its triangles sharing a corner (seen red 2026-11-26). In inside/pattern.py: a
 GarmentCode lays it rather than at the level it is cut for, moved up rather than down, its flat copies left behind its
 points, or a garment with no worn top moved. In fabrics.py: a strip mark's pattern not a whole number of times in its
 repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its tile, or a fabric's roughness range
-and paint bump left out of its surface.json (`fabric_written` without them, seen red 2026-12-01, #223 wdress)."""
+and paint bump left out of its surface.json (`fabric_written` without them, seen red 2026-12-01, #223 wdress). In
+__init__.py: a fabric's thickness read off another key than thickness_m, a row with no thickness_source taken, or a
+figure out of its range (a thickness written in mm) taken; in data/physics/cloth.json, a row left without its sourced
+thickness_m (each seen red 2026-12-01, #223 step 4)."""
 import json
 import math
 import pathlib
@@ -752,6 +755,26 @@ def fabric_records(folder):
     return found, bool(0.0 <= height.min() and height.max() <= fabrics.LEATHER["relief_mm"] + 1e-12)
 
 
+def fabric_thicknesses(folder):
+    """Every cloth.json row's fabric thickness (mm, by recipe), and what a toy table's rows give: a sourced figure, one
+    with no source, one with none, one written in mm."""
+    from tools.characters import garments
+    table = json.loads(garments.CLOTH_TABLE.read_text())["recipes"]
+    real = {name: round(garments.fabric_thickness(name) * 1000.0, 3) for name in table}
+    toy = folder / "cloth.json"
+    toy.write_text(json.dumps({"recipes": {
+        "sourced": {"thickness_m": 0.0007, "thickness_source": "a measured table"},
+        "unsourced": {"thickness_m": 0.0007}, "none": {"thickness_source": "a measured table"},
+        "in mm": {"thickness_m": 0.7, "thickness_source": "a measured table"}}}))
+    given = {}
+    for name in ("sourced", "unsourced", "none", "in mm"):
+        try:
+            given[name] = garments.fabric_thickness(name, toy)
+        except SystemExit as refused:
+            given[name] = "outside" if "outside" in str(refused) else "refused"
+    return real, given
+
+
 @pytest.mark.parametrize("scale, wear, failed", [
     (1.0, "seated", []),
     (1.15, "seated", []),
@@ -794,6 +817,10 @@ def fabric_records(folder):
     (1.0, "skins worn where two thighs face", 0.02),
     (1.0, "a waistband laid at the level it is cut for", 25.0),
     (1.0, "fabrics drawn to repeat cleanly", 0.05),
+    (1.0, "fabric thicknesses sourced and in range",
+     ({"cloth": 0.61, "denim": 0.68, "flannel": 0.5, "jersey": 0.786, "twill": 0.7, "puffer_shell": 0.03,
+       "melton": 1.45, "cable_knit": 1.8, "rib_knit": 0.688},
+      {"sourced": 0.0007, "unsourced": "refused", "none": "refused", "in mm": "outside"})),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
 ])
@@ -857,6 +884,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         else:
             assert stretch > 20.0, stretch
         assert off_newton == pytest.approx(0.0, abs=1e-6) and half_area > 0.0
+        return
+    if wear.startswith("fabric thicknesses"):
+        # each row's measured figure as its source gives it; a toy row without a sourced one, or one in mm, refused
+        assert fabric_thicknesses(tmp_path) == failed
         return
     if wear.startswith("fabrics record"):
         assert fabric_records(tmp_path) == failed
