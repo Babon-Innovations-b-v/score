@@ -546,6 +546,12 @@ of the pupils is stretched so the scale is the face's whole width at the oval's 
 the stretch leaves short is searched again with the part outward of the pupils alone, a settled one never
 (`proportion.laws_searched`; break, applied once, seen red, reverted: the first law's search alone kept). Break
 (applied once, seen red, reverted, 2026-12-01): the stretch dropped (her response stops on the floor, refused).
+The ears (#223 ears, 2026-12-01: black specks and a flat dark-brown lobe in the hoodie man's ears, read off his body's
+paint): a query none of its nearest triangles agrees with reads the agreeing one among more, or the closest of any
+way, never the first triangle with no share of its corners (`body.Surface.closest`); the ears' folds the skin step
+missed wear the ear's skin round them and are no hair, a fold in the beard's room keeps its own
+(`HeadPaint.ears_filled`). Breaks (each applied once, seen red, reverted): the wider and any-way looks dropped (the
+first triangle, infinitely far, with no share); the fill skipped (the fold's own dark paint, read as hair).
 """
 import ast
 import functools
@@ -3329,7 +3335,8 @@ def bared_found():
         np.savez(folder / "hair/groom.npz", height=0.42, scalp_points=np.array([[0.0, 0.21, 0.0]] * 3),
                  scalp_triangles=np.array([[0, 1, 2]]), scalp_colours=np.full((3, 3), 0.5),
                  neck_points=np.array([[0.0, 0.042, 0.0]] * 3), neck_triangles=np.array([[0, 1, 2]]),
-                 skin_colour=np.array([0.8, 0.6, 0.5]))
+                 skin_colour=np.array([0.8, 0.6, 0.5]), centre=np.array([0.0, 0.2, 0.0]),
+                 eyes=np.array([[-0.03, 0.3, 0.1], [0.03, 0.3, 0.1]]))
         bare = body.bared_head(folder / "head/head.glb", head_points, head_faces, body.groom_of(folder / "head"))
         try:
             body.head_start(np.asarray(whole.vertices), head_points + 1.0)
@@ -3474,6 +3481,7 @@ def photo_read_at_place():
     paint.faces, paint.atlas = np.array([[0, 1, 2]]), np.zeros((3, 2))
     paint.gain, paint.front, paint.painted = np.ones((3, 3)), np.ones(3), np.array([True])
     paint.scalp, paint.scalp_colour = np.array([False]), np.zeros((3, 3))
+    paint.filled, paint.fill = np.array([False]), np.zeros((3, 3))
     paint.box = np.array([0.0, 1.0, 0.0, 1.0])
     paint.paint = np.zeros((8, 8, 3))
     ramp = np.linspace(0.0, 1.0, 64)
@@ -3481,6 +3489,37 @@ def photo_read_at_place():
     paint.face_share = np.ones((64, 64, 1))
     colour = paint.colour_on(np.array([0]), np.array([[0.5, 0.25, 0.25]]))
     return round(float(colour[0, 0]), 2)
+
+
+def closest_never_lost():
+    """[a query on a flat grid whose normal only a wall 2 cm off agrees with reads that wall (among the wider
+    candidates), one whose normal nothing agrees with reads the grid under it 1 mm off, its shares summing to one]."""
+    points, faces = flat_grid(count=11, step=0.01)
+    points = points - [0.05, 0.05, 0.0]
+    wall = np.array([[0.02, -0.01, -0.01], [0.02, 0.01, -0.01], [0.02, 0.0, 0.01]])
+    surface = body.Surface(np.r_[points, wall], np.r_[faces, [[len(points), len(points) + 1, len(points) + 2]]])
+    _, triangles, shares, distance = surface.closest(np.array([[0.0, 0.0, 0.001], [0.0, 0.0, 0.001]]),
+                                                     np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]))
+    return [bool(triangles[0] == len(faces)), round(float(distance[1]), 4), round(float(shares[1].sum()), 3)]
+
+
+def ear_folds_filled():
+    """[the colour of an ear's fold the skin step missed (its own paint 0.2, its skin round it lifted to 0.6), and
+    of a missed fold in the beard's room; how much each is hair]."""
+    paint = body.HeadPaint.__new__(body.HeadPaint)
+    paint.points = np.array([[0, 0.05, 0.0], [0, 0.06, 0.0], [0, 0.05, 0.01], [0, 0.05, -0.01], [0, 0.04, -0.01],
+                             [0, 0.05, 0.05], [0, 0.06, 0.05], [0, 0.05, 0.06]], float)
+    paint.faces = np.array([[0, 1, 2], [0, 3, 4], [5, 6, 7]])
+    paint.painted, paint.scalp = np.array([True, False, False]), np.zeros(3, bool)
+    paint.atlas, paint.gain = np.zeros((8, 2)), np.full((8, 3), 3.0)
+    paint.front, paint.thin, paint.scalp_colour = np.ones(8), np.zeros(8), np.zeros((8, 3))
+    paint.box, paint.paint = np.array([-1.0, 1.0, -1.0, 1.0]), np.full((4, 4, 3), 0.2)
+    paint.face, paint.face_share = np.zeros((4, 4, 3)), np.zeros((4, 4, 1))
+    paint.filled, paint.fill = np.zeros(3, bool), np.zeros((8, 3))
+    paint.ears_filled(np.zeros(3), np.array([[-0.03, 0.1, 0.1], [0.03, 0.1, 0.1]]), 1.0)
+    middles = np.full((2, 3), 1.0 / 3.0)
+    colour = paint.colour_on(np.array([1, 2]), middles)
+    return [round(float(value), 3) for value in colour[:, 0]] + paint.hair_on(np.array([1, 2]), middles)[0].tolist()
 
 
 def relief_low_masked():
@@ -5053,6 +5092,10 @@ def face_refused():
     ("the head's back is found and the fit takes its depth", depth_fitted, [True, True]),
     ("a texel reads the head along its normal, never its closest place", read_along_normal, [True, [True, False]]),
     ("the photo is read at the head's place", photo_read_at_place, 0.25),
+    ("a query its nearest triangles all turn from reads an agreeing one further off, or the closest any way",
+     closest_never_lost, [True, 0.001, 1.0]),
+    ("an ear's fold the skin step missed wears the ear's skin and is no hair; one in the beard's room keeps its own",
+     ear_folds_filled, [0.6, 0.2, 0.0, 1.0]),
     ("the relief's low pass counts only the head's points", relief_low_masked, 2.0),
     ("a cheek the photo did not see wears its mirror image's beard, a seen bare cheek and a seen beard their own",
      beard_mirrored_unseen, [1.0, 0.0, 1.0]),

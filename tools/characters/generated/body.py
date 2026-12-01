@@ -79,6 +79,7 @@ from scipy.sparse import csgraph
 from scipy.sparse import linalg as splinalg
 from scipy.spatial import cKDTree
 
+from tools.characters.generated import beard as beard_step
 from tools.characters.generated import hands, head_swap, person
 from tools.characters.generated.eyes import midplane, reflected
 
@@ -202,6 +203,12 @@ KEPT_FADE = 0.03  # m inside the edge of what the head's paint keeps it is whole
 JAW_UNDER_EYES = 0.065  # m under the eyes' middle: the mouth's level
 EAR_BEHIND_EYES = 0.10  # m behind the eyes' middle: behind the ears (at 0.06, the jaw's angle, the hair hanging
 # under the ears still left dark streaks down the neck's sides)
+# The ears' folds the skin step did not take for skin (TRELLIS.2's dark crease along the lobe and the notch, joined to
+# the beard at the jaw's corner) wear the ear's skin round them (`HeadPaint.ears_filled`): read as their own paint and
+# as hair, the body's ear, never the head model's shape, laid the lobe a flat dark brown (#223 ears, 2026-12-01: 215
+# such faces under the hoodie man's ears). The ears lie behind the beard's room (`beard.EARS_FRONT_M`) and
+EAR_BACK_M = 0.045  # m in front of this behind the head's middle (his ears' faces to 2.3 cm behind it),
+EAR_UNDER_EYES_M = 0.09  # and over this under the eyes (his lobes 8 cm under them; the neck under them is the neck's)
 # A bob's or long hair's underside, where the skin turns under the hair's rim, wears TRELLIS.2's paint of the hair's
 # inside: torn dark-brown patches (2026-12-01). On a person with no beard, hair facing down takes the hair's own colour (its upward-facing
 # median) shaded by HAIR_UNDER_SHADE, eased in from level to HAIR_UNDER_FACING down, its relief eased out alike.
@@ -708,8 +715,10 @@ def closest_on_triangles(points, first, second, third):
 
 
 class Surface:
-    """A triangle mesh's closest points, its triangles found among the CANDIDATES nearest middles."""
+    """A triangle mesh's closest points, its triangles found among the CANDIDATES nearest middles (WIDER for a query
+    none of them agrees with)."""
     CANDIDATES = 8
+    WIDER = 64
 
     def __init__(self, points, faces):
         self.points, self.faces = points, faces
@@ -721,14 +730,33 @@ class Surface:
         """(places, triangles, barycentric shares, distances) of `queries` on the surface; with `normals` (one per
         query) only on triangles that agree with them by MATCH_AGREE either way round (a texel by the inner corner of
         the eye read the socket's inner wall behind it, lit up by its paint's gain: a glowing spot on the nose's
-        bridge, 2026-11-30)."""
+        bridge, 2026-11-30), looked for among WIDER candidates where none of the nearest agrees, and the closest of
+        any way where none of those does either. A query left without a triangle read the first triangle with no
+        share of any corner: black paint, or the first face's, in the ears' folds (#223 ears, 2026-12-01)."""
+        places, triangles, shares, best = self.among(queries, normals, self.CANDIDATES, chunk)
+        lost = ~np.isfinite(best)
+        if normals is not None and lost.any():
+            wider = self.among(queries[lost], normals[lost], self.WIDER, chunk)
+            for into, value in zip((places, triangles, shares, best), wider):
+                into[lost] = value
+            lost = ~np.isfinite(best)
+            if lost.any():
+                anyway = self.among(queries[lost], None, self.CANDIDATES, chunk)
+                for into, value in zip((places, triangles, shares, best), anyway):
+                    into[lost] = value
+        return places, triangles, shares, best
+
+    def among(self, queries, normals, count, chunk):
+        """`closest` over the `count` nearest middles alone: a query none of them agrees with keeps an infinite
+        distance."""
         found = [[], [], [], []]
+        count = min(count, len(self.faces))
         for start in range(0, len(queries), chunk):
             part = queries[start:start + chunk]
-            _, candidates = self.tree.query(part, self.CANDIDATES)
+            candidates = self.tree.query(part, count)[1].reshape(len(part), count)
             best = np.full(len(part), np.inf)
             places, triangles, shares = np.zeros_like(part), np.zeros(len(part), int), np.zeros((len(part), 3))
-            for column in range(self.CANDIDATES):
+            for column in range(count):
                 corners = self.points[self.faces[candidates[:, column]]]
                 place, share = closest_on_triangles(part, corners[:, 0], corners[:, 1], corners[:, 2])
                 distance = np.linalg.norm(part - place, axis=1)
@@ -1250,6 +1278,9 @@ class HeadPaint:
         # the photo's own highlights left in the face texture (white on the nose's bridge and under the lip) drew
         # near white under the skin's light and glowed green from the park (2026-11-30): pressed to its PHOTO_MOST
         self.face = np.minimum(self.face, np.percentile(self.face[self.face_share[..., 0] > 0.9], PHOTO_MOST, axis=0))
+        self.filled, self.fill = np.zeros(len(self.faces), bool), np.zeros((len(self.points), 3))
+        if bare is not None:
+            self.ears_filled(bare["centre"], bare["eyes"], bare["scale"])
         self.surface = Surface(self.points, self.faces)
 
     def bared(self, bare, kept):
@@ -1269,6 +1300,25 @@ class HeadPaint:
         self.gain, self.front, self.thin = (np.r_[values, np.full((added,) + values.shape[1:], fill)]
                                             for values, fill in ((self.gain, 1.0), (self.front, 0.0), (self.thin, 0.0)))
         self.scalp_colour = np.r_[np.zeros((count, 3)), linear_of(np.asarray(bare["scalp_colours"], float))]
+
+    def ears_filled(self, centre, eyes, scale):
+        """The ears' folds the skin step missed made skin (EAR_BACK_M, EAR_UNDER_EYES_M): the head's faces neither
+        painted skin nor scalp (its hair is off) behind the beard's room and in front of the ears' back, over their
+        lobes, under the hair step's head `centre` and `eyes` (the head's units, `scale` to metres), wear the colour
+        of the painted skin closest to each of their corners (`fill`), so a corner on the fold's rim keeps its skin's
+        own."""
+        middles = self.points[self.faces].mean(1)
+        forward = (middles[:, 2] - centre[2]) * scale
+        over = (middles[:, 1] - np.mean(eyes, axis=0)[1]) * scale > -EAR_UNDER_EYES_M
+        missed = ~self.painted & ~self.scalp & (forward < beard_step.EARS_FRONT_M) & (forward > -EAR_BACK_M) & over
+        skin = np.flatnonzero(self.painted & ~self.scalp)
+        if not missed.any() or not len(skin):
+            return
+        corners = np.unique(self.faces[missed])
+        _, triangles, shares, _ = Surface(self.points, self.faces[skin]).closest(self.points[corners])
+        self.fill[corners] = self.colour_on(skin[triangles], shares)
+        self.filled = missed
+        self.painted = self.painted | missed
 
     def spread(self, values, triangles, shares):
         """Per-point `values` at the places (`triangles`, barycentric `shares`)."""
@@ -1306,6 +1356,7 @@ class HeadPaint:
         lifted = own * np.where(skin[:, None], self.spread(self.gain, triangles, shares), 1.0)
         share = np.where(skin, share * self.spread(self.front, triangles, shares), 0.0)[:, None]
         colour = lifted * (1.0 - share) + photo * share
+        colour = np.where(self.filled[triangles][:, None], self.spread(self.fill, triangles, shares), colour)
         return np.where(self.scalp[triangles][:, None], self.spread(self.scalp_colour, triangles, shares), colour)
 
     def colour_at(self, queries, normals):
@@ -1356,7 +1407,8 @@ def bared_head(head_glb, head_points, head_faces, folder):
     beard laid smooth; "faces": `head_faces`; "hair": which of `head_faces` the step took off as hair;
     "scalp_points", "scalp_triangles": the scalp closing the hole and the step's neck tube closing the jaw's corners
     under the hair (without it the pull drew the chin 1 cm toward the cheeks and opened the mouth, 2026-12-01), in
-    the head's units; "scalp_colours": their sRGB (the tube the skin's); "scale": the hair's scale}."""
+    the head's units; "scalp_colours": their sRGB (the tube the skin's); "scale": the hair's scale; "centre", "eyes":
+    the hair step's head middle and eyes, in the head's units}."""
     whole = np.asarray(trimesh.load(str(head_glb), force="mesh", process=False).vertices, float)
     kept = trimesh.load(str(folder / "kept.glb"), force="mesh", process=False)
     groom = np.load(folder / "groom.npz")
@@ -1375,7 +1427,8 @@ def bared_head(head_glb, head_points, head_faces, folder):
             "scalp_triangles": np.r_[np.asarray(groom["scalp_triangles"], np.int64),
                                      np.asarray(groom["neck_triangles"], np.int64) + len(groom["scalp_points"])],
             "scalp_colours": np.r_[np.asarray(groom["scalp_colours"], float),
-                                   np.tile(np.asarray(groom["skin_colour"], float), (len(neck), 1))], "scale": scale}
+                                   np.tile(np.asarray(groom["skin_colour"], float), (len(neck), 1))], "scale": scale,
+            "centre": np.asarray(groom["centre"], float) / scale, "eyes": np.asarray(groom["eyes"], float) / scale}
 
 
 def bared_laid(bare, kept, placement):

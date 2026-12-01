@@ -123,6 +123,17 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   roots piled there in lines. Each root's way out of its skin goes to groom.npz (`beard_normals`; an older groom is
   refused: make the hair step again) and the root is cast along it onto the skin (`over_cloth.rooted_along`: in
   first, out where it is buried), dropped where it meets nothing within ROOT_REACH_M or skin edge-on (ROOT_FACING).
+- **No dark paint in the ears** (#223 ears, 2026-12-01: after the beard fix, black specks on the hoodie man's ear rims
+  and a flat dark-brown lobe; paint, not strands: the head model's ear paint is clean, the body's paint.png held 3883
+  pure black texels in one ear). Two causes in the body's bake. `Surface.closest` with normals left a query none of
+  its 8 nearest triangles agreed with on triangle 0 with no share of any corner (black, or the first face's paint):
+  it now looks among WIDER (64), then takes the closest of any way. And the ears' folds TRELLIS.2 paints dark (the
+  lobe's crease, the notch: 215 faces on him) were neither skin to the skin step nor hair taken off, so read as their
+  own unlifted paint and as hair; SOMA's ear, never the head model's shape, reads them where the head hides them.
+  `HeadPaint.ears_filled` makes them skin wearing the closest painted skin's colour, behind the beard's room
+  (`beard.EARS_FRONT_M`), in front of EAR_BACK_M behind the head's middle, over EAR_UNDER_EYES_M under the eyes
+  (needs the groom's `centre` and `eyes`). Read it off the body without a render: cast the saved body's ear points
+  along their normals through `HeadPaint` (`paint_read`) and splat the colour from the side.
 - **A hair-white bit is hair.** A fringe's white bits the clothes' colours claim (a cream scarf) are still strays
   above any collar (`labels.over_clothes`), and only paint darker than the skin is brows; the forehead never roots
   under hair.py's table less 2 cm under a fringe (`strands.FOREHEAD`): a painted fringe lies on skin (round 3, 2026-11-27: a white
