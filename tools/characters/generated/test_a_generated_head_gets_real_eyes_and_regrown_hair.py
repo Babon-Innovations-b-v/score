@@ -57,7 +57,8 @@ the face past the cuff kept) or nothing covered (`worn.first_hits` meeting nothi
 kept).
 The women's clothes (#223 wdress, 2026-12-01), each break applied once, seen red, reverted: a short sleeve drawn to the
 wrist (`worn.sleeves_to_wrists` with no short-sleeve rule: the tee's sleeve moved); every pair left out (`worn.layer_pairs`
-with `every` ignored: the roll-neck never under the coat).
+with `every` ignored: the roll-neck never under the coat); the hold's reach ignored (`under_hold` reading every
+hit within LAYER_REACH_M: the far point held by the outer cloth).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
@@ -3461,7 +3462,7 @@ def worn_closed_shell():
 
 def worn_under_hold():
     """[an inner cloth's point under the outer cloth is held by the outer cloth's weights, one 20 cm past its edge by
-    its own, each summing to one]."""
+    its own, each summing to one; with the hold's reach under the gap between them, by its own]."""
     skin = trimesh.creation.box(extents=[0.6, 0.2, 0.2])
     skin.apply_translation([0.2, 0.05, -0.1])
     skin = skin.subdivide_to_size(0.01)
@@ -3473,8 +3474,11 @@ def worn_under_hold():
     weights, _ = worn.under_hold(inner, inner_faces, own, np.zeros(len(inner), bool), outer, outer_faces,
                                  np.tile([0.0, 1.0], (4, 1)), np.asarray(skin.vertices), np.asarray(skin.faces))
     under, past = np.argmin(np.abs(inner[:, 0] - 0.04)), np.argmin(np.abs(inner[:, 0] - 0.36))
+    near, _ = worn.under_hold(inner, inner_faces, own, np.zeros(len(inner), bool), outer, outer_faces,
+                              np.tile([0.0, 1.0], (4, 1)), np.asarray(skin.vertices), np.asarray(skin.faces),
+                              reach=0.005)
     return [weights[under].round(3).tolist(), weights[past].round(3).tolist(),
-            bool(np.allclose(weights.sum(axis=1), 1.0))]
+            bool(np.allclose(weights.sum(axis=1), 1.0)), near[under].round(3).tolist()]
 
 
 def worn_sleeve_slimmed():
@@ -4057,7 +4061,7 @@ def worn_held():
     ("a garment's sim mesh is one closed shell's outer side: no rim along a slit in the model", worn_closed_shell,
      [1, 1]),
     ("an inner garment covered by the outer one is held by the outer one's weights, past it by its own",
-     worn_under_hold, [[0.0, 1.0], [1.0, 0.0], True]),
+     worn_under_hold, [[0.0, 1.0], [1.0, 0.0], True, [1.0, 0.0]]),
     ("a sleeve wider than the photo's is drawn in round the arm, never nearer it than the layers' room",
      worn_sleeve_slimmed, [0.1, 0.09, True]),
     ("a hood's root rises over the outer cloth's top where it leaves the neckline", worn_hood_root,

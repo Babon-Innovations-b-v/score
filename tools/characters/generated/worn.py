@@ -39,7 +39,7 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
     python -m tools.characters.generated.worn fit <body.npz> <out folder> <name>=<placed glb>=<matrix npz>[=<photo's
         sleeve width m>] ... [--hem <m>: a trouser leg's lowest over the floor, HEM_OVER_FLOOR_M] [--every: each
         garment kept under every one worn over it] [--sleeved <name,...>: garments with sleeves whatever covers_arms
-        reads]
+        reads] [--hold-reach <m>: an inner garment held by the outer one only where it lies this near, `under_hold`]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
         binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
@@ -837,14 +837,16 @@ def sleeves_slimmed(points, faces, skin, skin_faces, weights, joints, names, goa
 
 
 def under_hold(inner, inner_faces, inner_weights, lying, outer, outer_faces, outer_weights, skin, skin_faces,
-               rounds=UNDER_HOLD_ROUNDS):
+               rounds=UNDER_HOLD_ROUNDS, reach=LAYER_REACH_M):
     """The inner garment's hold weights (`held`'s) where the outer cloth covers it taken from the outer cloth at the
     point the skin's normal meets it (its face's blend), eased over UNDER_HOLD_ROUNDS of the uncovered cloth into its
     own: both garments' skinned places are then moved by one blend of the joints there and keep the gap they were fitted
     with. Each with its own weights, the hoodie's skinned places crossed the jacket's at 407 points in the walk before
-    any cloth moved (2026-11-30): (weights, share taken from the outer cloth)."""
+    any cloth moved (2026-11-30). Only outer cloth within `reach` of the skin covers (#223 wdress: a tee's sides took
+    the hold of a puffer's sleeve 11 cm out and tore 8 times their length as the arms came down): (weights, share taken
+    from the outer cloth)."""
     _, place, normal = signed_off(inner, skin, skin_faces)
-    distance, _ = first_hits(place + normal * 1e-4, normal, outer, outer_faces)
+    distance, _ = first_hits(place + normal * 1e-4, normal, outer, outer_faces, reach)
     covered = np.isfinite(distance) & ~lying
     taken = inner_weights.copy()
     if covered.any():
@@ -1443,10 +1445,11 @@ def command():
         hem = float(given[given.index("--hem") + 1]) if "--hem" in given else HEM_OVER_FLOOR_M
         every = "--every" in given
         sleeved = tuple(given[given.index("--sleeved") + 1].split(",")) if "--sleeved" in given else ()
-        given = [item for number, item in enumerate(given) if not {"--hem", "--sleeved"} & set(
+        reach = float(given[given.index("--hold-reach") + 1]) if "--hold-reach" in given else LAYER_REACH_M
+        given = [item for number, item in enumerate(given) if not {"--hem", "--sleeved", "--hold-reach"} & set(
             given[max(number - 1, 0):number + 1]) and item != "--every"]
-        fitted(*given[1:3], given[3:], hem, every, sleeved) if given[0] == "fit" else \
-            fitted(*given[0:2], given[2:], hem, every, sleeved)
+        fitted(*given[1:3], given[3:], hem, every, sleeved, reach) if given[0] == "fit" else \
+            fitted(*given[0:2], given[2:], hem, every, sleeved, reach)
 
 
 def hooded(name):
@@ -1465,11 +1468,12 @@ def layer_pairs(made, every=False):
     return pairs
 
 
-def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=()):
+def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=(), hold_reach=LAYER_REACH_M):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
     first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`); with `every`, each garment kept
     under every one worn over it (`layer_pairs`); a garment named in `sleeved` has sleeves whatever `covers_arms`
-    reads (#223 wdress: a puffer's fat sleeves, held lower than the body's arms, lie past ARM_COVER_M of 70% of them)."""
+    reads (#223 wdress: a puffer's fat sleeves, held lower than the body's arms, lie past ARM_COVER_M of 70% of them);
+    an inner garment takes the outer one's hold only where it lies within `hold_reach` of the skin (`under_hold`)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1534,7 +1538,8 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
                                                      body["weights"], body["joints"], names, garment["name"])
     for inner, outer in zip(made[-2::-1], made[:0:-1]):  # outermost pair first: a hold taken passes inward
         inner["weights"], share = under_hold(inner["points"], inner["faces"], inner["weights"], inner["over"],
-                                             outer["points"], outer["faces"], outer["weights"], skin, skin_faces)
+                                             outer["points"], outer["faces"], outer["weights"], skin, skin_faces,
+                                             reach=hold_reach)
         record[f"{inner['name']} under {outer['name']}"]["held_as_outer"] = int((share > 0.999).sum())
     for garment in made:
         name, points, faces = garment["name"], garment["points"], garment["faces"]
