@@ -1,0 +1,769 @@
+"""Garment pictures on the person's own mannequin (#223 garment foundation, step 6; the route module the job's picture
+scripts became): every garment of a generated person is drawn by Nano Banana Pro worn on a grey ghost mannequin made
+from that person's own body with both arms 45 degrees out from the trunk, then made into its own TRELLIS.2 model.
+
+Pictured in the person's own A-pose (the job scripts' "holds the exact shape it has on her in her A-pose, the sleeves
+at the same angle as her arms", with her masked A-pose crop as image 1), every sleeve came out lying on the side panel
+14 to 20 cm below the armpit; TRELLIS.2 built that webbing, the fit cut it (the holes) and the walk crushed what was
+left (the lumps). So:
+
+1. `posed_joints` / `mannequin_skin`: the body's bind with each arm turned at its shoulder (worn.arm_posed) to POSE_DEG
+   from straight down, its head left off; `framed`: a box round the part of it the garment covers (KINDS), widened to
+   the nearest picture ratio Nano Banana Pro draws; `drawn`: the mannequin rendered orthographic, front and back,
+   flat grey on the light grey ground, with its silhouette and its joints in pixels (`frame.json`).
+2. `wording` / `request`: the mannequin is image 1, the garment cut out of the person's photo (`cropped`) image 2,
+   for colour, cloth and detail only; the sleeves follow the mannequin's arms, each its own tube; the front is closed
+   with no lining showing; trousers have no shoes. A back view also takes the chosen front picture.
+3. Free gates on the front cut-out, in the mannequin's frame (`picture_gates`): the gap between sleeve and side opens
+   no more than GAP_OPEN_M below the mannequin's armpit and is at least GAP_WIDE_M wide GAP_LOW_M below the armpit;
+   the sleeve stands within ANGLE_DEG of POSE_DEG; the hem and the sleeve's end lie within FIT_M of the old on-person
+   model's, measured from the same body's joints (`old_measures`: the placed model in the bind); the median colour is
+   within COLOUR_DE of the photo's garment. The picture is then looked at full size beside the photo (lining, closed
+   front) before TRELLIS.2 is paid. A picture that fails is drawn again once; a second failure is a gap on #223.
+4. `model_gates`: the TRELLIS.2 model laid in the picture's frame by its front outline (`laid_model`), then measured as
+   the pictures were: its sleeve split off the side no more than MODEL_FUSED_M below the armpit, under WEB_CM2 of it in
+   the mannequin's arm-trunk gap (past a sleeve's own loft, WEB_CLEAR_M), its sleeve within ANGLE_DEG of POSE_DEG.
+
+Every measure is one routine on a silhouette (`measures`), so the old models in the bind and the new pictures and
+models on the mannequin are read the same way.
+
+    python -m tools.characters.generated.mannequin draw <body.npz> <item> <out folder>
+    python -m tools.characters.generated.mannequin ask <frame folder> <item> <front|back> <photo masked png> <out png>
+        [--front <front png>] [--take <n>]
+    python -m tools.characters.generated.mannequin cut <picture png>=<cut-out png> ...
+    python -m tools.characters.generated.mannequin gate <frame folder> <item> <cut-out png> <photo masked png>
+        <body.npz> <placed glb> <matrix npz>
+    python -m tools.characters.generated.mannequin model <frame folder> <item> <cut-out png> <model glb>
+        <body.npz> <placed glb> <matrix npz>
+"""
+import argparse
+import base64
+import io
+import json
+import pathlib
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+from tools.characters.generated import worn
+
+POSE_DEG = 45.0          # each arm this far out from straight down (CLO3D's arrangement pose; 90 folds the cap)
+SIDES = ("Left", "Right")
+HEAD_SHARE = 0.5         # a skin point weighted this much to the head is left off the mannequin
+GROUND = (226, 226, 226)  # the picture's light grey ground
+SHADE = (96.0, 196.0)    # the mannequin's grey facing away and facing the camera
+LONG_PX = 2048           # the mannequin picture's longer side
+MARGIN_M = 0.06          # round the covered part of the body
+TOP_UNDER_HIPS_M = 0.45  # a top's picture reaches this far under the hip joint (the man's shirt-tail hem: 0.27)
+LEGS_HALF_M = 0.25       # a lower garment's picture spans this either side of the hips' middle
+RATIOS = {"1:1": 1.0, "3:4": 0.75, "4:3": 4 / 3, "2:3": 2 / 3, "3:2": 1.5, "4:5": 0.8, "5:4": 1.25}
+KINDS = {"jacket": "top", "hoodie": "top", "puffer": "top", "tee": "top", "rollneck": "top", "scarf": "top",
+         "coat": "long", "trousers": "lower", "jeans": "lower"}
+SLEEVED = ("jacket", "hoodie", "puffer", "tee", "rollneck", "coat")
+GAP_OPEN_M = 0.03        # the sleeve parts from the side no more than this below the armpit
+GAP_LOW_M = 0.06         # and this far below the armpit
+GAP_WIDE_M = 0.03        # the gap is at least this wide
+ANGLE_DEG = 5.0          # the sleeve within this of POSE_DEG
+FIT_M = 0.03             # the hem and the sleeve's end within this of the old on-person model's
+COLOUR_DE = 6.0          # the garment's median CIELAB a*b* within this of the photo's
+MODEL_FUSED_M = 0.03     # the model's sleeve split off the side within this below the armpit
+WEB_CM2 = 50.0           # the model's cloth in the arm-trunk gap, past WEB_CLEAR_M off the mannequin
+WEB_CLEAR_M = 0.04       # a sleeve's or side's own loft over the gap is no webbing
+TRUNK_BAND_M = 0.12      # a top's hem is read within this of the middle (its cuffs hang beside it)
+FLOOR_HEM_M = 0.02       # an old trouser model reaching this near the floor wore its shoes: no hem to keep
+SHOELESS_HEM_M = 0.06    # then the new legs end within this of the floor
+SLEEVE_FROM_M = 0.10     # a sleeve is read from this far off the shoulder joint
+SLEEVE_STEP_M = 0.005
+RUN_LEAST_M = 0.015      # a run along the arc shorter than this is a speck (a collar's tip)
+TUBE_M = 0.08            # a sleeve's cloth lies within this of the line down its middle
+SLEEVE_GAP_M = 0.02      # past this with no cloth on the line the sleeve has ended
+SLEEVE_JUMP_DEG = 15.0   # the sleeve's middle moving more than this between steps has left the sleeve
+ARC_DEG = np.arange(3.0, 100.0, 0.5)  # the angles from straight down a sleeve is looked for at
+GREY = np.array([190, 190, 190])  # the masked photo's ground (masks/photo_masked.png)
+BIND_M_PX = 0.004        # the bind's silhouettes are drawn at this
+SPLIT_HOLD_M = 0.006     # a split under the arm holds this far down to count
+REGISTER_PX = 400        # a picture is laid on its mannequin at this longer side
+EASE_M = {"puffer": 0.06, "coat": 0.04, "jeans": 0.05, "scarf": 0.05, "other": 0.025}  # a garment's ease and loft
+LOWER_SHARE = 0.35       # trousers are laid by this upper share of their height (the hips and thighs)
+LAID_LEAST = 0.8         # a picture lying on its mannequin overlaps it (grown by its ease) at least this much
+
+GHOST = ("It is shown as an invisible-mannequin (ghost mannequin) photograph: the garment is worn on the plain grey "
+         "mannequin in image 1 and takes exactly the shape it has on it, at exactly the same place, size and framing "
+         "in the picture as the mannequin in image 1 and at its size (its shoulder seams on the mannequin's shoulders), "
+         "{limbs} but the mannequin itself is NOT shown: there is NO "
+         "mannequin, NO person, NO hands, NO head, NO neck, NO hair and NO other garment anywhere; where the "
+         "mannequin would show (inside the neck opening and the cuffs) is empty. Image 2 is the same garment cut out "
+         "of a photo of the person wearing it: copy only its true colour, cloth, pattern and details from it, never "
+         "its pose or its folds. ")
+SLEEVES = ("each sleeve following the mannequin's arm 45 degrees out from the body, a separate round tube with a "
+           "clear wedge of the background between it and the side of the garment all the way from the underarm seam "
+           "down to the cuff, the underarm seam set high and close, right in the mannequin's armpit, so the "
+           "background shows from the armpit down, each cuff ending round the mannequin's wrist and never over the "
+           "hand,")
+LEGS = ("the two legs following the mannequin's legs, full and round as if worn, with a clear gap of the background "
+        "between them from just under the crotch down to the hems, the hems open and level, NO feet and NO shoes,")
+CLOSED = ("The front is closed all the way ({how}): no lining and no inside of the garment shows anywhere. ")
+ITEMS = {
+    "jacket": ("A real studio product photograph of ONE garment alone: EXACTLY the olive-brown and black plaid "
+               "flannel overshirt jacket in image 2. Keep it identical: the same olive-brown base colour, the same "
+               "black and dark-brown check, its stripe widths, spacing and alignment, the same brushed flannel weave, "
+               "the two buttoned flap chest pockets, the pointed shirt collar, the button placket, the curved "
+               "shirt-tail hem, the buttoned cuffs, the same length and the same loose fit; nothing added, nothing "
+               "removed, no logo, no label. ", SLEEVES, "buttoned"),
+    "hoodie": ("A real studio product photograph of ONE garment alone: EXACTLY the light heather-grey pullover hooded "
+               "sweatshirt (hoodie) in image 2. Keep it identical: the same light grey melange cotton fleece knit "
+               "with its fine heather speckle, the two flat white drawstrings with metal tips, the lined two-layer "
+               "hood lying down on the back round the neck, the front kangaroo pocket, the ribbed knit cuffs and "
+               "waistband, the set-in sleeves, the same length and the same regular fit; nothing added, no logo, no "
+               "print, no label. ", SLEEVES, None),
+    "trousers_man": ("A real studio product photograph of ONE garment alone: EXACTLY the black cotton twill cargo "
+                     "trousers in image 2. Keep them identical: the same deep black cotton twill, the slim-straight "
+                     "leg tapering a little to the hem, the waistband with belt loops and a button and zip fly, the "
+                     "slanted front hand pockets, the large bellowed cargo pocket with its flap on the side of each "
+                     "thigh, the back pockets, the seams and topstitching, the same length and fit; nothing added, no "
+                     "logo, no label, no text. ", LEGS, None),
+    "puffer": ("A real studio product photograph of ONE garment alone: EXACTLY the sage-green glossy puffer jacket in "
+               "image 2. Keep it identical: the same soft sage green, the same high-shine wet-look nylon shell with "
+               "its bright reflections, the horizontal quilted baffles puffed with down and the stitched channels "
+               "between them on the body and the sleeves, the high stand-up funnel collar, the full-length front "
+               "zip, the long sleeves with their cuffs, the cropped length ending at the waist, the same loose boxy "
+               "fit; nothing added, nothing removed, no logo, no label. ", SLEEVES, "zipped up"),
+    "tee": ("A real studio product photograph of ONE garment alone: EXACTLY the plain white cotton crew-neck t-shirt "
+            "in image 2. Keep it identical: plain bright white cotton jersey, a round ribbed crew neck, short set-in "
+            "sleeves ending above the elbow, a regular length with its straight hem at the top of the hips, well above the crotch, a close but easy fit; nothing "
+            "added, no print, no logo, no label. ",
+            "each short sleeve following the mannequin's upper arm 45 degrees out from the body, a separate tube "
+            "with the background showing under it,", None),
+    "jeans": ("A real studio product photograph of ONE garment alone: EXACTLY the light-blue wide-leg jeans in image "
+              "2. Keep them identical: the same light-to-mid blue washed denim with its fading and whiskers, the high "
+              "waist with belt loops, a button and zip fly, the five pockets, the wide straight legs falling full "
+              "length, the same loose fit and length; nothing added, no logo, no label, no text. ", LEGS, None),
+    "coat": ("A real studio product photograph of ONE garment alone: EXACTLY the long camel wool coat in image 2. "
+             "Keep it identical: the same warm camel colour, the dense brushed wool melton cloth, the notched lapels "
+             "and collar, single-breasted, the side pockets, the long set-in sleeves, the length ending a hand's "
+             "width above the knee, the straight relaxed fit; nothing added, nothing removed, no logo, no label. ", SLEEVES,
+             "buttoned, the two fronts overlapping, the lapels lying flat"),
+    "scarf": ("A real studio product photograph of ONE garment alone: EXACTLY the cream chunky cable-knit wool scarf "
+              "in image 2. Keep it identical: the same warm cream colour, the thick wool yarn with its raised cables "
+              "running along its length and the knit between them, its width, its two ends hanging side by side "
+              "straight down the front to the waist from a loop round the neck, the ends' straight edges; nothing "
+              "added, no fringe, no label. ", "the scarf lying round the mannequin's neck, its two ends hanging,",
+              None),
+    "rollneck": ("A real studio product photograph of ONE garment alone: EXACTLY the navy roll-neck sweater in image "
+                 "2. Keep it identical: the same very deep navy, almost black, the fine wool knit, the folded-over roll neck standing "
+                 "round the neck, the long fitted sleeves with ribbed cuffs, the ribbed hem ending at the hip bones, a close fit; "
+                 "nothing added, no logo, no label. ", SLEEVES, None),
+    "trousers": ("A real studio product photograph of ONE garment alone: EXACTLY the dark navy trousers in image 2. "
+                 "Keep them identical: the same very dark navy, the smooth woven twill, the waistband, the front "
+                 "pockets, slim straight legs to the ankle, the same fit; nothing added, no logo, no label. ", LEGS,
+                 None)}
+VIEWS = {"front": "Seen straight from the front, exactly as image 1. ",
+         "back": ("Seen straight from BEHIND, exactly as image 1 (the mannequin from behind) and opposite the front "
+                  "view of image 3 (the same garment): the whole back of it, nothing lying over it. ")}
+FRAME = ("The whole garment on the same plain, even, light grey seamless studio background as image 1, filling the "
+         "whole frame: no floor line, no hard shadow, no objects, no text. Soft, even, diffuse studio light; true "
+         "photographic detail: real fabric weave, seams, stitching and folds. A photograph, not an illustration or a "
+         "render.")
+
+
+def kind_of(item):
+    """The part of the body a garment covers: "top", "long" (to the knee) or "lower"."""
+    return KINDS["trousers" if item == "trousers_man" else item]
+
+
+def upper_arm_deg(joints, names, side):
+    """The upper arm on `side` (shoulder to elbow joint) from straight down, in the front plane (degrees)."""
+    shoulder, elbow = (joints[names.index(bone)][:3, 3] for bone in worn.ARM_BONES[side][:2])
+    along = elbow - shoulder
+    return float(np.degrees(np.arctan2(abs(along[0]), -along[1])))
+
+
+def posed_joints(joints, names, degrees=POSE_DEG):
+    """The bind's joint matrices with each upper arm turned out to `degrees` from straight down."""
+    posed = joints
+    for side in SIDES:
+        posed = worn.arm_posed(posed, names, side, degrees - upper_arm_deg(joints, names, side), 0.0)
+    return posed
+
+
+def mannequin_skin(body, degrees=POSE_DEG):
+    """The body at the mannequin pose: (points, faces without the head's, posed joints)."""
+    names = [str(name) for name in body["names"]]
+    joints, weights = body["joints"], body["weights"]
+    posed = posed_joints(joints, names, degrees)
+    points = worn.skinned(body["bind"], weights, joints, posed)
+    head = weights[:, [names.index(bone) for bone in ("Head", "HeadEnd")]].sum(axis=1) >= HEAD_SHARE
+    faces = body["faces"][~head[body["faces"]].any(axis=1)]
+    return points, faces, posed
+
+
+def ratio_for(width, height):
+    """The picture ratio Nano Banana Pro draws nearest the box's (its name and width over height)."""
+    name = min(RATIOS, key=lambda key: abs(np.log(width / height) - np.log(RATIOS[key])))
+    return name, RATIOS[name]
+
+
+def framed(points, faces, posed, names, kind):
+    """The box (left, right, bottom, top in metres) round the part of the mannequin a garment of `kind` covers,
+    widened to a ratio Nano Banana Pro draws, and that ratio's name."""
+    height = {bone: float(posed[names.index(bone)][1, 3]) for bone in ("Head", "Hips", "LeftShin", "LeftHand")}
+    floor = float(points[:, 1].min())
+    top = {"lower": height["Hips"] + 0.18}.get(kind, height["Head"] + 0.06)
+    bottom = {"top": min(height["Hips"] - TOP_UNDER_HIPS_M, height["LeftHand"] - 0.12),
+              "long": height["LeftShin"] - 0.30, "lower": floor - 0.03}[kind]
+    used = points[np.unique(faces)]
+    inside = used[(used[:, 1] > bottom) & (used[:, 1] < top)]
+    if kind == "lower":  # the hands beside the hips are no part of the trousers' picture
+        middle = float(posed[names.index("Hips")][0, 3])
+        inside = inside[np.abs(inside[:, 0] - middle) < LEGS_HALF_M]
+    left, right = float(inside[:, 0].min()) - MARGIN_M, float(inside[:, 0].max()) + MARGIN_M
+    name, ratio = ratio_for(right - left, top - bottom)
+    if (right - left) / (top - bottom) < ratio:
+        grow = ((top - bottom) * ratio - (right - left)) / 2.0
+        left, right = left - grow, right + grow
+    else:
+        grow = ((right - left) / ratio - (top - bottom)) / 2.0
+        bottom, top = bottom - grow, top + grow
+    return (left, right, bottom, top), name
+
+
+def size_of(box):
+    """The mannequin picture's (width, height) in pixels for `box`."""
+    width, height = box[1] - box[0], box[3] - box[2]
+    scale = LONG_PX / max(width, height)
+    return int(round(width * scale)), int(round(height * scale))
+
+
+def to_pixels(points, box, size, view):
+    """Points (n x 3) as (column, row) in the picture of `box` at `size`, seen from the front or from behind."""
+    across = points[:, 0] if view == "front" else -points[:, 0]
+    left, right = (box[0], box[1]) if view == "front" else (-box[1], -box[0])
+    columns = (across - left) / (right - left) * size[0]
+    rows = (box[3] - points[:, 1]) / (box[3] - box[2]) * size[1]
+    return np.stack([columns, rows], axis=1)
+
+
+def drawn(points, faces, box, size, view):
+    """The mannequin seen orthographically from the front or behind: (its grey picture, its silhouette as bool)."""
+    towards = 1.0 if view == "front" else -1.0
+    corners = points[faces]
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    facing = towards * normals[:, 2] / np.maximum(np.linalg.norm(normals, axis=1), 1e-12)
+    pixels = to_pixels(points, box, size, view)
+    picture, outline = Image.new("RGB", size, GROUND), Image.new("L", size, 0)
+    paint, mark = ImageDraw.Draw(picture), ImageDraw.Draw(outline)
+    for face in np.argsort(towards * corners[:, :, 2].mean(axis=1)):  # far first
+        grey = int(SHADE[0] + (SHADE[1] - SHADE[0]) * max(float(facing[face]), 0.0))
+        polygon = [tuple(pixel) for pixel in pixels[faces[face]]]
+        paint.polygon(polygon, fill=(grey, grey, grey))
+        mark.polygon(polygon, fill=255)
+    return picture, np.asarray(outline) > 0
+
+
+def joints_px(posed, names, box, size, view):
+    """The shoulder (upper arm) joints and the hips' middle in the picture: {"Left": [c, r], "Right": .., "centre"}."""
+    bones = [worn.ARM_BONES[side][0] for side in SIDES] + ["Hips"]
+    found = to_pixels(np.array([posed[names.index(bone)][:3, 3] for bone in bones]), box, size, view)
+    return {"Left": found[0].tolist(), "Right": found[1].tolist(), "centre": found[2].tolist()}
+
+
+def runs_of(row):
+    """The runs of True in a 1-d bool array as (start, end) index pairs, end inclusive."""
+    padded = np.concatenate([[False], row, [False]]).astype(np.int8)
+    steps = np.flatnonzero(np.diff(padded))
+    return list(zip(steps[0::2], steps[1::2] - 1))
+
+
+def half_row(mask, row, centre, outward):
+    """One row of `mask` from the column `centre` outward (+1 to the right, -1 to the left)."""
+    return mask[row, centre:] if outward > 0 else mask[row, :centre + 1][::-1]
+
+
+def split_row(mask, centre, outward, start, hold=1):
+    """The first row from `start` down where the half row splits in two or more runs and stays split for `hold` rows
+    more (the underarm's apex; a one-row sliver where an arm's edge meets the trunk's is none), or None."""
+    split = [len(runs_of(half_row(mask, row, centre, outward))) > 1 for row in range(max(start, 0), mask.shape[0])]
+    for index in range(len(split)):
+        if all(split[index:index + hold + 1]):
+            return max(start, 0) + index
+    return None
+
+
+def gap_at(mask, row, centre, outward):
+    """The background's width (px) between the outermost run of a half row and the run inside it; 0 when one run."""
+    if row >= mask.shape[0]:
+        return 0
+    found = runs_of(half_row(mask, row, centre, outward))
+    return 0 if len(found) < 2 else int(found[-1][0] - found[-2][1] - 1)
+
+
+def arc_hits(mask, shoulder, outward, radius_px):
+    """At `radius_px` round the shoulder, which of ARC_DEG (from straight down, outward) fall on the mask."""
+    angles = np.radians(ARC_DEG)
+    columns = np.round(shoulder[0] + outward * radius_px * np.sin(angles)).astype(int)
+    rows = np.round(shoulder[1] + radius_px * np.cos(angles)).astype(int)
+    inside = (columns >= 0) & (columns < mask.shape[1]) & (rows >= 0) & (rows < mask.shape[0])
+    hits = np.zeros(len(angles), bool)
+    hits[inside] = mask[rows[inside], columns[inside]]
+    return hits
+
+
+def arc_runs(mask, shoulder, outward, radius_m, metres_px):
+    """The runs of the mask along the arc at `radius_m` round the shoulder at least RUN_LEAST_M long."""
+    found = runs_of(arc_hits(mask, shoulder, outward, radius_m / metres_px))
+    step = np.radians(ARC_DEG[1] - ARC_DEG[0])
+    return [(start, end) for start, end in found if (end - start + 1) * step * radius_m >= RUN_LEAST_M]
+
+
+def sleeve_angle(mask, shoulder, outward, metres_px):
+    """The sleeve's angle from straight down on one side, or None: at each radius the outermost run along the arc is
+    the sleeve; near the shoulder the arc crosses the shoulder's bulk as one run, so once the sleeve stands apart (two
+    runs or more) it ends where one run is left or its middle jumps. The median of its middles where it stands apart
+    (else of all of them) over 40 to 90% of the reach read."""
+    steps, radius, apart = [], SLEEVE_FROM_M, False
+    while radius < 1.0:
+        found = arc_runs(mask, shoulder, outward, radius, metres_px)
+        if not found:
+            break
+        middle = float(ARC_DEG[found[-1][0]] + ARC_DEG[found[-1][1]]) / 2.0
+        if apart and (len(found) < 2 or abs(middle - steps[-1][1]) > SLEEVE_JUMP_DEG):
+            break
+        apart = apart or len(found) > 1
+        steps.append((radius, middle, len(found) > 1))
+        radius += SLEEVE_STEP_M
+    if not steps:
+        return None
+    reach = steps[-1][0]
+    span = [step for step in steps if 0.4 * reach <= step[0] <= 0.9 * reach] or steps[-1:]
+    held = [middle for _, middle, alone in span if alone] or [middle for _, middle, _ in span]
+    return float(np.median(held))
+
+
+def sleeve_length(mask, shoulder, outward, angle, metres_px):
+    """How far from the shoulder joint the sleeve reaches along its angle (metres): the last place along that line,
+    from SLEEVE_FROM_M, with the mask within TUBE_M of it, before a stretch of SLEEVE_GAP_M with none."""
+    along = np.array([outward * np.sin(np.radians(angle)), np.cos(np.radians(angle))])
+    across = np.array([along[1], -along[0]])
+    offsets = np.arange(-TUBE_M, TUBE_M + 1e-9, SLEEVE_STEP_M)
+    last, distance = 0.0, SLEEVE_FROM_M
+    while distance < 1.2 and distance - max(last, SLEEVE_FROM_M) <= SLEEVE_GAP_M:
+        places = np.asarray(shoulder) + (distance * along + offsets[:, None] * across) / metres_px
+        columns, rows = np.round(places[:, 0]).astype(int), np.round(places[:, 1]).astype(int)
+        inside = (columns >= 0) & (columns < mask.shape[1]) & (rows >= 0) & (rows < mask.shape[0])
+        if mask[rows[inside], columns[inside]].any():
+            last = distance
+        distance += SLEEVE_STEP_M
+    return float(last)
+
+
+def sleeve_of(mask, shoulder, outward, metres_px):
+    """The sleeve on one side: (its angle from straight down, its length from the shoulder joint); (None, 0)."""
+    angle = sleeve_angle(mask, shoulder, outward, metres_px)
+    return (None, 0.0) if angle is None else (angle, sleeve_length(mask, shoulder, outward, angle, metres_px))
+
+
+def hem_of(mask, centre, metres_px, top_m, band_m=None):
+    """The garment's lowest point (metres up), within `band_m` of the middle column when given."""
+    if band_m is not None:
+        reach = int(round(band_m / metres_px))
+        kept = np.zeros_like(mask)
+        kept[:, max(centre - reach, 0):centre + reach + 1] = mask[:, max(centre - reach, 0):centre + reach + 1]
+        mask = kept
+    rows = np.flatnonzero(mask.any(axis=1))
+    return None if len(rows) == 0 else float(top_m - (rows[-1] + 1) * metres_px)
+
+
+def webbing_cm2(garment, body, centre, outward, armpit, metres_px):
+    """The garment's area (cm2) in the body's arm-trunk gap on one side more than WEB_CLEAR_M off the body: per row
+    from the armpit down to the body's lowest, the background between the body's outermost run (the arm) and the run
+    inside it."""
+    from scipy import ndimage
+    if armpit is None:
+        return 0.0
+    clear = ndimage.distance_transform_edt(~body) * metres_px > WEB_CLEAR_M
+    count = 0
+    for row in range(armpit, body.shape[0]):
+        found = runs_of(half_row(body, row, centre, outward))
+        if len(found) < 2:
+            continue
+        start, end = found[-2][1] + 1, found[-1][0]
+        span = (slice(centre + start, centre + end) if outward > 0 else
+                slice(max(centre - end + 1, 0), centre - start + 1))
+        count += int((garment[row, span] & clear[row, span]).sum())
+    return round(count * metres_px * metres_px * 1e4, 1)
+
+
+def measures(garment, body, places, metres_px, top_m, item):
+    """Every measure of one garment silhouette against its body's (both bool, one frame): per side the sleeve's
+    split below the armpit, the gap's width GAP_LOW_M below the armpit, the sleeve's angle and length; the webbing in
+    the arm-trunk gap; the hem's height. `places` holds the shoulder joints and the middle in pixels. The armpit is
+    the body's grown by the garment's EASE_M: two surfaces eased by e meeting at 45 degrees part 2.6 e under the
+    bare ones' apex, so a clean jacket, hoodie, coat and roll-neck at 2.5 cm all parted 5.6 to 7.1 cm under the bare
+    mannequin's armpit (#223 step 6)."""
+    centre = int(round(places["centre"][0]))
+    hold = max(int(round(SPLIT_HOLD_M / metres_px)), 1)
+    shoulder_row = int(round(min(places["Left"][1], places["Right"][1])))
+    found = {"hem_m": hem_of(garment, centre, metres_px, top_m, None if kind_of(item) == "lower" else TRUNK_BAND_M)}
+    if item not in SLEEVED:
+        return found
+    found["webbing_cm2"] = 0.0
+    from scipy import ndimage
+    grown = ndimage.binary_dilation(body, iterations=max(int(round(EASE_M.get(item, EASE_M["other"]) / metres_px)), 1))
+    for side in SIDES:
+        outward = 1 if places[side][0] > centre else -1
+        armpit = split_row(grown, centre, outward, shoulder_row, hold)
+        split = split_row(garment, centre, outward, shoulder_row, hold)
+        angle, length = sleeve_of(garment, places[side], outward, metres_px)
+        low = None if armpit is None else armpit + int(round(GAP_LOW_M / metres_px))
+        found[side] = {"split_below_armpit_m": None if armpit is None or split is None else
+                       round((split - armpit) * metres_px, 3),
+                       "gap_low_m": None if low is None else round(gap_at(garment, low, centre, outward) * metres_px, 3),
+                       "sleeve_deg": None if angle is None else round(angle, 1), "sleeve_m": round(length, 3)}
+        found["webbing_cm2"] = round(found["webbing_cm2"] + webbing_cm2(garment, body, centre, outward, armpit,
+                                                                          metres_px), 1)
+    return found
+
+
+def raster(points, faces, box, size, view="front"):
+    """A mesh's orthographic silhouette (bool) in the picture of `box` at `size`."""
+    pixels = to_pixels(points, box, size, view)
+    outline = Image.new("L", size, 0)
+    mark = ImageDraw.Draw(outline)
+    for face in faces:
+        mark.polygon([tuple(pixel) for pixel in pixels[face]], fill=255)
+    return np.asarray(outline) > 0
+
+
+def bind_frame(points, extra):
+    """A front box round the body's bind points and `extra` points, at BIND_M_PX: (box, size)."""
+    both = np.concatenate([points, extra])
+    left, right = float(both[:, 0].min()) - MARGIN_M, float(both[:, 0].max()) + MARGIN_M
+    bottom, top = float(both[:, 1].min()) - MARGIN_M, float(both[:, 1].max()) + MARGIN_M
+    return (left, right, bottom, top), (int((right - left) / BIND_M_PX), int((top - bottom) / BIND_M_PX))
+
+
+def loaded_mesh(path):
+    """A glb's geometry as one mesh: (points, faces)."""
+    import trimesh
+    scene = trimesh.load(str(path), force="scene")
+    mesh = scene.to_geometry() if hasattr(scene, "to_geometry") else scene.dump(concatenate=True)
+    return np.asarray(mesh.vertices, float), np.asarray(mesh.faces)
+
+
+def old_measures(body, placed, matrix, item):
+    """The old on-person model (its placed glb carried into the body's bind by `matrix`) measured against the bind,
+    as the pictures are against the mannequin: `measures` plus the floor's height."""
+    names = [str(name) for name in body["names"]]
+    points, faces = loaded_mesh(placed)
+    points = points @ matrix[:3, :3].T + matrix[:3, 3]
+    head = body["weights"][:, [names.index(bone) for bone in ("Head", "HeadEnd")]].sum(axis=1) >= HEAD_SHARE
+    body_faces = body["faces"][~head[body["faces"]].any(axis=1)]
+    box, size = bind_frame(body["bind"], points)
+    places = joints_px(body["joints"], names, box, size, "front")
+    found = measures(raster(points, faces, box, size), raster(body["bind"], body_faces, box, size), places,
+                     BIND_M_PX, box[3], item)
+    found["floor_m"] = float(body["bind"][:, 1].min())
+    return found
+
+
+def mask_of(cutout, size):
+    """A cut-out's alpha (over half) at the mannequin picture's size, as bool."""
+    return np.asarray(Image.open(cutout).convert("RGBA").resize(size, Image.LANCZOS))[..., 3] > 127
+
+
+def warped(mask, scale, shift, shape):
+    """`mask` (bool) scaled by `scale` about the origin and moved by `shift` (rows, columns), at `shape`."""
+    from scipy import ndimage
+    return ndimage.affine_transform(mask.astype(np.float32), [1.0 / scale, 1.0 / scale],
+                                    offset=-np.asarray(shift) / scale, output_shape=shape, order=1) > 0.5
+
+
+def overlap_misfit(garment, body, slack_px, share=1.0):
+    """One less a garment's intersection over union with the mannequin dilated by `slack_px` (its ease and loft),
+    over the upper `share` of the rows the garment spans."""
+    from scipy import ndimage
+    rows = np.flatnonzero(garment.any(axis=1))
+    if len(rows) == 0:
+        return 1.0
+    rows = rows[:max(int(len(rows) * share), 1)]
+    grown = ndimage.binary_dilation(body[rows[0]:rows[-1] + 1], iterations=max(int(round(slack_px)), 1))
+    both = garment[rows[0]:rows[-1] + 1]
+    return 1.0 - float((both & grown).sum()) / max(float((both | grown).sum()), 1.0)
+
+
+def registered(mask, outline, item, metres_px):
+    """The garment's silhouette (bool, at the mannequin picture's size) laid on the mannequin's: Nano Banana Pro keeps
+    the mannequin's pose but not its framing (the man's jacket came back 0.8 times as large and to one side). At
+    REGISTER_PX, its middle column on the mannequin's, a grid of scales and heights, the best refined (Nelder-Mead,
+    the column free too), scored by `overlap_misfit` with the mannequin grown by the garment's EASE_M. (A top's
+    resting outline and its sleeves' axes were tried: along 45-degree sleeves the scale is barely held, and a loose
+    sleeve's axis hangs under the arm's.) Trousers are scored over their upper LOWER_SHARE only, where they sit
+    snug on the hips (scored whole, wide jeans were laid 14 cm low). Returns (the laid silhouette, its overlap with the grown mannequin)."""
+    from scipy import optimize
+    shrink = REGISTER_PX / max(mask.shape)
+    small = (int(round(mask.shape[0] * shrink)), int(round(mask.shape[1] * shrink)))
+    garment = warped(mask, shrink, (0.0, 0.0), small)
+    body = warped(outline, shrink, (0.0, 0.0), small)
+    slack = EASE_M.get(item, EASE_M["other"]) / metres_px * shrink
+    share = LOWER_SHARE if kind_of(item) == "lower" else 1.0
+    rows, columns = np.nonzero(garment)
+    body_middle = float(np.mean(np.nonzero(body)[1]))
+
+    def cost(values):
+        return overlap_misfit(warped(garment, values[0], values[1:], small), body, slack, share)
+
+    starts = []
+    for scale in np.arange(0.6, 1.65, 0.05):
+        column = body_middle - scale * (columns.min() + columns.max()) / 2.0
+        for row in np.linspace(-0.5, 0.5, 41) * small[0]:
+            starts.append((cost([scale, row, column]), [scale, row, column]))
+    best = optimize.minimize(cost, min(starts, key=lambda found: found[0])[1], method="Nelder-Mead",
+                             options={"xatol": 0.1, "fatol": 1e-4})
+    scale, row_shift, column_shift = best.x
+    return warped(mask, scale, (row_shift / shrink, column_shift / shrink), mask.shape), 1.0 - float(best.fun)
+
+
+def lab_median(pixels):
+    """The median CIELAB of RGB pixels (n x 3, 0 to 255)."""
+    from skimage.color import rgb2lab
+    return np.median(rgb2lab(pixels.reshape(1, -1, 3) / 255.0).reshape(-1, 3), axis=0)
+
+
+def colour_off(cutout, photo):
+    """The cut-out garment's median colour against the masked photo garment's: (the distance in CIELAB's a*b* plane,
+    the lightness difference). The photos are shot darker than a studio picture (the old accepted pictures read 7 to 9
+    dE off them by lightness alone) and the worn route tones lightness onto the photo, so only hue and chroma gate."""
+    drawn_rgba = np.asarray(Image.open(cutout).convert("RGBA"))
+    photo_rgb = np.asarray(Image.open(photo).convert("RGB")).astype(int)
+    seen = np.abs(photo_rgb - GREY).sum(axis=2) > 6
+    drawn, wanted = lab_median(drawn_rgba[..., :3][drawn_rgba[..., 3] > 127]), lab_median(photo_rgb[seen])
+    return float(np.linalg.norm(drawn[1:] - wanted[1:])), float(drawn[0] - wanted[0])
+
+
+def fit_off(new, old, item):
+    """How far the new hem and sleeve ends lie from the old on-person model's, both measured from the same body's
+    joints (metres): the photo garment's own lengths, its sleeves to the knuckles included (the jacket's old and new
+    both 0.65 to 0.67 m from the shoulder joint against the wrist's 0.55; the fit draws them in to the wrist,
+    `worn.sleeves_to_wrists`). Trousers whose old model wore its shoes: their end over the floor less SHOELESS_HEM_M.
+    An old sleeve not read takes its mirror's."""
+    off = {}
+    if kind_of(item) == "lower" and old["hem_m"] - old["floor_m"] < FLOOR_HEM_M:
+        off["hem_m"] = round(max(new["hem_m"] - old["floor_m"] - SHOELESS_HEM_M, 0.0), 3)
+    else:
+        off["hem_m"] = round(abs(new["hem_m"] - old["hem_m"]), 3)
+    for side, other in zip(SIDES if item in SLEEVED else (), SIDES[::-1]):
+        kept = old[side]["sleeve_m"] or old[other]["sleeve_m"]
+        off[f"{side}_sleeve_m"] = round(abs(new[side]["sleeve_m"] - kept), 3)
+    return off
+
+
+def picture_gates(new, old, colour, item):
+    """The free gates on a front picture's measures (`measures` in the mannequin's frame): {gate: passed}."""
+    gates = {"colour": colour <= COLOUR_DE, "laid": new["laid_overlap"] >= LAID_LEAST}
+    gates.update({f"fit_{key}": value <= FIT_M for key, value in fit_off(new, old, item).items()})
+    for side in SIDES if item in SLEEVED else ():
+        one = new[side]
+        gates[f"{side}_gap_opens"] = one["split_below_armpit_m"] is not None and \
+            one["split_below_armpit_m"] <= GAP_OPEN_M
+        gates[f"{side}_gap_wide"] = one["gap_low_m"] is not None and one["gap_low_m"] >= GAP_WIDE_M
+        gates[f"{side}_angle"] = one["sleeve_deg"] is not None and abs(one["sleeve_deg"] - POSE_DEG) <= ANGLE_DEG
+    return gates
+
+
+def model_gate_of(found, item):
+    """The model gate on a TRELLIS.2 model's measures in the mannequin's frame: {gate: passed}."""
+    if item not in SLEEVED:
+        return {}
+    gates = {"webbing": found["webbing_cm2"] < WEB_CM2}
+    for side in SIDES:
+        one = found[side]
+        gates[f"{side}_fused"] = one["split_below_armpit_m"] is not None and \
+            one["split_below_armpit_m"] <= MODEL_FUSED_M
+        gates[f"{side}_angle"] = one["sleeve_deg"] is not None and abs(one["sleeve_deg"] - POSE_DEG) <= ANGLE_DEG
+    return gates
+
+
+def laid_model(points, faces, alpha, box, size):
+    """A TRELLIS.2 model (y up, its front +z) laid in the picture's frame: scaled and moved so its front outline's box
+    is the cut-out's, mirrored in x when that overlaps the cut-out better. Returns the points."""
+    rows, columns = np.nonzero(alpha)
+    metres_px = (box[1] - box[0]) / size[0]
+    height_m = (rows.max() + 1 - rows.min()) * metres_px
+    middle_m = box[0] + (columns.min() + columns.max() + 1) / 2.0 * metres_px
+    bottom_m = box[3] - (rows.max() + 1) * metres_px
+    best = None
+    for mirror in (1.0, -1.0):
+        laid = points * np.array([mirror, 1.0, 1.0])
+        scale = height_m / float(np.ptp(laid[:, 1]))
+        laid = laid * scale
+        laid += np.array([middle_m - (laid[:, 0].min() + laid[:, 0].max()) / 2.0, bottom_m - laid[:, 1].min(), 0.0])
+        sample = faces[:: max(len(faces) // 60000, 1)]
+        seen = raster(laid, sample, box, size)
+        overlap = (seen & alpha).sum() / max((seen | alpha).sum(), 1)
+        if best is None or overlap > best[0]:
+            best = (overlap, laid)
+    return best[1]
+
+
+def cropped(path):
+    """The masked photo cut to its garment's box (the masked pixels are everything not GREY) with a margin."""
+    picture = Image.open(path).convert("RGB")
+    rows, columns = np.nonzero(np.abs(np.asarray(picture).astype(int) - GREY).sum(axis=2) > 6)
+    margin = int(0.08 * max(np.ptp(rows), np.ptp(columns)))
+    return picture.crop((max(columns.min() - margin, 0), max(rows.min() - margin, 0),
+                         min(columns.max() + margin, picture.width), min(rows.max() + margin, picture.height)))
+
+
+def wording(item, view, take=1):
+    """The request's text for one garment and view."""
+    what, limbs, closed = ITEMS[item]
+    text = what + GHOST.format(limbs=limbs) + (CLOSED.format(how=closed) if closed else "") + VIEWS[view] + FRAME
+    return text + ("" if take == 1 else f" (take {take})")
+
+
+def pro_module():
+    """The close-up route's Nano Banana Pro helpers (tools/props/closeup/pro.py, which reads tools/cloud's modules
+    off the path as its own callers put them there)."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "cloud"))
+    from tools.props.closeup import pro
+    return pro
+
+
+def request(item, view, mannequin, photo, ratio, front=None, take=1):
+    """The Nano Banana Pro request: the wording, the mannequin (image 1), the photo's garment (image 2) and, for a
+    back view, the chosen front picture (image 3); one 2K picture back at the mannequin's ratio."""
+    pro = pro_module()
+    parts = [{"text": wording(item, view, take)}, pro.part(mannequin, 1600), pro.part(photo, 1600)]
+    if front is not None:
+        parts.append(pro.part(front, 1600))
+    return {"contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"imageSize": "2K",
+                                                                                   "aspectRatio": ratio}}}
+
+
+def asked(body, out):
+    """One paid Nano Banana Pro call for `body`, its picture saved at `out` (the spend ticket cleared first)."""
+    pro = pro_module()
+    import google_spend
+    from score.adapters import compute
+    from secret_store import secret
+    compute.require_cleared("people garment mannequin picture")
+    answer = google_spend.generate(pro.MODEL, body, secret(pro.KEY_SECRET), 300, caller="people-mannequin",
+                                   cache=True)
+    found = pro.pictures_in(answer)
+    if not found:
+        raise RuntimeError("no picture in the answer")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    Image.open(io.BytesIO(base64.b64decode(found[-1]))).convert("RGB").save(out)
+
+
+def draw_command(arguments):
+    """`draw`: the mannequin pictures, silhouettes and frame.json for one garment."""
+    body = np.load(arguments.body)
+    names = [str(name) for name in body["names"]]
+    points, faces, posed = mannequin_skin(body)
+    box, ratio = framed(points, faces, posed, names, kind_of(arguments.item))
+    size = size_of(box)
+    out = pathlib.Path(arguments.out)
+    out.mkdir(parents=True, exist_ok=True)
+    frame = {"item": arguments.item, "box": list(box), "size": list(size), "ratio": ratio, "degrees": POSE_DEG,
+             "arms_from_deg": {side: round(upper_arm_deg(body["joints"], names, side), 2) for side in SIDES},
+             "places": {}}
+    for view in ("front", "back"):
+        picture, outline = drawn(points, faces, box, size, view)
+        picture.save(out / f"mannequin_{view}.png")
+        Image.fromarray((outline * 255).astype(np.uint8)).save(out / f"outline_{view}.png")
+        frame["places"][view] = joints_px(posed, names, box, size, view)
+    (out / "frame.json").write_text(json.dumps(frame, indent=1))
+    print("MANNEQUIN DONE", out, ratio, size, flush=True)
+
+
+def ask_command(arguments):
+    """`ask`: one picture drawn on the mannequin."""
+    folder = pathlib.Path(arguments.frame)
+    frame = json.loads((folder / "frame.json").read_text())
+    front = Image.open(arguments.front) if arguments.front else None
+    body = request(arguments.item, arguments.view, Image.open(folder / f"mannequin_{arguments.view}.png"),
+                   cropped(arguments.photo), frame["ratio"], front, arguments.take)
+    asked(body, pathlib.Path(arguments.out))
+    print("ASKED", arguments.out, flush=True)
+
+
+def cut_command(arguments):
+    """`cut`: each picture cut out of its ground by the object maker's own matte (vendor image-to-3dlab's
+    BiRefNet-lite through rembg, as every garment picture before)."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "vendor/image-to-3dlab"))
+    from image_to_3dlab.matte import cut_out, new_session
+    session = new_session()
+    for pair in arguments.pairs:
+        given, out = pair.split("=")
+        cut_out(Image.open(given).convert("RGB"), session)[0].save(out)
+        print("CUT", out, flush=True)
+
+
+def frame_parts(folder):
+    """A frame folder's frame.json, the front silhouette and its metres a pixel."""
+    frame = json.loads((pathlib.Path(folder) / "frame.json").read_text())
+    outline = np.asarray(Image.open(pathlib.Path(folder) / "outline_front.png")) > 0
+    return frame, outline, (frame["box"][1] - frame["box"][0]) / frame["size"][0]
+
+
+def gate_command(arguments):
+    """`gate`: the free gates on a front picture's cut-out, against the old model; one json line."""
+    frame, outline, metres_px = frame_parts(arguments.frame)
+    laid, fit = registered(mask_of(arguments.cutout, tuple(frame["size"])), outline, arguments.item, metres_px)
+    new = measures(laid, outline, frame["places"]["front"], metres_px, frame["box"][3], arguments.item)
+    new["laid_overlap"] = round(fit, 3)
+    Image.fromarray((np.stack([outline, laid, laid & outline], axis=-1) * 255).astype(np.uint8)).save(
+        pathlib.Path(arguments.cutout).with_suffix(".laid.png"))
+    body = np.load(arguments.body)
+    old = old_measures(body, arguments.placed, np.load(arguments.matrix)["matrix"], arguments.item)
+    colour, lightness = colour_off(arguments.cutout, arguments.photo)
+    gates = picture_gates(new, old, colour, arguments.item)
+    new["lightness_off"] = round(lightness, 1)
+    print(json.dumps({"item": arguments.item, "passed": all(gates.values()), "gates": gates, "new": new, "old": old,
+                      "colour_de": round(colour, 2), "fit_off": fit_off(new, old, arguments.item)}), flush=True)
+
+
+def model_command(arguments):
+    """`model`: the TRELLIS.2 model laid on the mannequin and measured, beside the old model in the bind; one json
+    line."""
+    frame, outline, metres_px = frame_parts(arguments.frame)
+    size, box = tuple(frame["size"]), tuple(frame["box"])
+    points, faces = loaded_mesh(arguments.model)
+    laid = laid_model(points, faces, registered(mask_of(arguments.cutout, size), outline, arguments.item,
+                                                metres_px)[0], box, size)
+    found = measures(raster(laid, faces, box, size), outline, frame["places"]["front"], metres_px, box[3],
+                     arguments.item)
+    old = old_measures(np.load(arguments.body), arguments.placed, np.load(arguments.matrix)["matrix"],
+                       arguments.item)
+    gates = model_gate_of(found, arguments.item)
+    print(json.dumps({"item": arguments.item, "passed": all(gates.values()), "gates": gates, "new": found,
+                      "old": old}), flush=True)
+
+
+def main():
+    """The command line (module docstring)."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    draw = commands.add_parser("draw")
+    draw.add_argument("body"), draw.add_argument("item"), draw.add_argument("out")
+    ask = commands.add_parser("ask")
+    for name in ("frame", "item", "view", "photo", "out"):
+        ask.add_argument(name)
+    ask.add_argument("--front"), ask.add_argument("--take", type=int, default=1)
+    cut = commands.add_parser("cut")
+    cut.add_argument("pairs", nargs="+")
+    for name in ("gate", "model"):
+        one = commands.add_parser(name)
+        for field in ("frame", "item", "cutout") + (("photo",) if name == "gate" else ("model",)) + (
+                "body", "placed", "matrix"):
+            one.add_argument(field)
+    arguments = parser.parse_args()
+    {"draw": draw_command, "cut": cut_command, "ask": ask_command, "gate": gate_command, "model": model_command}[arguments.command](
+        arguments)
+
+
+if __name__ == "__main__":
+    main()

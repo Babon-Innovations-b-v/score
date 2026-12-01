@@ -455,6 +455,19 @@ Draw what the run solved (#223 foundation step 3, 2026-12-01), each break applie
 folder's frames turned arms-in as the model route's (`worn.sheet_folder` passing the body's arms_out_deg as arms_in:
 the drawn skinning no longer the run's, arms out 0); the flat colour left in sRGB (`worn.sheet_colour` without the
 linear step: 0.466 for 0.184); the model's own drawing kept whole in the sheet npz (every key kept: its points too).
+
+The garment pictures on the person's own mannequin (#223 garment foundation step 6, `mannequin.py`): each upper arm
+turned to 45 degrees from straight down whatever its bind (`mannequin.posed_joints`: an arm left at its bind turns
+it red); a picture whose sleeve stands apart from the side opens within 3 cm of the armpit (the mannequin's grown by
+the garment's ease) and is 3 cm wide 6 cm under it, and one whose sleeve is webbed to the side some 15 cm down fails
+both (`mannequin.measures`, `picture_gates`: the armpit read on the bare mannequin turns it red: eased cloth parts
+2.6 times its ease under it); the sleeve's angle and length are read off its silhouette (`sleeve_angle`,
+`sleeve_length`: the middle of the arc's runs from the first to the last instead of the outermost run's reads the
+trunk and turns it red); a picture drawn smaller and to one side is laid back on its mannequin (`registered`: left
+as drawn turns it red); the wording copies no A-pose or arm angle off the person (`wording`: the old GHOST's "same
+angle as her arms" turns it red). Breaks (each applied once, seen red, reverted, 2026-12-01): the arm turned by 45
+not 45 less its bind; the armpit read on the bare mannequin; the middle of the arc's runs from the first to the last
+instead of the outermost run's; the registration skipped; the old A-pose line put back.
 """
 import ast
 import functools
@@ -468,7 +481,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
-                                        fibre, flow, hands, head, head_swap, labels, lids, over_cloth, painted, person, scalp,
+                                        fibre, flow, hands, head, head_swap, labels, lids, mannequin, over_cloth, painted, person, scalp,
                                         projected, sex_field, shoes, skin, strands, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.whole import hair
@@ -4227,6 +4240,86 @@ def hands_fielded():
     return [[round(float(rows[number][0]), 2), round(float(rows[number][1]), 1)] for number in (0, 1)]
 
 
+def toy_arms(webbed=False, ease_m=0.025, metres_px=0.005):
+    """A mannequin's front silhouette (a trunk 38 cm wide, both arms 45 degrees out from shoulder joints at 1.42 m
+    inside it) and a garment's
+    over it (the mannequin grown by `ease_m`; webbed: the gap under each arm filled some 15 cm down), at `metres_px`:
+    (garment, body, places, top m)."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage
+    top, width, height = 1.7, 1.6, 1.0
+    size = (int(width / metres_px), int(height / metres_px))
+
+    def px(x, y):
+        return ((x + width / 2) / metres_px, (top - y) / metres_px)
+
+    picture = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(picture)
+    draw.rectangle([px(-0.19, 1.47), px(0.19, 0.8)], fill=255)  # the shoulder joints inside the trunk, as SOMA's
+    for side in (1, -1):
+        shoulder = np.array([side * 0.17, 1.42])
+        hand = shoulder + 0.6 * np.array([side * np.sin(np.radians(45)), -np.cos(np.radians(45))])
+        draw.line([px(*shoulder), px(*hand)], fill=255, width=int(0.09 / metres_px))
+    body_mask = np.asarray(picture) > 0
+    garment = ndimage.binary_dilation(body_mask, iterations=int(ease_m / metres_px))
+    if webbed:
+        web = Image.new("L", size, 0)
+        for side in (1, -1):
+            ImageDraw.Draw(web).polygon([px(side * 0.19, 1.40), px(side * 0.36, 1.18), px(side * 0.19, 1.18)], fill=255)
+        garment = garment | (np.asarray(web) > 0)
+    places = {"Left": list(px(0.17, 1.42)), "Right": list(px(-0.17, 1.42)), "centre": list(px(0.0, 1.0))}
+    return garment, body_mask, places, top
+
+
+def mannequin_arms():
+    """Each upper arm of a toy skeleton bound 12 and 20 degrees out ends 45 degrees from straight down."""
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    for side, sign, bind in (("Left", 1.0, 12.0), ("Right", -1.0, 20.0)):
+        shoulder = np.array([sign * 0.18, 1.42, 0.0])
+        down = np.array([sign * np.sin(np.radians(bind)), -np.cos(np.radians(bind)), 0.0])
+        for share, bone in zip((0.0, 0.3, 0.55), ("Arm", "ForeArm", "Hand")):
+            joints[names.index(side + bone)][:3, 3] = shoulder + share * down
+    posed = mannequin.posed_joints(joints, names)
+    return [round(mannequin.upper_arm_deg(posed, names, side), 1) for side in ("Left", "Right")]
+
+
+def mannequin_gap_gated():
+    """The free picture gate on a clean 45-degree garment and on one webbed under the arms: (the clean one's gap
+    gates passed, the webbed one's)."""
+    found = []
+    for webbed in (False, True):
+        garment, body_mask, places, top = toy_arms(webbed)
+        new = dict(mannequin.measures(garment, body_mask, places, 0.005, top, "jacket"), laid_overlap=1.0)
+        old = dict(new, floor_m=0.0)
+        gates = mannequin.picture_gates(new, old, 0.0, "jacket")
+        found.append(all(value for key, value in gates.items() if "gap" in key))
+    return found
+
+
+def mannequin_sleeve_read():
+    """The clean toy garment's sleeves read at 45 degrees and some 0.6 m long (rounded to 5 degrees and 5 cm)."""
+    garment, body_mask, places, top = toy_arms()
+    new = mannequin.measures(garment, body_mask, places, 0.005, top, "jacket")
+    return [[round(new[side]["sleeve_deg"] / 5) * 5, round(new[side]["sleeve_m"] * 20) / 20] for side in ("Left", "Right")]
+
+
+def mannequin_registered():
+    """A garment drawn 0.8 times as large and 30 px to one side is laid back on its mannequin: its overlap with the
+    true placing over 0.85."""
+    garment, body_mask, _, _ = toy_arms()
+    drawn = mannequin.warped(garment, 0.8, (40.0, 70.0), garment.shape)
+    laid, _ = mannequin.registered(drawn, body_mask, "jacket", 0.005)
+    return bool((laid & garment).sum() / (laid | garment).sum() > 0.85)
+
+
+def mannequin_worded():
+    """The picture's wording names the mannequin and copies no A-pose or arm angle off the person, every garment."""
+    texts = [mannequin.wording(item, "front") for item in mannequin.ITEMS]
+    return [all("mannequin in image 1" in text for text in texts),
+            any("A-pose" in text or "same angle" in text for text in texts)]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -4543,6 +4636,13 @@ def hands_fielded():
      "turned toward the index", hands_relaxed, [True, True, True]),
     ("a finger's end bone reads its nail's place along it and which way it faces", hands_fielded,
      [[0.5, 1.0], [0.5, -1.0]]),
+    ("each upper arm of the mannequin stands 45 degrees from straight down, whatever its bind", mannequin_arms,
+     [45.0, 45.0]),
+    ("a sleeve standing apart passes the picture's gap gate, one webbed to the side fails it", mannequin_gap_gated,
+     [True, False]),
+    ("a 45-degree sleeve is read at 45 degrees and its length", mannequin_sleeve_read, [[45, 0.6], [45, 0.6]]),
+    ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
+    ("the picture's wording is the mannequin's, never the person's A-pose", mannequin_worded, [True, False]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

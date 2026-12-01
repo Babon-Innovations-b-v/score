@@ -473,6 +473,32 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   side and back baffles crushed where the sleeve meets the side as the arm comes down; a thin crease (no opening) stays
   up each jeans inner hem; c's coat hem swings out behind her in the walk; her boots draw darker than the photo's
   cognac.
+- **Garment pictures on the person's own mannequin** (`mannequin.py`; #223 garment foundation step 6, 2026-12-01):
+  pictured in the person's A-pose ("the sleeves at the same angle as her arms", her A-pose crop as image 1) every
+  sleeve came out on the side panel 13 to 32 cm under the armpit, TRELLIS.2 built that webbing and the fit cut it.
+  The body's bind with each upper arm turned to 45 degrees from straight down (`posed_joints`), its head left off, is
+  drawn orthographic front and back as a grey ghost (`draw`, numpy and PIL, under a minute, no card), framed on the
+  part the garment covers at a ratio Nano Banana Pro draws; the request (`wording`) takes the mannequin as image 1 and
+  the photo's garment as image 2 for colour and detail only, the front closed, no lining, trousers without shoes. The
+  picture keeps the pose but not the framing (the jacket came back 0.8 times as large and to one side), so the cut-out
+  (`cut`, vendor image-to-3dlab's BiRefNet-lite: `uv run --no-project -p 3.12 --with rembg==2.0.88 --with
+  onnxruntime==1.32.0 --with pillow --with numpy --with scipy --with trimesh python -m ... cut`) is laid back on the
+  mannequin by its overlap with it grown by the garment's EASE_M (trousers by their upper LOWER_SHARE: whole, wide
+  jeans were laid 14 cm low); a top's resting outline and its sleeves' axes were tried and do not hold the scale.
+  Free gates (`gate`): laid (overlap LAID_LEAST), colour in CIELAB a*b* only (the photos are shot darker: the old
+  accepted pictures read 7 to 9 dE off by lightness alone, and the worn route tones lightness), the gap between
+  sleeve and side opening within GAP_OPEN_M of the armpit of the mannequin grown by the garment's ease (cloth eased by
+  e parts 2.6 e under the bare armpit: every clean picture parted 5.6 to 7.1 cm under it) and GAP_WIDE_M wide
+  GAP_LOW_M under it, the sleeve within ANGLE_DEG of 45, hem and sleeve ends within FIT_M of the old on-person model
+  measured from the same joints (`old_measures`; both the photo's own sleeves to the knuckles, drawn in by the fit).
+  Then a look at full size beside the photo. `model` lays the TRELLIS.2 model on the cut-out's place and measures it
+  the same way. Run: `python -m tools.characters.generated.mannequin draw <body.npz> <item> <frame>`, `ask <frame>
+  <item> front <photo masked png> <out png>` (paid, about EUR 0.12; `--front` for a back view), `cut`, `gate <frame>
+  <item> <cut-out> <photo masked> <body.npz> <placed glb> <matrix npz>`, `model ... <model glb> ...`. Round 1 (judged
+  at full size): the jacket passes; the hoodie and coat fail only on sleeve or hem length against the old models
+  (6.5 and 8 cm), the puffer and roll-neck do not lie on the mannequin (a puffer's sleeves drawn at about 33 degrees),
+  the tee comes back long; trousers are drawn to the floor without shoes (5 to 14 cm under the old breaks over the
+  shoes), so they and the scarf keep their old models.
 - **A garment's paint from its own pictures** (`projected.py`; #223 flannel, 2026-12-01): TRELLIS.2 paints the
   jacket's check faint and mottled with baked dirt (lifting specks and dividing out shading only partly helped), so
   the paint is made again from the clean front and back pictures the model was made from: each picture's camera
