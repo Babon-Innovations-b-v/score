@@ -5,8 +5,9 @@ The clips rig holds no finger joints (its Hand carries the whole hand), so a han
 straight fingers in one rigid slab, a mannequin's (the hoodie man, 2026-12-01). SOMA's own template rig
 (SOMA_template_rig.usda: its 78 joints' bind places and its skin weights on the mid points, the same points as
 SOMA_neutral.npz's) gives each finger's joints and which points each holds. Each joint is carried onto the fitted body
-by the similarity of the points round it (`joints_on`), and each finger is bent at its knuckles by CURL degrees about
-the axis square to it and to the back of the hand (`curled`, linear blend skinning by SOMA's own weights). The bend is
+by the similarity of the points round it (`joints_on`), and each finger is bent at its knuckles to its RELAXED degrees
+about the axis square to it and to the back of the hand, the thumb turned at its base to rest beside the index (`bends`,
+`curled`, linear blend skinning by SOMA's own weights). The bend is
 baked into the body's bind, so the fingers ride the Hand joint through every clip.
 
 The detail fields (`fields`), per hand point, linear over a face so the shader's thresholds draw crisp edges at the
@@ -19,12 +20,20 @@ import numpy as np
 from tools.characters.generated import head_swap
 
 FINGERS = ("Thumb", "Index", "Middle", "Ring", "Pinky")
-# Degrees each finger bends at its knuckles (the hand's, the middle's, the end's; the thumb's two), a relaxed walking
-# hand: each finger a little more curled than the one before it, the thumb resting beside the index. One hand bends
-# SIDE_SHARE as far as the other, so the two never mirror.
-CURL = {"Thumb": (8.0, 14.0), "Index": (14.0, 24.0, 10.0), "Middle": (19.0, 30.0, 13.0),
-        "Ring": (24.0, 36.0, 16.0), "Pinky": (30.0, 42.0, 19.0)}
-SIDE_SHARE = {"Left": 1.0, "Right": 0.85}
+# Degrees each finger stands bent at its knuckles (the hand's, the middle's, the end's; the thumb's two), measured
+# between its joints' lines about the finger's own axis: a relaxed walking hand, every finger gently curled, the index
+# least but clearly bent, a little more toward the little finger (#223, 2026-12-01: added on SOMA's own rest bend, the
+# index's knuckle in the palm stood 1 degree to the middle's 11, the ring's and little finger's middle knuckles 61 and
+# 55, and the index read as pointing). Each knuckle is turned by what it lacks of this. One hand stands SIDE_SHARE as
+# bent as the other, so the two never mirror.
+RELAXED = {"Thumb": (22.0, 26.0), "Index": (26.0, 32.0, 24.0), "Middle": (29.0, 36.0, 25.0),
+           "Ring": (32.0, 40.0, 27.0), "Pinky": (35.0, 44.0, 29.0)}
+SIDE_SHARE = {"Left": 1.0, "Right": 0.9}
+# The thumb rests beside the index: turned at its base so its tip lies by the index's middle bone, this share of the
+# index's length out to the thumb's side (the two fingers' half widths and a little air) and PALM_SHARE of it toward
+# the palm (SOMA's thumb stood 4.6 cm off the index, in front of the hand, and read as a pointing finger).
+THUMB_GAP = 0.2
+PALM_SHARE = 1.2
 JOINT_REACH = 0.02  # m: the points round a joint (held by it or its parent) its place is carried by
 HAND_HELD = 0.5  # a point is the hand's where the hand and its fingers hold this much of it
 KNUCKLE_SPREAD = 0.006  # m: the redness round a knuckle's back
@@ -109,9 +118,16 @@ def back_of(joints, side):
     return -normal if normal @ thumb > 0 else normal
 
 
-def bends(joints, side, curl=CURL, side_share=SIDE_SHARE):
-    """Each finger's moves of the hand: {joint name: the 4x4 its points take}, the knuckles' turns compounded from the
-    hand out about the finger's own axis (the back of the hand crossed with the finger)."""
+def flexion(before, after, axis):
+    """Degrees `after` (a bone's direction) stands bent from `before` (a unit vector square to `axis`) toward the palm,
+    about `axis` (the turn's own: the back of the hand crossed with the finger)."""
+    return float(np.degrees(np.arctan2(after @ np.cross(axis, before), after @ before)))
+
+
+def bends(joints, side, relaxed=RELAXED, side_share=SIDE_SHARE):
+    """Each finger's moves of the hand: {joint name: the 4x4 its points take}, each knuckle turned by what it lacks of
+    its relaxed bend, compounded from the hand out about the finger's own axis (the back of the hand crossed with the
+    finger), the thumb then rested beside the index (`thumb_rested`)."""
     back = back_of(joints, side)
     moves = {}
     for finger in FINGERS:
@@ -122,11 +138,44 @@ def bends(joints, side, curl=CURL, side_share=SIDE_SHARE):
         axis /= np.linalg.norm(axis)
         moves[names[0]] = np.eye(4)
         total = np.eye(4)
-        for name, degrees in zip(knuckles, curl[finger]):
-            total = total @ turn_about(axis, degrees * side_share[side], joints[name])
+        for number, (name, degrees) in enumerate(zip(knuckles, relaxed[finger])):
+            before = joints[name] - joints[names[number]]
+            after = joints[names[number + 2]] - joints[name]
+            before_flat = before - (before @ axis) * axis
+            rest = flexion(before_flat / np.linalg.norm(before_flat), after, axis)
+            total = total @ turn_about(axis, degrees * side_share[side] - rest, joints[name])
             moves[name] = total
         moves[names[-1]] = total
+    rested = thumb_rested(joints, moves, side)
+    for name in chain(side, "Thumb"):
+        moves[name] = rested @ moves[name]
     return moves
+
+
+def thumb_rested(joints, moves, side, gap=THUMB_GAP, palm=PALM_SHARE):
+    """The 4x4 turning the whole thumb about its base so its bent tip points at its rest beside the bent index's middle
+    bone: THUMB_GAP of the index's length out to the thumb's side, PALM_SHARE of that toward the palm."""
+    def bent(name):
+        return (moves[name] @ np.r_[joints[name], 1.0])[:3]
+    index = chain(side, "Index")
+    length = sum(np.linalg.norm(joints[index[number + 1]] - joints[index[number]]) for number in range(1, 4))
+    middle_bone = (bent(index[2]) + bent(index[3])) / 2
+    finger = bent(index[3]) - bent(index[2])
+    finger /= np.linalg.norm(finger)
+    out = joints[index[1]] - joints[f"{side}HandMiddle2"]
+    out -= (out @ finger) * finger
+    out /= np.linalg.norm(out)
+    back = back_of(joints, side)
+    target = middle_bone + gap * length * (out - palm * back)
+    base = joints[f"{side}HandThumb1"]
+    tip = bent(f"{side}HandThumbEnd") - base
+    wanted = target - base
+    tip, wanted = tip / np.linalg.norm(tip), wanted / np.linalg.norm(wanted)
+    axis = np.cross(tip, wanted)
+    if np.linalg.norm(axis) < 1e-9:
+        return np.eye(4)
+    degrees = np.degrees(np.arctan2(np.linalg.norm(axis), tip @ wanted))
+    return turn_about(axis / np.linalg.norm(axis), degrees, base)
 
 
 def curled(points, weights, moves):

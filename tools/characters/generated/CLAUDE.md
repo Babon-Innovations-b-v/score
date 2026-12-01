@@ -310,9 +310,15 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   hands read as a mannequin's, one straight-fingered slab, smooth and waxy). The clips rig has no finger joints, so
   the fingers are bent in the body's bind and ride the Hand joint through every clip: SOMA's own template rig
   (`SOMA_template_rig.usda`, its finger joints and skin weights on the same mid points) gives each joint, carried onto
-  the fitted body by the similarity of the points round it (`joints_on`), and each finger bends at its knuckles by
-  CURL toward the palm, each a little more than the one before, the thumb resting, one hand SIDE_SHARE of the other
-  (`relaxed`). body.npz carries the hands' fields (`fields`: the place along the end bone, which way a point faces,
+  the fitted body by the similarity of the points round it (`joints_on`), and each knuckle is turned by what it lacks
+  of its RELAXED bend toward the palm (`flexion`, read about the finger's own axis: SOMA's rest already bends the
+  middle knuckles 15 to 30 degrees and the index's knuckle in the palm 1), each finger a little more than the one
+  before, the index 26, 32 and 24 degrees; the thumb is turned at its base so its tip points beside the index's middle
+  bone, THUMB_GAP of the index's length out and PALM_SHARE of that toward the palm (`thumb_rested`); one hand
+  SIDE_SHARE as bent as the other (`relaxed`). Round 2 (2026-12-01, the coordinator's full-size judgment: "the index
+  hangs straight down while the other fingers curl hard behind it"): the straight digit was SOMA's thumb, 4.6 cm off
+  the index in front of the hand, bent 16 degrees, while CURL added on SOMA's own bend put the ring's and little
+  finger's middle knuckles at 61 and 55. Look at the hand from the front, its back and behind, standing and walking. body.npz carries the hands' fields (`fields`: the place along the end bone, which way a point faces,
   its distance to the nearest knuckle; the knuckles' and tips' redness, finger and hand shares), matched onto the
   imported points by place (`hand_fields`), linear over a face so the shader's thresholds draw crisp edges: the nail
   (its own tint, a paler free edge, glossier, less light under it, a small rise), the cuticle, redder knuckles and

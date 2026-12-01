@@ -440,7 +440,12 @@ the thumb's tip (`hands.back_of`), each finger bends toward the palm and up, the
 the index, its base in the palm unmoved (`hands.bends`, `hands.curled`); the end bone's points read their place along
 it in its lengths (the nail's field) and which way they face (`hands.fields`). Breaks (each applied once, seen red,
 reverted, 2026-12-01): the back's sign flipped (the fingers bent backwards); the bend's axis crossed the other way
-(the same); the nail read from the end joint (along -0.5).
+(the same); the nail read from the end joint (along -0.5). The relaxed pose (#223 hands2, 2026-12-01: SOMA's thumb
+stood straight in front of the hand and its index knuckle 1 degree bent, read as pointing): each knuckle is turned
+by what it lacks of its RELAXED bend (`hands.flexion`, `hands.bends`) and the thumb turned at its base to rest by
+the index's middle bone (`hands.thumb_rested`). Breaks (each applied once, seen red, reverted, 2026-12-01): the
+rest bend not taken off (the index 12 degrees short); the thumb not rested (its tip 4.6 cm off); the flexion's sign
+flipped (the fingers bent back).
 """
 import ast
 import functools
@@ -4111,6 +4116,37 @@ def hands_curled():
             bool(moved[9, 2] > moved[0, 2] and moved[9, 1] > moved[0, 1] > 0.0), round(float(abs(moved[2]).max()), 6)]
 
 
+def hands_relaxed():
+    """The toy hand with its index's knuckle in the palm bent 12 degrees back (SOMA's own index stood so): the least
+    bend over every finger's knuckles over 15 degrees, the index's least at least 20, and the thumb's tip brought
+    under 0.7 of its distance to the index's middle bone (the toy thumb is too short to reach it)."""
+    points, joints, weights = toy_hand()
+    joints = dict(joints)
+    base = joints["RightHandIndex2"]
+    back_turn = hands.turn_about(np.array([1.0, 0.0, 0.0]), 12.0, base)
+    for name in hands.chain("Right", "Index")[2:]:
+        joints[name] = (back_turn @ np.r_[joints[name], 1.0])[:3]
+    moves = hands.bends(joints, "Right")
+    bent = {name: (move @ np.r_[joints[name], 1.0])[:3] for name, move in moves.items()}
+    back = hands.back_of(joints, "Right")
+    least = {}
+    for finger in hands.FINGERS[1:]:
+        names = hands.chain("Right", finger)
+        axis = np.cross(back, joints[names[-1]] - joints[names[1]])
+        axis /= np.linalg.norm(axis)
+        bones = [bent[names[number + 1]] - bent[names[number]] for number in range(len(names) - 1)]
+        flat = [bone - (bone @ axis) * axis for bone in bones]
+        least[finger] = min(hands.flexion(flat[number] / np.linalg.norm(flat[number]), bones[number + 1], axis)
+                            for number in range(len(bones) - 1))
+    index = hands.chain("Right", "Index")
+
+    def gap(places):
+        middle = (places[index[2]] + places[index[3]]) / 2
+        return float(np.linalg.norm(places["RightHandThumbEnd"] - middle))
+    return [bool(min(least.values()) > 15.0), bool(least["Index"] >= 20.0),
+            bool(gap(bent) < 0.7 * gap(joints))]
+
+
 def hands_fielded():
     """The toy index's end bone points' fields unbent: (its place along the end bone, which way it faces) on its
     back and on its palm side."""
@@ -4428,6 +4464,8 @@ def hands_fielded():
      [1.0, 2.0]),
     ("a hand's fingers bend toward its palm, the little finger furthest, its palm unmoved", hands_curled,
      [-1.0, True, True, 0.0]),
+    ("every finger stands bent at every knuckle, the index at least 20 degrees from a knuckle bent back, the thumb "
+     "turned toward the index", hands_relaxed, [True, True, True]),
     ("a finger's end bone reads its nail's place along it and which way it faces", hands_fielded,
      [[0.5, 1.0], [0.5, -1.0]]),
 ])
