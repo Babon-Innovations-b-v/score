@@ -109,6 +109,15 @@ def slab_front(street):
     return -FACADE if street else -PAVEMENT
 
 
+def slab_ends(one_block, street):
+    """Where the ground slab ends along x (low, high): past each block by PAVEMENT, its pavement round the entrance;
+    with `street` at each block's outer side (the street place lays the ground round the building), and with
+    `one_block` at the shaft's far wall on that side (2099's stairwell, 2026-12-01: its slab ran 7.4 m past the far
+    wall, where no block stands, under the square's street and the street's pavement)."""
+    reach = 2 * WALL + BLOCK + (0.0 if street else PAVEMENT)
+    return -reach, LONG + WALL if one_block else LONG + reach
+
+
 def top(storeys):
     return storeys * STOREY + HEADROOM
 
@@ -250,14 +259,15 @@ def doorway_spots(storeys=STOREYS, mirror=False, street=False):
     return found
 
 
-def structure(storeys, joined=(), street=False):
+def structure(storeys, joined=(), street=False, one_block=False):
     """The slabs, flights, walls and hall stubs: [(part, (points, faces))]; a `joined` storey's flat door opens onto
     a place of its own (area/: the flat seated at it), so no hall stub stands behind it to wall the walker off. With
     `street` the ground slab ends at the facade (slab_front): the street place it opens onto lays its own pavement
-    there, and a slab under it at the pavement's height drew both floors through each other (2099 #161)."""
+    there, and a slab under it at the pavement's height drew both floors through each other (2099 #161); `one_block` and `street` set where it ends along x
+    (slab_ends)."""
     high = top(storeys)
-    pieces = [("slab", made) for made in tiled((-2 * WALL - BLOCK - PAVEMENT, -0.3, slab_front(street)),
-                                                (LONG + 2 * WALL + BLOCK + PAVEMENT, 0.0, DEEP + WALL))]
+    low, high_x = slab_ends(one_block, street)
+    pieces = [("slab", made) for made in tiled((low, -0.3, slab_front(street)), (high_x, 0.0, DEEP + WALL))]
     for storey in range(1, storeys + 1):
         floor = storey * STOREY
         pieces.append(("slab", box((0.0, floor - SLAB, 0.0), (LANDING, floor, DEEP))))
@@ -570,7 +580,7 @@ def core(path, storeys=STOREYS, mirror=False, curtain=False, cut=False, one_bloc
     cuts it at render), with `one_block` only the
     flats' block the entrance opens into, the shaft's far side wall standing free to the street, with `joined` no
     hall stub behind those storeys' flat doors, with `street` a street door in that block's facade onto its lobby."""
-    pieces = structure(storeys, joined, street) + ([] if cut else front(storeys, curtain)) + block(storeys, -WALL, -1, street) \
+    pieces = structure(storeys, joined, street, one_block) + ([] if cut else front(storeys, curtain)) + block(storeys, -WALL, -1, street) \
         + ([] if one_block else block(storeys, LONG + WALL, 1)) \
         + soffits(storeys) + dado(storeys) + railings(storeys)
     pieces = [mirrored(piece) for piece in pieces] if mirror else pieces

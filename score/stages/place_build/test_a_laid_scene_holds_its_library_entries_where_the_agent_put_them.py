@@ -245,6 +245,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - stair_core.block: the ground window kept with `street` -> a pane stands across the street door's doorway
 - stair_core.slab_front: -PAVEMENT with `street` -> the ground slab reaches 1.8 m past the facade under the street's
   pavement, both floors at one height drawn through each other (2099 #161)
+- stair_core.slab_ends: PAVEMENT kept with `street` or the far block's reach kept with `one_block` -> the lobby's
+  ground slab runs past the block's side and 7.4 m past the shaft's far wall, under the neighbours' floors (2099's
+  stairwell, 2026-12-01)
 - stair_core.block: `ledges(holes)` left out -> a facade window has no sill proud of the facade under it
 - stair_core.newelled: `inset` -> `0.0` at the well -> a flight's handrail stops short of the well's cross
   railing
@@ -1217,6 +1220,8 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     assert len(proud) == len(stair_core.WINDOWS), proud  # each facade window a sill proud of the facade under it
     paved = part_bounds(lobby, "slab")  # the street lays the pavement past the facade: no slab under it there
     assert paved[:, 0, 2].min() >= -stair_core.FACADE - 1e-5, paved[:, 0, 2].min()
+    ends = (paved[:, 0, 0].min(), paved[:, 1, 0].max())  # mirrored: the far wall at x -WALL, the block's side past it
+    assert np.allclose(ends, (-stair_core.WALL, stair_core.LONG + 2 * stair_core.WALL + stair_core.BLOCK), atol=1e-5), ends
     place_build.start(tmp_path / "well", "well", tmp_path / "concept.png")  # a cut core laid again in one batch
     relaid = place_build.batch(tmp_path / "well", [{"step": "stairs", "name": "core", "storeys": 1, "cut": True},
                                                    {"step": "stairs", "name": "core", "storeys": 1, "cut": True,
