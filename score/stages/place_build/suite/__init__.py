@@ -31,7 +31,8 @@ The checks (`ran`, CHECKS):
   as read by name. The ground, lights, people, scenery, effects and dressings (`score:dress`) are the plan's own.
 - `relation`: a laid piece set by hand (`put`, its score:relation "put" or none) rather than placed by a relation
   (relation/, the batch step `place`); the plan's own roles, walls and dressings excepted.
-- `area joins`: a place joined to a neighbour (place.json `joins`) is judged among each joined neighbour, seated
+- `area joins`: a doorway of the plan leading to another place with no join to it recorded fails (`unjoined_openings`:
+  the game pairs no door back); a place joined to a neighbour (place.json `joins`) is judged among each joined neighbour, seated
   (`--among`), with area/'s joins check over the kept plans (`--plans`, else {home}/design/plans): a join not judged is
   a failure, so a joined leaf's far side is never left unjudged. Each area fault naming the place is told on the
   place's object it names; one between two neighbours alone is left to their suites.
@@ -461,6 +462,28 @@ def area_failures(folder, record, neighbours, plans):
     return area_told(place, judged["faults"])
 
 
+def unjoined_openings(plan, joins):
+    """Each doorway of the plan leading to another place (`to`) past the joins recorded to that place (place.json
+    `joins`, one each), as an `area joins` failure on the doorway: a door the plan leads to a neighbour with no join
+    is paired with no door back in the game (2099's street@25: its stairwell opening joined to nothing, so the game
+    walked it from its views, the stairwell's door left unpaired), and the area's check judges only the joins
+    recorded."""
+    joined = {}
+    for spot in (joins or {}).values():
+        joined[spot.get("to")] = joined.get(spot.get("to"), 0) + 1
+    found = []
+    for doorway in plan.get("doorways") or []:
+        to = doorway.get("to")
+        if not to:
+            continue
+        if joined.get(to, 0) > 0:
+            joined[to] -= 1
+            continue
+        found.append(failure("area joins", doorway.get("name"), f"the plan's doorway leads to {to}, but no join to "
+                             f"{to} is recorded: `join <folder> {doorway.get('name')} {to}` in its script"))
+    return found
+
+
 def area_told(place, faults):
     """The area's faults (area.area's sentences) that name `place`, each a failure on the place's object it names
     (`<place>'s <object>`), else on none; a fault between two neighbours alone is left to their own suites."""
@@ -608,6 +631,8 @@ def suite(folder, neighbours=None, plans=None):
         found += [failure(check, None, "no plan: nothing to judge it by")
                   for check in ("drop edge", "ridge", "outside the plan", "plan row")]
     found += hand_laid_failures(own_stage, own_place, set(record.get("backdrop") or []))
+    if plan is not None:
+        found += unjoined_openings(plan, record.get("joins"))
     found += area_failures(folder, record, neighbours, plans) + backdrop_failures(folder, record, neighbours)
     found += library_failures(folder) + usd_failures(folder)
     written = {"place": record.get("place"), "pass": not found, "failures": found, "ran": list(CHECKS),

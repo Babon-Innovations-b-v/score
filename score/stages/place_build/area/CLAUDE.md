@@ -12,8 +12,9 @@ place_build's (`join`, `area`); this module seats and tells, it never moves a pl
   to a place it holds is a join too (`with_holder`: the pad's walkway hatch into the capsule it holds at the tower's
   top, 2099 #161), the outside held at its own corner.
 - **Where they meet in the built scenes is place.json `joins`** (`place_build join <folder> <doorway> <to>`): a doorway
-  the stair core recorded when laid (place.json `doorways`, `<core>_door<k>`) or a door leaf of the scene (its inward
-  read from the shell it is set in, else `--inward x,z`). A plan join a folder joins no doorway for is told by name.
+  the stair core recorded when laid (place.json `doorways`, `<core>_door<k>`), a bare opening of the place's plan
+  (plan.json `doorways`, by name: its neighbour lays the leaf) or a door leaf of the scene (its inward read from the
+  shell it is set in, else `--inward x,z`). A plan join a folder joins no doorway for is told by name.
 - **Seats**: the outside is the area's frame; `--stands <place>` lays one place as laid (raised to its plan's
   storey: the flat, laid in the frame the plans name) before the rest; a place joined to a seated one is seated onto
   it (its doorway on the other's, facing it, its floor where the plans put it); when none left is joined, the lowest

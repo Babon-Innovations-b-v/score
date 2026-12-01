@@ -84,18 +84,22 @@ def leaf_inward(folder, middle, through, depth=0.0):
 
 def join(folder, doorway, to, inward=None, reveal=0.0):
     """`doorway` of the place in `folder` marked as the one leading to place `to` (place.json `joins`): a doorway the
-    stair core recorded (place.json `doorways`), else a door leaf of the scene, its inward way (x, z) given or read
-    from the shell it is set in (Refused when none holds it: give `inward`). A leaf set back `reveal` metres in its
-    reveal is joined at the reveal's mouth, that far out along its outward way, where a neighbour's doorway meets the
-    place's outside (2099's capsule: its hatch leaf stands in the hull's bore, and the pad's crew arm seated on the
-    leaf itself stood 2.4 cm into the hull round it)."""
+    stair core recorded (place.json `doorways`), else a bare opening of the place's plan (plan.json `doorways`, its
+    neighbour laying the leaf: 2099's street@25, whose stairwell opening stood joined to nothing once the stairwell
+    laid the door, so the game paired no door back and suite 2 walked the street from its views), else a door leaf of
+    the scene, its inward way (x, z) given or read from the shell it is set in (Refused when none holds it: give
+    `inward`). A doorway set back `reveal` metres in its reveal is joined at the reveal's mouth, that far out along its
+    outward way, where a neighbour's doorway meets the place's outside (2099's capsule: its hatch leaf stands in the
+    hull's bore, and the pad's crew arm seated on the leaf itself stood 2.4 cm into the hull round it)."""
     record = place_build.record_of(folder)
     recorded = (record.get("doorways") or {}).get(doorway)
-    if recorded:
-        spot = {key: recorded[key] for key in ("middle", "inward", "wide", "sill", "head")}
+    planned = next((spot for spot in (plan_fit.plan_of(folder) or {}).get("doorways") or []
+                    if spot.get("name") == doorway), None)
+    if recorded or planned:
+        spot = {key: (recorded or planned)[key] for key in ("middle", "inward", "wide", "sill", "head")}
         if inward is not None:
             spot["inward"] = level_unit((inward[0], 0.0, inward[1]))
-        spot["from"] = f"the doorway {doorway} as laid"
+        spot["from"] = f"the doorway {doorway} as laid" if recorded else f"the plan's opening {doorway}"
     else:
         stage, place = place_build.opened(folder)
         leaf = leaf_doorway(stage, place, doorway)
