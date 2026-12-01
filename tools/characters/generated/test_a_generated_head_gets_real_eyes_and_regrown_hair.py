@@ -458,7 +458,8 @@ point untrusted); the reach ignored (the far point untrusted); the shoes left ou
 skin's alone); the trust left out of the inputs (no `_data` key); a given start left out (no `tee_start`). Sheets born apart for the fit (`worn.born_apart`), breaks seen
 red once (2026-12-01): the layers' base never raised (the tilted sheet's lowest start 0.0095 m, under the inner's
 0.0145); the sheet's own height kept whole (`kept` read as 1: 0.0245 and 0.0295 m); the `over` point left in its layer
-(under the outer sheet).
+(under the outer sheet); each point laid from its nearest skin point
+(a sheet set between the skin's points snapped onto them).
 The drawn shoe is part of the worn run's body (`shoes.in_body`, #223 garment foundation): cut to its faces, each
 point moved by its joint's move from the bind, the right shoe's faces after the left's points. Breaks (each applied
 once, seen red, reverted, 2026-12-01): the joint's world taken for its move (the bind's place added again); the right
@@ -4059,12 +4060,13 @@ def worn_hem_on_shoe():
 
 def worn_born_apart():
     """[the inner sheet's highest start, the outer sheet's lowest (a sheet tilted through the inner one laid wholly
-    over it), the inner sheet's `over` point laid over the outer sheet, every point kept over its own skin point]."""
+    over it), the inner sheet's `over` point laid over the outer sheet, every point kept over its own place on the skin,
+    set between the skin's points]."""
     skin, skin_faces = flat_grid(count=11, step=0.01)
     sheet, faces = flat_grid(count=5, step=0.01)
-    sheet = sheet + [0.03, 0.03, 0.02]
+    sheet = sheet + [0.0325, 0.0325, 0.02]
     tilted = sheet.copy()
-    tilted[:, 2] = 0.01 + 0.5 * (tilted[:, 0] - 0.03)
+    tilted[:, 2] = 0.01 + 0.5 * (tilted[:, 0] - 0.0325)
     over = np.zeros(len(sheet), bool)
     over[12] = True
     starts = worn.born_apart(skin, skin_faces, [{"points": sheet, "standoff": np.full(len(sheet), 0.0005), "over": over},

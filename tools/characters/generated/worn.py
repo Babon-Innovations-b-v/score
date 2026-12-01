@@ -1173,22 +1173,37 @@ def born_apart(skin, skin_faces, sheets, kept=BORN_KEPT, gap=RUN_GAP_M, clear=CL
     crossing (`fitting`'s barriers keep a start free of crossings, never untangle one), and TRELLIS.2's guessed hidden
     sides cross: the hoodie man's sheets as carried started at 5,666 crossings and ended at 1,934 (#223 garment
     foundation step 8, 2026-12-01). `sheets` innermost first, each {"points", "standoff" (per point)}; the rest stays
-    the sheet as given: [start points per sheet]."""
-    normals = skin_normals(skin, skin_faces)
-    tree = cKDTree(skin)
+    the sheet as given. A point is laid from its closest point on the skin's surface along its own way off it
+    (`skin_footing`): laid from its nearest skin point along that point's normal, the hoodie man's 32,420 sheet points
+    stood on 7,470 places and 45% of their edges had no length (born crossings 1,941, and the fit refused every step,
+    gf/sheet/born/man, 2026-12-01). [start points per sheet]."""
     laid, base = [], clear
     for sheet in sheets:
-        nearest = tree.query(sheet["points"])[1]
-        height = np.maximum(np.einsum("ij,ij->i", sheet["points"] - skin[nearest], normals[nearest]), 0.0)
+        footing, outward, height = skin_footing(skin, skin_faces, sheet["points"])
         top = float(np.percentile(height, 99.5)) if len(height) else 0.0
-        laid.append((nearest, base + np.asarray(sheet["standoff"], float) + kept * np.minimum(height, top)))
+        laid.append((footing, outward, base + np.asarray(sheet["standoff"], float) + kept * np.minimum(height, top)))
         base += 2.0 * float(np.max(sheet["standoff"])) + kept * top + gap
     starts = []
-    for sheet, (nearest, height) in zip(sheets, laid):
+    for sheet, (footing, outward, height) in zip(sheets, laid):
         over = np.asarray(sheet.get("over", np.zeros(len(height), bool)), bool)
         height = np.where(over, base + height, height)
-        starts.append(skin[nearest] + normals[nearest] * height[:, None])
+        starts.append(footing + outward * height[:, None])
     return starts
+
+
+def skin_footing(skin, skin_faces, points):
+    """Each point's closest point on the skin's surface, its way out from there (unit: toward the point when it lies
+    outside, else the skin's normal there, the point normals mixed by the triangle's shares) and its height over it
+    (0 inside): (footings, ways out, heights)."""
+    surface = trimesh.Trimesh(skin, skin_faces, process=False)
+    footing, distance, triangle = surface.nearest.on_surface(np.asarray(points, float))
+    shares = trimesh.triangles.points_to_barycentric(surface.triangles[triangle], footing)
+    normal = np.einsum("pk,pki->pi", shares, np.asarray(surface.vertex_normals)[skin_faces[triangle]])
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-20)
+    away = np.asarray(points, float) - footing
+    outside = (np.einsum("ij,ij->i", away, normal) > 0.0) & (distance > 1e-9)
+    outward = np.where(outside[:, None], away / np.maximum(distance, 1e-20)[:, None], normal)
+    return footing, outward, np.where(outside, distance, 0.0)
 
 
 def wall_carried(model, model_faces, carried, points, faces):
