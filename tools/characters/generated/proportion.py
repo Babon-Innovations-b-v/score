@@ -25,6 +25,11 @@ until the photo lies on it with one scale both ways.
    the first step goes NEAR_SHARE of the way the measure asks (the response to a scale is not one: laid whole, the
    stairwell woman's 1.033 measured 0.952, then 1.041, then 0.961 and was refused), each later one along the line
    fitted through every scale tried (its slope held within SLOPE_RANGE), STEP_SHARE of the way.
+5. `laws_searched`: the search runs under each of the narrowing's laws in turn (`stretches`: the oval's `reach`, then
+   the part outward of the pupils alone) until one settles, the scale and law measured nearest 1 kept (face4,
+   2026-12-01: the hoodie man's measure, read on his face between the beard and the hood, peaked at 0.936 under the
+   stretch and was refused; outward of the pupils alone it read 0.917, 0.915, 0.908 and 0.987 at 0.95 to 0.8, while
+   the older woman's stops at 0.961 that way and settles stretched).
 A head whose first x over y lies within LIMITS is taken untouched. Measured again after each change, up to ROUNDS
 times, until the x over y is within SETTLED of 1; the scale measured nearest 1 is kept, and a head whose best x over y
 stays outside LIMITS is refused.
@@ -119,6 +124,15 @@ def reach(pupils_x, oval_x):
     return oval_half / float(held(np.array(oval_half - half)))
 
 
+def stretches(pupils_x, oval_x):
+    """The narrowing's laws searched in turn: stretched by the oval's `reach` (the scale the face's whole width at its
+    edge), then the part outward of the pupils alone (stretch 1). The older woman's measure answers only the first (the
+    outer part alone stopped at 0.961 on the 0.8 floor), the hoodie man's only the second: measured on his face between
+    the beard and the hood, stretched it peaked at 0.936 by a scale of 0.82 and fell to 0.903 at 0.8 (face3, refused),
+    the outer part alone reached 0.987 (round 3)."""
+    return (reach(pupils_x, oval_x), 1.0)
+
+
 def narrowed(points, pupils_x, scale, weight, stretch):
     """`points` narrowed across by `scale` outward of the pupils (`pupils_x`, the two pupils' x), each point by its
     weight times `stretch` (`reach`): the pupils and everything between them kept; y and z kept."""
@@ -173,6 +187,18 @@ def searched(first, measured_at):
     return tried
 
 
+def laws_searched(first, laws, measured_at):
+    """Every (law, scale, x over y) tried, from the head's own `first`: `searched` with each of the narrowing's `laws`
+    (`stretches`) in turn, each scale measured by `measured_at(law, scale)`, until one is `settled`."""
+    tried = []
+    for law in laws:
+        tried += [(law, scale, measured)
+                  for scale, measured in searched(first, lambda scale, law=law: measured_at(law, scale))]
+        if settled(best([row[1:] for row in tried])[1]):
+            break
+    return tried
+
+
 def made(points, triangles, uv, texture, photo, marks):
     """The face's proportions laid on the photo's (`points` in metres, `texture` the raw paint, `marks` marks.json
     with its `face_oval`): (the moved points, stats). Raises ValueError for a head left outside LIMITS."""
@@ -182,17 +208,16 @@ def made(points, triangles, uv, texture, photo, marks):
     pupils_x = first["pupils"][:, 0]
     oval = model_xy(first["similarity"], marks["face_oval"])
     weight = face_weight(points, oval, first["tip"][2])
-    stretch = reach(pupils_x, oval[:, 0])
-    measures = {1.0: first}
+    measures = {}
 
-    def measured_at(scale):
+    def measured_at(stretch, scale):
         laid = narrowed(points, pupils_x, scale, weight, stretch)
-        measures[scale] = anisotropy(laid, triangles, uv, texture, photo)
-        return measures[scale]["x_over_y"]
-
-    tried = searched(first["x_over_y"], measured_at)
-    scale, _ = best(tried)
-    kept, last = narrowed(points, pupils_x, scale, weight, stretch), measures[scale]
+        measures[(stretch, scale)] = anisotropy(laid, triangles, uv, texture, photo)
+        return measures[(stretch, scale)]["x_over_y"]
+    tried = laws_searched(first["x_over_y"], stretches(pupils_x, oval[:, 0]), measured_at)
+    stretch, scale, _ = min(tried, key=lambda row: abs(row[2] - 1.0))
+    kept = narrowed(points, pupils_x, scale, weight, stretch)
+    last = measures.get((stretch, scale), first)
     stats = {"x_over_y_before": round(first["x_over_y"], 4), "x_over_y_after": round(last["x_over_y"], 4),
              "x_vs_pupils": [round(first["x_vs_pupils"], 4), round(last["x_vs_pupils"], 4)],
              "y_vs_pupils": [round(first["y_vs_pupils"], 4), round(last["y_vs_pupils"], 4)],
@@ -202,8 +227,10 @@ def made(points, triangles, uv, texture, photo, marks):
              "reach": round(stretch, 4),
              "most_moved_mm": round(float(np.abs(kept[:, 0] - points[:, 0]).max() * 1000.0), 2),
              "points_moved": int((weight > 0.0).sum()),
-             "rounds": [{"scale": round(laid, 4), "x_over_y": round(measured, 4)} for laid, measured in tried[1:]]}
+             "rounds": [{"reach": round(law, 4), "scale": round(laid, 4), "x_over_y": round(measured, 4)}
+                        for law, laid, measured in tried if laid != 1.0]}
     if refused(last["x_over_y"]):
-        raise ValueError(f"the face's x over y stays {last['x_over_y']:.3f} at best after {len(tried) - 1} rounds, "
+        raise ValueError(f"the face's x over y stays {last['x_over_y']:.3f} at best after {len(stats['rounds'])} "
+                         f"rounds, "
                          f"outside {LIMITS}: refused ({stats})")
     return kept, stats

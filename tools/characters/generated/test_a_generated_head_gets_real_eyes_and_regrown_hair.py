@@ -539,7 +539,9 @@ limits untouched (`proportion.searched`, `proportion.next_scale`). Breaks (each 
 2026-12-01): narrowed about the middle again (the points between the pupils moved); each step the measure's whole ask
 on a slope of one (the steep response swung on, never settled); a head inside the limits searched anyway. Round 3
 (#223 face2, 2026-12-01: the older woman's 0.920 rose only to 0.961 at the 0.8 floor, refused): the narrowing outward
-of the pupils is stretched so the scale is the face's whole width at the oval's edge (`proportion.reach`). Break
+of the pupils is stretched so the scale is the face's whole width at the oval's edge (`proportion.reach`). A head
+the stretch leaves short is searched again with the part outward of the pupils alone, a settled one never
+(`proportion.laws_searched`; break, applied once, seen red, reverted: the first law's search alone kept). Break
 (applied once, seen red, reverted, 2026-12-01): the stretch dropped (her response stops on the floor, refused).
 """
 import ast
@@ -4769,6 +4771,20 @@ def paint_delit_even():
                                                                                                     texture[hair]))]
 
 
+def face_laws_searched():
+    """Whether a head whose stretched narrowing peaks short of the limits (the hoodie man's: 0.892, 0.936 by 0.82,
+    0.903 at 0.8) settles under the next law that answers, and whether one settled under the first law is never
+    measured under the next."""
+    def peaked(law, scale):
+        if law == 2.0:
+            return 0.892 + 0.044 * np.sin(np.pi * min(1.0, (1.0 - scale) / 0.36))
+        return 0.892 + 0.54 * (1.0 - scale)
+    tried = proportion.laws_searched(0.892, (2.0, 1.0), peaked)
+    settled_first = proportion.laws_searched(0.92, (2.0, 1.0), lambda law, scale: 0.92 + 0.46 * (1.0 - scale) * law)
+    return [proportion.settled(min(tried, key=lambda row: abs(row[2] - 1.0))[2]),
+            all(law == 2.0 for law, scale, _ in settled_first if scale != 1.0)]
+
+
 def face_refused():
     """Whether heads of x over y 0.95, 1.0 and 1.04 are refused, and whether 1.005 needs no more change."""
     return [proportion.refused(0.95), proportion.refused(1.0), proportion.refused(1.04), proportion.settled(1.005)]
@@ -5120,6 +5136,8 @@ def face_refused():
     ("a head inside the limits is untouched, a steep and a shallow response both settle", face_searched,
      [True, True, True]),
     ("the older woman's shallow response reaches the limits above the scale's floor", face_reached, [True, True]),
+    ("a head whose stretched narrowing peaks short settles under the next law, a settled one is not measured again",
+     face_laws_searched, [True, True]),
     ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
     ("the close-up's side key and its nose's shadow come off the face, a mole, freckles and a red cheek kept",
      face_delit, [True, True, True, True, True, True]),
