@@ -41,7 +41,7 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         garment kept under every one worn over it] [--sleeved <name,...>: garments with sleeves whatever covers_arms
         reads] [--hold-reach <m>: an inner garment held by the outer one only where it lies this near, `under_hold`]
         [--centre-legs: each trouser leg moved onto the body's leg, `legs_centred`] [--as-placed <name,...>: the arm
-        pose looked for within AS_PLACED_DEG]
+        pose looked for within AS_PLACED_DEG] [--weld <name,...>: the sim's slits closed, `slits_welded`]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
         binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
@@ -99,6 +99,8 @@ HEM_OVER_FLOOR_M = 0.10  # a trouser leg's lowest point laid this far over the f
 SETTLE_SECONDS = 1.0  # the cloth hangs this long on the still body at its bind before it turns
 EDGE_M = 0.012  # the sim mesh's edge (the brief's 1 to 1.5 cm)
 POSE_OUT_DEG = tuple(np.arange(-40.0, 20.1, 2.5))  # the arm turns out (negative: down) tried for a sleeve's pose
+SLIT_M = 0.05  # a sim slit's sides this near each other are merged (`slits_welded`, a garment named `--weld`)
+SLIT_APART = 8  # ... when they lie more than this many rim steps apart
 AS_PLACED_DEG = 10.0  # a garment `as_placed`: its arm pose looked for this near its placing (`sleeves_pose`)
 POSE_FORWARD_DEG = tuple(np.arange(-15.0, 15.1, 5.0))  # and forward
 ARMPIT_M = 0.12  # arm skin this near its shoulder joint is the armpit's fold, not in a sleeve's fit
@@ -1491,11 +1493,55 @@ def command():
         sleeved = tuple(given[given.index("--sleeved") + 1].split(",")) if "--sleeved" in given else ()
         reach = float(given[given.index("--hold-reach") + 1]) if "--hold-reach" in given else LAYER_REACH_M
         placed = tuple(given[given.index("--as-placed") + 1].split(",")) if "--as-placed" in given else ()
+        weld = tuple(given[given.index("--weld") + 1].split(",")) if "--weld" in given else ()
         given = [item for number, item in enumerate(given) if not {"--hem", "--sleeved", "--hold-reach",
-                                                                    "--as-placed"} & set(
+                                                                    "--as-placed", "--weld"} & set(
             given[max(number - 1, 0):number + 1]) and item not in ("--every", "--centre-legs")]
-        fitted(*given[1:3], given[3:], hem, every, sleeved, reach, centre, placed) if given[0] == "fit" else \
-            fitted(*given[0:2], given[2:], hem, every, sleeved, reach, centre, placed)
+        fitted(*given[1:3], given[3:], hem, every, sleeved, reach, centre, placed, weld) if given[0] == "fit" else \
+            fitted(*given[0:2], given[2:], hem, every, sleeved, reach, centre, placed, weld)
+
+
+def slits_welded(points, faces, reach=SLIT_M, apart=SLIT_APART):
+    """A slit the sim mesh opened where the model is whole closed: each rim point and its nearest rim point across
+    (more than `apart` steps along its rim, within `reach`), when each is the other's nearest, merged at their middle
+    (#223 wdress: the wide jeans' sim split 15 to 30 cm up each leg's inner side, the model whole there within 2 mm of
+    the middles, and the drawn legs opened at the hem): (points, faces, how many pairs were merged)."""
+    rim_points, position = [], {}
+    for number, loop in enumerate(cloth_mesh.rims(faces)):
+        for step, point in enumerate(loop):
+            position[int(point)] = (number, step, len(loop))
+            rim_points.append(int(point))
+    if not rim_points:
+        return points, faces, 0
+    rim_points = np.array(rim_points)
+    tree = cKDTree(points[rim_points])
+
+    def across(first, second):
+        loop_one, step_one, size = position[first]
+        loop_two, step_two, _ = position[second]
+        gap = abs(step_one - step_two)
+        return loop_one != loop_two or min(gap, size - gap) > apart
+
+    partner = {}
+    for index, point in enumerate(rim_points):
+        for distance, other in zip(*tree.query(points[point], k=min(16, len(rim_points)), distance_upper_bound=reach)):
+            if np.isfinite(distance) and other != index and across(point, int(rim_points[other])):
+                partner[int(point)] = int(rim_points[other])
+                break
+    keep = np.arange(len(points))
+    moved = points.copy()
+    merged = 0
+    for point, other in partner.items():
+        if partner.get(other) == point and point < other:
+            moved[point] = 0.5 * (points[point] + points[other])
+            keep[other] = point
+            merged += 1
+    faces = keep[faces]
+    faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
+    used = np.unique(faces)
+    number = np.full(len(points), -1)
+    number[used] = np.arange(len(used))
+    return moved[used], number[faces], merged
 
 
 def hooded(name):
@@ -1515,7 +1561,7 @@ def layer_pairs(made, every=False):
 
 
 def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=(), hold_reach=LAYER_REACH_M,
-           centre_legs=False, as_placed=()):
+           centre_legs=False, as_placed=(), welded=()):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
     first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`); with `every`, each garment kept
     under every one worn over it (`layer_pairs`); a garment named in `sleeved` has sleeves whatever `covers_arms`
@@ -1525,7 +1571,7 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
     has its arm pose looked for within AS_PLACED_DEG of where it was placed (#223 wdress: the older woman's coat
     sleeves lay near her arms as placed, and the arm pose found turned her arm 25 degrees down into the coat's wide
     side and raised the sleeves level with her shoulders; kept as placed, they ran 10 degrees steeper than her arms and
-    her forearm came out through them)."""
+    her forearm came out through them); a garment named in `welded` has its sim's slits closed (`slits_welded`)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1548,6 +1594,8 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
             points, faces = sim_mesh(model, np.asarray(welded.faces), [skin, held_by], skin_faces)
             np.savez(out / f"{name}_sim0.npz", points=points, faces=faces)
         points, faces = main_cloth(points, faces)
+        if name in welded:
+            points, faces, welds = slits_welded(points, faces)
         drawn = trimesh.load(out / f"{name}_render.glb", force="mesh")
         if name in sleeved or covers_arms(points, skin, body["weights"], names, body["joints"]):
             carried_points, points, faces, turns = unposed(points, faces, skin, body["weights"], body["joints"], names,
@@ -1568,7 +1616,7 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
                 points, turns["legs"] = legs_centred(points, skin, body["weights"], body["joints"], names)
             points, turns["hems"] = hems_to_shoes(points, skin, body["weights"], body["joints"], names, hem)
         points, most, count = cleared(points, faces, skin, skin_faces)
-        record[name] = {"sim_points": len(points), "sim_faces": len(faces),
+        record[name] = {"sim_points": len(points), "sim_faces": len(faces), "welded": welds if name in welded else 0,
                         "pieces": int(len(np.unique(cloth_mesh.pieces_of(faces, len(points))))),
                         "rims_m": sorted((round(float(np.linalg.norm(points[loop] - np.roll(points[loop], -1, 0),
                                                                      axis=1).sum()), 2)

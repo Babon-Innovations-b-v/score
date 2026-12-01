@@ -60,7 +60,7 @@ wrist (`worn.sleeves_to_wrists` with no short-sleeve rule: the tee's sleeve move
 with `every` ignored: the roll-neck never under the coat); the hold's reach ignored (`under_hold` reading every
 hit within LAYER_REACH_M: the far point held by the outer cloth); a trouser leg moved whole from the hip
 (`worn.legs_centred` with no ease: 10 cm at 9 cm under the hip); a grey paint scaled and turned (`toned_paint` with
-no CHROMA_LEAST: the speck's chroma 80).
+no CHROMA_LEAST: the speck's chroma 80); slits left open (`slits_welded` merging nothing).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
@@ -3470,6 +3470,26 @@ def worn_grey_toned():
     return [np.round(np.median(out[:, 1:], axis=0)).tolist(), bool(np.hypot(*out[0, 1:]) < 10.0)]
 
 
+def worn_slits_welded():
+    """[a sheet slit 15 cm up from its hem, the slit's sides 2 cm apart: welded, its rim is shorter by the slit's sides
+    and each merged point lies at the middle; a sheet with no slit is left alone]."""
+    from tools.characters.generated import cloth_mesh
+    points, faces = flat_grid(count=21, step=0.01)
+    count = 21
+    slit = [row * count + 10 for row in range(15)]  # the middle column, from the hem up 15 rows
+    copies = np.arange(len(points), len(points) + len(slit))
+    points = np.r_[points, points[slit] + [0.02, 0.0, 0.0]]
+    points[[row * count + column for row in range(15) for column in range(11, 21)], 0] += 0.02
+    remap = dict(zip(slit, copies))
+    for number, face in enumerate(faces):
+        if points[face, 0].mean() > 0.1:  # the right side's faces take the copies
+            faces[number] = [remap.get(int(corner), corner) for corner in face]
+    rim = lambda found: sum(len(loop) for loop in cloth_mesh.rims(found))  # noqa: E731
+    welded, welded_faces, merged = worn.slits_welded(points, faces)
+    plain, plain_faces = flat_grid(count=21, step=0.01)
+    return [rim(faces) - rim(welded_faces) >= 10, merged >= 5, worn.slits_welded(plain, plain_faces)[2]]
+
+
 def worn_layer_pairs():
     """[four garments innermost first: each under the next alone, or with `every` under each one over it, nearest
     first; a hoodie's hood may lie over the garment over it, a scarf's never]."""
@@ -4094,6 +4114,7 @@ def worn_held():
      [0.1, -0.02, True, ["Left", "Right"]]),
     ("a grey paint is toned by a shift, a speck in it never made a bright colour", worn_grey_toned,
      [[3.0, 9.0], True]),
+    ("a slit the sim opened is welded shut, a whole sheet left alone", worn_slits_welded, [True, True, 0]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",
