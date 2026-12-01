@@ -460,6 +460,10 @@ red once (2026-12-01): the layers' base never raised (the tilted sheet's lowest 
 0.0145); the sheet's own height kept whole (`kept` read as 1: 0.0245 and 0.0295 m); the `over` point left in its layer
 (under the outer sheet); each point laid from its nearest skin point
 (a sheet set between the skin's points snapped onto them).
+A leg's sim mesh holed round its ankle ends over the holes (`worn.legs_ended`), and a hem is raised to where the leg
+moved down whole still goes round the drawn shoe (`worn.hems_over_shoes`). Breaks (2026-12-01, each seen red and
+reverted): the cut at the hem's top, not the holes' (the band stayed); the shoe's girth read at the leg's levels unmoved
+(the hem went to the shoe's top); the lower of the two heights taken (a wide leg went under its target).
 The drawn shoe is part of the worn run's body (`shoes.in_body`, #223 garment foundation): cut to its faces, each
 point moved by its joint's move from the bind, the right shoe's faces after the left's points. Breaks (each applied
 once, seen red, reverted, 2026-12-01): the joint's world taken for its move (the bind's place added again); the right
@@ -4131,6 +4135,59 @@ def worn_fit_inputs():
             inputs["body_faces"].tolist(), inputs["tee_data"].tolist(), sorted(k for k in inputs if k.endswith("_start"))]
 
 
+def leg_tubes(radius, low=0.02, high=0.6, step=0.02, around=16):
+    """Two open trouser-leg tubes of `radius` round x = +-0.1 from `low` to `high`: (points, faces, rows of y)."""
+    rows = np.arange(low, high + 1e-9, step)
+    points, faces = [], []
+    for side in (0.1, -0.1):
+        first = len(points)
+        points += [[side + radius * np.cos(angle), y, radius * np.sin(angle)] for y in rows
+                   for angle in np.linspace(0, 2 * np.pi, around, endpoint=False)]
+        for row in range(len(rows) - 1):
+            for column in range(around):
+                a, b = first + row * around + column, first + row * around + (column + 1) % around
+                faces += [[a, b, a + around], [b, b + around, a + around]]
+    return np.array(points), np.array(faces), rows
+
+
+def worn_legs_ended():
+    """[a trouser leg holed round its ankle (8 to 10 cm, bridged at two places) over a band down to 2 cm ends at the
+    holes' top, both legs, nothing under it, one piece a leg; a leg with its hem alone is kept whole]."""
+    joints, names = leg_rig()
+    skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 10)])
+    points, faces, rows = leg_tubes(0.06)
+    row_of = np.round((points[faces, 1].min(axis=1) - rows[0]) / 0.02).astype(int)
+    column = (faces.min(axis=1) % 16)
+    holed = faces[~((row_of == 3) & ~np.isin(column, [0, 8]))]
+    ended, ended_faces, found = worn.legs_ended(points, holed, skin, joints, names)
+    whole = worn.legs_ended(points, faces, skin, joints, names)
+    return [found, round(float(ended[:, 1].min()), 3), len(np.unique(cloth_mesh.pieces_of(ended_faces, len(ended)))),
+            len(whole[1]) == len(faces) and whole[2] == {}]
+
+
+def worn_hems_over_shoes():
+    """[a leg 38 cm round laid 2 cm over the floor round a shoe 68 cm round under 8 cm, a shaft 31 cm round over it,
+    is raised to stand on the shoe's foot (8 to 9 cm); one 75 cm round keeps its 2 cm; nothing without drawn shoes]."""
+    joints, names = leg_rig()
+    skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 10)])
+    parts = []
+    for side in (0.1, -0.1):
+        foot = trimesh.creation.box(extents=[0.1, 0.08, 0.24])
+        foot.apply_translation([side, 0.04, 0.0])
+        shaft = trimesh.creation.cylinder(radius=0.05, height=0.1)
+        shaft.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]))
+        shaft.apply_translation([side, 0.13, 0.0])
+        parts += [foot, shaft]
+    shoe = trimesh.util.concatenate(parts)
+    body = {"bind": skin, "joints": joints, "shoe/bind": np.asarray(shoe.vertices), "shoe/faces": np.asarray(shoe.faces)}
+    narrow, narrow_faces, _ = leg_tubes(0.06)
+    wide, wide_faces, _ = leg_tubes(0.12)
+    raised = worn.hems_over_shoes({"Left": 0.02, "Right": 0.02}, narrow, narrow_faces, body, names)[0]
+    kept = worn.hems_over_shoes({"Left": 0.02, "Right": 0.02}, wide, wide_faces, body, names)[0]
+    bare = worn.hems_over_shoes({"Left": 0.02}, narrow, narrow_faces, {"bind": skin, "joints": joints}, names)
+    return [bool(0.079 <= raised["Left"] <= 0.09 and 0.079 <= raised["Right"] <= 0.09), kept, bare]
+
+
 def worn_legs_lengthened():
     """[a trouser leg reaching 5 cm under the floor is shortened to stand 3 cm over it: its points under 10 cm over the
     knee moved up whole (the knee's slack and the hem's shape kept), its length taken out between there and the hip,
@@ -5017,6 +5074,10 @@ def face_refused():
      [0.015, 0.025, 0.03, True]),
     ("a trouser hem is laid where the full-person model wears it, scaled by the legs' lengths", worn_hem_target,
      [0.05, 0.075, {"Left": 0.12, "Right": 0.15}, {}]),
+    ("a trouser leg holed round its ankle ends over the holes", worn_legs_ended,
+     [{"Left": 0.1, "Right": 0.1}, 0.1, 2, True]),
+    ("a trouser hem is raised to where the leg goes over the drawn shoe", worn_hems_over_shoes,
+     [True, {"Left": 0.02, "Right": 0.02}, ({"Left": 0.02}, {})]),
     ("a trouser leg's length comes out between the hip and over the knee, the lower leg moved up whole",
      worn_legs_lengthened, [0.03, True, True, True, [-0.05, 0.03]]),
     ("a hem run into a drawn shoe is laid onto it the short way, never down through its sole", worn_hem_on_shoe,

@@ -578,7 +578,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   TRELLIS.2 model, drawn alone legs apart by Nano Banana Pro from SAM 3's masks, placed on the full-person model's
   `trousers` faces), innermost, the hoodie and jacket over them: a garment with no sleeves (`covers_arms`) is never
   arm-posed (its found arm pose turned the arms onto the thighs), its hem is laid where the full-person model wears it
-  (`hem_target`, `legs_lengthened`, above; the old route laid it 10 cm over the floor and the run
+  (`hem_target`, `legs_lengthened`, above), never lower than the leg moved down whole still goes round the drawn shoe
+  (`hems_over_shoes`: the shoe's girth plus the cloth's room within the leg's cloth round it at every level; the older
+  woman's 39 cm legs laid 1.5 cm over the floor round her boots, 69 cm round at the instep, wrapped the foot, stretched
+  to 1.6 and rode up the shaft in the walk), each leg's sim mesh ended over the holes the unlaid feet leave round the
+  ankle (`legs_ended`; a band under them tore and showed the boot) (the old route laid it 10 cm over the floor and the run
   settled it 2 cm onto the shoe; at the placed model's own 6.7 cm, with only the hidden skin moved out as the shoe, it hung to the
   midsole and hid the shoe's upper), and it hangs from its waistband
   (`held`'s yoke: its top WAIST_BAND_M). Its cloth is data/physics/cloth.json's `twill`

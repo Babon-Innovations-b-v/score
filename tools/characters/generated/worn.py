@@ -185,6 +185,8 @@ FOLLOW_OUTER_NEAR_M = 0.02  # an inner sim point this near the outer garment's s
 FOLLOW_OUTER_FAR_M = 0.05  # and one this far or more with its own
 CLEAR_ROUNDS = 8
 SHOE_DOWN = -0.5  # a drawn shoe's face looking further down than this (its sole) is never one a hem is pushed out of
+HEM_ROUND_OVER_M = 0.015  # a trouser leg's cloth round it is read this far over its hem's highest point (`hems_over_shoes`)
+SHOE_GIRTH_STEP_M = 0.005  # a drawn shoe's girth is read every this far down from its top (`hems_over_shoes`)
 CLEAR_SLACK_M = 0.0005
 SKIN_LOOKUPS = {}
 TRUST_REACH_M = 0.03  # an inner sheet point this near the outer sheet is read against it (`wall_trusted`; the fit's
@@ -828,6 +830,96 @@ def off_shoes(points, body, clear=CLEAR_M, down=SHOE_DOWN):
         count = max(count, int(inside.sum()))
         points = points + moves
     return points, count
+
+
+def legs_ended(points, faces, skin, joints, names):
+    """Each trouser leg's sim mesh ended over its holes under the knee (#223 garment foundation, the older woman: her
+    trousers' model reaches 1.5 cm over the floor, round her boots, and the sim mesh laid over the body lays nothing
+    from the feet (`cloth_mesh.UNLAID`), so each leg held two or three holes round the ankle (rims 17 to 39 cm, 9 to
+    10 cm over the floor) over a band hung on a few faces; in the walk the band tore and the boot showed through it).
+    A leg with a rim under its knee besides its hem (the lowest) loses its faces with a point under the highest such
+    rim's top, and pieces left go (`main_cloth`): (points, faces, {side: the cut's height over the floor})."""
+    floor = float(skin[:, 1].min())
+    middle = 0.5 * (joints[names.index(LEG_BONES["Left"][0])][0, 3] + joints[names.index(LEG_BONES["Right"][0])][0, 3])
+    loops = [np.asarray(loop) for loop in cloth_mesh.rims(faces)]
+    side_of_face = np.sign(points[faces, 0].mean(axis=1) - middle)
+    dropped, found = np.zeros(len(faces), bool), {}
+    for side, bones in LEG_BONES.items():
+        sign = np.sign(joints[names.index(bones[0])][0, 3] - middle)
+        knee = float(joints[names.index(bones[1])][1, 3])
+        under = sorted((loop for loop in loops if np.sign(points[loop, 0].mean() - middle) == sign
+                        and points[loop, 1].max() < knee), key=lambda loop: points[loop, 1].mean())
+        if len(under) < 2:
+            continue
+        cut = max(float(points[loop, 1].max()) for loop in under[1:])
+        dropped |= (side_of_face == sign) & (points[faces, 1].min(axis=1) < cut)
+        found[side] = round(cut - floor, 3)
+    if not found:
+        return points, faces, found
+    points, faces = main_cloth(points, faces[~dropped])
+    return points, faces, found
+
+
+def shoe_girth(shoe, height):
+    """A drawn shoe's girth at `height`: the length round the convex hull of its cut there, seen from above (0 where
+    the plane misses it)."""
+    from scipy.spatial import ConvexHull
+    cut = trimesh.intersections.mesh_plane(shoe, [0.0, 1.0, 0.0], [0.0, height, 0.0]).reshape(-1, 3)[:, [0, 2]]
+    if len(np.unique(cut, axis=0)) < 3:
+        return 0.0
+    return float(ConvexHull(cut, qhull_options="QJ").area)  # QJ: a cut along a line still gives its hull
+
+
+def cloth_round(points, faces, height):
+    """The length of a sim mesh's cut at `height` (a trouser leg's cloth round it there, its folds included)."""
+    cut = trimesh.intersections.mesh_plane(trimesh.Trimesh(points, faces, process=False), [0.0, 1.0, 0.0],
+                                           [0.0, height, 0.0])
+    return float(np.linalg.norm(cut[:, 0] - cut[:, 1], axis=1).sum())
+
+
+def hems_over_shoes(targets, points, faces, body, names, over=HEM_ROUND_OVER_M, step=SHOE_GIRTH_STEP_M,
+                    clear=CLEAR_M):
+    """Each trouser leg's hem target (`hem_target`, its lowest point's m over the floor) raised to where the leg goes
+    over the drawn shoe (`shoes.in_body`'s `shoe/bind`, `shoe/faces`): the lowest height, going down from the shoe's
+    top in `step`s, at which the leg moved down whole still holds the shoe at every level, the shoe's girth there
+    (`shoe_girth`) and the cloth's room off it (2 pi `clear`) within the leg's own length round it: its hem's (the
+    leg's lowest rim, at its middle height) and its cloth's round it (`cloth_round`) from `over` over the hem's
+    highest point up a shoe's height. #223 garment foundation: the older woman's trousers, 39 cm round, were laid
+    1.5 cm over the floor round boots 69 cm round at the instep; pushed out of them they wrapped the foot, stretched to
+    1.6 and rode up the shaft as she walked. ({side: target}, {side: the least height}); unchanged without drawn
+    shoes."""
+    if "shoe/bind" not in body:
+        return targets, {}
+    shoe = trimesh.Trimesh(np.asarray(body["shoe/bind"], float), np.asarray(body["shoe/faces"]), process=False)
+    joints = body["joints"]
+    floor = float(np.asarray(body["bind"])[:, 1].min())
+    middle = 0.5 * (joints[names.index(LEG_BONES["Left"][0])][0, 3] + joints[names.index(LEG_BONES["Right"][0])][0, 3])
+    loops = [np.asarray(loop) for loop in cloth_mesh.rims(faces)]
+    raised, least = dict(targets), {}
+    for side, bones in LEG_BONES.items():
+        sign = np.sign(joints[names.index(bones[0])][0, 3] - middle)
+        own = np.sign(shoe.triangles_center[:, 0] - middle) == sign
+        leg_faces = faces[np.sign(points[faces, 0].mean(axis=1) - middle) == sign]
+        hems = [loop for loop in loops if np.sign(points[loop, 0].mean() - middle) == sign]
+        if side not in targets or not own.any() or not len(leg_faces) or not hems:
+            continue
+        mine = trimesh.Trimesh(shoe.vertices, shoe.faces[own], process=False)
+        top = float(mine.vertices[np.unique(mine.faces), 1].max())
+        heights = np.arange(floor, top + step, step)
+        girths = np.array([shoe_girth(mine, height) for height in heights]) + 2.0 * np.pi * clear
+        hem = min(hems, key=lambda loop: points[loop, 1].mean())
+        levels = np.arange(points[hem, 1].max() + over, points[hem, 1].max() + over + top - floor, step)
+        rounds = np.r_[np.linalg.norm(points[hem] - np.roll(points[hem], -1, axis=0), axis=1).sum(),
+                       [cloth_round(points, leg_faces, level) for level in levels]]
+        levels = np.r_[points[hem, 1].mean(), levels]
+        lowest = float(points[np.unique(leg_faces), 1].min())
+        height = top - floor
+        while height - step > 0 and (np.interp(levels - (lowest - floor - height + step), heights, girths,
+                                               left=0.0, right=0.0) <= rounds).all():
+            height -= step
+        least[side] = round(height, 4)
+        raised[side] = max(targets[side], height)
+    return raised, least
 
 
 def shoe_tops(body, names):
@@ -1940,7 +2032,8 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
             points, turns["sleeves"] = sleeves_to_wrists(points, skin, skin_faces, body["weights"], body["joints"],
                                                          names, past=past, faces=faces, cuff=CUFF_M if outermost else 0.0)
         else:  # no sleeves: trousers, their legs brought to the shoes
-            carried_points, turns = points, {}
+            points, faces, ended = legs_ended(points, faces, skin, body["joints"], names)
+            carried_points, turns = points, {"legs_ended_m": ended}
             depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
             if centre_legs:
                 points, turns["legs"] = legs_centred(points, skin, body["weights"], body["joints"], names)
@@ -1948,6 +2041,7 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
                 raise SystemExit(f"{name} has no sleeves: its hem is read off the full-person model, give --person")
             targets = hem_target(np.asarray(carried(trimesh.load(person[0]), np.load(person[1])["matrix"]).vertices),
                                  np.asarray(drawn.vertices), skin, body["joints"], names)
+            targets, turns["hem_over_shoe_m"] = hems_over_shoes(targets, points, faces, body, names)
             points, turns["hems"] = legs_lengthened(points, skin, body["weights"], body["joints"], names, targets)
             turns["hem_target_m"] = {side: round(value, 4) for side, value in targets.items()}
             turns["shoe_top_m"] = shoe_tops(body, names)
