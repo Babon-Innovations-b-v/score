@@ -55,6 +55,9 @@ left untoned (`worn.toned_paint` passing it through: its median 72 L off the pho
 its length (`worn.sleeves_to_wrists` ending 10 cm past the wrist: 0.85 m); the forearm never read (no weights on it:
 the face past the cuff kept) or nothing covered (`worn.first_hits` meeting nothing: the face through the jacket
 kept).
+The women's clothes (#223 wdress, 2026-12-01), each break applied once, seen red, reverted: a short sleeve drawn to the
+wrist (`worn.sleeves_to_wrists` with no short-sleeve rule: the tee's sleeve moved); every pair left out (`worn.layer_pairs`
+with `every` ignored: the roll-neck never under the coat).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
@@ -3413,6 +3416,32 @@ def worn_sleeve_shortened():
             found["Left"]]
 
 
+def worn_sleeve_short():
+    """[a tee's sleeve ending 15 cm down a 55 cm arm is kept as it is, named short; a long one beside it is drawn to
+    the wrist]."""
+    names = ["LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.2, 1.4, 0], [0.5, 1.4, 0], [0.75, 1.4, 0], [-0.2, 1.4, 0], [-0.5, 1.4, 0], [-0.75, 1.4, 0]]
+    skin = np.array([[x, 1.4, 0.0] for x in np.linspace(0.2, 0.85, 40)] + [[-x, 1.4, 0.0] for x in
+                                                                           np.linspace(0.2, 0.85, 40)])
+    weights = np.zeros((len(skin), len(names)))
+    weights[:40, 1], weights[40:, 4] = 1.0, 1.0
+    short = np.array([[x, 1.45, 0.0] for x in np.linspace(0.25, 0.35, 10)])
+    long = np.array([[-x, 1.45, 0.0] for x in np.linspace(0.25, 0.85, 30)])
+    made, found = worn.sleeves_to_wrists(np.r_[short, long], skin, np.zeros((0, 3), int), weights, joints, names,
+                                         past=0.01)
+    return [bool(np.allclose(made[:10], short)), found["Left"][1], round(float(-made[10:, 0].min()), 3)]
+
+
+def worn_layer_pairs():
+    """[four garments innermost first: each under the next alone, or with `every` under each one over it, nearest
+    first; a hoodie's hood may lie over the garment over it, a scarf's never]."""
+    made = [{"name": name} for name in ("trousers", "rollneck", "scarf", "coat")]
+    named = lambda pairs: [f"{inner['name']}<{outer['name']}" for inner, outer in pairs]  # noqa: E731
+    return [named(worn.layer_pairs(made)), named(worn.layer_pairs(made, every=True)), worn.hooded("hoodie"),
+            worn.hooded("scarf")]
+
+
 def worn_closed_shell():
     """[a 2 mm thick shell 20 cm square in front of the skin, slit 6 mm wide across its middle as TRELLIS.2 slits a
     garment: its outer side is one piece with one rim, round its own edge, none along the slit]."""
@@ -4020,6 +4049,11 @@ def worn_held():
      worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0, True, True, True, 0.0]),
     ("a sleeve longer than the body's arm ends just past the wrist, its armhole kept", worn_sleeve_shortened,
      [0.76, True, True, [0.1, 0.01]]),
+    ("a short sleeve stays as it is, a long one is drawn to the wrist", worn_sleeve_short, [True, "short", 0.76]),
+    ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
+     worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
+                        ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",
+                         "trousers<coat"], True, False]),
     ("a garment's sim mesh is one closed shell's outer side: no rim along a slit in the model", worn_closed_shell,
      [1, 1]),
     ("an inner garment covered by the outer one is held by the outer one's weights, past it by its own",

@@ -380,6 +380,18 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   <job.json> hoodie=jersey jacket=flannel`, the job on the cluster (`tools/cloud/people_cloud.py`, engine newton,
   script `../garments/inside/worn.py`), `... worn draw <body.npz> <body.json> <fit> <run.npz> <folder> <name>=<photo>=
   <mask>=<fabric>=<sheen> ...`, then blender_body.py with that folder.
+- **The women's clothes** (#223 wdress, 2026-12-01; a: a puffer, a tee, wide jeans, sneakers; c: a long coat, a cable
+  scarf, a roll-neck, trousers, boots) go the same worn route, each garment its own TRELLIS.2 model. A garment the
+  outer one hides but for a strip (the tee, the roll-neck) is placed on the body's own skin by its trunk and arms'
+  weights, never on its few seen faces. A sleeve ending short of SHORT_SLEEVE_SHARE of the arm (the tee's) stays as
+  it is (`sleeves_to_wrists` would draw it to the wrist). `worn fit ... --every` keeps each garment under every one
+  worn over it, nearest first (`layer_pairs`; the run's `layers: every`, the drawing's `more_outer`): the roll-neck's
+  sleeves lie under the coat's with the scarf between them only on the chest. Only a hood may lie out over the garment
+  over it (`hooded`): a scarf at the back of the neck stays under the coat's collar. Paints are projected from the
+  clean pictures and toned with `worn draw --contrast 1`. A fabric's surface.json may name `roughness_range` (the
+  puffer's nylon and the shoes' leather are glossy) and `paint_bump` (the scarf's cables and the puffer's channels
+  drawn as relief from the paint, PAINT_BUMP_M); their cloth rows are data/physics/cloth.json's `puffer_shell`,
+  `melton`, `cable_knit` and `rib_knit` (Wang 2011's nearest measured, each gap named).
 - **A garment's paint from its own pictures** (`projected.py`; #223 flannel, 2026-12-01): TRELLIS.2 paints the
   jacket's check faint and mottled with baked dirt (lifting specks and dividing out shading only partly helped), so
   the paint is made again from the clean front and back pictures the model was made from: each picture's camera

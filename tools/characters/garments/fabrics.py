@@ -16,6 +16,12 @@ construction at its real thread counts:
   two legs in a V, a heather melange of a dark and a light fibre;
 - twill: a cargo trousers' 3/1 cotton twill, 40 ends and 22 picks a centimetre, drawn as denim's cells; grey, laid
   under a garment whose colour is its own paint.
+- nylon taffeta: a puffer's shell, a plain weave of fine filament, 60 ends and picks a centimetre, nearly smooth and
+  glossy (its roughness range low, `roughness_range`); melton: a coat's fulled wool, 18 ends and picks a centimetre
+  under a dense felt; chunky knit: a hand-knit scarf's loops, 3.5 wales and 4.5 courses a centimetre; leather: a
+  shoe's smooth grain, a fine pebble under a low roughness. Each grey, laid under a garment whose colour is its own
+  paint; a fabric whose relief is the garment's own construction (the scarf's cables, the puffer's quilting) also
+  names `paint_bump`, the strength its paint's light and dark is drawn as relief with (#223 wdress).
 
 Construction marks (decals: colour with transparency, and a normal for the thread's relief), each drawn at its
 maker's measures; a strip mark's u runs along its seam or edge (STRIP_PERIOD_MM a repeat), its v from the seam (0) out
@@ -63,6 +69,19 @@ TWILL = {"ends": 400, "picks": 220, "warp": (0.42, 0.42, 0.42), "worn": (0.50, 0
          "weft": (0.36, 0.36, 0.36), "relief_mm": 0.12, "roughness": 0.86}
 JERSEY = {"wales": 128, "courses": 160, "dark": (0.30, 0.30, 0.295), "light": (0.40, 0.40, 0.39),
           "light_share": 0.55, "relief_mm": 0.22, "roughness": 0.88}
+# A puffer's shell (about 40 to 60 g/m2 nylon or polyester taffeta): a plain weave, warp over weft every pick (the 3/1
+# cells of denim's maps at four times its counts read as one even plain weave), glossy.
+NYLON = {"ends": 600, "picks": 600, "warp": (0.45, 0.45, 0.45), "worn": (0.45, 0.45, 0.45),
+         "weft": (0.43, 0.43, 0.43), "relief_mm": 0.02, "roughness": 0.25}
+# A coat's wool melton (some 450 to 600 g/m2): a twill of 18 ends and picks a cm fulled and raised into a dense felt,
+# its weave nearly hidden under the fibres.
+MELTON = {"ends": 180, "picks": 180, "warp": (0.45, 0.45, 0.45), "weft": (0.43, 0.43, 0.43), "relief_mm": 0.04,
+          "nap_mm": 0.12, "roughness": 0.95}
+# A chunky hand knit (a scarf's, some 3.5 wales and 4.5 courses a cm): jersey's V loops at a tenth of a tee's count.
+CHUNKY = {"wales": 35, "courses": 45, "dark": (0.40, 0.40, 0.395), "light": (0.44, 0.44, 0.435),
+          "light_share": 0.5, "relief_mm": 1.2, "roughness": 0.92}
+# A shoe's smooth leather: a fine pebbled grain (some 0.3 mm cells) under a low roughness.
+LEATHER = {"cells": 330, "relief_mm": 0.03, "grey": (0.45, 0.45, 0.45), "roughness": 0.45}
 GOLD_THREAD = (0.58, 0.26, 0.045)  # jeans' tobacco gold topstitch thread, sRGB (200, 140, 60)
 GREY_THREAD = (0.24, 0.24, 0.235)  # a heather grey tee's tonal thread, a shade under its cloth
 COPPER = (0.80, 0.42, 0.25)  # a copper rivet's base colour (metallic)
@@ -166,6 +185,16 @@ def jersey_maps(spec=JERSEY, size=TILE_PX):
     colour = colour * (0.85 + 0.15 * height)[..., None]
     roughness = spec["roughness"] + 0.03 * periodic_noise(size, 20.0, 23)
     return colour, height * spec["relief_mm"], roughness
+
+
+def leather_maps(spec=LEATHER, size=TILE_PX):
+    """Smooth leather's colour (linear, grey), height (mm) and roughness: its grain a fine pebble, each cell raised
+    round its middle, a little lighter on its tops."""
+    grain = periodic_noise(size, spec["cells"], 41)
+    height = np.clip(grain, -2.0, 2.0) * 0.25 + 0.5
+    colour = np.asarray(spec["grey"]) * (0.95 + 0.05 * height)[..., None]
+    roughness = spec["roughness"] + 0.03 * periodic_noise(size, 30.0, 42)
+    return colour, np.clip(height, 0.0, 1.0) * spec["relief_mm"], roughness
 
 
 class Mark:
@@ -548,6 +577,20 @@ FABRICS = {
     "jersey_heather_grey": {"title": "Cotton jersey, heather grey", "maps": jersey_maps, "spec": JERSEY,
                             "why": "a 160 g/m2 single jersey: 12.8 wales and 16 courses a cm, V loops, a melange of "
                                    "a dark and a light grey fibre"},
+    "nylon_taffeta_grey": {"title": "Nylon taffeta, glossy plain weave, grey", "maps": denim_maps, "spec": NYLON,
+                           "why": "a puffer jacket's shell: a plain weave of fine filament, 60 ends and picks a cm, "
+                                  "glossy; grey, its colour and its quilting's stitched channels the garment's own",
+                           "roughness_range": [0.12, 0.35], "paint_bump": 0.6},
+    "melton_wool_grey": {"title": "Wool melton, fulled and raised, grey", "maps": flannel_maps, "spec": MELTON,
+                         "why": "a coat's wool melton: 18 ends and picks a cm fulled into a dense felt, the weave "
+                                "nearly hidden; grey, its colour the garment's own"},
+    "knit_chunky_grey": {"title": "Chunky hand knit, grey", "maps": jersey_maps, "spec": CHUNKY,
+                         "why": "a hand-knit scarf's loops: 3.5 wales and 4.5 courses a cm; grey, its colour and its "
+                                "cables the garment's own (drawn as relief from its paint)",
+                         "paint_bump": 1.0},
+    "leather_smooth_grey": {"title": "Smooth shoe leather, grey", "maps": leather_maps, "spec": LEATHER,
+                            "why": "a shoe's smooth grain leather, a fine pebble under a low roughness; grey, its "
+                                   "colour the shoe's own", "roughness_range": [0.3, 0.6]},
 }
 MARKS = {
     "seam_shadow": ("Seam line (decal)", seam_shadow_mark, 0.85, 0.0, "strip"),
@@ -638,6 +681,7 @@ def fabric_written(own, surface, fabric):
     record = {"family": "fabric", "tile_m": TILE_M, "why": fabric["why"],
               "made_by": "score tools/characters/garments/fabrics.py",
               "maps": {"colour": "colour.png", "normal": "normal.png", "orm": "orm.png"}}
+    record.update({key: fabric[key] for key in ("roughness_range", "paint_bump") if key in fabric})
     (own / "surface.json").write_text(json.dumps(record, indent=2) + "\n")
     return ["colour.png", "normal.png", "orm.png", "material.usda", "surface.json"]
 

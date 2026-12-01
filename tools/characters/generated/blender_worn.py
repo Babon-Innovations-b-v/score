@@ -24,6 +24,7 @@ from blender_garment import NAP_SHEEN_ROUGHNESS, arms_out, image_node, to_blende
 
 ROUGHNESS = 0.85  # brushed cotton and fleece: no gloss but the sheen
 WEAVE_STRENGTH = 0.6  # the fabric tile's normal over the model's own relief
+PAINT_BUMP_M = 0.004  # a fabric naming `paint_bump`: its paint's light to dark drawn as this much relief
 HIDE_REACH_M = 0.002  # a body point this near one of a garment's or shoe's hidden skin points (worn.py's) is it
 
 
@@ -77,8 +78,10 @@ def material_of(folder, wanted):
     orm = image_node(tree, fabric / "orm.png", "fabric", "Non-Color")
     split = tree.nodes.new("ShaderNodeSeparateColor")
     tree.links.new(orm.outputs["Color"], split.inputs["Color"])
-    rough = tree.nodes.new("ShaderNodeMapRange")
-    rough.inputs["To Min"].default_value, rough.inputs["To Max"].default_value = ROUGHNESS - 0.1, 1.0
+    surface = json.loads((fabric / "surface.json").read_text()) if (fabric / "surface.json").exists() else {}
+    rough = tree.nodes.new("ShaderNodeMapRange")  # a glossy fabric (a puffer's shell, a shoe's leather) names its own
+    low, high = surface.get("roughness_range", (ROUGHNESS - 0.1, 1.0))
+    rough.inputs["To Min"].default_value, rough.inputs["To Max"].default_value = low, high
     tree.links.new(split.outputs["Green"], rough.inputs["Value"])
     tree.links.new(rough.outputs["Result"], principled.inputs["Roughness"])
     normal_image = image_node(tree, fabric / "normal.png", "fabric", "Non-Color")
@@ -86,7 +89,15 @@ def material_of(folder, wanted):
     normal.uv_map = "fabric"
     normal.inputs["Strength"].default_value = WEAVE_STRENGTH
     tree.links.new(normal_image.outputs["Color"], normal.inputs["Color"])
-    tree.links.new(normal.outputs["Normal"], principled.inputs["Normal"])
+    if surface.get("paint_bump"):  # the garment's own relief (a scarf's cables, a puffer's channels) off its paint
+        bump = tree.nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = float(surface["paint_bump"])
+        bump.inputs["Distance"].default_value = PAINT_BUMP_M
+        tree.links.new(paint.outputs["Color"], bump.inputs["Height"])
+        tree.links.new(normal.outputs["Normal"], bump.inputs["Normal"])
+        tree.links.new(bump.outputs["Normal"], principled.inputs["Normal"])
+    else:
+        tree.links.new(normal.outputs["Normal"], principled.inputs["Normal"])
     principled.inputs["Sheen Weight"].default_value = float(wanted["sheen"])
     tree.links.new(paint.outputs["Color"], principled.inputs["Sheen Tint"])
     principled.inputs["Sheen Roughness"].default_value = NAP_SHEEN_ROUGHNESS
@@ -184,6 +195,10 @@ def followed_by(render, drawing):
                 "shares": drawing["shares"][order], "sim_rest": drawing["sim_rest"].astype(np.float64),
                 "sim_weights": drawing["sim_weights"], "edges": np.concatenate([edges, edges[:, ::-1]]),
                 "rounds": int(drawing["rounds"])}
+    if "more_outer" in drawing.files:  # under garments further out too (the farther first, the next one last)
+        follower["more"] = [(str(name), drawing[f"more{number}_corners"], drawing[f"more{number}_shares"],
+                             drawing[f"more{number}_share"][:, None])
+                            for number, name in enumerate(drawing["more_outer"])]
     if "outer" in drawing.files:  # under another garment: its offset taken where the two lie close
         follower.update(outer=str(drawing["outer"]), outer_corners=drawing["outer_corners"],
                         outer_shares=drawing["outer_shares"], outer_share=drawing["outer_share"][:, None])
@@ -218,6 +233,10 @@ def cloth_offsets(followers, cloths, skinning):
         sim_rest = follower["sim_rest"]
         offset = np.asarray(cloths[name], np.float64) - skinned_by(sim_rest, follower["sim_weights"], skinning)
         offset = smoothed_over(offset, follower["edges"], len(sim_rest), follower["rounds"])
+        for outer_name, corners, shares, share in follower.get("more", ()):
+            if outer_name in offsets:
+                outer = np.einsum("pk,pka->pa", shares, offsets[outer_name][corners])
+                offset = offset + share * (outer - offset)
         if follower.get("outer") in offsets:
             over = offsets[follower["outer"]][follower["outer_corners"]]
             outer = np.einsum("pk,pka->pa", follower["outer_shares"], over)

@@ -15,7 +15,8 @@ this many frames on the still body only, each kept), "frames" (optional: the cli
 `points` (m, the worn shape on the bind), `faces`, and optionally `weights` (points x joints) and `tether` (m):
 the hold, `Tether`, and `thickness` (m, how far its drawn model stands out over it, `Layer`)>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
 "radius" m}}], innermost first, "contact": {"mu", "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
-(optional, default true)}, "layer_gap" (m, the room each garment keeps off the one under it, `Layer`),
+(optional, default true)}, "layer_gap" (m, the room each garment keeps off the one under it, `Layer`), "layers" (optional, "every": each
+garment kept under every one worn over it, not only the next),
 "layer_reach" (optional, m, how far through it a point is put back; LAYER_REACH_M)}.
 
 Garments are kept in their order by `Layer` (each substep, the outer one's points kept `layer_gap` out from the inner
@@ -125,8 +126,13 @@ class Worn:
             particle_external_vertex_contact_filtering_map=points_to,
             particle_external_edge_contact_filtering_map=edges_to)
         self.model.set_gravity((0.0, -job["gravity"], 0.0))
+        pairs = list(zip(self.garments[:-1], self.garments[1:]))
+        if job.get("layers") == "every":  # each under every garment worn over it, nearest first (#223 wdress)
+            count = len(self.garments)
+            pairs += [(self.garments[low], self.garments[low + step]) for step in range(2, count)
+                      for low in range(count - step)]
         self.layers = [Layer(under, over, job["layer_gap"], job.get("layer_reach", LAYER_REACH_M))
-                       for under, over in zip(self.garments[:-1], self.garments[1:])]
+                       for under, over in pairs]
 
     def frame(self, frame, moving=True, capped=False):
         """Every substep from `frame` to the next (not `moving`: the body held at `frame`; `capped`: the cloth's

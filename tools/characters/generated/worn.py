@@ -50,7 +50,9 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         <name>=<photo>=<photo mask>=<fabric folder>=<sheen> ... [--shoes <shoes.py folder>=<photo>=<photo mask>=
         <fabric folder>=<sheen>]: blender_worn.py's folder (worn.json, frames.npz, each model, its drawing and its
         paint flattened and toned to the photo garment; the shoes and their skin weights, `shoes_drawn`)
-        [--arms-in <degrees>: the arms drawn this much further in than the run turned them out, `drawn_frames`].
+        [--arms-in <degrees>: the arms drawn this much further in than the run turned them out, `drawn_frames`]
+        [--contrast <most>: the paint's lightness spread widened at most this much, for every garment (by default
+        `contrast_most`'s)].
 """
 import json
 import pathlib
@@ -73,9 +75,11 @@ SHELL_REACH_M = 0.007  # the closed shell stands this far off the model's surfac
 SIDE_LEAST_M2 = 0.02  # a patch of the closed shell's outer or inner side under this is the other side's (a slit's
 # lip, a near-edge-on turn): only the garment's real openings part the two sides
 SLIVER_EDGE_M = 0.002  # an edge this short in the thinned wall is collapsed before remeshing
-TETHER_M = {"jacket": 0.03, "hoodie": 0.015, "trousers": 0.03}  # the most a point may leave its skinned place (at 5 and 3 cm the jacket hung
+TETHER_M = {"jacket": 0.03, "hoodie": 0.015, "trousers": 0.03,  # the most a point may leave its skinned place (at 5 and 3 cm the jacket hung
 # 3.3 cm off its place on the median and sagged through the hoodie at 1500 points, 2026-11-30;
 # the hoodie has the jacket's room round it only)
+            "puffer": 0.03, "coat": 0.03, "jeans": 0.03, "tee": 0.015, "rollneck": 0.015, "scarf": 0.03}  # the women's
+# (#223 wdress): an outer garment as the jacket, one under another as the hoodie
 TETHER_LEAST_M = 0.015  # and the least, at the yoke: no point is pinned
 YOKE_BONES = ("Spine2", "Chest", "Neck1", "Neck2", "LeftShoulder", "RightShoulder")
 YOKE_UNDER_M = 0.06  # the yoke: trunk-weighted cloth over this far under the shoulder joints
@@ -102,6 +106,8 @@ SLEEVE_PAST_M = 0.025  # a sleeve ends this far past the wrist joint (the photo'
 UNDER_PAST_M = -0.06  # an under-garment's sleeve ends this far past the wrist joint, inside the outer cuff (its
 # ends past the jacket's cuffs were cut, and the drawn cloth bound to them left undrawn, 2026-11-30; ending 2 cm short
 # with its drawn depth kept under the jacket's slim cuff, it crossed it at 113 points, at 6 cm 14, step 2g)
+SHORT_SLEEVE_SHARE = 0.75  # a sleeve ending short of this share of the shoulder to wrist is a short sleeve (a tee's)
+# and is never drawn to the wrist (#223 wdress: drawn in along the arm by a negative share it would be stretched there)
 CUFF_M = 0.07  # a sleeve's last this much along the arm is its cuff: shortening moves it whole
 SLEEVE_SLICE_M = 0.01  # a sleeve's width is read in slices this thick along the arm
 SLEEVE_ROOM_M = 0.007  # a slimmed sleeve keeps this much room off the arm skin for each garment under it and itself
@@ -748,6 +754,9 @@ def sleeves_to_wrists(points, skin, skin_faces, weights, joints, names, past=SLE
         if not sleeve.any():
             continue
         length, goal = float(along[sleeve].max()), float(np.linalg.norm(wrist - shoulder) + past)
+        if length < SHORT_SLEEVE_SHARE * float(np.linalg.norm(wrist - shoulder)):  # a short sleeve stays as it is
+            found[side] = [round(length - goal + past, 3), "short"]
+            continue
         cuff = min(cuff, 0.5 * (length - armhole))  # the cuff's band moved whole, the sleeve above it drawn in
         drawn = np.clip((along - armhole) / (length - cuff - armhole), 0.0, 1.0) * (length - goal) \
             * np.clip(2.0 * arm - 0.5, 0.0, 1.0)
@@ -1272,6 +1281,8 @@ def job_of(body_path, fit, rows, frames=None):
     job = {key: drape[key] for key in ("device", "rate", "substeps", "iterations", "gravity", "contact")}
     job.update({"settle_seconds": SETTLE_SECONDS, "still_seconds": drape["still_seconds"], "body": str(body_path),
                 "garments": listed, "self": {**drape["self"], "on": False}, "layer_gap": RUN_GAP_M})
+    if json.loads((fit / "fit.json").read_text()).get("layers") == "every":  # each under every one over it
+        job["layers"] = "every"
     if frames:
         job["frames"] = int(frames)
     return job
@@ -1285,7 +1296,7 @@ def contrast_most(model):
     return PROJECTED_CONTRAST_MOST if named == projected.PAINT_NAME else CONTRAST_MOST
 
 
-def look_written(out, name, model, photo, mask, fabric, sheen, flat=False):
+def look_written(out, name, model, photo, mask, fabric, sheen, flat=False, contrast=None):
     """A drawn model's paint (its broad shading divided out first when `flat`, `shading_flattened`) toned onto its
     photo garment and its fabric copied into blender_worn.py's folder: its worn.json entry (render and drawing to be
     named by the caller)."""
@@ -1301,7 +1312,8 @@ def look_written(out, name, model, photo, mask, fabric, sheen, flat=False):
         paint, scales = shading_flattened(paint, uv, np.asarray(model.vertices), np.asarray(model.faces))
     pixels = np.asarray(Image.open(photo).convert("RGB"), float) / 255.0
     chosen = binary_erosion(np.asarray(Image.open(mask).convert("L")) > 127, iterations=PHOTO_INSET_PX)
-    toned, record = toned_paint(paint.reshape(-1, 3), used.ravel(), pixels[chosen], contrast_most(model))
+    toned, record = toned_paint(paint.reshape(-1, 3), used.ravel(), pixels[chosen],
+                                contrast_most(model) if contrast is None else contrast)
     Image.fromarray((toned.reshape(paint.shape) * 255 + 0.5).astype(np.uint8)).save(out / f"{name}_paint.png")
     shutil.copytree(fabric, out / f"fabric_{name}", dirs_exist_ok=True)
     if scales is not None:
@@ -1310,7 +1322,7 @@ def look_written(out, name, model, photo, mask, fabric, sheen, flat=False):
             "metres_per_uv": metres_per_uv(np.asarray(model.vertices), np.asarray(model.faces), uv), "tone": record}
 
 
-def shoes_drawn(shoes, out, look):
+def shoes_drawn(shoes, out, look, contrast=None):
     """The shoes (`shoes.py`'s folder) in blender_worn.py's folder beside the cloth: each shoe's drawn model at the
     bind and its skin weights (`skin`: the drawing skins it to the body's armature), the skin under the shoes' tops
     left undrawn (`hide_body`): its worn.json entries."""
@@ -1323,18 +1335,21 @@ def shoes_drawn(shoes, out, look):
         model = trimesh.load(shoes / f"{name}_render.glb", force="mesh")
         for suffix in ("_render.glb", "_skin.npz"):
             shutil.copy(shoes / f"{name}{suffix}", out / f"{name}{suffix}")
-        listing.append({**look_written(out, name, model, photo, mask, fabric, sheen), "render": f"{name}_render.glb",
+        listing.append({**look_written(out, name, model, photo, mask, fabric, sheen, contrast=contrast),
+                        "render": f"{name}_render.glb",
                         "skin": f"{name}_skin.npz", "hide_body": "shoes_hidden.npz"})
         print(name, json.dumps(listing[-1]), flush=True)
     return listing
 
 
-def drawing_written(path, drawn, carried, sim, body, outer=None):
+def drawing_written(path, drawn, carried, sim, body, outer=None, further=()):
     """A garment's drawing (`drawing_of`) for blender_worn.py: the model's own points as its file holds them
     (`points`, glTF's frame: Blender's points are matched to them), its fitted `rest` (kept under the garment worn
     over it, `outer`: (name, its fitted sim npz), `kept_under`), `weights`, `corners` and `shares` on the sim, the
     sim's fitted rest (`sim_rest`), `sim_weights` and `sim_faces`, and with `outer` its name and each sim point's place
-    on it (`outer_followed`): {how many points were kept under it}."""
+    on it (`outer_followed`), and the same for each garment worn `further` over it (`more_outer`, `more<k>_*`; #223
+    wdress: a roll-neck's sleeves under a coat's with a scarf between them on the chest): {how many points were kept
+    under it}."""
     model = trimesh.load(drawn, force="mesh", process=False)
     points, model_faces = np.asarray(model.vertices, float), np.asarray(model.faces)
     rest, weights, corners, shares = drawing_of(points, model_faces, carried["points"], sim["points"], sim["faces"],
@@ -1344,6 +1359,16 @@ def drawing_written(path, drawn, carried, sim, body, outer=None):
             "sim_rest": sim["points"].astype(np.float32), "sim_weights": sim["weights"].astype(np.float32),
             "sim_faces": sim["faces"].astype(np.int32), "rounds": np.array(FOLLOW_ROUNDS)}
     record = {}
+    for number, (name, outer_sim) in enumerate(further):  # farther ones first, the next one over it last
+        rest, record[f"kept_under_{name}"] = kept_under(rest, np.zeros(len(rest), bool), outer_sim["points"],
+                                                      outer_sim["faces"], np.asarray(body["bind"], float),
+                                                      np.asarray(body["faces"]))
+        corners_more, shares_more, share_more = outer_followed(sim["points"], outer_sim["points"], outer_sim["faces"])
+        made.update({f"more{number}_corners": corners_more.astype(np.int32),
+                     f"more{number}_shares": shares_more.astype(np.float32),
+                     f"more{number}_share": share_more.astype(np.float32)})
+    if further:
+        made["more_outer"] = np.array([name for name, _ in further])
     if outer is not None:
         name, outer_sim = outer
         over = sim["over"][corners].any(axis=1) if "over" in sim.files else np.zeros(len(rest), bool)
@@ -1357,7 +1382,7 @@ def drawing_written(path, drawn, carried, sim, body, outer=None):
     return record
 
 
-def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0):
+def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0, contrast=None):
     """blender_worn.py's folder (module docstring, `draw`): each garment's model, its drawing (`drawing_written`),
     toned paint and fabric, and the run's frames."""
     import shutil
@@ -1370,9 +1395,12 @@ def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0):
         shutil.copy(drawn, out / f"{name}_render.glb")
         outer = (names[number + 1], np.load(fit / f"{names[number + 1]}_sim.npz")) if number + 1 < len(names) \
             else None
+        every = json.loads((fit / "fit.json").read_text()).get("layers") == "every"
+        further = [(names[later], np.load(fit / f"{names[later]}_sim.npz"))
+                   for later in range(len(names) - 1, number + 1, -1)] if every else []
         drawing = drawing_written(out / f"{name}_drawing.npz", drawn, np.load(fit / f"{name}_carried.npz"),
-                                  np.load(fit / f"{name}_sim.npz"), body, outer)
-        listing.append({**look_written(out, name, model, photo, mask, fabric, sheen, flat=True),
+                                  np.load(fit / f"{name}_sim.npz"), body, outer, further)
+        listing.append({**look_written(out, name, model, photo, mask, fabric, sheen, flat=True, contrast=contrast),
                         "render": f"{name}_render.glb", "drawing": f"{name}_drawing.npz", "drawn": drawing,
                         "hide_body": "body_hidden.npz"})
         print(name, json.dumps(listing[-1]), flush=True)
@@ -1384,7 +1412,7 @@ def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0):
     np.savez(out / "body_hidden.npz", points=skin[hidden])
     print(f"body: {int(hidden.sum())} of {len(skin)} skin points under the garments left undrawn", flush=True)
     if shoes is not None:
-        listing += shoes_drawn(pathlib.Path(shoes[0]), out, shoes[1:])
+        listing += shoes_drawn(pathlib.Path(shoes[0]), out, shoes[1:], contrast)
     (out / "worn.json").write_text(json.dumps(listing, indent=1))
     np.savez_compressed(out / "frames.npz", **drawn_frames(run, names, body, stride, arms_in=arms_in))
 
@@ -1404,19 +1432,40 @@ def command():
         shoes_given = given[given.index("--shoes") + 1] if "--shoes" in given else "--"
         shoes = shoes_given.split("=") if "--shoes" in given else None
         arms_in = float(given[given.index("--arms-in") + 1]) if "--arms-in" in given else 0.0
+        contrast = float(given[given.index("--contrast") + 1]) if "--contrast" in given else None
         looks = [item.split("=") for item in given[6:] if item.count("=") == 4 and not item.startswith(shoes_given)]
         drawn_folder(body, stride, pathlib.Path(given[3]), dict(np.load(given[4])), pathlib.Path(given[5]), looks,
-                     shoes, arms_in)
+                     shoes, arms_in, contrast)
         print("WORN DRAW DONE")
     else:
         hem = float(given[given.index("--hem") + 1]) if "--hem" in given else HEM_OVER_FLOOR_M
-        given = [item for number, item in enumerate(given) if "--hem" not in given[max(number - 1, 0):number + 1]]
-        fitted(*given[1:3], given[3:], hem) if given[0] == "fit" else fitted(*given[0:2], given[2:], hem)
+        every = "--every" in given
+        given = [item for number, item in enumerate(given) if "--hem" not in given[max(number - 1, 0):number + 1]
+                 and item != "--every"]
+        fitted(*given[1:3], given[3:], hem, every) if given[0] == "fit" else \
+            fitted(*given[0:2], given[2:], hem, every)
 
 
-def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M):
+def hooded(name):
+    """Whether a garment has a hood that may lie out over the garment worn over it (`hood_band`): a hoodie's. A
+    scarf at the back of the neck lies under a coat's collar, never out over it (#223 wdress)."""
+    return name.startswith("hood")
+
+
+def layer_pairs(made, every=False):
+    """(inner, outer) garments kept in order, innermost first: each under the next, and with `every` under every one
+    worn over it, nearest first (#223 wdress: a roll-neck under a scarf under a coat, the coat's sleeves over the
+    roll-neck's with no scarf between)."""
+    pairs = list(zip(made[:-1], made[1:]))
+    if every:
+        pairs += [(made[low], made[low + step]) for step in range(2, len(made)) for low in range(len(made) - step)]
+    return pairs
+
+
+def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
-    first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`)."""
+    first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`); with `every`, each garment kept
+    under every one worn over it (`layer_pairs`)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1466,12 +1515,14 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M):
                         "drawn_depth_m": [round(float(value), 4) for value in np.percentile(depth, [5, 50, 95])]}
         made.append({"name": name, "points": points, "faces": faces, "carried": carried_points, "depth": depth})
         print(name, json.dumps(record[name]), flush=True)
-    for inner, outer in zip(made[:-1], made[1:]):
-        band = lambda points: hood_band(points, body["joints"], names)  # noqa: E731
+    for inner, outer in layer_pairs(made, every):
+        band = (lambda points: hood_band(points, body["joints"], names)) if hooded(inner["name"]) else \
+            (lambda points: np.zeros(len(points), bool))
         # `over`: the hood's points as read before the collar was turned under it (read after, none lay over it)
-        inner["points"], outer["points"], rounds, inner["over"] = layered(
+        inner["points"], outer["points"], rounds, over = layered(
             inner["points"], inner["faces"], outer["points"], outer["faces"], skin, skin_faces, band,
             depths=(inner["depth"], outer["depth"]), neck=body["joints"][names.index("Neck1")][:3, 3])
+        inner.setdefault("over", over)  # the garment worn next over it is the first it is layered under
         record[f"{inner['name']} under {outer['name']}"] = {"rounds": rounds, "crossings": int(
             crossing_points(inner["points"], inner["faces"], outer["points"], outer["faces"]).sum())}
     for garment in made:
@@ -1493,6 +1544,7 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M):
         drawn = trimesh.load(out / f"{name}_render.glb", force="mesh", process=False)
         drawn.vertices = drawn_out(np.asarray(drawn.vertices), garment["carried"], faces, garment["depth"])
         drawn.export(out / f"{name}_drawn.glb")  # the model as drawn: its inner wall on the sim surface
+    record["layers"] = "every" if every else "next"
     (out / "fit.json").write_text(json.dumps(record, indent=1))
     print(json.dumps(record))
     print("WORN FIT DONE")

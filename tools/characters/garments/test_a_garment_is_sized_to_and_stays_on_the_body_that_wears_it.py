@@ -57,7 +57,8 @@ crossings, or only one's, looked at) or every crossing left out, or cloth that c
 by its triangles sharing a corner (seen red 2026-11-26). In inside/pattern.py: a waistband laid where
 GarmentCode lays it rather than at the level it is cut for, moved up rather than down, its flat copies left behind its
 points, or a garment with no worn top moved. In fabrics.py: a strip mark's pattern not a whole number of times in its
-repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its tile."""
+repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its tile, or a fabric's roughness range
+and paint bump left out of its surface.json (`fabric_written` without them, seen red 2026-12-01, #223 wdress)."""
 import json
 import math
 import pathlib
@@ -735,6 +736,20 @@ def fabric_repeats():
     return broken, float(blurred.std() / colour.mean())
 
 
+def fabric_records(folder):
+    """A glossy fabric's roughness range and a relief fabric's paint bump as its surface.json records them, a plain
+    fabric's with neither; and the leather tile's relief within its spec (#223 wdress)."""
+    plain = lambda spec: (np.full((8, 8, 3), 0.4), np.zeros((8, 8)), np.full((8, 8), 0.9))  # noqa: E731
+    found = []
+    for name, extra in (("glossy", {"roughness_range": [0.1, 0.3], "paint_bump": 0.5}), ("plain", {})):
+        (folder / name).mkdir()
+        fabrics.fabric_written(folder / name, name, {"maps": plain, "spec": None, "why": name, **extra})
+        record = json.loads((folder / name / "surface.json").read_text())
+        found.append([record.get("roughness_range"), record.get("paint_bump")])
+    height = fabrics.leather_maps(size=256)[1]
+    return found, bool(0.0 <= height.min() and height.max() <= fabrics.LEATHER["relief_mm"] + 1e-12)
+
+
 @pytest.mark.parametrize("scale, wear, failed", [
     (1.0, "seated", []),
     (1.15, "seated", []),
@@ -777,6 +792,7 @@ def fabric_repeats():
     (1.0, "skins worn where two thighs face", 0.02),
     (1.0, "a waistband laid at the level it is cut for", 25.0),
     (1.0, "fabrics drawn to repeat cleanly", 0.05),
+    (1.0, "fabrics record their own roughness and paint bump", ([[[0.1, 0.3], 0.5], [None, None]], True)),
 ])
 def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, failed, tmp_path):
     points, faces, weights, bind, built = toy_body(scale)
@@ -838,6 +854,9 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         else:
             assert stretch > 20.0, stretch
         assert off_newton == pytest.approx(0.0, abs=1e-6) and half_area > 0.0
+        return
+    if wear.startswith("fabrics record"):
+        assert fabric_records(tmp_path) == failed
         return
     if wear.startswith("fabrics"):
         # every strip mark runs on across its repeat; the denim's shade varies under 5% over a centimetre (its 3 cm
