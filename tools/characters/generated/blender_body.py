@@ -262,7 +262,8 @@ def hair_dressed(frame, record):
     items = blender_sheet.strand_pieces("hair", groom["counts"], groom["points"], groom["radius"], fibre["hair"], space)
     if len(groom["beard_counts"]):
         items += blender_sheet.strand_pieces("beard", groom["beard_counts"], groom["beard_points"],
-                                             groom["beard_radius"], fibre["beard"], space)
+                                             groom["beard_radius"], fibre["beard"], space,
+                                             groom["beard_white"].astype(bool) if "beard_white" in groom else None)
     bpy.context.view_layer.update()
     print(f"strands: {sum(len(item.data.curves) for item in items)} ({', '.join(item.name for item in items)})",
           flush=True)

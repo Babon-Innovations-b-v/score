@@ -12,7 +12,9 @@ model's lumps stand only a millimetre or two, far short of the hairs the close-u
 OUT_ANGLE and lying down the jaw (gravity along the skin), curled a little each its own way (CURL), a beard hair's
 thickness (RADIUS). Under the chin (NECK_UNDER_NOSE_M under the nose) the roots thin out towards the beard's edge
 over NECK_FADE_M (`neck_kept`), so the beard fades out down the neck instead of ending on a line (round 1, cut at
-THROAT_M, 2026-11-26). Its colour is read on the beard's darkest triangles (DARKEST)."""
+THROAT_M, 2026-11-26), and over the chin's line over EDGE_FADE_M. The chin (`chin_point`) grows the style's chin
+length and grey share (`beard_white`); the moustache turns out to its sides (`grown_way`). Its colour is read on the
+beard's darkest triangles (DARKEST)."""
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -48,6 +50,14 @@ RADIUS = 0.00005
 SEED = 226
 NECK_UNDER_NOSE_M = 0.06
 NECK_FADE_M = 0.025
+EDGE_FADE_M = 0.006  # over the chin's line the roots thin out over this to the beard's edge (a soft cheek line: cut
+# whole there, a dense beard ended on a drawn line, 2026-12-01)
+CHIN_REACH_M = 0.045  # the chin's longer and greyer hairs (a style's `beard_chin_length_m`, `beard_chin_white_share`)
+# fade out this far from the chin's point (`chin_point`); CHIN's place under the nose missed a generated head's chin
+# (its head some 1.3 times a real one: the grey fell on the lip, 2026-12-01)
+MIDDLE_BAND_M = 0.01  # the chin's point is looked for this close to the face's middle
+MOUSTACHE_OUT = 0.5  # over the mouth (MOUTH_UNDER_NOSE_M under the nose) a hair turns out to its side by this share,
+MOUSTACHE_HALF_M = 0.03  # within this of the face's middle (the cheeks beside it grow down)
 
 
 def beard_room(points, faces, frame):
@@ -169,27 +179,60 @@ def oriented(normals, places, frame):
     return normals * np.sign(np.einsum("pi,pi->p", normals, away) + 1e-12)[:, None]
 
 
-def beard_lengths(places, smooth, faces, beard, style):
+def beard_lengths(places, smooth, faces, beard, chin, style):
     """Each root's beard length: the style's stubble at the beard's edge rising to its full length (both read off the
-    close-up) FULL_FROM_EDGE_M in."""
+    close-up) FULL_FROM_EDGE_M in, the chin's own (`beard_chin_length_m`) on it (`chin_weight`)."""
     edge = smooth[np.unique(faces[~beard])]
     inward = cKDTree(edge).query(places, workers=-1)[0]
     stubble, full = style["beard_stubble_m"], style["beard_length_m"]
+    full = full + (style.get("beard_chin_length_m", full) - full) * chin_weight(places, chin)
     return stubble + (full - stubble) * np.clip(inward / FULL_FROM_EDGE_M, 0.0, 1.0)
 
 
 def neck_kept(places, smooth, faces, beard, frame, rng):
-    """Which roots are kept: all over the chin's line, under it fewer towards the beard's edge (none at it)."""
+    """Which roots are kept: fewer towards the beard's edge (none at it), over NECK_FADE_M under the chin's line and
+    EDGE_FADE_M over it."""
     edge = smooth[np.unique(faces[~beard])]
     inward = cKDTree(edge).query(places, workers=-1)[0]
-    share = np.clip(inward / NECK_FADE_M, 0.0, 1.0)
-    share = share * share * (3.0 - 2.0 * share)
     neck = places[:, 1] < frame["nose"][1] - NECK_UNDER_NOSE_M
-    return rng.random(len(places)) < np.where(neck, share, 1.0)
+    share = np.clip(inward / np.where(neck, NECK_FADE_M, EDGE_FADE_M), 0.0, 1.0)
+    return rng.random(len(places)) < share * share * (3.0 - 2.0 * share)
+
+
+def chin_point(places, frame):
+    """The chin's point: of the roots within MIDDLE_BAND_M of the face's middle, the one furthest down and forward
+    (its lowest y less z), the chin's front corner."""
+    middle = places[np.abs(places[:, 0] - frame["middle_x"]) < MIDDLE_BAND_M]
+    middle = middle if len(middle) else places
+    return middle[np.argmax(middle[:, 2] - middle[:, 1])]
+
+
+def chin_weight(places, chin):
+    """How much each place is the chin's: one at the `chin` point (`chin_point`), none CHIN_REACH_M from it."""
+    share = np.clip(1.0 - np.linalg.norm(places - chin, axis=1) / CHIN_REACH_M, 0.0, 1.0)
+    return share * share * (3.0 - 2.0 * share)
+
+
+def beard_white(places, chin, style, rng):
+    """Which strands are grey (white): the style's `beard_white_share` over the beard, rising to its
+    `beard_chin_white_share` on the chin (`chin_weight`), both read off the close-up."""
+    share = style.get("beard_white_share", 0.0)
+    share = share + (style.get("beard_chin_white_share", share) - share) * chin_weight(places, chin)
+    return rng.random(len(places)) < share
+
+
+def grown_way(places, normal, frame):
+    """Each root's way along the skin before its own scatter: down the cheeks and chin (down laid on the skin), and
+    over the mouth (MOUSTACHE_HALF_M either side of the middle) turned out to its side by MOUSTACHE_OUT."""
+    side = np.zeros((len(places), 3))
+    side[:, 0] = np.sign(places[:, 0] - frame["middle_x"])
+    over_mouth = (places[:, 1] > frame["nose"][1] - MOUTH_UNDER_NOSE_M) \
+        & (np.abs(places[:, 0] - frame["middle_x"]) < MOUSTACHE_HALF_M)
+    return hair.tangent(np.array([0.0, -1.0, 0.0]) + MOUSTACHE_OUT * side * over_mouth[:, None], normal)
 
 
 def beard_strands(smooth, faces, beard, normals, frame, style):
-    """The beard's strands: (counts, points (n x 3), radius per point)."""
+    """The beard's strands: (counts, points (n x 3), radius per point, which strands are grey)."""
     rng = np.random.default_rng(SEED)
     triangles = faces[beard]
     corners = smooth[triangles]
@@ -200,9 +243,10 @@ def beard_strands(smooth, faces, beard, normals, frame, style):
     places, picked, weights = places[kept], picked[kept], weights[kept]
     normal = hair.unit(np.einsum("pc,pcd->pd", weights, normals[triangles[picked]]))
     normal = oriented(normal, places, frame)
-    length = beard_lengths(places, smooth, faces, beard, style) * (1.0 + rng.uniform(-LENGTH_SPREAD, LENGTH_SPREAD,
-                                                                                       len(places)))
-    down = hair.tangent(np.tile([0.0, -1.0, 0.0], (len(places), 1)), normal)
+    chin = chin_point(places, frame)
+    length = beard_lengths(places, smooth, faces, beard, chin, style) * (
+        1.0 + rng.uniform(-LENGTH_SPREAD, LENGTH_SPREAD, len(places)))
+    down = grown_way(places, normal, frame)
     way = hair.unit(down * (1.0 - OUT_ANGLE) + normal * OUT_ANGLE + rng.normal(0.0, 0.15, (len(places), 3)))
     curl = hair.unit(np.cross(way, rng.normal(size=(len(places), 3))))
     along = np.linspace(0.0, 1.0, POINTS)
@@ -212,4 +256,4 @@ def beard_strands(smooth, faces, beard, normals, frame, style):
     path += curl[:, None] * (CURL * rng.random(len(places)) * length)[:, None, None] * (along ** 2)[None, :, None]
     taper = 1.0 - 0.6 * np.clip((along - 0.7) / 0.3, 0.0, 1.0)
     radius = np.tile(RADIUS * taper, len(places))
-    return np.full(len(places), POINTS, np.int64), path.reshape(-1, 3), radius
+    return np.full(len(places), POINTS, np.int64), path.reshape(-1, 3), radius, beard_white(places, chin, style, rng)

@@ -100,12 +100,14 @@ def strands_of(name, counts, points, radius, fibre, holder):
     return item
 
 
-def strand_pieces(name, counts, points, radius, block, holder):
-    """The strands as hair Curves objects: the pigmented ones and, for a grey head, its `white_share` of white ones."""
+def strand_pieces(name, counts, points, radius, block, holder, white=None):
+    """The strands as hair Curves objects: the pigmented ones and, for a grey head, its `white_share` of white ones
+    (or the `white` strands given, a beard's grey chosen by place)."""
     counts = counts.astype(np.int64)
     points = points.reshape(len(counts), -1, 3)
     radius = radius.reshape(len(counts), -1)
-    white = np.random.default_rng(SEED).random(len(counts)) < block.get("white_share", 0.0)
+    if white is None:
+        white = np.random.default_rng(SEED).random(len(counts)) < block.get("white_share", 0.0)
     items = []
     for piece, chosen, finish in ((name, ~white, block), (f"{name}_white", white, dict(block, melanin=WHITE_MELANIN))):
         if chosen.any():

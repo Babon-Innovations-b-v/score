@@ -244,7 +244,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   bump (finish.png: the hit's lie off the body, high-passed) in its own finish (no oil, no light under the skin,
   HAIR_ROUGHNESS: at the head's 0.5 over the bump it read wet), and a pale blot in the beard (TRELLIS.2's paint where
   the photo does not see) takes the beard's colour round it (`beard_darkened`); smoothing the paint's edge instead
-  took the jaw's beard off with the blots. A place the photo saw less well than its mirror image across the face's
+  took the jaw's beard off with the blots. Under the beard's strands the paint is one even shade of the face's own
+  skin tone (`under_beard`, BEARD_SKIN_SHADE): the speckled paint showed through as blotches (beard3, 2026-12-01).
+  The strands are as dense as the style reads (2e6 a m2 on the hoodie man: at 0.35e6 the skin showed through as
+  speckle), thin out to the cheek's edge (EDGE_FADE_M), and on the chin (`beard.chin_point`, found off the roots:
+  CHIN's place under the nose missed a 1.3-times head's chin) grow to the style's chin length and grey share. A place the photo saw less well than its mirror image across the face's
   midplane (through the eyes' middle, square to the line between them) is read there, its colour, beard marks, relief
   and kept share, by how much better the image was seen (`sides_read`, `mirror_share`, MIRROR_GAP; `head_kept` the
   same); a place seen as well as its image keeps its own, so a beard uneven where the photo saw both cheeks stays

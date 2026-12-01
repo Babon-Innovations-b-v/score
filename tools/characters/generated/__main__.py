@@ -119,14 +119,14 @@ def scalp_hair(points, faces, paint, frame, labelled, style):
 
 
 def facial_hair(points, faces, colours, frame, labelled, style):
-    """The beard's faces smoothed in place and regrown: {labels, smooth (points), counts, points, radius, srgb,
-    lab}."""
+    """The beard's faces smoothed in place and regrown: {labels, smooth (points), counts, points, radius, white (the
+    grey strands), srgb, lab}."""
     bearded, model = beard.beard_labels(points, faces, colours, frame, labelled)
     smooth, normals = beard.beard_split(points, faces, bearded)
     beard_srgb = lab2rgb(model[0][None, None])[0, 0]
-    counts, strand_points, radius = beard.beard_strands(smooth, faces, bearded, normals, frame, style)
+    counts, strand_points, radius, white = beard.beard_strands(smooth, faces, bearded, normals, frame, style)
     return {"labels": bearded, "smooth": smooth, "counts": counts, "points": strand_points, "radius": radius,
-            "srgb": beard_srgb, "lab": model[0]}
+            "white": white, "srgb": beard_srgb, "lab": model[0]}
 
 
 def beard_record(points, faces, grown):
@@ -135,12 +135,14 @@ def beard_record(points, faces, grown):
     if grown is None:
         return {"beard_skin_points": np.zeros((0, 3)), "beard_skin_triangles": np.zeros((0, 3), np.int64),
                 "beard_counts": np.zeros(0, np.int64),
-                "beard_points": np.zeros((0, 3), np.float32), "beard_radius": np.zeros(0, np.float32)}
+                "beard_points": np.zeros((0, 3), np.float32), "beard_radius": np.zeros(0, np.float32),
+                "beard_white": np.zeros(0, bool)}
     triangles = faces[grown["labels"]]
     used, renumbered = np.unique(triangles, return_inverse=True)
     return {"beard_skin_points": grown["smooth"][used], "beard_skin_triangles": renumbered.reshape(-1, 3),
             "beard_counts": grown["counts"],
-            "beard_points": grown["points"].astype(np.float32), "beard_radius": grown["radius"].astype(np.float32)}
+            "beard_points": grown["points"].astype(np.float32), "beard_radius": grown["radius"].astype(np.float32),
+            "beard_white": grown["white"]}
 
 
 def beard_laid(points, laid, bearded):
@@ -204,7 +206,8 @@ def main():
     closeup = labels.closeup_hair(args.closeup)
     finish = {"hair": fibre.fibre_of(closeup["srgb"], closeup["lab"], closeup["spread"])}
     if bearded is not None:
-        finish["beard"] = fibre.fibre_of(bearded["srgb"], bearded["lab"])
+        finish["beard"] = dict(fibre.fibre_of(bearded["srgb"], bearded["lab"]),
+                               white_share=round(float(bearded["white"].mean()), 3))
     kept_written(args.model, beard_laid(points, grown["laid"], bearded), faces, uv, labelled, out)
     patch, neck = grown["patch"], grown["neck"]
     np.savez_compressed(

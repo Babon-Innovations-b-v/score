@@ -216,6 +216,9 @@ BEARD_ROUNDS = 80  # rounds of neighbours' means: the beard's own colour and its
 # rim (2026-11-30): a beard point is never lighter than the beard round it, its share easing out past its edge
 BEARD_DARK = 50  # percentile: the beard's colour round a point is its points' darker than this (the pale blots,
 # half the beard's underside, lifted its mean so far that they stayed, 2026-11-30)
+BEARD_SKIN_SHADE = 0.5  # the skin under a beard's strands: the face's own skin tone, even, darkened to this share
+# (linear), the shade under dense hair; the head model's speckled beard paint showed through as blotches (2026-12-01)
+BEARD_FULL = 0.5  # a beard share (smoothed) from which the skin under it is all that shade, easing in under it
 BEARD_UNDER_EYES = 0.03  # m: the beard is looked for under the eyes,
 BEARD_BEHIND_EYES = 0.06  # and in front of this behind them (the nape's hair is no beard)
 MIRROR_GAP = (0.1, 0.5)  # how much better the photo saw a place's mirror image across the face's midplane than the
@@ -1407,6 +1410,13 @@ def beard_darkened(colour, beard_colour, share):
     return colour + share[:, None] * (np.minimum(colour, beard_colour) - colour)
 
 
+def under_beard(colour, skin, share):
+    """The linear `colour` taken to the even `skin` tone darkened to BEARD_SKIN_SHADE by the beard's `share` eased
+    to all of it at BEARD_FULL: the strands lie on an even shade, never on the paint's speckle."""
+    taken = smoothstep(np.clip(share / BEARD_FULL, 0.0, 1.0))
+    return colour + taken[:, None] * (np.asarray(skin) * BEARD_SKIN_SHADE - colour)
+
+
 def hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces, rounds=HAIRLINE_ROUNDS):
     """The texels' `colour` and `hair` with the hairline drawn where the points' hair share, smoothed over `rounds`,
     crosses a half: a texel on the hair's side wears the hair's colour smoothed round it, one on the skin's side the
@@ -1437,9 +1447,9 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     between the `eyes` where the photo did not see it), as two pictures: the paint (sRGB RGBA, its alpha the points'
     `alpha` there) and the finish (RGB: the head's relief, high-passed (`masked_smooth`) and kept on its hair and
     beard, RELIEF_MOST either way of 0.5; how much is hair (or the bared scalp); how much beard). The islands' edges
-    bled out PAINT_BLEED texels. The beard (`beard_of`, its share and its darker half's colour smoothed over BEARD_ROUNDS) is
-    `beard_darkened`, and wears the relief and the beard's finish (flat, a mirrored beard read as a shadow); a
-    person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a woman's chin); her
+    bled out PAINT_BLEED texels. The beard (`beard_of`, its share and its darker half's colour smoothed over
+    BEARD_ROUNDS) is `beard_darkened`, laid `under_beard` on the face's bare skin tone (its median), and wears the
+    relief and the beard's finish (flat, a mirrored beard read as a shadow); a person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a woman's chin); her
     hairline is drawn smooth (`hairline_even`) and her hair facing down is `under_hair`."""
     scale, rotation, translation = placement
     on_tile = (places[..., 0] < 1.0).all(1)
@@ -1459,6 +1469,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
     bearded = beard > 0.5
     dark = bearded & (lightness <= np.percentile(lightness[bearded], BEARD_DARK)) if bearded.any() else bearded
+    bare = near & (marked < 0.1) & (point_hair < 0.5)
+    skin = np.median(point_colour[bare], axis=0) if bare.any() else np.zeros(3)
     beard_colour = masked_smooth(point_colour, dark, faces, BEARD_ROUNDS)
     beard = masked_smooth(beard, near, faces, BEARD_ROUNDS)
     point_lie = np.zeros(len(points))
@@ -1476,8 +1488,9 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     picture, finish = np.zeros((size, size, 4)), np.zeros((size, size, 3))
     finish[..., 0] = 0.5
     filled = np.zeros((size, size), bool)
-    colour = beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
-                            np.einsum("pc,pc->p", shares, beard[corners]))
+    beard_share = np.einsum("pc,pc->p", shares, beard[corners])
+    colour = under_beard(beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
+                                        beard_share), skin, beard_share)
     if not has_beard:  # a beard's underside faces down too, and his short hair has no rim hanging off the skull
         colour, hair = hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces)
         colour, under = under_hair(colour, hair, toward[:, 1])

@@ -266,6 +266,12 @@ A jacket piece wholly round the neck and bordered by the T-shirt kind is the hoo
 (applied once, seen red, reverted, 2026-11-28): the `outside` term left out (the collar reaching down taken too).
 A beard is as dense as its style's `beard_density_m2` (`beard.beard_strands`). Break (applied once, seen red,
 reverted, 2026-11-28): the style's density unread (beard.DENSITY alone: ratio 1.0).
+A dense beard (beard3, 2026-12-01): its roots thin out to the cheek's edge over EDGE_FADE_M, its chin's hairs longer
+and greyer by the style's chin length and grey share (`beard.chin_weight`, `beard_lengths`, `beard_white`), the
+moustache turned out to its side (`grown_way`), and the skin under it one even shade of the face's own tone
+(`body.under_beard`). Breaks (each applied once, seen red, reverted): the old `neck_kept` (the cheek's edge kept whole:
+first False); `chin_weight` none (the chin 7 mm and 5% grey); `chin_point` the lowest root (the throat: the chin 5% grey); MOUSTACHE_OUT 0 (the moustache straight down);
+`under_beard` passing the paint through (spread 0.55).
 A jeans hem resting on a shoe turns with the foot (`cloth.hem_on_shoes`). Break (applied once, seen red, reverted,
 2026-11-27): HEM_SHOE_M 0 (the hem left on the shin, sliding in and out of the shoe).
 A garment's seam to a skinned kind takes none of the cloth's move (`cloth.seam_eased`). Break (applied once, seen
@@ -1829,11 +1835,47 @@ def beard_density_read():
     faces = np.array([[0, 1, 2], [0, 2, 3], [4, 4, 4]])
     bearded = np.array([True, True, False])
     normals = np.tile([0.0, 0.0, 1.0], (5, 1))
-    frame = {"centre": np.zeros(3), "nose": np.array([0.0, 0.0, 0.1])}
+    frame = {"centre": np.zeros(3), "nose": np.array([0.0, 0.0, 0.1]), "middle_x": 0.0}
     style = {"beard_length_m": 0.006, "beard_stubble_m": 0.002}
     counts = [len(beard.beard_strands(square, faces, bearded, normals, frame, given)[0])
               for given in ({**style, "beard_density_m2": 0.4e6}, style)]
     return round(counts[0] / counts[1], 1)
+
+
+def beard_shaped():
+    """A beard's roots on the cheek (over the chin's line): the share kept at the beard's edge and EDGE_FADE_M in;
+    the chin's and the cheek's full lengths and grey shares (a style of 7 mm and 5% grey, the chin 12 mm and 25%);
+    the moustache's way turned out to its side (its x) and the cheek's straight down (its y). The chin's point is
+    found among a lip, the chin, a throat and a cheek root (`beard.chin_point`)."""
+    frame = {"centre": np.zeros(3), "nose": np.array([0.0, -0.035, 0.1]), "middle_x": 0.0}
+    smooth = np.array([[0.05, -0.05, 0.05], [0.05 + beard.EDGE_FADE_M, -0.05, 0.05], [1.0, 1.0, 1.0]])
+    places = np.repeat(smooth[:2], 2000, axis=0)
+    faces = np.array([[0, 0, 2], [0, 1, 1]])
+    kept = beard.neck_kept(places, smooth, faces, np.array([False, True]), frame, np.random.default_rng(3))
+    style = {"beard_length_m": 0.007, "beard_stubble_m": 0.002, "beard_chin_length_m": 0.012,
+             "beard_white_share": 0.05, "beard_chin_white_share": 0.25}
+    chin, cheek = [0.0, -0.1, 0.1], [0.06, -0.06, 0.05]
+    spots = np.array([chin] * 4000 + [cheek] * 4000)
+    far = np.array([[1.0, 1.0, 1.0], [1.0, 1.0, 1.1], [1.1, 1.0, 1.0]])
+    found = beard.chin_point(np.array([[0.0, -0.06, 0.12], chin, [0.0, -0.13, 0.04], cheek]), frame)
+    lengths = beard.beard_lengths(spots[[0, -1]], far, np.array([[0, 1, 2]]), np.array([False]), found, style)
+    white = beard.beard_white(spots, found, style, np.random.default_rng(4))
+    ways = beard.grown_way(np.array([[0.02, -0.03, 0.1], cheek]), np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]]), frame)
+    return (kept[:2000].mean() < 0.05 and kept[2000:].mean() > 0.95, np.round(lengths, 3).tolist(),
+            [round(float(white[:4000].mean()), 2), round(float(white[4000:].mean()), 2)],
+            bool(ways[0, 0] > 0.3), bool(ways[1, 1] < -0.99))
+
+
+def under_beard_even():
+    """Three speckled points (light, dark, mid) under a full beard's share, half its BEARD_FULL and none: their
+    colour's spread under the full share (the shade even: none), and whether the bare one kept its paint."""
+    speckled = np.array([[0.6, 0.4, 0.3], [0.05, 0.03, 0.02], [0.3, 0.2, 0.15]])
+    skin = np.array([0.5, 0.35, 0.3])
+    full = body.under_beard(speckled, skin, np.ones(3))
+    some = body.under_beard(speckled, skin, np.full(3, body.BEARD_FULL / 2.0))
+    bare = body.under_beard(speckled, skin, np.zeros(3))
+    return (round(float(np.ptp(full, axis=0).max()), 3), bool(np.allclose(full[0], skin * body.BEARD_SKIN_SHADE)),
+            bool(np.ptp(some, axis=0).max() < np.ptp(speckled, axis=0).max()), bool(np.allclose(bare, speckled)))
 
 
 def cloth_hem_found():
@@ -3729,6 +3771,10 @@ def worn_held():
     ("an arm's face under the jacket's hem before a thigh is the trousers, a hand held out beside it is not",
      cloth_fused_to_leg, [True, False, False]),
     ("a beard grows as dense as its style reads off the close-up", beard_density_read, 0.5),
+    ("a beard thins out to its cheek's edge, its chin longer and greyer, its moustache turned out", beard_shaped,
+     (True, [0.012, 0.007], [0.25, 0.05], True, True)),
+    ("the skin under a beard is one even shade of the face's own tone, a bare place keeps its paint",
+     under_beard_even, (0.0, True, True, True)),
     ("a face no kind's place allows takes the nearest paint's kind, never the head", cloth_nowhere_kind,
      ["jeans", "jeans", "jeans"]),
     ("the beard takes a pale chin joined to the lips, never the lips", beard_chin_under_lip, [False, True, False]),
