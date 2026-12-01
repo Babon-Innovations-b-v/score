@@ -100,6 +100,9 @@ LASH_SWEEP_DEGREES = 20.0  # the outer lashes swept outward by up to this
 LASH_SPREAD_DEGREES = 6.0
 LASH_READ_STEPS = 4  # a lash root off the head's front is read up to this many front pixels further out, and half a
 # millimetre to each side (an older woman's outer corner runs out in a crack along the lash's ray, round 1, 2026-11-26)
+LASH_NEAREST_M = 0.0015  # a root still off the head after that takes the depth of the nearest head pixel within this
+# (the older woman's face narrowed outward of her pupils, #223 face2 r2c 2026-12-01: three outer-corner roots at 182 to
+# 188 degrees read only holes); none within it is refused
 # How many lashes the photo shows: the share of its pixels over each upper margin (each `bands_mm` band over it, the
 # iris marks.py's measure for the millimetre, IRIS_DIAMETER_M) darker than `dark` of the band's `light` percentile;
 # over `full` the face module's full lashes, under it fewer (by the share squared) and shorter (by the share), never
@@ -488,6 +491,18 @@ def lash_share(photo, marks):
     return float(np.clip(np.mean(shares) / LASH_PHOTO["full"], LASH_PHOTO["least"], 1.0))
 
 
+def nearest_depth(view, places, reach):
+    """The depth of the view's nearest head pixel to each of `places` (x, y) within `reach` (m), nan beyond it."""
+    held = np.isfinite(view["depth"])
+    if not held.any():
+        return np.full(len(places), np.nan)
+    distance, (rows, cols) = ndimage.distance_transform_edt(~held, return_indices=True)
+    row = np.clip(np.round((places[:, 1] - view["ys"][0]) / eyes.STEP_M).astype(int), 0, held.shape[0] - 1)
+    col = np.clip(np.round((places[:, 0] - view["xs"][0]) / eyes.STEP_M).astype(int), 0, held.shape[1] - 1)
+    depth = view["depth"][rows[row, col], cols[row, col]]
+    return np.where(distance[row, col] * eyes.STEP_M <= reach, depth, np.nan)
+
+
 def lid_lashes(head, centre, edge, span, upper, count, rng, share=1.0):
     """One lid's lashes rooted just outside its `edge` along `span` (inner to outer corner's angles), curling up
     (`upper`) or down: (points (count x LASH_POINTS x 3), radius (count x LASH_POINTS))."""
@@ -506,6 +521,9 @@ def lid_lashes(head, centre, edge, span, upper, count, rng, share=1.0):
             further = (roots[missing, :2] + step * eyes.STEP_M * radial[missing, :2]
                        + aside * eyes.STEP_M * tangent[missing])
             roots[missing, 2] = eyes.depth_at(head, further[:, 0], further[:, 1])
+    missing = ~np.isfinite(roots[:, 2])
+    if missing.any():
+        roots[missing, 2] = nearest_depth(head, roots[missing, :2], LASH_NEAREST_M)
     if not np.isfinite(roots[:, 2]).all():
         raise ValueError(f"lash roots round {centre[:2]} are off the head at "
                          f"{np.round(degrees[~np.isfinite(roots[:, 2])], 1).tolist()} degrees")

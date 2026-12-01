@@ -365,6 +365,10 @@ cheeks 1.18, spread and the low patch red); the sides not evened and nothing lif
 1 mm, floored at 0, over every pixel (mole and freckles red); each channel's broad colour taken as light (`shading`
 per channel: the red cheek red); the paint over its mean light (`PAINT_DELIT["lit_percentile"]` 50: the far side
 0.61 of the near); the paint's gain laid on every texel (`triangle_texels` with no empty texel: the hair changed).
+Round 2 (#223 face2, 2026-12-01: the hoodie man's forehead flat and pale, an edge on his ear, the older woman's head
+refused over a hole by her outer corner). Breaks (each applied once, seen red, reverted, 2026-12-01): every term in
+`ACROSS_TERMS` (the light from above red); `ears_clear` all ones (both ears red); the sides not evened and nothing
+lifted again (side-to-side spread and low patch red); `lids.nearest_depth` all nan (the lid over a hole refused).
 
 The whole person's stills are drawn undenoised at 1024 samples and its walking film denoised at 64 (`person.render_step`'s
 arguments, the order `blender_person.main` sets `use_denoising` in; the denoiser smeared the hair into plastic and the
@@ -1589,6 +1593,28 @@ def lashes_grown():
         found += [bool(((out >= lids.LASH_ROOT_M[0] - 1e-9) & (out <= lids.LASH_ROOT_M[1] + 1e-9)).all()),
                   bool((rise > 0).all()), bool((made[:, -1, 2] > made[:, 0, 2]).all())]
     return found
+
+
+def lashes_over_hole():
+    """A lid whose outer corner lies over a hole in the head's front view (the older woman's narrowed face, #223 face2
+    r2c) roots every lash on the skin beside it (`lids.nearest_depth`), and a lid with no head near it is refused."""
+    points, triangles = grid_mesh(np.linspace(-0.03, 0.03, 31), np.linspace(-0.03, 0.03, 31),
+                                  lambda x, y: 0.0 * x + 0.014)
+    centre = np.zeros(3)
+    head = lids.front_view(points, triangles, lids.eye_box(centre), -1.0)
+    grid_x, grid_y = np.meshgrid(head["xs"], head["ys"])
+    holed = {**head, "depth": np.where((grid_x < -0.0075) & (grid_x > -0.0105) & (np.abs(grid_y) < 0.004), np.nan,
+                                       head["depth"])}
+    edge = np.full(len(lids.DEGREES), 0.008)
+    made, _ = lids.lid_lashes(holed, centre, edge, lids.lid_span(0.0, 180.0, True), True, 40,
+                              np.random.default_rng(1))
+    bare = {**head, "depth": np.where(np.hypot(grid_x, grid_y) < 0.015, np.nan, head["depth"])}
+    try:
+        lids.lid_lashes(bare, centre, edge, lids.lid_span(0.0, 180.0, True), True, 40, np.random.default_rng(1))
+        refused = False
+    except ValueError:
+        refused = True
+    return [bool(np.isfinite(made).all() and np.abs(made[:, 0, 2] - 0.014).max() < 1e-6), refused]
 
 
 def brows_follow_photo():
@@ -4443,8 +4469,9 @@ def delit_face(light_from, albedo):
 def face_delit():
     """The close-up's side key, the shadow its nose casts, the key falling off over the face's far half (30%) and a
     dark band under one cheekbone (25%) taken off the face in brightness (`skin.delit`): its cheeks within 8% of each
-    other (1.18 with `shading` and `hollows` alone), its broad brightness (8 mm) spread under 0.035 stops with no
-    patch past 0.1 stops under the face's middle (0.12 and -0.26 alone); on an evenly lit face a mole keeps its dark,
+    other (1.18 with `shading` and `hollows` alone), its broad brightness's (8 mm) side-to-side part spread under 0.015
+    stops (0.0126; 0.0174 with no 9-term fit: the roll-off top to bottom is the face's own and stays, `delit_keeps_even`)
+    with no patch past 0.1 stops under the face's middle (-0.26 alone); on an evenly lit face a mole keeps its dark,
     the freckles their spread and a red cheek its redness."""
     grid = skin_flat_grid(lambda x, y: np.ones(x.shape + (3,)) * 0.5, 0.12)
     grid_x, grid_y = np.meshgrid(grid["xs"], grid["ys"])
@@ -4479,10 +4506,44 @@ def face_delit():
 
     spread = fine(kept_light) / fine(eyes.luminance(marked))
     redness = [kept[patch(side * 0.035, -0.012, 0.004)].mean(axis=0) for side in (1, -1)]
-    return [bool(max(cheeks) / min(cheeks) < 1.08), bool(broad[middle].std() < 0.035),
+    across = (broad - broad[:, ::-1]) / 2.0  # the toy is square to x = 0: the broad light's side-to-side part
+    return [bool(max(cheeks) / min(cheeks) < 1.08), bool(across[middle].std() < 0.015),
             bool(np.percentile(broad[middle] - np.median(broad[middle]), 5) > -0.1),
             bool(mole < 0.55), bool(spread > 0.9),
             bool((redness[0][0] / redness[0][1]) / (redness[1][0] / redness[1][1]) > 1.15)]
+
+
+def delit_keeps_even():
+    """The 9-term fit takes off only the light across the face (`skin.light_fitted`, ACROSS_TERMS): on the toy dome a
+    light from above and the front (its forehead's roll-off) comes back as ones (main's: the whole fit divided out, 0.8
+    to 1.25), a light from one side comes off (the far side under 0.9 of the near)."""
+    grid = skin_flat_grid(lambda x, y: np.ones(x.shape + (3,)) * 0.5, 0.12)
+    grid_x, grid_y = np.meshgrid(grid["xs"], grid["ys"])
+    dome = np.sqrt(np.clip(0.09 ** 2 - grid_x ** 2 - (0.8 * grid_y) ** 2, 0.0, None))
+    slope_y, slope_x = np.gradient(dome, skin.STEP_M)
+    facing = 1.0 / np.sqrt(1.0 + slope_x ** 2 + slope_y ** 2)
+    grid.update(depth=dome, facing=facing, normal_x=-slope_x * facing, normal_y=-slope_y * facing)
+    normal = np.stack([grid["normal_x"], grid["normal_y"], facing], axis=-1)
+    face = ((np.abs(grid_x) < 0.05) & (np.abs(grid_y) < 0.05)).astype(np.float64)
+    above = 0.3 + 0.7 * np.clip(normal @ (np.array([0.0, 0.5, 0.87]) / np.linalg.norm([0.0, 0.5, 0.87])), 0.0, None)
+    side = 0.3 + 0.7 * np.clip(normal @ (np.array([0.7, 0.0, 0.7]) / np.linalg.norm([0.7, 0.0, 0.7])), 0.0, None)
+    kept, _ = skin.light_fitted(grid, above, face, np.array([0.0, 0.0, 1.0]))
+    taken, _ = skin.light_fitted(grid, side, face, np.array([0.0, 0.0, 1.0]))
+    held = face > 0.5
+    near, far = [taken[held & (np.abs(grid_x - x) < 0.005) & (np.abs(grid_y) < 0.01)].mean() for x in (0.04, -0.04)]
+    return [bool(np.abs(kept[held] - 1.0).max() < 0.03), bool(far / near < 0.9)]
+
+
+def ears_kept_off():
+    """The ears never wear the photo (`skin.ears_clear`): none beside the cheek at the ear's height, all of it on the
+    cheek and on the jaw's beard side under the ear's band, round pupils 66 mm apart."""
+    grid = skin_flat_grid(lambda x, y: np.ones(x.shape + (3,)) * 0.5, 0.2)
+    clear = skin.ears_clear(grid, np.array([[-0.033, 0.03], [0.033, 0.03]]))
+
+    def at(x, y):
+        return float(clear[np.searchsorted(grid["ys"], y), np.searchsorted(grid["xs"], x)])
+
+    return [at(0.078, 0.0) < 0.01, at(-0.078, 0.0) < 0.01, at(0.05, 0.0) > 0.99, at(0.07, -0.07) > 0.99]
 
 
 def paint_delit_even():
@@ -4640,6 +4701,8 @@ def face_refused():
      [True, True, True]),
     ("upper lashes rise from the margin, lower ones fall, all leaving forward", lashes_grown, [True] * 6),
     ("a photo with dense lashes gets the full lashes, one with a few gets fewer", lashes_by_photo, [True, True]),
+    ("a lash rooted over a hole in the head's front takes the skin beside it, none near it is refused",
+     lashes_over_hole, [True, True]),
     ("the brow's hairs grow where the photo's brow is dark, lying on the skin", brows_follow_photo, [True, True]),
     ("the painted brow is painted over with the skin round it", brow_painted_over, [True, True]),
     ("a garment's kinds follow the paint: a fleck or stray faces join the piece round them", cloth_kinds_settled, 0),
@@ -4858,6 +4921,8 @@ def face_refused():
     ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
     ("the close-up's side key and its nose's shadow come off the face, a mole, freckles and a red cheek kept",
      face_delit, [True, True, True, True, True, True]),
+    ("the light from above stays on the face, the light from one side comes off", delit_keeps_even, [True, True]),
+    ("the ears never wear the photo, the cheek and the jaw under them do", ears_kept_off, [True] * 4),
     ("a head's paint lit from one side comes back even over its skin, its hair's paint untouched", paint_delit_even,
      [True, True, True]),
 ])

@@ -86,6 +86,11 @@ HAIR_SIDE_M = 0.04  # head hair is over the pupils' line or this far beside thei
 # oil. Its colour, flattened, is the neck stubble's (`beard_colour`).
 BEARD = {"under_pupils_m": 0.03, "throat_m": 0.16, "grain_m": 0.0007, "share_m": 0.002, "texture": (4.0, 5.5),
          "chroma": 5.0, "open_m": 0.003, "close_m": 0.005, "facing_m": 0.004}
+# The ears never wear the photo (#223 face2 r2, 2026-12-01: the front close-up's ear, seen edge-on and off the
+# registration, laid a hard-edged patch on the hoodie man's ear): the share falls to none over `beside_m` from the
+# pupils' midplane, from `over_m` over the pupils' line down to `under_m` under it (the ear's band; the jaw and beard
+# under it keep the photo), eased over `ease_m`, all scaled by the pupils' distance over `pupils_m`.
+EARS = {"beside_m": (0.061, 0.067), "over_m": 0.01, "under_m": 0.075, "ease_m": 0.005, "pupils_m": 0.063}
 EYE_GROW_M = 0.0015  # the photo's lid openings (marks.json's margins) grown this far out of the face mask
 EDGE_FEATHER_M = 0.006  # the photo's share rises over this from its outer edge (its holes keep their own edges)
 # the highlights: brighter than the matte skin (the brightness's lower `percentile` within `matte_m`) by more than
@@ -116,6 +121,11 @@ HOLLOW = {"shut": (0.15, 0.35), "broad_m": 0.012}
 #   or a mark keeps the rest of its shade);
 # the last two weighted by how far inside the photo's share they lie (rising over `edge_m`: the trial without it
 # left a light seam at the mask's edge).
+# Of the 9-term fit only the light across the face is taken off: the terms odd in the normal's x (x, xy, xz) and the
+# cast shadow (`ACROSS_TERMS`, `light_fitted`'s order); the even ones (the light from above, the forehead's and the
+# cheeks' roll-off) are the face's own shading cues and stay (#223 face2 r2, 2026-12-01: the whole fit divided out, the
+# hoodie man's forehead read flat and pale).
+ACROSS_TERMS = (1, 4, 6, 9)
 DELIT = {"reach_m": 0.03, "samples": 15, "soft_degrees": 10.0, "elevation_degrees": (15.0, 75.0), "sides_m": 0.008,
          "cover": (0.15, 0.4), "broad_m": 0.025, "floor": 0.75, "edge_m": 0.01}
 CLOSE_AIM_M = (0.022, 0.012)  # the cheek and nose close-up aimed this far beside and over the nose tip
@@ -405,6 +415,20 @@ def model_hair_free(grid, pupils, beard=False):
     return (~hair(pieces == largest, zone, HAIR_GROW_M / STEP_M)).astype(np.float64)
 
 
+def ears_clear(grid, pupils):
+    """Where the front is not the ears (EARS), 0 to 1, round the model's painted `pupils` (x, y)."""
+    pupils = np.asarray(pupils, np.float64)
+    middle, across = eyes.midplane(pupils)
+    scale = np.linalg.norm(pupils[1] - pupils[0]) / EARS["pupils_m"]
+    grid_x, grid_y = np.meshgrid(grid["xs"], grid["ys"])
+    beside = np.abs((grid_x - middle[0]) * across[0] + (grid_y - middle[1]) * across[1])
+    up = grid_y - middle[1]
+    ease = EARS["ease_m"] * scale
+    band = (ramp(up, -(EARS["under_m"] * scale + ease), -EARS["under_m"] * scale)
+            * (1.0 - ramp(up, EARS["over_m"] * scale, EARS["over_m"] * scale + ease)))
+    return 1.0 - ramp(beside, *(np.asarray(EARS["beside_m"]) * scale)) * band
+
+
 def face_mask(photo, pixels_per_m, pupils=None, beard=None):
     """The photo's face (0 to 1): its skin-coloured pixels (`labels.SKIN_HUE`) in one piece, the holes in it (brows,
     eyes, lips, nostrils) filled and, given its `pupils` (columns, rows), its `hair` in their `hair_zone` taken out
@@ -597,17 +621,18 @@ def cast(grid, key):
 
 
 def light_fitted(grid, brightness, plain, key):
-    """The brightness's broad light over the front (over SHADING_SIGMA_M) fitted over the `plain` skin as the 9-term
-    model in the smoothed normal and the `key`'s `cast` shadow, over its mean there, clipped to SHADING_RANGE; with
-    the fit."""
+    """The light across the face in the brightness (over SHADING_SIGMA_M): fitted over the `plain` skin as the 9-term
+    model in the smoothed normal and the `key`'s `cast` shadow, the whole fit over the fit without its ACROSS_TERMS,
+    clipped to SHADING_RANGE; with the fit."""
     sigma = SHADING_SIGMA_M / STEP_M
     terms = np.concatenate([normal_terms(smooth_normal(grid, sigma)),
                             smoothed_over(cast(grid, key), grid["seen"].astype(np.float64), sigma)[..., None]],
                            axis=-1)
     held = plain > 0.5
     fitted, *_ = np.linalg.lstsq(terms[held], smoothed_over(brightness, plain, sigma)[held], rcond=None)
-    light = terms @ fitted
-    return np.clip(light / light[held].mean(), *SHADING_RANGE), fitted
+    even = fitted.copy()
+    even[list(ACROSS_TERMS)] = 0.0
+    return np.clip(terms @ fitted / np.maximum(terms @ even, 1e-6), *SHADING_RANGE), fitted
 
 
 def inner_weight(share):
@@ -796,7 +821,7 @@ def coarse_maps(grid, warp, photo, pupils, marks=None, beard=False):
     if marks is not None:
         face = face * ~eye_openings(face.shape, marks, pixels_per_m)
     mask = (ndimage.map_coordinates(face, [row, column], order=1, mode="constant")
-            * model_hair_free(grid, model_pupils, beard))
+            * model_hair_free(grid, model_pupils, beard) * ears_clear(grid, model_pupils))
     shares = hair_share(photo, pixels_per_m, photo_pupils) if beard else np.zeros(photo.shape[:2])
     on_grid = ndimage.map_coordinates(shares, [row, column], order=1, mode="constant") * mask
     skin = mask * (1.0 - on_grid) * grid["seen"] * (grid["facing"] > 0.3)
