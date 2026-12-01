@@ -561,7 +561,10 @@ reach seen nowhere (`baked`). Breaks (each applied once, seen red, reverted, 202
 boxes meeting); the height read as the ray's travel from the cage (0.02 for 0.01); the cage's reach unbounded (the
 model 7 cm in seen everywhere). A sewn sheet crossing itself is moved apart (`untangled`), breaks seen red once
 (2026-12-02): the lower side moved out (42 crossings left, the upper patch under); the skin's floor dropped (points
-under the skin); no rings read round a crossing (the patch's rim left under the other).
+under the skin); no rings read round a crossing (the patch's rim left under the other). A garment is dressed outside the one under it and
+that one's hood outside it (`dressed`, `laid_outside`), breaks seen red once (2026-12-02): the hood's faces kept
+under the outer garment, or its points read as under it (the outer one lifted over the hood); the hoods never laid
+(the hood under the outer one); no gap kept (the outer one at the trunk's own height).
 """
 import ast
 import functools
@@ -4943,6 +4946,31 @@ def patterned_untangled():
             bool(after[:, 2].min() >= 0.0)]
 
 
+def patterned_dressed():
+    """[no crossing left between an outer sheet sewn through the inner one and the inner one, the outer one over the
+    inner's trunk by the gap and both half thicknesses but never lifted over the inner's hood lying on the trunk, the
+    hood wholly over the outer one, the trunk unmoved]."""
+    skin, skin_faces = flat_grid(count=11, step=0.02)
+    patch, faces = flat_grid(count=9, step=0.005)
+    trunk = patch + [0.05, 0.05, 0.02]
+    hood = patch[:45] + [0.055, 0.055, 0.024]
+    inner = np.concatenate([trunk, hood])
+    inner_faces = np.concatenate([faces, faces[(faces < 45).all(axis=1)] + len(trunk)])
+    over = np.r_[np.zeros(len(trunk), bool), np.ones(len(hood), bool)]
+    outer, outer_faces = flat_grid(count=17, step=0.0075)
+    outer = outer + [0.045, 0.045, 0.015]
+    outer[:, 2] += 0.02 * (outer[:, 0] - 0.045)
+    sheets = [{"points": inner, "faces": inner_faces, "over": over, "thickness_m": 0.001},
+              {"points": outer, "faces": outer_faces, "over": np.zeros(len(outer), bool), "thickness_m": 0.001}]
+    (inner_laid, outer_laid), left = patterned.dressed(sheets, skin, skin_faces, 0.004)
+    on_trunk = (outer_laid[:, 0] > 0.05) & (outer_laid[:, 0] < 0.09) & (outer_laid[:, 1] > 0.05) \
+        & (outer_laid[:, 1] < 0.09)
+    under_hood = on_trunk & (outer_laid[:, 1] > 0.056) & (outer_laid[:, 1] < 0.074)
+    return [sum(left.values()), bool(outer_laid[on_trunk, 2].min() >= 0.025 - 1e-9),
+            bool(outer_laid[on_trunk, 2].max() < 0.028), bool(inner_laid[over, 2].min() > outer_laid[under_hood, 2].max()),
+            bool(np.allclose(inner_laid[~over], trunk))]
+
+
 def patterned_baked():
     """[a texel over the model's red half reads red and one over its blue half blue, the model 1 cm out read as 1 cm
     of height, its normal the sheet's own (a flat map), a model 7 cm in, past the cage's reach, seen nowhere]."""
@@ -5342,6 +5370,8 @@ def patterned_baked():
     ("a panel wound into the skin is wound out, one wound out kept", patterned_wound, [True, True]),
     ("the panels lie in one atlas at one scale, none meeting another", patterned_atlas, [True, True, True]),
     ("a sheet crossing itself is moved apart, its outer side out", patterned_untangled, [True, 0, True, True]),
+    ("a garment is laid outside the one under it, that one's hood outside it, the trunk unmoved", patterned_dressed,
+     [0, True, True, True, True]),
     ("the model's paint, height and normal are baked onto the sheet's atlas, a model past the cage seen nowhere",
      patterned_baked, [True, True, 0.01, True, 0.0]),
 ])

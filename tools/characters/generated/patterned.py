@@ -9,8 +9,9 @@ sewn pattern's, clean by construction, and its shape and look are the model's:
    faces on them wound out panel by panel (`wound_out`), its hood (`over`:
    the hood's panels, lying out over the garment worn over it) and its panels' flat places laid in one atlas (`atlas`).
 2. `fit_arrays`: the fitting's arrays (`../garments/inside/fitting/__main__.py`): the sewn sheets as the rest, each
-   garment's TRELLIS.2 model as `worn fit --inputs-only` carried it as its wall, the body; the start is laid apart
-   (`worn.born_apart`) and the fit run where the card is.
+   garment's TRELLIS.2 model as `worn fit --inputs-only` carried it as its wall, the body, and its start dressed as
+   a person dresses (`dressed`: each garment laid outside the ones under it, then a hood out over the garment over
+   it); the fit runs where the card is.
 3. `baked`: the look: each atlas texel's place on the fitted sheet, the model's outermost surface met coming in along
    the sheet's normal from BAKE_REACH_M out (a cage, as the head's hair bake), its paint read there, its normal turned
    into the sheet's own tangent frame and its height (how far it stands out of the sheet) written as maps; a texel the
@@ -44,6 +45,10 @@ HOOD = "hood"  # a panel named with this lies out over the garment worn over it
 UNTANGLE_STEP_M = 0.001  # how far each side of a crossing moves a round (under a cloth's own 2 mm room)
 UNTANGLE_ROUNDS = 60
 UNTANGLE_RINGS = 3  # how far round a crossing its two sides are read and moved
+UNDER_FOOT_M = 0.03  # cloth whose footing on the skin lies this near a point's is the cloth under it (laying's)
+LIFT_ROUNDS = 3  # a lift grown over this many rings of neighbours (a sheet laid out point by point tears)
+LAY_STEP_M = 0.002  # how far a point still crossing the cloth under it moves out a round
+LAY_ROUNDS = 40
 
 
 def sewn_sheet(drape, record, name):
@@ -150,6 +155,63 @@ def atlas(flat, panel, margin=ATLAS_MARGIN_M):
     return uv, span
 
 
+def laid_outside(points, faces, moving, under, skin, skin_faces, clear, step=LAY_STEP_M, rounds=LAY_ROUNDS):
+    """A sheet's `moving` points laid outside the cloth `under` it (its points and faces): each moved out along its
+    way off the skin (`worn.skin_footing`) to `clear` further off the skin than that cloth's furthest point whose
+    footing lies within UNDER_FOOT_M of its own, the lift grown over its neighbours so the sheet moves in pieces, then
+    each moving point of a pair still crossing that cloth moved `step` further out a round, at most `rounds`. Each
+    sheet sewn alone on the skin is clean, but worn together they cross everywhere (the jacket through the hoodie at
+    5,052 edges as sewn); laid apart from the skin instead (`worn.born_apart`, every height squeezed), their own
+    crossings rose from 24 and 55 to 113 and 211 at the armpits and folds (2026-12-02). (points, crossings left)."""
+    from tools.characters.garments.inside import laying
+    points = np.array(points, float)
+    footing, outward, height = worn.skin_footing(skin, skin_faces, points)
+    used = np.unique(under[1])  # only the cloth's faces are under it (a hood left out is not)
+    under_footing, _, under_height = worn.skin_footing(skin, skin_faces, np.asarray(under[0], float)[used])
+    least = height.copy()
+    feet = cKDTree(under_footing)
+    for index, near in enumerate(feet.query_ball_point(footing, UNDER_FOOT_M)):
+        if near and moving[index]:
+            least[index] = max(least[index], float(under_height[near].max()) + clear)
+    lift = np.where(moving, least - height, 0.0)
+    neighbours = worn.adjacency(faces, len(points))
+    for _ in range(LIFT_ROUNDS):
+        lift = np.where(moving, np.maximum(lift, neighbours @ lift), 0.0)
+    points = footing + outward * (height + lift)[:, None]
+    for _ in range(rounds):
+        _, mine, _ = laying.crossings(points, faces, *under)
+        crossing = np.unique(np.concatenate([own.ravel() for own in mine]))
+        crossing = crossing[moving[crossing]]
+        if not len(crossing):
+            return points, 0
+        points[crossing] += outward[crossing] * step
+    _, mine, _ = laying.crossings(points, faces, *under)
+    return points, int(sum(len(own) for own in mine))
+
+
+def dressed(sheets, skin, skin_faces, gap):
+    """Where each sheet's fit starts, dressed as a person dresses (`sheets` innermost first, each {"points",
+    "faces", "over", "thickness_m"}): each garment laid outside the ones under it (`laid_outside`; their hoods left
+    out), then each hood laid outside the garment over it. (starts, crossings left per lay)."""
+    starts, left = [np.array(sheet["points"], float) for sheet in sheets], {}
+    for outer in range(1, len(sheets)):
+        for inner in range(outer):
+            faces = sheets[inner]["faces"]
+            kept = faces[~sheets[inner]["over"][faces].any(axis=1)]
+            clear = gap + 0.5 * (sheets[inner]["thickness_m"] + sheets[outer]["thickness_m"])
+            starts[outer], left[f"{outer} over {inner}"] = laid_outside(
+                starts[outer], sheets[outer]["faces"], np.ones(len(starts[outer]), bool), (starts[inner], kept), skin,
+                skin_faces, clear)
+    for inner in range(len(sheets) - 1):
+        if sheets[inner]["over"].any():
+            outer = inner + 1
+            clear = gap + 0.5 * (sheets[inner]["thickness_m"] + sheets[outer]["thickness_m"])
+            starts[inner], left[f"hood {inner} over {outer}"] = laid_outside(
+                starts[inner], sheets[inner]["faces"], sheets[inner]["over"],
+                (starts[outer], sheets[outer]["faces"]), skin, skin_faces, clear)
+    return starts, left
+
+
 def fit_arrays(fit_inputs, sheets, names):
     """The fitting's arrays: the body and each garment's wall and thickness as `worn fit --inputs-only` wrote them
     (`fit_inputs`), each sewn sheet (`sewn_sheet`, `untangled`, wound out; its crossings each round as
@@ -167,6 +229,12 @@ def fit_arrays(fit_inputs, sheets, names):
                        f"{name}_thickness_m": fit_inputs[f"{name}_thickness_m"],
                        f"{name}_wall_points": fit_inputs[f"{name}_wall_points"],
                        f"{name}_wall_faces": fit_inputs[f"{name}_wall_faces"]})
+    laid = [{"points": arrays[f"{name}_points"], "faces": arrays[f"{name}_faces"], "over": arrays[f"{name}_over"],
+             "thickness_m": float(arrays[f"{name}_thickness_m"])} for name in names]
+    starts, left = dressed(laid, skin, skin_faces, worn.RUN_GAP_M)
+    for name, start in zip(names, starts):
+        arrays[f"{name}_start"] = start
+    arrays["dressed"] = json.dumps(left)
     return arrays
 
 
