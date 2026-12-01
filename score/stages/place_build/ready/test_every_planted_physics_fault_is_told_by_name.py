@@ -114,6 +114,10 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.check: the no-collision list left empty -> the decal passes
 - settle_mujoco.settled: the steps left out -> the tipping box reads stable
 - ready.held_by: the desk whose box holds the pad left out of the pad's statics -> the pad falls through it, unstable
+- ready.held_by: holds_up left unread -> the strings the pole holds up stay in its statics; holds_up taken as always
+  True -> the rail mounted on nothing leaves them too
+- ready.Place: a ground cropped to no face kept a ground -> the far water 30 m off reads a ground with no triangles
+- ready.library_role: ROOTED_WORDS left out -> the palm trees read props (2099's square: its palms let go to tip)
 - ready.fit_faults: `gap > FIT` made `gap > 1.0` -> the small door passes; `past > FIT` the same -> the big one passes
 - ready.fit_faults: the outline's holes left unfilled -> the lattice gate filling its opening reads as not fitting
 - ready.person_faults: `abs(gap) > CONTACT` made `> 1.0` -> the floating person passes (and the floating walker)
@@ -820,6 +824,30 @@ def settle_statics_near_body():
     assert inside(floor).any() and not inside(post).any(), (inside(floor).sum(), inside(post).sum())
 
 
+def held_up_and_far_ground(monkeypatch):
+    """A pole (a prop 3 m tall) with a string's end mounted on its head (a run 2 m long, its middle past the pole's box,
+    `score:support` wall:pole), a second string strung between a post and the pole (`score:relation` between) and a
+    rail of the same size mounted on nothing: the settle holds the rail still against the pole, never the strings
+    it holds up (2099's square: its lantern poles pushed off by their strings' ends); and a ground slab 30 m off the
+    laid objects, within the plan's floor, is far scenery, never a ground with no triangles to collide by (its land_far)."""
+    stage = Usd.Stage.CreateInMemory()
+    box(stage, "p", "pole", (0.2, 3.0, 0.2), (-0.1, 0.0, -0.1))
+    for name, low, marks in (("string", (0.0, 2.8, -0.05), {"score:role": "mount", "score:support": "wall:pole"}),
+                             ("strung", (0.0, 2.6, -0.05), {"score:role": "mount", "score:relation": "between post pole"}),
+                             ("rail", (0.0, 2.4, -0.05), {"score:role": "mount"})):
+        piece = box(stage, "p", name, (2.0, 0.1, 0.1), low)
+        for key, value in marks.items():
+            piece.CreateAttribute(key, Sdf.ValueTypeNames.String).Set(value)
+    box(stage, "p", "far_water", (10.0, 0.1, 10.0), (30.0, -0.1, -5.0)).CreateAttribute(
+        "score:ground", Sdf.ValueTypeNames.Bool).Set(True)
+    walkable = ready.walkable_of
+    monkeypatch.setattr(ready, "walkable_of", lambda stage: np.array([[-100.0, -100.0], [100.0, 100.0]]))
+    laid = ready.Place(stage, "p")
+    monkeypatch.setattr(ready, "walkable_of", walkable)
+    assert sorted(ready.held_by(laid, "pole")) == ["string", "strung"], ready.held_by(laid, "pole")
+    assert laid.roles["far_water"] == "scenery" and "far_water" not in laid.names, laid.roles["far_water"]
+
+
 def seated_key():
     """A panel plate (a ring 0.4 m across, 1 cm thick, its cut-out 12 cm across) round a key seated in its cut-out
     (a cylinder 11.8 cm across, 14 cm tall through it: the plate's middle lies inside the key), the same plate's
@@ -1108,6 +1136,8 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
                 ("model/door_unmarked_1.walkway@1", "mount", "door"),
                 ("model/door_unmarked_1.walkway@1", "fixed", "door"),
                 ("model/hatch_cover@1", None, "door"), ("model/rock_big@1", "structure", "fixed"),
+                ("model/palm_tree_1.square@1", None, "fixed"),  # a tree stands rooted, never a loose prop
+                ("model/waterfront_palm_trellis.pad@1", "structure", "fixed"),
                 ("model/split_ac_outdoor_unit.street@1", "mount", "mount"),  # no door in outdoor
                 ("model/door_knob_trellis.flat@1", "mount", "mount"),  # a door's fitting
                 ("model/hatch_hinge_arm_trellis.capsule@1", "mount", "mount"),  # the hatch's own
@@ -1322,6 +1352,7 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
     adopted_settle_mass()
     adopted_settle_colliders()
     settle_statics_near_body()
+    held_up_and_far_ground(monkeypatch)
     instanced_solid()
     if summary["settle"].startswith("not run"):
         print("skipped: the MuJoCo settle (" + summary["settle"] + ")")

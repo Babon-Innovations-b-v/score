@@ -197,6 +197,8 @@ HATCH_REACH = 0.6  # metres either side of a hatch's plane the crouch lasts  # r
 STRUCTURE_WORDS = ("wall", "bulkhead", "partition", "frame", "fence")
 CONNECTOR_WORDS = ("tube", "tunnel", "corridor", "connector")
 BEDDED_WORDS = ("rock", "boulder", "stone")
+ROOTED_WORDS = ("tree", "palm")  # a tree stands rooted in the ground, fixed as a rock lies bedded: never a loose prop
+# let go to tip (2099's square, 2026-12-01: its palms, settled as props, leaned 3 degrees on their trunks' feet)
 SUPPORTED = ("prop", "fixed", "structure", "door")
 JUDGED_INSIDE = ("prop", "fixed", "structure", "door", "mount")
 HOLLOW = ("shell", "connector")  # walls round a room, laid as open meshes: no piece's middle is told inside them
@@ -383,7 +385,7 @@ def library_role(kind, address, stated=None):
         return "door"
     if words & set(STRUCTURE_WORDS):
         return "structure"
-    return "fixed" if words & set(BEDDED_WORDS) else "prop"
+    return "fixed" if words & set(BEDDED_WORDS + ROOTED_WORDS) else "prop"
 
 
 def relabel_allowed(own, given):
@@ -748,6 +750,9 @@ class Place:
             for name in [name for name, box in bounds.items() if box is not None and self.roles[name] == "ground"]:
                 self.meshes[name] = near_ground(self.meshes[name], low, high)
                 bounds[name] = self.meshes[name].bounds if len(self.meshes[name].faces) else None
+                if bounds[name] is None:  # a ground lying wholly past GROUND_REACH of the laid objects is far
+                    self.roles[name] = "scenery"  # scenery, never one with no triangles to collide by (2099's
+                    del self.meshes[name]  # square, 2026-12-01: its land_far, harbour water 65 m off, told so)
         self.names = sorted(name for name, box in bounds.items() if box is not None)
         if not self.names:
             raise place_build.Refused("the scene holds no object with triangles to check")
@@ -2141,9 +2146,12 @@ def connector_faults(laid, name, floor):
 # --- settle in MuJoCo ---------------------------------------------------------------------------------------------
 
 def held_by(laid, name):
-    """The objects this one holds (their box middle inside its box): left out of its statics, since its one convex
-    hull would close over what a cabinet stores. What holds it stays in: a laptop on a desk with a raised back lies
-    inside the desk's box and rests on its top's triangles."""
+    """The objects this one holds (their box middle inside its box), and the mounts it holds up (`score:support`
+    wall:<it>, or a run strung `between` it and another): left out of its statics, since its one convex hull would
+    close over what a cabinet stores, and a string tied to a pole's head lies in the pole's hull, which would push the
+    pole off as it settles (2099's square, 2026-12-01: its lantern poles, each holding its string's end, read moving
+    48 to 73 cm). What holds it stays in: a laptop on a desk with a raised back lies inside the desk's box and rests on
+    its top's triangles."""
     low, high = laid.meshes[name].bounds
     held = []
     for other in laid.overlapping(name):
@@ -2151,7 +2159,16 @@ def held_by(laid, name):
         middle = (other_low + other_high) / 2
         if laid.roles[other] in ("prop", "mount") and np.all((middle >= low) & (middle <= high)):
             held.append(other)
+        elif laid.roles[other] == "mount" and holds_up(laid.prims[other], name):
+            held.append(other)
     return held
+
+
+def holds_up(prim, name):
+    """Whether the mount `prim` is held up by the object `name`: mounted on it (`score:support` wall:<name>) or a run
+    strung between it and another (`score:relation` between <first> <last>)."""
+    relation = (text_of(prim, "score:relation") or "").split()
+    return text_of(prim, "score:support") == f"wall:{name}" or (relation[:1] == ["between"] and name in relation[1:])
 
 
 def statics_near(laid, name, colliders, hull):

@@ -928,14 +928,15 @@ def laid_reference(stage, path, folder, asset, address, kind, pose, ground, metr
 
 
 def dome(folder, name, radius, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), meridians=None, rings=None, rib=None,
-         address=DOME, openings=(), base=None, oculus=None, strips=(), role=None, row=None):
+         address=DOME, openings=(), base=None, oculus=None, strips=(), role=None, row=None, against=None):
     """The dome shell algorithm's dome (dome_shell.py) of `radius` metres laid as Objects/<name>: its file written once
     under the place's assets for its sizes and `openings` ([around degrees, radius, centre height] in its own frame,
     where a tunnel or airlock joins it), its parts `shell`, `ribs`, `deck` and `base` ready for their surfaces;
     `base` [high, wide] its plinth's section, `oculus` its crown ring's radius, `strips` the heights of its light
     strips (part `strip`); `role` `fixed` for far scenery no walker enters (2099's square: a city's dome 1.1 km off,
     read as a shell, stretched the walkers' grid past the check's memory), else a shell; `row` the plan row it is
-    laid for (score:plan_row), so the plan check measures that row by it."""
+    laid for (score:plan_row), so the plan check measures that row by it. Given `against` (a laid object: the far
+    coast a city's dome stands on), it is placed against it as `kit` places one (`touching`)."""
     if role not in (None, "shell", "fixed"):
         raise Refused(f"a dome is a shell or fixed far scenery, not {role}")
     from score.stages.place_build import dome_shell
@@ -959,6 +960,8 @@ def dome(folder, name, radius, at=(0.0, 0.0, 0.0), turn=(0.0, 0.0, 0.0), meridia
                               (at, turn, (1.0, 1.0, 1.0)), False)
     marked(stage.GetPrimAtPath(f"/{place}/Objects/{name}"), role, row=row)
     saved(stage)
+    if against:
+        touching(folder, name, against)
     return {"name": name, "address": address, "usd": relative, "radius": radius, **sizes}
 
 
@@ -2145,6 +2148,23 @@ def rebind(stage, place, prim):
             UsdShade.MaterialBindingAPI.Apply(inside).Bind(named[part])
         elif whole and (part is not None or inside.IsA(UsdGeom.Gprim)):
             UsdShade.MaterialBindingAPI.Apply(inside).Bind(whole)
+        if inside.IsA(UsdGeom.Mesh):
+            parted(inside)
+
+
+def parted(mesh):
+    """A mesh's look parts (its `materialBind` GeomSubsets) declared `nonOverlapping` when the model left their family
+    unrestricted (USD's default) and no face lies in two of them: a part's look bound on a subset of an unrestricted
+    family fails USD's binding validator (2099's square, 2026-12-01: the kenney AC units' two swatches); a family whose
+    parts share a face is left as it is, for USD's check to tell."""
+    imageable = UsdGeom.Imageable(mesh)
+    subsets = UsdGeom.Subset.GetGeomSubsets(imageable, UsdGeom.Tokens.face, UsdShade.Tokens.materialBind)
+    if not subsets or UsdGeom.Subset.GetFamilyType(imageable, UsdShade.Tokens.materialBind) != \
+            UsdGeom.Tokens.unrestricted:
+        return
+    faces = len(UsdGeom.Mesh(mesh).GetFaceVertexCountsAttr().Get() or [])
+    if UsdGeom.Subset.ValidateSubsets(subsets, faces, UsdGeom.Tokens.nonOverlapping)[0]:
+        UsdGeom.Subset.SetFamilyType(imageable, UsdShade.Tokens.materialBind, UsdGeom.Tokens.nonOverlapping)
 
 
 def palette(folder, library, wear, dirt):

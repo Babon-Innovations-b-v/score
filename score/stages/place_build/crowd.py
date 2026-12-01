@@ -4,7 +4,7 @@ crowd stands, faces and walks is the scene's, measured on its solids, never the 
 
     crowd(folder, toward, prefix="person") -> {faced, packed, walkers, lanes, removed, levels}
 
-The crowd is the laid people whose names start with `prefix` (SkelRoots under Objects). On every floor at least LEAST
+The crowd is the laid people whose names start with `prefix` (SkelRoots under Objects), its backdrop's left out. On every floor at least LEAST
 of them stand on (to 0.1 m), the floor round them is packed: a jittered CELL grid kept at the spacing of a spot's
 distance from `toward` (PACKED within PACKED_WITHIN, thinning to THIN from THIN_FROM; never two nearer than NEAREST),
 each spot kept only where its body's column is clear: rays straight down at its middle and eight BODY round it each find that
@@ -156,7 +156,9 @@ def crowded(taken, x, z):
 
 
 class Solids:
-    """The scene's solids near the crowd (every object under Objects but people and sky domes, ready.role_of), for rays
+    """The scene's solids near the crowd (every object under Objects but people, sky domes and the place's backdrop, which
+    a neighbour seated there stands for: 2099's square, 2026-12-01, packed 12 people on its left terraces, seated 2.4 m
+    over the street, and 2 in the stairwell; ready.role_of), for rays
     straight down and across: a ground's faces within `low`..`high` (x, z), every other object's whole when any of its
     faces is (a building reaching out of the crowd still closes round a spot inside it). Rays are cast a TILE of plan
     at a time against the objects whose plan box meets it (MARGIN round it), never every face in one ray structure
@@ -165,8 +167,9 @@ class Solids:
 
     def __init__(self, stage, place, low, high):
         self.parts, grounds = [], []
+        left_out = ready.backdrop_of(stage)
         for prim in stage.GetPrimAtPath(f"/{place}/Objects").GetChildren():
-            if ready.role_of(prim) in ready.UNSOLID or prim.IsA(UsdGeom.PointInstancer):
+            if ready.role_of(prim) in ready.UNSOLID or prim.IsA(UsdGeom.PointInstancer) or prim.GetName() in left_out:
                 continue
             mesh = ready.solid_of(prim)
             if mesh is None or not len(mesh.faces):
@@ -315,9 +318,11 @@ def yaw_to(forward, at, toward):
 
 
 def laid_crowd(stage, place, prefix):
-    """The laid crowd: every SkelRoot under Objects whose name starts with `prefix`."""
+    """The laid crowd: every SkelRoot under Objects whose name starts with `prefix`, the place's backdrop (place.json
+    `backdrop`) left out."""
+    left_out = ready.backdrop_of(stage)
     return [prim for prim in stage.GetPrimAtPath(f"/{place}/Objects").GetChildren()
-            if prim.GetName().startswith(prefix) and prim.IsA(UsdSkel.Root)]
+            if prim.GetName().startswith(prefix) and prim.IsA(UsdSkel.Root) and prim.GetName() not in left_out]
 
 
 def feet_of(prim):

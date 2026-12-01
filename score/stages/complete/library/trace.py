@@ -91,9 +91,11 @@ def is_light(prim):
 def thing_kind(prim):
     """What a prim is as a thing of the place, or None when it is not one. A look (a Material) is none: it is traced as
     a finish of what it is bound to (finish_rows), so a look referencing a surface entry's material.usda is no model
-    (#154: greenhouse@1's 168 lettuce leaves read as models from material.usda)."""
-    if prim.IsA(UsdShade.Material):
-        return None
+    (#154: greenhouse@1's 168 lettuce leaves read as models from material.usda). A PointInstancer is none either: its
+    prototypes are the things it shows, each traced by its own marks (2099's square, 2026-12-01: its crowd of library
+    people, copied whole into its instancer's prototypes, read as a character with no library entry)."""
+    if prim.IsA(UsdShade.Material) or prim.IsA(UsdGeom.PointInstancer):
+        return None  # an instancer shows its prototypes, each a thing traced on its own (a crowd's laid people)
     kind = authored(prim, KIND_ATTR)
     if kind == "place" or authored(prim, "score:place"):
         return "place"

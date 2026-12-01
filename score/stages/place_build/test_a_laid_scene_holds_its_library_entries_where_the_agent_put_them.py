@@ -38,14 +38,23 @@ table lacks is refused.
 A square's crowd (crowd.py) faces its leader by its toes, packs the floor round it with no one in the stage, a wall
 or another, takes out a laid person standing in a wall, and walks lanes whose every step stands on clear floor, each
 walker's far end carried into the piece list; every laid person and every copy stands by its feet on what is under it
-(a low dais too) as the check reads it, copy by copy, and the crowd's turns are written in float.
+(a low dais too) as the check reads it, copy by copy, and the crowd's turns are written in float; the place's backdrop
+(the floor's last 11 m, a terrace a neighbour seated there stands for, and 40 people laid on it) is no floor of the
+crowd's: none packed on it, none of its people faced.
 
 Breaks that turn this red (each applied once and seen red, then reverted):
+- place_build.dome: `against` left unread -> the twin dome is marked no relation and the one 30 m off is laid (2099's
+  square: its city dome on the far coast, placed by no relation)
+- place_build.parted: left out of rebind -> the crate lid's parts stay an unrestricted family, which USD's binding
+  validator fails (2099's square: the AC units' swatches)
 - crowd.column_floors: the middle ray alone (no BODY rays round it) -> a packed person stands half into the stage
 - crowd.reached_into: left out -> packed people stand inside the hollow house, one with its hands in its thin wall
 - crowd.Solids.cast: the first tile's objects cast for every ray -> a level ray in another tile misses the wall by it
 - crowd.toes_forward: the model's +z taken as its front -> every person turns its back on the leader
 - crowd.laid_removed: the column check left out -> the person laid in the wall stays
+- crowd.Solids: the backdrop read in -> copies are packed on the backdrop's terrace (2099's square: 12 packed on its
+  left terraces stood 2.4 m over the street seated there); crowd.laid_crowd: the backdrop's people read in -> they
+  are faced and fall from the terrace the crowd does not stand on
 - crowd.stood: left out -> the people laid on the dais stand 3 cm into it
 - crowd.stood_rows: the lift left off the rows -> the copies packed on the dais stand 3 cm into it
 - crowd.lanes_of: LANE_ANGLE alone tried -> the wall across one side's lane leaves the crowd a single lane
@@ -833,6 +842,10 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
     place_build.surface(folder, "wall", "surface/steel")
     place_build.surface(folder, "crate", "surface/boards", colour="#ff0000")
     place_build.surface(folder, "crate", "surface/steel", part="top")
+    parted_stage = place_build.opened(folder)[0]
+    lid = UsdGeom.Imageable(parted_stage.GetPrimAtPath("/yard/Objects/crate/lid"))
+    assert UsdGeom.Subset.GetFamilyType(lid, "materialBind") == UsdGeom.Tokens.nonOverlapping  # its parts declared
+    del lid, parted_stage
     # a draft rewritten in place reaches a place laying it again; a copy the place changed is kept (#156)
     library_piece = files / "kit/box_piece@1/piece.usda"
     library_piece.write_text(library_piece.read_text() + "\n# rewritten in place\n")
@@ -991,6 +1004,18 @@ def test_a_laid_scene_holds_its_library_entries_where_the_agent_put_them(tmp_pat
         {"step": "put", "name": "shelf", "address": "model/cabinet", "at": [9, 0.75, 0], "rest": True},
         {"step": "stairs", "name": "stairwell", "storeys": 1, "mirror": True}])
     missing = refused_batch(folder, [{"step": "put", "name": "missing", "address": "kit/plan_only"}])
+    place_build.dome(folder, "twin", 5.0, meridians=8, rings=2, rib=0.1, role="fixed", against="dome")  # by relation
+    twin_stage = place_build.opened(folder)[0]
+    assert twin_stage.GetPrimAtPath("/yard/Objects/twin").GetAttribute("score:relation").Get() == "against dome"
+    del twin_stage
+    try:
+        place_build.dome(folder, "apart", 5.0, at=(0, 0, 30), role="fixed", against="dome")
+        raise AssertionError("a dome 30 m off was placed against the dome")
+    except place_build.Refused:
+        apart_stage = place_build.opened(folder)[0]
+        assert not apart_stage.GetPrimAtPath("/yard/Objects/apart")
+        del apart_stage
+    place_build.remove(folder, "twin")
     refusals = []
     for step in (lambda: place_build.put(folder, "plan", "kit/plan_only"),
                  lambda: place_build.surface(folder, "wall", "surface/boards")):
@@ -2986,8 +3011,9 @@ def crowded(folder):
     place_build.new_stage(place_build.scene_path(folder), "sq")
     stage = Usd.Stage.Open(str(place_build.scene_path(folder)))
     objects = "/sq/Objects"
-    solids = {"floor": ((0.0, -0.5, 10.0), (40.0, 1.0, 40.0)), "stage": ((0.0, 0.5, 0.0), (4.0, 1.0, 4.0)),
-              "wall": ((5.0, 1.5, 12.0), (0.3, 3.0, 6.0)), "dais": ((-1.5, 0.015, 9.25), (1.5, 0.03, 4.5))}
+    solids = {"floor": ((-5.5, -0.5, 10.0), (29.0, 1.0, 40.0)), "stage": ((0.0, 0.5, 0.0), (4.0, 1.0, 4.0)),
+              "wall": ((5.0, 1.5, 12.0), (0.3, 3.0, 6.0)), "dais": ((-1.5, 0.015, 9.25), (1.5, 0.03, 4.5)),
+              "terrace": ((14.5, -0.5, 10.0), (11.0, 1.0, 40.0))}  # the floor on past x 9: the backdrop's
     house = {"house": ((-10.5, 1.5, 9.0), (4.0, 3.0, 4.0))}  # its outline; its skins 2 cm, its roof slab 0.2 m
     skins = [((-10.5, 1.5, 7.01), (4.0, 3.0, 0.02)), ((-10.5, 1.5, 10.99), (4.0, 3.0, 0.02)),
              ((-12.49, 1.5, 9.0), (0.02, 3.0, 4.0)), ((-8.51, 1.5, 9.0), (0.02, 3.0, 4.0)),
@@ -3001,10 +3027,14 @@ def crowded(folder):
             cube.AddScaleOp().Set(Gf.Vec3f(*size))
         holder.GetPrim().CreateAttribute("score:role", Sdf.ValueTypeNames.String).Set(
             {"floor": "ground", "stage": "structure", "wall": "structure", "dais": "structure",
-             "house": "structure"}[name])
+             "house": "structure", "terrace": "structure"}[name])
     leader = UsdGeom.Xform.Define(stage, f"{objects}/leader")
     leader.AddTranslateOp().Set(Gf.Vec3d(0.0, 1.0, 0.0))
     spots = [(-6.0 + 1.5 * (number % 9), 0.0, 6.0 + 1.6 * (number // 9)) for number in range(44)] + [(5.0, 0.0, 12.0)]
+    on_terrace = [(14.0 + 0.7 * (number % 8), 0.0, 2.0 + 0.9 * (number // 8)) for number in range(crowd.LEAST)]
+    backdrop = ["terrace", *(f"person{45 + number}" for number in range(len(on_terrace)))]
+    (folder / "place.json").write_text(json.dumps({"backdrop": backdrop}))
+    spots += on_terrace
     for number, at in enumerate(spots):
         person = stage.DefinePrim(f"{objects}/person{number}", "SkelRoot")
         person.GetReferences().AddReference("./person.usda")
@@ -3013,6 +3043,7 @@ def crowded(folder):
     stage.GetRootLayer().Save()
     done = crowd.crowd(folder, "leader")
     assert "person44" in done["removed"] and done["faced"] == 45 - len(done["removed"]) >= 30, done  # two lanes' seeds out
+    # (the backdrop's people on its terrace no crowd of its own)
     stage = Usd.Stage.Open(str(place_build.scene_path(folder)))
     toward = np.array([0.0, 1.0, 0.0])
     tiled = crowd.Solids(stage, "sq", np.array([-20.0, -10.0]), np.array([20.0, 30.0]))
@@ -3043,6 +3074,7 @@ def crowded(folder):
     worlds = packed.ComputeInstanceTransformsAtTime(Usd.TimeCode.Default(), Usd.TimeCode.Default())
     at = np.array([np.asarray(world)[3, :3] for world in worlds])
     assert len(at) > 200 and all(clear(x, z) for x, _, z in at), (len(at), [tuple(spot) for spot in at if not clear(spot[0], spot[2])][:8])
+    assert (at[:, 0] < 9.0).all(), at[at[:, 0] >= 9.0][:8]  # none packed on the backdrop's terrace
     assert packed.GetOrientationsfAttr().HasValue()
     on_dais = (np.abs(at[:, 0] + 1.5) < 0.5) & (np.abs(at[:, 2] - 9.25) < 2.0)
     assert on_dais.any() and np.allclose(at[on_dais, 1], 0.03, atol=1e-4), at[on_dais, 1]

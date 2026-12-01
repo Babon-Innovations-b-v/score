@@ -26,6 +26,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   (its hull's kit)
 - trace.laid_character: `[]` always -> test_a_finish_record_traces_a_baked_models_finish (the player model's paint
   a finding under its exception)
+- trace.thing_kind: a PointInstancer read as a thing -> test_a_finish_record_traces_a_baked_models_finish (the
+  crowd's instancer a character with no library entry, its copied person untraced; 2099's square, 2026-12-01)
 - trace.traced_source: the content-hash loop dropped -> test_a_model_traces_by_the_content_hash_of_its_file
 - entries.unvarianted: the variant selection kept -> test_an_effect_traces_by_the_prim_its_entry_names_through_a_variant
 - trace.traced_source: the score:from algorithm branch dropped -> test_an_effect_traces_by_the_prim_its_entry_names_through_a_variant
@@ -137,6 +139,20 @@ PLACED = """def Xform "fixture"
             custom string score:library = "kit/fixture"
             rel material:binding = </fixture/Looks/chair>
         }
+        def PointInstancer "crowd"
+        {
+            custom string score:kind = "character"
+            def Scope "Prototypes"
+            {
+                def Mesh "copied" (prepend apiSchemas = ["MaterialBindingAPI"])
+                {
+                    custom string score:kind = "character"
+                    custom string score:library = "character/pilot@1"
+                    rel material:binding = </fixture/Objects/crowd/Prototypes/copied/dress>
+                    def Material "dress" {}
+                }
+            }
+        }
     }
     def Scope "Looks"
     {
@@ -167,7 +183,7 @@ def test_a_finish_record_traces_a_baked_models_finish(tmp_path):
                        "data/fonts/gone.ttf, which the library does not hold": trace.NEITHER}, printed
     # A place_build scene: a model the surface line painted traces by its entry's record, one it did not is a
     # finding; a look names its surface by address; a code-built piece names its kit with no version; a character
-    # laid in Objects keeps its own paint only under the player models' exception.
+    # laid in Objects keeps its own paint only under the player models' exception, a crowd's copied one too.
     painted = {"made_with": [{"by": "score", "what": "console: painted from the library surfaces and baked"}]}
     for kind, entry_id, provenance in (("model", "console", painted), ("model", "chair", None),
                                        ("character", "pilot", None)):
@@ -177,8 +193,9 @@ def test_a_finish_record_traces_a_baked_models_finish(tmp_path):
     for excepted, pilot in (([PLAYER], trace.EXCEPTION), ([], trace.NEITHER)):
         rows = trace.rows(stage, trace.Context(place="fixture", shelf=shelf, exceptions=excepted, today=TODAY))
         answers = {(row["prim"].rsplit("/", 1)[1], row["aspect"]): row["answer"] for row in rows}
-        assert answers == {**{(name, aspect): trace.LIBRARY for name in ("console", "chair", "pilot", "hull")
-                              for aspect in ("source", "finish")}, ("pilot", "finish"): pilot}, rows
+        assert answers == {**{(name, aspect): trace.LIBRARY for name in ("console", "chair", "pilot", "hull", "copied")
+                              for aspect in ("source", "finish")}, ("pilot", "finish"): pilot,
+                           ("copied", "finish"): pilot}, rows  # a crowd's instancer shows its prototypes, traced
     entry(tmp_path / "lib2", "model", "console")
     rows = trace.rows(stage, trace.Context(place="fixture", shelf=library(tmp_path / "lib2"), today=TODAY))
     assert [row["answer"] for row in rows if row["prim"].endswith("console") and row["aspect"] == "finish"] \
