@@ -225,8 +225,9 @@ BEARD_INSET_M = 0.004  # the skin under a beard set in this far where it faces a
 # length further out, a heavy mass below the jaw (2026-12-01)
 INSET_ROUNDS = 12  # rounds of neighbours' means the set-in is smoothed over (the shell's lumps turn its normals)
 MOUTH_HELD_M = 0.007  # the skin this close to SOMA's mouth bag's rim (the lips and their corners) is never laid
-MOUTH_FADE_M = 0.005  # smooth or set in, the hold easing out over this past it: smoothed with the beard round them,
-# the hoodie man's lips parted (beard4's C, 2026-12-01)
+MOUTH_FADE_M = 0.014  # smooth or set in, the hold easing out over this past it: smoothed with the beard round them,
+# the hoodie man's lips parted (beard4's C, 2026-12-01); eased over 5 mm the skin moved 4.6 mm within 4 mm of the hold,
+# a soft ledge ringing the lips (beard5's H), over 14 mm 1.0 mm (beard6)
 BEARD_SMOOTH_ROUNDS = 150  # rounds of neighbours' means the skin under a beard is laid smooth over (by its share eased
 # to all of it at BEARD_FULL): the strands lie flat along the skin, and on the head model's beard lumps they went under
 # at each rise and out at each hollow, dark tufts on bare patches (2026-12-01)

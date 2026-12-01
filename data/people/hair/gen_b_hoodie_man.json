@@ -13,10 +13,10 @@
  "beard_length_m": 0.005,
  "beard_stubble_m": 0.0015,
  "beard_density_m2": 2000000.0,
- "beard_read": "2026-12-01, the close-up again (b_hoodie_man, gen2, #223 beard3): a full beard, the skin hardly showing at the jaw (its pixels under L 35: 96% at the jaw, 45 to 50% on the chin and cheeks), the cheeks' hairs some 6 mm, the chin's 10 to 15 mm, grey hairs a quarter of the chin's and few elsewhere (lighter than L 55 and nearly colourless: 3.6% of the chin's pixels, under 1% on the cheeks and jaw); 2026-11-28's 35 a cm2 drew a speckled, see-through beard; 2026-12-01 again (#223 beard4, beard5): a trimmed beard, the skin through on the cheeks (half their roots) and under the moustache (half its roots, finer hairs), the hairs 5 mm, 9 mm on the chin, grey a third of the chin's and under the mouth's corners",
+ "beard_read": "2026-12-01, the close-up again (b_hoodie_man, gen2, #223 beard3): a full beard, the skin hardly showing at the jaw (its pixels under L 35: 96% at the jaw, 45 to 50% on the chin and cheeks), the cheeks' hairs some 6 mm, the chin's 10 to 15 mm, grey hairs a quarter of the chin's and few elsewhere (lighter than L 55 and nearly colourless: 3.6% of the chin's pixels, under 1% on the cheeks and jaw); 2026-11-28's 35 a cm2 drew a speckled, see-through beard; 2026-12-01 again (#223 beard4, beard5): a trimmed beard, the skin through on the cheeks (half their roots) and under the moustache (half its roots, finer hairs), the hairs 5 mm, 9 mm on the chin, grey a third of the chin's and under the mouth's corners; 2026-12-01 (#223 beard6): grey (L over 40, chroma under 8) 1.8% of the photo chin's beard pixels, drawn at 0.35 4.1%, at 0.2 1.6%",
  "beard_chin_length_m": 0.009,
  "beard_white_share": 0.05,
- "beard_chin_white_share": 0.35,
+ "beard_chin_white_share": 0.2,
  "beard_cheek_share": 0.5,
  "beard_moustache_share": 0.5
 }
