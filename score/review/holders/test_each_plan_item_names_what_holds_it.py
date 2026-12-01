@@ -110,6 +110,8 @@ Run: PROPS_HOME=$(mktemp -d) .venv/bin/python -m pytest score/review/holders/tes
     Break: score/review/holders/__init__.py: `and tall >= high / 2 and` -> `and` (the sticky note hangs)
     Break: score/review/holders/__init__.py: `and base + tall >= under + high * (1 - TOP_SHARE)` -> `` (the low
         thing in its frame hangs)
+    Break: score/review/holders/__init__.py: hangs' `if HANGING_NAME.search(item[0]):` -> `if False:` (the stairwell's
+        HANGING CLOTHES, drawn with no shapes, read standing within its clothes rack's pole)
 
 [other-holder] Round 32's docking airlock: both spacesuits name the left locker, but the plan lays the second in the right
     locker's box, where it hung against the left locker's face 3 m away. The object its plan spot falls in holds it,
@@ -829,7 +831,8 @@ HANG_PLAN = plan_of([], {}, shapes={
     "CHASSIS 1": {"base": 0.2, "tall": 1.3}, "DESK 1": {"base": 0.0, "tall": 0.8},
     "KEYBOARD 1": {"base": 0.8, "tall": 0.05}})
 for thing, holder, wanted in (("SUIT 1", "LOCKER 1", True), ("TRAY 1", "RACK 1", False), ("NOTE 1", "LOCKER 1", False),
-                              ("CHASSIS 1", "FRAME 1", False), ("KEYBOARD 1", "DESK 1", False)):
+                              ("CHASSIS 1", "FRAME 1", False), ("KEYBOARD 1", "DESK 1", False),
+                              ("HANGING CLOTHES 1", "CLOTHES RACK 1", True)):
     CASES.append(case(f"hangs-{thing.split()[0].lower()}", holders.hangs, [thing], [holder], HANG_PLAN,
                       want={(): wanted}))
 

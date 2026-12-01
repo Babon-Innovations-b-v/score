@@ -418,11 +418,18 @@ def fits_over(row, holder_row, room):
     return room is None or sum(heights) <= room
 
 
+HANGING_NAME = re.compile(r"\b(hanging|hung)\b", re.IGNORECASE)  # a plan item's name that says it hangs
+
+
 def hangs(item, holder_item, plan):
     """Whether an item laid within its holder hangs in it (`hangs` on its relation: the assembly hangs it on the
     holder's back and judges it by touching): by the plan's shapes, its foot over the holder's and under its top,
     at least half the holder's height, its top in the holder's top quarter (TOP_SHARE): the docking airlock's 1.8 m
-    spacesuits at 0.1 m in their 2 m lockers; never a tray on a rack's shelf, a keyboard on a desk, a valve on a pipe."""
+    spacesuits at 0.1 m in their 2 m lockers; never a tray on a rack's shelf, a keyboard on a desk, a valve on a pipe.
+    An item its plan names hanging (HANGING_NAME) hangs whatever its shapes say: 2099's stairwell's HANGING CLOTHES on
+    its clothes rack, a pole with no box to stand in, read within it (suite 1's held, 2026-12-01)."""
+    if HANGING_NAME.search(item[0]):
+        return True
     shapes = plan.get("shapes") or {}
     base, tall, under, high = (float((shapes.get(name) or {}).get(key) or 0.0)
                                for name in (item[0], holder_item[0]) for key in ("base", "tall"))
