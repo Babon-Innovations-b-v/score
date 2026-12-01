@@ -120,29 +120,30 @@ def scalp_hair(points, faces, paint, frame, labelled, style):
 
 def facial_hair(points, faces, colours, frame, labelled, style):
     """The beard's faces smoothed in place and regrown: {labels, smooth (points), counts, points, radius, white (the
-    grey strands), srgb, lab}."""
+    grey strands), srgb, lab, nose (`beard.nose_under`'s places)}."""
     bearded, model = beard.beard_labels(points, faces, colours, frame, labelled)
     smooth, normals = beard.beard_split(points, faces, bearded)
     beard_srgb = lab2rgb(model[0][None, None])[0, 0]
-    counts, strand_points, radius, white = beard.beard_strands(smooth, faces, bearded, normals, frame, style)
+    nose = beard.nose_under(points, faces, frame)
+    counts, strand_points, radius, white = beard.beard_strands(smooth, faces, bearded, normals, frame, style, nose)
     return {"labels": bearded, "smooth": smooth, "counts": counts, "points": strand_points, "radius": radius,
-            "white": white, "srgb": beard_srgb, "lab": model[0]}
+            "white": white, "srgb": beard_srgb, "lab": model[0], "nose": nose}
 
 
 def beard_record(points, faces, grown):
     """The beard's arrays for groom.npz (empty without a beard): its skin (the head's own beard faces as smoothed in
-    kept.glb; drawn there, read here for where the beard lies) and its strands."""
+    kept.glb; drawn there, read here for where the beard lies), its strands and the nose they keep off."""
     if grown is None:
         return {"beard_skin_points": np.zeros((0, 3)), "beard_skin_triangles": np.zeros((0, 3), np.int64),
                 "beard_counts": np.zeros(0, np.int64),
                 "beard_points": np.zeros((0, 3), np.float32), "beard_radius": np.zeros(0, np.float32),
-                "beard_white": np.zeros(0, bool)}
+                "beard_white": np.zeros(0, bool), "beard_nose": np.zeros((0, 3))}
     triangles = faces[grown["labels"]]
     used, renumbered = np.unique(triangles, return_inverse=True)
     return {"beard_skin_points": grown["smooth"][used], "beard_skin_triangles": renumbered.reshape(-1, 3),
             "beard_counts": grown["counts"],
             "beard_points": grown["points"].astype(np.float32), "beard_radius": grown["radius"].astype(np.float32),
-            "beard_white": grown["white"]}
+            "beard_white": grown["white"], "beard_nose": grown["nose"]}
 
 
 def beard_laid(points, laid, bearded):

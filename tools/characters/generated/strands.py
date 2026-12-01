@@ -20,12 +20,18 @@ shell's end: shoulders, the bob's line, a fringe's edge), or at the style's leng
 the guides by hair.py's `grown` (each as long as its nearest guide, blended guides, locks, a soft point cut, the wave,
 wisped baby hairs, flyaways and the crown's frizz, their sizes read off the close-up: `curl.py`), each a human hair's
 radius tapered at the tip. The guides' ends are not turned in: the shell's own ends say where they go.
+
+The strands never pass through the bare skin (`off_skin`): from their second point on, a step that meets it is laid
+along it on the side the strand came from, CLEAR_M off it (`over_cloth.laid_over` on the skin's own triangles), so
+hair over an ear lies on the ear and hair behind it behind it. Round 1 of the hair fix (#223, 2026-12-01, owner on the
+hoodie man: hair strands through his ear): 960 strands crossed the ears' tops, more the temples and the nape's skin.
 """
 import numpy as np
+import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters.whole import hair
-from tools.characters.generated import flow
+from tools.characters.generated import flow, over_cloth
 from tools.characters.generated import volume as hair_space
 
 GUIDES = 12000
@@ -68,6 +74,7 @@ SEED = 223
 BEHIND_BLEND_M = 0.03
 SHORT_M = 0.02  # a full hair's guide ending this near its root is dropped, unless grown against the comb it reaches
 CANDIDATES = 400000  # places on the scalp a root is drawn from
+SKIN_HELD_POINTS = 2  # a strand's root and its first point are the scalp's (a root lies on or just under the skin)
 
 
 def roots_on(scalp, skin, hairline, frame, fringed, rng, count=None):
@@ -374,6 +381,43 @@ def crown_whorl(rooted, frame):
     return rooted[np.argmax(score)]
 
 
+def skin_caster(points, faces):
+    """`over_cloth.laid_over`'s cast on the triangles (trimesh's rays): (hit, location, the face's way) of each ray's
+    first triangle within its reach."""
+    mesh = trimesh.Trimesh(points, faces, process=False)
+    normals = np.asarray(mesh.face_normals)
+
+    def cast(origins, ways, reaches):
+        hit = np.zeros(len(origins), bool)
+        location, normal = np.zeros((len(origins), 3)), np.zeros((len(origins), 3))
+        if not len(origins):
+            return hit, location, normal
+        where, ray, triangle = mesh.ray.intersects_location(origins, ways, multiple_hits=False)
+        near = np.linalg.norm(where - origins[ray], axis=1) <= reaches[ray]
+        ray, where, triangle = ray[near], where[near], triangle[near]
+        hit[ray], location[ray], normal[ray] = True, where, normals[triangle]
+        return hit, location, normal
+    return cast
+
+
+def off_skin(strands, skin):
+    """The strands (strands x points x 3, roots first) kept off the bare `skin` (points, triangles): from
+    SKIN_HELD_POINTS on, a step meeting it is laid along it on its own side (`over_cloth.laid_over`). (the strands,
+    how many moved)."""
+    points, faces = skin
+    used, faces = np.unique(faces, return_inverse=True)
+    points, faces = points[used], faces.reshape(-1, 3)
+    if not len(faces):
+        return strands, 0
+    edges = np.linalg.norm(points[faces] - points[np.roll(faces, 1, axis=1)], axis=2)
+    held = SKIN_HELD_POINTS - 1
+    free = strands[:, held:]
+    size = over_cloth.voxel_size(np.linalg.norm(np.diff(free, axis=1), axis=2), edges)
+    laid, moved = over_cloth.laid_over(free, skin_caster(points, faces), over_cloth.cloth_keys(points, faces, size),
+                                       size)
+    return np.concatenate([strands[:, :held], laid], axis=1), moved
+
+
 def regrown(space, field, scalp, skin, hairline, frame, style):
     """The strands: (counts, points (n x 3), radius per point); POINTS points a strand (hair.py's)."""
     rng = np.random.default_rng(SEED)
@@ -391,6 +435,7 @@ def regrown(space, field, scalp, skin, hairline, frame, style):
     rooted, inner = roots_on(scalp, skin, hairline, frame, fringed, rng)
     strands = hair.grown(guides, rooted, sides(rooted, line), inner, {**style, "length_from": "nearest"}, rng,
                          guide_side[kept], lock_kept, frame["centre"])
+    strands, _ = off_skin(strands, skin)
     fine = hair.BABY_RADIUS + (1.0 - hair.BABY_RADIUS) * inner
     along = np.linspace(0.0, 1.0, hair.POINTS)
     taper = 1.0 - (1.0 - hair.TIP_TAPER[1]) * np.clip((along - 1.0 + hair.TIP_TAPER[0]) / hair.TIP_TAPER[0], 0.0, 1.0)

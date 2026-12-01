@@ -103,6 +103,16 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   woman's old back stood 1.5 cm behind her neck's skin 13 cm under the eyes). Open: the brown slab left in that
   corner is the body's own old hair round the neck (93 of 93 jacket rays there met `cloth.painted_over` faces), worn
   in the paint of its nearest jacket face, which is hair-brown there too.
+- **Hair never passes through the skin, a beard never into the nose** (#223 hair fix, 2026-12-01, owner on the hoodie
+  man: head hair through his ear, moustache hairs into his nostrils). `strands.off_skin` lays every head strand from
+  its second point on over the bare skin it would cross (`over_cloth.laid_over` on the skin's triangles, CLEAR_M off,
+  on the side it came from), so hair over an ear lies on it and hair behind it stays behind: 960 strands crossed his
+  ears' tops, more the temples and the nape. `beard.nose_under` reads the nose under its tip down to its base
+  (`nose_base`: where the face's middle stops receding, 13 mm under his tip); no beard root lies within
+  `over_cloth.NOSTRIL_CLEAR_M` of it and a strand reaching it ends before it (`off_nose`, `over_cloth.ended_before`:
+  205 of his moustache roots were on the nose's underside, the nostrils' dark paint labelled beard). groom.npz keeps
+  the nose (`beard_nose`) and `blender_body.beard_rooted` keeps the strands off it again once moved onto the skin
+  (moved up to 2 cm, a root under the nose landed in a nostril).
 - **A hair-white bit is hair.** A fringe's white bits the clothes' colours claim (a cream scarf) are still strays
   above any collar (`labels.over_clothes`), and only paint darker than the skin is brows; the forehead never roots
   under hair.py's table less 2 cm under a fringe (`strands.FOREHEAD`): a painted fringe lies on skin (round 3, 2026-11-27: a white

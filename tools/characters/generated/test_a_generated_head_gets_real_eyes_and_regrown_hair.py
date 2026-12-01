@@ -352,6 +352,15 @@ face's normal alone (`slid`'s side 1: the hair pushed through to the plate's und
 step (`voxel_size` of the edges alone: the crossing steps never looked at); the length not kept (`slid`'s
 keep_length dropped: steps shortened on the plate).
 
+Hair never passes through the skin and a beard never into the nose (#223 hair fix, 2026-12-01: the hoodie man's hair
+through his ears, his moustache into his nostrils): a strand hanging through a skin plate lies over it from its second
+point, one rooted just under it and one beside it unmoved (`strands.off_skin`); the nose's base is read where the
+face's middle stops receding (`beard.nose_base`), and a beard strand rooted at the nose is dropped and one growing into
+it ends before it (`beard.off_nose`, `over_cloth.ended_before`). Breaks (each applied once, seen red, reverted,
+2026-12-01): `off_skin` returning its strands unlaid; SKIN_HELD_POINTS 1 (the strand rooted under the skin slid off its
+root); `nose_base`'s column not kept in front of the head's middle (the back of the head read as the nose's front: the
+base 2 mm under the tip); `ended_before` keeping every strand.
+
 The photo's light is fitted to the model's normal smoothed as the photo is (`skin.shading`; the older woman's face
 washed out with deep wrinkles, 2026-11-28: the 0.5 mm grid's own creases were divided into the face texture as light
 and dark lines beside each fold). Break (applied once, seen red, reverted, 2026-11-28): the normal read per pixel
@@ -2911,6 +2920,56 @@ def hair_over_plate():
             bool((laid[0, -1, 0] < -0.09) & (laid[0, -1, 2] < -0.05)), bool(np.array_equal(laid[-1], strands[-1]))]
 
 
+def hair_off_skin():
+    """Strands kept off the bare skin (`strands.off_skin`), the skin a plate at y = 0 over |x|, |z| < 0.05: [strands
+    moved, every point of the strand hanging through it from its second on at least CLEAR_M over it, the strand rooted
+    just under it unmoved (its root and first step are the scalp's), the strand beside it unmoved]."""
+    plate = (np.array([[-0.05, 0.0, -0.05], [0.05, 0.0, -0.05], [0.05, 0.0, 0.05], [-0.05, 0.0, 0.05]]),
+             np.array([[0, 1, 2], [0, 2, 3]]))
+    heights = np.linspace(0.03, -0.03, 7)
+    hanging = np.array([[0.0, height, 0.01 * number] for number, height in enumerate(heights)])
+    under = np.array([[0.02, -0.001 + 0.01 * number, 0.0] for number in range(7)])
+    beside = hanging + [0.2, 0.0, 0.0]
+    strands_in = np.stack([hanging, under, beside])
+    laid, moved = strands.off_skin(strands_in, plate)
+    over = (np.abs(laid[0, 1:, [0, 2]]) < 0.05).all(axis=0)
+    return [moved, bool(laid[0, 1:, 1][over].min() >= over_cloth.CLEAR_M - 1e-9),
+            bool(np.array_equal(laid[1], under)), bool(np.array_equal(laid[2], beside))]
+
+
+def nose_base_read():
+    """The nose's base read on a face's middle column (`beard.nose_base`): a nose receding 17 mm over its first 13 mm
+    under the tip (smoothly) then a flat lip, and the same nose 1.3 times as big, both sampled with a gap 2 mm under
+    the tip where only the back of the head lies in the column (behind the head's middle; on the hoodie man's head
+    read as the face's front it put the base 2 mm under his tip): [each base's depth under the tip (m)]."""
+    found = []
+    for size in (1.0, 1.3):
+        under = np.linspace(0.0, 0.03, 301)
+        under = under[(under < 0.0019) | (under > 0.0031)]
+        rise = np.clip(under / (0.013 * size), 0.0, 1.0)
+        front = np.c_[np.zeros(len(under)), -under, -0.017 * size * rise * rise * (3.0 - 2.0 * rise)]
+        back = np.c_[np.zeros(5), -np.linspace(0.0021, 0.0029, 5), np.full(5, -0.2)]
+        frame = {"nose": np.zeros(3), "middle_x": 0.0, "centre": np.array([0.0, 0.0, -0.1])}
+        found.append(round(-float(beard.nose_base(np.vstack([front, back]), frame)), 3))
+    return found
+
+
+def beard_off_nose():
+    """A beard kept off the nose (`beard.off_nose`, `over_cloth.ended_before`), the nose's places round the origin: [which
+    strands are kept (one rooted 1 mm under the nose, one growing up to it from 10 mm under, one growing down from 5
+    mm under), the one growing up ending NOSTRIL_CLEAR_M under the nose with its points spread evenly, the one growing
+    down unchanged]."""
+    grid = np.stack(np.meshgrid(*[np.linspace(-0.002, 0.002, 5)] * 2), -1).reshape(-1, 2)
+    nose = np.c_[grid[:, 0], np.zeros(len(grid)), grid[:, 1]]
+    rooted = np.array([[0.0, -0.001 - 0.001 * number, 0.0] for number in range(8)])
+    rising = np.array([[0.0, -0.010 + 0.0015 * number, 0.0] for number in range(8)])
+    falling = np.array([[0.0, -0.005 - 0.001 * number, 0.0] for number in range(8)])
+    kept_strands, kept = beard.off_nose(np.stack([rooted, rising, falling]), nose)
+    steps = np.linalg.norm(np.diff(kept_strands[1], axis=0), axis=1)
+    return [kept.tolist(), bool(kept_strands[1, -1, 1] <= -over_cloth.NOSTRIL_CLEAR_M + 1e-9) and bool(np.allclose(
+        steps, steps[0])), bool(np.array_equal(kept_strands[2], falling))]
+
+
 def body_fitted_inside():
     """[the shape number pulled out by the skin and held by the garment (over 0.3, well under the skin's 3), the ball
     never through the garment itself (its least clearance may be spent: the bound is weighed, not a wall)]."""
@@ -4774,6 +4833,12 @@ def face_refused():
      [True, True, [0.0, 0.5, 1.0, 1.0, 0.5, 0.0], [True, False, False, True], [0.4, 0.0], [True, True]]),
     ("strands hanging through a garment lie on and over it on their roots' side, their steps kept, the rest untouched",
      hair_over_plate, [5, True, True, True, True]),
+    ("strands never pass through the bare skin: laid over it on their side from their second point, those rooted at "
+     "it or beside it unmoved", hair_off_skin, [1, True, True, True]),
+    ("the nose's base is where the face's middle stops receding under the tip, at any nose's size", nose_base_read,
+     [0.012, 0.015]),
+    ("a beard strand rooted at the nose is dropped, one growing into it ends before it", beard_off_nose,
+     [[False, True, True], True, True]),
     ("the body is fitted to the skin and stays inside every garment", body_fitted_inside, [True, True]),
     ("SOMA's head refined stays closed, its surface kept, its weights and places carried", soma_head_refined,
      [True, True, True, True]),

@@ -17,7 +17,14 @@ length, the chin and under the mouth's corners its grey share (`beard_white`, `g
 WHITE_THICKER, the moustache's MOUSTACHE_THINNER); the cheeks and the moustache keep the style's
 share of their roots (`beard_thinned`), the hairs lie flat (OUT_ANGLE); the moustache turns out to its sides
 (`grown_way`). Its colour is read on the beard's darkest triangles (DARKEST), or on the close-up's beard hairs
-(`photo_beard_colour`) when there is one."""
+(`photo_beard_colour`) when there is one.
+
+No strand roots on the nose or grows into it (`nose_under`, `off_nose`): the nose under its tip down to its base (the
+subnasale: the first place under the tip, NOSE["recede_m"] behind it, where the face's middle stops receding) is no
+beard's, a root within over_cloth.NOSTRIL_CLEAR_M of it is dropped and a strand reaching it ends before it. The nostrils' dark
+paint is labelled beard, and on the hoodie man moustache hairs rooted on the nose's underside grew up into his
+nostrils (#223 hair fix, 2026-12-01: 134 roots within 12 mm under his nose's tip). The nose's places go to the groom
+(`beard_nose`) so the drawing keeps the beard off it again once the strands are moved onto the body's skin."""
 import numpy as np
 from PIL import Image
 from scipy.sparse import coo_matrix
@@ -25,7 +32,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from skimage.color import rgb2lab
 
-from tools.characters.generated import eyes, labels, skin
+from tools.characters.generated import eyes, labels, over_cloth, skin
 from tools.characters.whole import hair
 
 CHIN = {"under_nose_m": 0.065, "radius_m": 0.012}
@@ -72,6 +79,11 @@ CHIN_REACH_M = 0.045  # the chin's longer and greyer hairs (a style's `beard_chi
 MIDDLE_BAND_M = 0.01  # the chin's point is looked for this close to the face's middle
 MOUSTACHE_OUT = 0.5  # over the mouth (MOUTH_UNDER_NOSE_M under the nose) a hair turns out to its side by this share,
 MOUSTACHE_HALF_M = 0.03  # within this of the face's middle (the cheeks beside it grow down)
+# the nose: its middle column (COLUMN_M wide) read in BIN_M slices down from the tip over SEARCH_M; its base is the
+# first slice RECEDE_M behind the tip after which the column recedes less than FLAT_M over the next AHEAD slices; the
+# nose is what lies between the base and the tip within HALF_M of the face's middle
+NOSE = {"column_m": 0.0015, "bin_m": 0.001, "search_m": 0.03, "recede_m": 0.005, "flat_m": 0.001, "ahead": 3,
+        "half_m": 0.022}
 
 
 def beard_room(points, faces, frame):
@@ -80,6 +92,44 @@ def beard_room(points, faces, frame):
     eyes = frame["eyes_middle"]
     return ((middles[:, 1] < frame["nose"][1] + OVER_NOSE_M) & (middles[:, 1] > eyes[1] - THROAT_M)
             & (middles[:, 2] > frame["centre"][2] - EARS_BEHIND_M))
+
+
+def nose_base(points, frame):
+    """The height (y) of the nose's base (the subnasale) under its tip, read on the face's front (in front of the
+    head's middle), or the tip's less SEARCH_M when it is not found: see NOSE."""
+    tip = frame["nose"]
+    column = points[(np.abs(points[:, 0] - frame["middle_x"]) < NOSE["column_m"]) & (points[:, 2] > frame["centre"][2])]
+    under = tip[1] - column[:, 1]
+    inside = (under >= 0.0) & (under < NOSE["search_m"])
+    column, under = column[inside], under[inside]
+    slices = np.floor(under / NOSE["bin_m"]).astype(int)
+    front = np.full(int(NOSE["search_m"] / NOSE["bin_m"]) + 1, -np.inf)
+    np.maximum.at(front, slices, column[:, 2])
+    for index in range(len(front) - NOSE["ahead"]):
+        ahead = front[index + 1:index + 1 + NOSE["ahead"]]
+        if (np.isfinite(front[index]) and tip[2] - front[index] >= NOSE["recede_m"]
+                and np.isfinite(ahead).all() and front[index] - ahead.min() < NOSE["flat_m"]):
+            return tip[1] - index * NOSE["bin_m"]
+    return tip[1] - NOSE["search_m"]
+
+
+def nose_under(points, faces, frame):
+    """The nose's places under its tip (its triangles' middles from its base, `nose_base`, up to the tip, within
+    NOSE's half_m of the face's middle): the nostrils, their wings and the column between them."""
+    middles = points[faces].mean(axis=1)
+    base = nose_base(points, frame)
+    return middles[(middles[:, 1] >= base) & (middles[:, 1] <= frame["nose"][1])
+                   & (np.abs(middles[:, 0] - frame["middle_x"]) < NOSE["half_m"])
+                   & (middles[:, 2] > frame["centre"][2])]
+
+
+def off_nose(strands, nose):
+    """The strands (strands x points x 3, roots first) kept off the `nose` (places, `nose_under`) by
+    over_cloth.NOSTRIL_CLEAR_M (`over_cloth.ended_before`): (the strands, which are kept)."""
+    if not len(nose) or not len(strands):
+        return strands, np.ones(len(strands), bool)
+    near = cKDTree(nose).query(strands.reshape(-1, 3), workers=-1)[0] < over_cloth.NOSTRIL_CLEAR_M
+    return over_cloth.ended_before(strands, near.reshape(strands.shape[:2]))
 
 
 def chin_seeds(points, faces, frame):
@@ -280,8 +330,9 @@ def photo_beard_colour(path):
     return np.median(photo[hairs], axis=0), np.median(lab[hairs], axis=0)
 
 
-def beard_strands(smooth, faces, beard, normals, frame, style):
-    """The beard's strands: (counts, points (n x 3), radius per point, which strands are grey)."""
+def beard_strands(smooth, faces, beard, normals, frame, style, nose=np.zeros((0, 3))):
+    """The beard's strands, kept off the `nose` (`off_nose`): (counts, points (n x 3), radius per point, which
+    strands are grey)."""
     rng = np.random.default_rng(SEED)
     triangles = faces[beard]
     corners = smooth[triangles]
@@ -309,4 +360,5 @@ def beard_strands(smooth, faces, beard, normals, frame, style):
     white = beard_white(places, chin, style, rng)
     thick = np.where(white, WHITE_THICKER, np.where(over_mouth(places, frame), MOUSTACHE_THINNER, 1.0))
     radius = (RADIUS * thick)[:, None] * taper[None, :]
-    return np.full(len(places), POINTS, np.int64), path.reshape(-1, 3), radius.ravel(), white
+    path, kept = off_nose(path, nose)
+    return np.full(int(kept.sum()), POINTS, np.int64), path[kept].reshape(-1, 3), radius[kept].ravel(), white[kept]

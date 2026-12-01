@@ -414,7 +414,8 @@ def hair_dressed(frame, record):
 def beard_rooted(hair, body):
     """Each beard strand moved whole so its root lies on the `body`'s skin at the bind (its closest place): the skin
     lies on the head model's lumpy painted beard, the strands grew on the hair step's smoothed one, and half buried
-    they drew as black blots (2026-12-01). The beard's [(object, its points as laid)] in place of the old."""
+    they drew as black blots (2026-12-01). Moved, a strand is kept off the nose again (`off_nose`). The beard's
+    [(object, its points as laid)] in place of the old."""
     from mathutils.bvhtree import BVHTree
     world = np.array(body.matrix_world)
     points = cloth.coordinates(body.data) @ world[:3, :3].T + world[:3, 3]
@@ -430,6 +431,7 @@ def beard_rooted(hair, body):
             roots = strands[:, 0] @ frame[:3, :3].T + frame[:3, 3]
             shift = np.array([np.array(tree.find_nearest(tuple(root))[0]) - root for root in roots])
             strands = strands + (shift @ np.linalg.inv(frame[:3, :3]).T)[:, None]
+            strands = off_nose(item, strands)
             rest = strands.reshape(-1, 3)
             item.data.attributes["position"].data.foreach_set("vector", rest.astype(np.float32).ravel())
             item.data.update_tag()
@@ -438,6 +440,32 @@ def beard_rooted(hair, body):
                   flush=True)
         laid.append((item, rest))
     return laid
+
+
+def off_nose(item, strands):
+    """A beard object's `strands` (local, strands x points x 3) kept off the nose's places the hair step read
+    (groom.npz's `beard_nose`, `beard.nose_under`) by over_cloth.NOSTRIL_CLEAR_M (`over_cloth.ended_before`): moved onto
+    the skin, a moustache root under the nose landed in a nostril (2026-12-01). A dropped strand is drawn at no
+    radius. The strands."""
+    from mathutils.kdtree import KDTree
+    nose = dict(np.load(HAIR_FOLDER / "groom.npz")).get("beard_nose", np.zeros((0, 3)))
+    if not len(nose):
+        return strands
+    nose = blender_face.z_up(nose)  # as `blender_sheet.strands_of` lays the strands in the groom's space
+    tree = KDTree(len(nose))
+    for number, place in enumerate(nose):
+        tree.insert(tuple(place), number)
+    tree.balance()
+    near = np.array([tree.find(tuple(point))[2] < over_cloth.NOSTRIL_CLEAR_M for point in strands.reshape(-1, 3)])
+    ended, kept = over_cloth.ended_before(strands, near.reshape(strands.shape[:2]))
+    radius = np.zeros(len(item.data.points), np.float32)
+    item.data.attributes["radius"].data.foreach_get("value", radius)
+    radius = radius.reshape(len(strands), -1)
+    radius[~kept] = 0.0
+    item.data.attributes["radius"].data.foreach_set("value", radius.ravel())
+    print(f"{item.name}: kept off the nose, {int((~kept).sum())} dropped, "
+          f"{int((kept & np.any(ended != strands, axis=(1, 2))).sum())} shortened", flush=True)
+    return ended
 
 
 def positions_of(item):

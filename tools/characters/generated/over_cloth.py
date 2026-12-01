@@ -12,12 +12,16 @@ voxel of the cloth at all are followed (`near`): the rest are unchanged.
 
 Inside Blender `blender_person.hair_over_cloth` and `blender_body.hair_over` cast the rays (`caster`) on the garments'
 BVH as they stand at the frame.
+
+A strand that must never reach a place (a beard hair and the nostrils, `beard.off_nose`, `blender_body.beard_rooted`)
+ends before it (`ended_before`), or is dropped when its root or first step is there.
 """
 import numpy as np
 
 CLEAR_M = 0.002  # a strand point lies this far (metres) off the cloth on its side
 TRIES = 3  # a step slid again at most this often where the cloth curves under it
 SLACK_M = 0.005  # added to the voxel past the longest step and cloth edge
+NOSTRIL_CLEAR_M = 0.002  # a beard strand never comes this near the nose under its tip (`ended_before`)
 
 
 def voxel_size(steps, edges):
@@ -102,6 +106,21 @@ def laid_over(strands, cast, keys, size):
         done[:, number] = end
     laid[chosen] = done
     return laid, int(np.any(done != rest, axis=(1, 2)).sum())
+
+
+def ended_before(strands, near):
+    """The strands (strands x points x 3, roots first) ended before their first point `near` (strands x points) a
+    place they must not reach, their points spread evenly again along what is left; those near it at their root or
+    first point dropped: (the strands, which are kept)."""
+    first = np.where(near.any(axis=1), near.argmax(axis=1), strands.shape[1])
+    kept = first > 1
+    ended = strands.copy()
+    for index in np.flatnonzero(kept & (first < strands.shape[1])):
+        path = strands[index, :first[index]]
+        along = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        wanted = np.linspace(0.0, along[-1], strands.shape[1])
+        ended[index] = np.stack([np.interp(wanted, along, path[:, axis]) for axis in range(3)], axis=1)
+    return ended, kept
 
 
 def caster(tree):
