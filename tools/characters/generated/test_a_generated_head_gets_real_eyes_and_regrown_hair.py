@@ -490,7 +490,10 @@ from 58 to 52 mm apart): the narrowing holds the pupils and what lies between th
 `proportion.held`) and the whole scale is searched with damped steps along the fitted response, a head inside the
 limits untouched (`proportion.searched`, `proportion.next_scale`). Breaks (each applied once, seen red, reverted,
 2026-12-01): narrowed about the middle again (the points between the pupils moved); each step the measure's whole ask
-on a slope of one (the steep response swung on, never settled); a head inside the limits searched anyway.
+on a slope of one (the steep response swung on, never settled); a head inside the limits searched anyway. Round 3
+(#223 face2, 2026-12-01: the older woman's 0.920 rose only to 0.961 at the 0.8 floor, refused): the narrowing outward
+of the pupils is stretched so the scale is the face's whole width at the oval's edge (`proportion.reach`). Break
+(applied once, seen red, reverted, 2026-12-01): the stretch dropped (her response stops on the floor, refused).
 """
 import ast
 import functools
@@ -4363,13 +4366,15 @@ def toy_wide_head():
 
 
 TOY_PUPILS_X = (-0.031, 0.031)
+OVAL_EDGE_RISE = 0.394  # the older woman's x over y for each share of her oval's edge moved in: 0.041 over 0.104
 
 
 def face_narrowed():
-    """The toy head narrowed outward of its pupils by 0.84: whether its width across the cheeks lies within 3% of the
+    """The toy head narrowed outward of its pupils to 0.91 of its width at the oval's edge: whether its width across the cheeks lies within 3% of the
     photo's, and how far (mm) its crown, the back of its head, its neck and its points between the pupils moved."""
     points, skull, oval, tip_z = toy_wide_head()
-    moved = proportion.narrowed(points, TOY_PUPILS_X, 0.84, proportion.face_weight(points, oval, tip_z))
+    moved = proportion.narrowed(points, TOY_PUPILS_X, 0.91, proportion.face_weight(points, oval, tip_z),
+                                proportion.reach(TOY_PUPILS_X, oval[:, 0]))
     on_skull = np.arange(len(points)) < skull
     cheeks = (np.abs(points[:, 1] + 0.02) < 0.01) & (points[:, 2] > 0.0) & on_skull
     width = np.ptp(moved[cheeks, 0]) / (2.0 * 0.075)
@@ -4387,6 +4392,21 @@ def face_searched():
         return proportion.searched(first, lambda scale: first - slope * (scale - 1.0))
     return [len(search(1.02, 2.45)) == 1] + [proportion.settled(proportion.best(search(first, slope))[1])
                                               for first, slope in ((1.033, 2.45), (0.92, 0.46))]
+
+
+def face_reached():
+    """Whether the older woman's measured response settles within ROUNDS, laid through `narrowed` on the toy's oval:
+    0.920 rising OVAL_EDGE_RISE for each share of the oval's edge moved in (on the cluster, the outer part alone scaled
+    by 0.8 moved 0.104 of it and reached only 0.961, refused), and whether it settles above the scale's floor."""
+    _, _, oval, _ = toy_wide_head()
+    edge = np.array([[oval[:, 0].max(), 0.0, 0.0]])
+    stretch = proportion.reach(TOY_PUPILS_X, oval[:, 0])
+
+    def shallow(scale):
+        moved = proportion.narrowed(edge, TOY_PUPILS_X, scale, np.ones(1), stretch)
+        return 0.92 + OVAL_EDGE_RISE * (1.0 - moved[0, 0] / edge[0, 0])
+    scale, measure = proportion.best(proportion.searched(0.92, shallow))
+    return [proportion.settled(measure), bool(scale > proportion.SCALE_RANGE[0])]
 
 
 def delit_face(light_from, albedo):
@@ -4834,6 +4854,7 @@ def face_refused():
      face_narrowed, [True, 0.0, 0.0, 0.0, 0.0]),
     ("a head inside the limits is untouched, a steep and a shallow response both settle", face_searched,
      [True, True, True]),
+    ("the older woman's shallow response reaches the limits above the scale's floor", face_reached, [True, True]),
     ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
     ("the close-up's side key and its nose's shadow come off the face, a mole, freckles and a red cheek kept",
      face_delit, [True, True, True, True, True, True]),

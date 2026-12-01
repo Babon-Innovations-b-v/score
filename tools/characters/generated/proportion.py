@@ -14,10 +14,13 @@ until the photo lies on it with one scale both ways.
    photo's where it is too wide) and eased out over OVAL_EASE_M; and in depth, 1 to DEPTH_M[0] behind the nose tip,
    eased out by DEPTH_M[1] (the jaw's corner in, the ears and the back of the head out).
 3. `narrowed`: each point's x moved across by (scale - 1) x its weight x its distance outside the pupils (eased in
-   over HOLD_EASE_M from each pupil outward, none between them): the pupils and the nose between them hold their
-   places and the cheeks, temples and jaw narrow, so the face's width over the eyes' distance falls toward the
-   photo's (round 1, 2026-12-01: scaled about the pupils' middle, the older woman's eyes moved from 58 to 52 mm
-   apart); y, z and the UVs as they are (the hair's cut, the neck and the chin stay at their heights).
+   over HOLD_EASE_M from each pupil outward, none between them) x the oval's `reach`: the pupils and the nose between
+   them hold their places and the cheeks, temples and jaw narrow, so the face's width over the eyes' distance falls
+   toward the photo's (round 1, 2026-12-01: scaled about the pupils' middle, the older woman's eyes moved from 58 to
+   52 mm apart); y, z and the UVs as they are (the hair's cut, the neck and the chin stay at their heights). The
+   reach makes the scale the whole face's width at the oval's edge, the outer part narrowing for the held middle
+   too (round 3, 2026-12-01: the outer part alone scaled, a third of the oval's width held, the older woman's 0.920
+   rose only 0.2 a unit of scale and stopped at 0.961 on the 0.8 floor; the hoodie man's 0.892 at 0.987).
 4. `next_scale`: the whole scale (always laid on the head as it came) is searched, never compounded round on round:
    the first step goes NEAR_SHARE of the way the measure asks (the response to a scale is not one: laid whole, the
    stairwell woman's 1.033 measured 0.952, then 1.041, then 0.961 and was refused), each later one along the line
@@ -106,14 +109,24 @@ def held(outside):
     return np.where(over < HOLD_EASE_M, over * over / (2.0 * HOLD_EASE_M), over - HOLD_EASE_M / 2.0)
 
 
-def narrowed(points, pupils_x, scale, weight):
+def reach(pupils_x, oval_x):
+    """How much the narrowing outward of the pupils (`pupils_x`) is stretched so that `scale` is the whole face's
+    width at the edge of its oval (`oval_x`, the oval's model x): its half width about the pupils' middle over what
+    `held` moves there."""
+    middle = float(np.mean(pupils_x))
+    half = abs(float(pupils_x[1]) - float(pupils_x[0])) / 2.0
+    oval_half = (float(np.max(oval_x)) - float(np.min(oval_x))) / 2.0
+    return oval_half / float(held(np.array(oval_half - half)))
+
+
+def narrowed(points, pupils_x, scale, weight, stretch):
     """`points` narrowed across by `scale` outward of the pupils (`pupils_x`, the two pupils' x), each point by its
-    weight: the pupils and everything between them kept; y and z kept."""
+    weight times `stretch` (`reach`): the pupils and everything between them kept; y and z kept."""
     middle = float(np.mean(pupils_x))
     half = abs(float(pupils_x[1]) - float(pupils_x[0])) / 2.0
     offset = points[:, 0] - middle
     moved = points.copy()
-    moved[:, 0] = points[:, 0] + (scale - 1.0) * weight * np.sign(offset) * held(np.abs(offset) - half)
+    moved[:, 0] = points[:, 0] + (scale - 1.0) * stretch * weight * np.sign(offset) * held(np.abs(offset) - half)
     return moved
 
 
@@ -167,22 +180,26 @@ def made(points, triangles, uv, texture, photo, marks):
         raise ValueError("marks.json holds no face_oval: read the close-up again with marks.py")
     first = anisotropy(points, triangles, uv, texture, photo)
     pupils_x = first["pupils"][:, 0]
-    weight = face_weight(points, model_xy(first["similarity"], marks["face_oval"]), first["tip"][2])
+    oval = model_xy(first["similarity"], marks["face_oval"])
+    weight = face_weight(points, oval, first["tip"][2])
+    stretch = reach(pupils_x, oval[:, 0])
     measures = {1.0: first}
 
     def measured_at(scale):
-        measures[scale] = anisotropy(narrowed(points, pupils_x, scale, weight), triangles, uv, texture, photo)
+        laid = narrowed(points, pupils_x, scale, weight, stretch)
+        measures[scale] = anisotropy(laid, triangles, uv, texture, photo)
         return measures[scale]["x_over_y"]
 
     tried = searched(first["x_over_y"], measured_at)
     scale, _ = best(tried)
-    kept, last = narrowed(points, pupils_x, scale, weight), measures[scale]
+    kept, last = narrowed(points, pupils_x, scale, weight, stretch), measures[scale]
     stats = {"x_over_y_before": round(first["x_over_y"], 4), "x_over_y_after": round(last["x_over_y"], 4),
              "x_vs_pupils": [round(first["x_vs_pupils"], 4), round(last["x_vs_pupils"], 4)],
              "y_vs_pupils": [round(first["y_vs_pupils"], 4), round(last["y_vs_pupils"], 4)],
              "pupils_apart_mm": [round(float(np.ptp(first["pupils"][:, 0])) * 1000.0, 2),
                                  round(float(np.ptp(last["pupils"][:, 0])) * 1000.0, 2)],
              "correlation": [first["correlation"], last["correlation"]], "scale": round(scale, 4),
+             "reach": round(stretch, 4),
              "most_moved_mm": round(float(np.abs(kept[:, 0] - points[:, 0]).max() * 1000.0), 2),
              "points_moved": int((weight > 0.0).sum()),
              "rounds": [{"scale": round(laid, 4), "x_over_y": round(measured, 4)} for laid, measured in tried[1:]]}

@@ -196,7 +196,9 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   `next_scale`): a damped first step, then along the line fitted through every scale tried, the scale measured
   nearest 1 kept, a head already within LIMITS untouched (round 1 laid each measure whole and compounded: the
   stairwell woman's head swung 1.033, 0.952, 1.041, 0.961 and was refused). stats.json's `proportion` carries the
-  pupils' distance before and after and each round's scale and measure. The change is whole on the photo's face oval (marks.json's `face_oval`, read by
+  pupils' distance before and after and each round's scale and measure. The scale is the face's whole width at its
+  oval's edge (`reach` stretches the narrowing outward of the pupils for the held middle; round 3, 2026-12-01: the
+  outer part alone scaled, the older woman's 0.920 rose 0.2 a unit of scale and stopped at 0.961 on the 0.8 floor). The change is whole on the photo's face oval (marks.json's `face_oval`, read by
   `marks.py`) grown by OVAL_GROW_M and down to DEPTH_M[0] behind the nose tip, eased out to nothing over the crown,
   the ears, the back of the head and the neck. A head left outside LIMITS (0.97 to 1.03) is refused; old marks.json
   files without `face_oval` are refused too (read the close-up again). The eyes, lids, skin and hair all read the moved
