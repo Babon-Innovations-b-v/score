@@ -1,7 +1,8 @@
 """Invariant: suite 1 passes a place only when every check ran on it and none failed, and take-in refuses a place
 without that pass for the scene as it is. Each row lays a small place and reads one check's failures by (check,
 object): a strip 0.45 m high across the walked floor is a ridge, one 0.30 m high (under the game player's 0.32 m step)
-is not; a platform 1.5 m up with open edges is a drop edge, so is the same under a roof (the roof is no floor beside
+is not, nor is a barrier 1.1 m high on foot plates a step up (its height over the floor the player stands on, never
+over the plates); a platform 1.5 m up with open edges is a drop edge, so is the same under a roof (the roof is no floor beside
 it), and so is the same with posts 1.5 m apart on its edges and nothing between them (gaps wider than the player's
 body); the same with solid rails round it, a handrail and knee rail of thin tubes (0.55 and 1.1 m: the player's body
 passes neither), walls standing just off it (one with a slot 0.4 m wide, narrower than the body) or slats 3.5 cm apart is not; an opening door on the railed platform no
@@ -28,6 +29,8 @@ before the library is asked, and refuses one with no check of the scene to give 
 
 Breaks that turn this red (each applied once, seen red, reverted):
 - ready.PLAYER_STEP taken as 0.5 -> the 0.45 m ridge passes
+- suite.ridges: the rise read from the walked span's own height, not stood_on's -> the barrier 1.1 m high reads a
+  0.85 m ridge from its foot plates (2099's square, 12-01: its crowd barriers on the sidewalk)
 - suite.drop_edges: `fall > DROP` made `fall > 2.0` -> the platform's 1.5 m open edge passes
 - suite.drop_edges: the neighbour's highest surface taken as its lowest -> the railed platform is told; LANDING_OVER
   taken as 100 (the neighbour's highest surface, as before 2026-12-01) -> the platform under a roof passes (pad@34's
@@ -165,6 +168,8 @@ OPEN = {"floor": [[-9.0, -9.0], [9.0, 9.0]], "standing": [{"at": [-4.5, 0.0], "l
 SCENES = {
     "ridge": [("ridge", (0.5, 0.45, 4.0), (3.0, 0.0, -2.0), "structure", None)],
     "kerb": [("kerb", (0.5, 0.30, 4.0), (3.0, 0.0, -2.0), "structure", None)],
+    "barrier": [("barrier_foot", (0.6, 0.25, 4.0), (1.7, 0.0, -2.0), "structure", None),
+                ("barrier_rail", (0.1, 1.1, 4.0), (1.95, 0.0, -2.0), "structure", None)],
     "open platform": PLATFORM,
     "railed platform": PLATFORM + rails(1.5),
     "walled platform": PLATFORM + walls(2.5),
@@ -207,7 +212,7 @@ SCENES = {
                ("wall", (0.2, 2.0, 4.0), (5.0, 0.0, -2.0), "structure", None)],
 }
 EYES = {"platform": (-2.5, 1.6, 0.0), "door unreached": (-2.5, 1.6, 0.0), "ridge": (2.5, 1.6, 0.0),
-        "kerb": (2.5, 1.6, 0.0), "door": (0.5, 1.6, 2.4), "frame": (0.0, 1.6, 0.5)}  # each floor row's view's eye,
+        "kerb": (2.5, 1.6, 0.0), "barrier": (3.0, 1.6, 0.0), "door": (0.5, 1.6, 2.4), "frame": (0.0, 1.6, 0.5)}  # each floor row's view's eye,
 # on the ground beside its pieces (inside the walkers' grid round them); `no way in` has none
 AREA_FAULTS = ["square's plaza_tiers_left and stairwell's core stand 47.5 m3 inside each other, seated",
                "square's plaza_tiers_left and street's bld_l3 stand 41.5 m3 inside each other, seated",
@@ -345,6 +350,7 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "door through", "doubl
 @pytest.mark.parametrize("scene, plan, expected", [
     ("ridge", OPEN, [("ridge", "ridge")]),
     ("kerb", OPEN, []),
+    ("barrier", OPEN, []),
     ("open platform", OPEN, [("drop edge", "platform")]),
     ("railed platform", OPEN, []),
     ("walled platform", OPEN, []),

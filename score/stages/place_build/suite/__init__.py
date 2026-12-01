@@ -241,6 +241,19 @@ def grown(mask, steps, within, times):
     return mask
 
 
+def stood_on(reached, near, steps, heights, times):
+    """Each span of `near` (`reached` grown `times` steps) with the floor the player stands on beside it: the lowest
+    height of the reached spans it was grown from (its own for a reached span; inf off `near`). A span the body only
+    reaches over (a crowd barrier's foot plate a step up off the sidewalk) is never the floor a strip rises from."""
+    starts, ends, _ = steps
+    base = np.where(reached, heights, np.inf)
+    for _ in range(times):
+        for here, there in ((starts, ends), (ends, starts)):
+            onto = near[there] & ~reached[there] & np.isfinite(base[here])
+            np.minimum.at(base, there[onto], base[here[onto]])
+    return base
+
+
 def seeds(laid, plan, joins):
     """Where walkers are sent: ready's walkway targets (door sides, joined doorways, marked ways), the plan's person
     spots and a body's depth in from each planned doorway, as (x, y, z)."""
@@ -396,10 +409,11 @@ def clear_within(span_cells, span_heights, clear, cells, heights):
     return (high > low) & (cells >= 0)
 
 
-def ridges(floor, walked_spans):
-    """Spots where a strip over a step (ready.PLAYER_STEP) and under RIDGE_HIGH stands across the walked floor, the
-    floor within a step again past it within RIDGE_WIDE: (spots on the strip's top (x, y, z), its heights over the
-    floor)."""
+def ridges(floor, walked_spans, base):
+    """Spots where a strip over a step (ready.PLAYER_STEP) and under RIDGE_HIGH over the floor the player stands on
+    (`base`, stood_on) stands across the walked floor, the floor within a step again past it within RIDGE_WIDE: (spots
+    on the strip's top (x, y, z), its heights over that floor). 2099's square, 12-01: its crowd barriers, 1.1 m over
+    the sidewalk, read 0.9 m ridges from their own foot plates a step up."""
     grid, span_cells, span_heights, clear, _, _ = floor
     first, count = cell_lookup(grid, span_cells)
     middles = grid.middles()
@@ -414,14 +428,14 @@ def ridges(floor, walked_spans):
             if times > 1:
                 ended = floor_again
                 spots.append(ridge_tops[ended])
-                heights.append(ridge_tops[ended][:, 1] - span_heights[alive[ended]])
+                heights.append(ridge_tops[ended][:, 1] - base[alive[ended]])
                 alive, ridge_tops = alive[~ended], ridge_tops[~ended]
                 cells, floor_again = cells[~ended], floor_again[~ended]
             top = np.where((cells >= 0) & (count[np.maximum(cells, 0)] > 0),
                            span_heights[np.maximum(first[np.maximum(cells, 0)] + count[np.maximum(cells, 0)] - 1, 0)],
                            -np.inf)
-            rise = top - span_heights[alive]
-            raised = (cells >= 0) & ~floor_again & (rise > ready.PLAYER_STEP) & (rise <= RIDGE_HIGH)
+            raised = (cells >= 0) & ~floor_again & (top - span_heights[alive] > ready.PLAYER_STEP) \
+                & (top - base[alive] <= RIDGE_HIGH)
             if times == 1:
                 ridge_tops = np.column_stack([middles[np.maximum(cells, 0), 0], top, middles[np.maximum(cells, 0), 1]])
             alive, ridge_tops = alive[raised], ridge_tops[raised]
@@ -479,13 +493,14 @@ def floor_failures(laid, plan, joins, lent, record):
     floor = player_floor(laid)
     found = door_through_failures(laid, floor, record, lent)
     reached, near = walked(laid, floor, plan, joins)
+    base = stood_on(reached, near, floor[4], floor[2], int(np.ceil(ready.PLAYER_RADIUS / reach.CELL - 0.5)))
     own = lambda owner: owner is not None and owner not in lent  # noqa: E731
     spots, falls = drop_edges(floor, near)
     found += told_by_owner("drop edge", spots, falls, owners(laid, spots),
                           lambda worst: f"a fall of {'over' if np.isinf(worst) else ''} "
                                         f"{DROP if np.isinf(worst) else worst:.1f} m with no rail or wall",
                           lambda owner: owner not in lent)
-    spots, rises = ridges(floor, near)
+    spots, rises = ridges(floor, near, base)
     named = owners(laid, spots)
     found += told_by_owner("ridge", spots, rises, named,
                            lambda worst: f"a ridge {worst:.2f} m high across the floor (the player steps "
