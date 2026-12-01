@@ -32,9 +32,9 @@ models on the mannequin are read the same way.
         [--front <front png>] [--take <n>]
     python -m tools.characters.generated.mannequin cut <picture png>=<cut-out png> ...
     python -m tools.characters.generated.mannequin gate <frame folder> <item> <cut-out png> <photo masked png>
-        <body.npz> <placed glb> <matrix npz>
+        <body.npz> <placed glb> <matrix npz> [--out <json>]
     python -m tools.characters.generated.mannequin model <frame folder> <item> <cut-out png> <model glb>
-        <body.npz> <placed glb> <matrix npz>
+        <body.npz> <placed glb> <matrix npz> [--out <json>]
     python -m tools.characters.generated.mannequin place <frame folder> <item> <cut-out png> <model glb>
         <body.npz> <out matrix npz>: the matrix `worn fit` carries the model into the body's bind with
 """
@@ -787,6 +787,15 @@ def frame_parts(folder):
     return frame, outline, (frame["box"][1] - frame["box"][0]) / frame["size"][0]
 
 
+def said(arguments, found):
+    """A gate's answer as one json line, also written to `--out` when given (a cluster pod's way back)."""
+    line = json.dumps(found)
+    if arguments.out:
+        pathlib.Path(arguments.out).parent.mkdir(parents=True, exist_ok=True)
+        pathlib.Path(arguments.out).write_text(line + "\n")
+    print(line, flush=True)
+
+
 def gate_command(arguments):
     """`gate`: the free gates on a front picture's cut-out, against the old model; one json line."""
     frame, outline, metres_px = frame_parts(arguments.frame)
@@ -800,8 +809,8 @@ def gate_command(arguments):
     colour, lightness = colour_off(arguments.cutout, arguments.photo)
     gates = picture_gates(new, old, colour, arguments.item)
     new["lightness_off"] = round(lightness, 1)
-    print(json.dumps({"item": arguments.item, "passed": all(gates.values()), "gates": gates, "new": new, "old": old,
-                      "colour_de": round(colour, 2), "fit_off": fit_off(new, old, arguments.item)}), flush=True)
+    said(arguments, {"item": arguments.item, "passed": all(gates.values()), "gates": gates, "new": new, "old": old,
+                     "colour_de": round(colour, 2), "fit_off": fit_off(new, old, arguments.item)})
 
 
 def model_command(arguments):
@@ -821,8 +830,7 @@ def model_command(arguments):
     old = old_measures(np.load(arguments.body), arguments.placed, np.load(arguments.matrix)["matrix"],
                        arguments.item)
     gates = model_gate_of(found, arguments.item)
-    print(json.dumps({"item": arguments.item, "passed": all(gates.values()), "gates": gates, "new": found,
-                      "old": old}), flush=True)
+    said(arguments, {"item": arguments.item, "passed": all(gates.values()), "gates": gates, "new": found, "old": old})
 
 
 def place_command(arguments):
@@ -861,6 +869,7 @@ def main():
         for field in ("frame", "item", "cutout") + (("photo",) if name == "gate" else ("model",)) + (
                 "body", "placed", "matrix"):
             one.add_argument(field)
+        one.add_argument("--out", help="also write the json line here")
     place = commands.add_parser("place")
     for field in ("frame", "item", "cutout", "model", "body", "out"):
         place.add_argument(field)
