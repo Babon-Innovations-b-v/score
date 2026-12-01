@@ -30,7 +30,11 @@ place_build's (`join`, `area`); this module seats and tells, it never moves a pl
 - **The joins check**: sills within LEVEL, middles within ALIGN, facing within FACING, a leaf no wider than the
   doorway it is seated in (ready.FIT), and a walker's way WALKWAY wide from INSIDE in from one doorway to INSIDE in
   from the other over both places' objects round the join (their backdrops left out, as the game leaves them), seated, every doorway open (ready.route_on, as the walkway
-  check judges a doorway a way). A failed join is fixed in the place (rebuilt) or the plan, never by a looser measure.
+  check judges a doorway a way), and each place's way in (`way_in`: where 2099's suite 2 stands its player coming in,
+  WAY_IN in from the doorway; a door leaf marked a seat hatch, ready.SEAT, records its `seat` in its join and its way
+  in stands WAY_IN out, on the neighbour's floor he climbs in from) on floor the game's player stands upright on
+  (PLAYER_HEIGHT of room, no crouch; capsule@35, 2026-12-01: its way in inside the hatch stood in a cabin with no
+  standing room and suite 2 failed). A failed join is fixed in the place (rebuilt) or the plan, never by a looser measure.
 - **The shells check** (`shells_crossed`, 2099's prologue 2026-11-22: the walker began inside the street's block,
   the flat and stairwell seated within it): every two seated places' shell objects (SHELLS, ready.role_of; a place's
   `backdrop` left out) may stand at most CROSSED cubic metres inside each other, counted at points STEP apart inside

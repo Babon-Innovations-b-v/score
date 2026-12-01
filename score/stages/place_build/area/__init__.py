@@ -23,8 +23,10 @@ The joins check, per joined pair: the two doorways' sills at one height in the a
 along the floor (ALIGN) and facing each other (FACING), a door leaf no wider than the doorway it is seated in
 (ready.FIT), and a walker's way WALKWAY wide from INSIDE in from one doorway to INSIDE in from the other, over the
 walkers' floor of both places' objects round the join (REACH), seated, every doorway open as ready's walkway check
-judges a doorway a way (ready.route_on; a leaf's swing is each place's own check). A failed join is told by its places and doorways; never
-loosen LEVEL or ALIGN to pass one: the place is rebuilt, or the plan says another storey.
+judges a doorway a way (ready.route_on; a leaf's swing is each place's own check), and each place's way in (way_in: where
+2099's suite 2 stands its player coming in, WAY_IN in from the doorway, or out on the neighbour's floor through a seat
+hatch, whose join records its `seat`) on floor the game's player stands upright on (ways_in_off_floor). A failed join is
+told by its places and doorways; never loosen LEVEL or ALIGN to pass one: the place is rebuilt, or the plan says another storey.
 """
 import json
 import math
@@ -42,6 +44,8 @@ LEVEL = 0.03  # metres two joined doorways' sills may stand apart in height
 ALIGN = 0.05  # metres two joined doorways' middles may stand apart along the floor
 FACING = 5.0  # degrees two joined doorways may turn off facing each other
 INSIDE = 2.0  # metres in from a doorway a join's route starts and ends: past its reveal and a hall stub (1.4 m)
+WAY_IN = 0.6  # metres in from a joined doorway the game stands its player coming in (2099 PlaceSuite.InsideTheWay)
+WAY_IN_ACROSS = 0.4  # metres across a way in may stand from the upright floor it is on (ready.spans_near's)
 REACH = 5.0  # metres round a join's doorway the objects its route is walked over are gathered
 AREA = "area"  # the default prim of the stage a join's route is walked on
 SEPARATOR = "__"  # an object's name there: its place, this, its own name
@@ -116,6 +120,9 @@ def join(folder, doorway, to, inward=None, reveal=0.0):
         spot = {"middle": np.round(leaf["middle"], 4).tolist(),
                 "inward": np.round(leaf["through"] * side, 6).tolist(), "wide": leaf["wide"], "sill": leaf["sill"],
                 "head": leaf["head"], "from": f"the door leaf {doorway}"}
+        seat = ready.text_of(stage.GetPrimAtPath(f"/{place}/Objects/{doorway}"), ready.SEAT)
+        if seat:  # climbed through into its seat from the neighbour's floor: the game's way in stands there (way_in)
+            spot["seat"] = seat
     if reveal:
         spot["middle"] = np.round(np.asarray(spot["middle"], float) - np.asarray(spot["inward"], float) * reveal,
                                   4).tolist()
@@ -342,6 +349,24 @@ def joined_stage(folders, seats, places, middle):
     return stage
 
 
+def way_in(spot, middle, inward):
+    """Where the game stands its player coming in through a joined doorway (2099's suite 2 walks from it): WAY_IN in
+    from its `middle` along its `inward`, or as far out on its neighbour's floor for a seat-entry hatch (its join's
+    `seat`): he climbs through that into the seat, and no one stands inside it (capsule@35, 2099 suite 2 2026-12-01:
+    its way in 0.6 m inside the hatch stood over a cabin with no standing room)."""
+    return middle + inward * (-WAY_IN if spot.get("seat") else WAY_IN)
+
+
+def ways_in_off_floor(stage, ways):
+    """The ways in ({words: spot}) on the joined stage `stage` (every doorway open) with no floor within
+    WAY_IN_ACROSS across and a knee in height that the game's player stands on upright (ready.PLAYER_HEIGHT of room
+    over it; he crouches through no hatch there: 2099's walker stands): [words]."""
+    grid, meshes, span_cells, span_heights = ready.floor_spans(ready.Place(stage, AREA), {})
+    upright = ready.reach.clear_overhead(grid, meshes, span_cells, span_heights, ready.PLAYER_HEIGHT)
+    return [said for said, spot in ways.items()
+            if not len(ready.spans_near(grid, span_cells, span_heights, upright, spot, WAY_IN_ACROSS))]
+
+
 def walked(folders, seats, ends, here, there, inward, back):
     """The length of a walker's way from INSIDE in from one doorway to INSIDE in from the other over the two places'
     objects round the join, seated, every doorway open (as ready's walkway check judges a doorway a way; whether a
@@ -367,8 +392,9 @@ def wider(ends):
 
 
 def judged(folders, seats, ends):
-    """One join's record: its places and doorways, how far apart they stand, the way walked through it, its faults."""
-    (name, key, _), (other, other_key, _) = ends
+    """One join's record: its places and doorways, how far apart they stand, the way walked through it, each way in
+    the game stands its player at on a walkers' floor of the two places (way_in), its faults."""
+    (name, key, spot), (other, other_key, other_spot) = ends
     here, there, inward, back, (height, along, facing) = gaps(seats, ends)
     said = f"{name}'s {key} to {other}'s {other_key}"
     faults = []
@@ -379,10 +405,17 @@ def judged(folders, seats, ends):
         faults.append(f"{said}: the doorways' middles stand {along:.2f} m apart along the floor (within {ALIGN:g} m)")
     if facing > FACING:
         faults.append(f"{said}: the doorways turn {facing:.1f} degrees off facing each other (within {FACING:g})")
+    met = not faults
     metres, refused = (None, None) if faults else walked(folders, seats, ends, here, there, inward, back)
     faults += wider(ends)
     if refused:
         faults.append(f"{said}: no walker's way through it ({refused})")
+    if met:
+        ways = {f"{name}'s way in through {key}": way_in(spot, here, inward),
+                f"{other}'s way in through {other_key}": way_in(other_spot, there, back)}
+        stage = joined_stage(folders, seats, sorted({name, other}), (here + there) / 2)
+        faults += [f"{said}: {words} stands on no walkers' floor of either place" for words in
+                   ways_in_off_floor(stage, ways)]
     return {"places": [name, other], "doorways": [key, other_key], "height": round(height, 4),
             "along": round(along, 4), "facing": round(facing, 2), "walked": metres, "faults": faults}
 

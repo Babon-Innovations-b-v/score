@@ -22,7 +22,10 @@ leaf, into its own room (2099's flat@49: its front door's join read into the sta
 0.3 m back in its reveal, joined at the reveal's mouth, is seated with its leaf 0.3 m in past the stairwell's doorway
 (2099's capsule: its hatch in the hull's bore, the pad's crew arm seated on the leaf itself stood in the hull). A
 flat whose front doorway is a bare opening its plan draws (its neighbour lays the leaf) is joined by that opening and
-seated onto the stairwell's doorway (2099's street@25: its stairwell opening joined to nothing).
+seated onto the stairwell's doorway (2099's street@25: its stairwell opening joined to nothing). A flat that is a low
+cabin (1.2 m high behind its door) is told: the game's way in, 0.6 m inside its door, stands on no floor its player
+stands upright on; its leaf marked a seat hatch, the join records the seat and the way in stands outside on the
+stairwell's landing, where its player climbs in from (2099's capsule@35, suite 2 2026-12-01).
 
 Breaks that turn this red (each applied once and seen red, then reverted):
 - area.seat_onto: `rise` left out of the seat's height -> the flat sits at the street's level, 3 m under its doorway
@@ -53,6 +56,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - area.joined_stage: the backdrop laid on the join's stage -> the backdrop block across the flat's way in walls it off
 - area.join: `reveal` unread -> the flat set back in its reveal is seated with its leaf on the stairwell's doorway
 - area.join: the plan's openings unread -> the flat's bare opening is refused as no doorway or object of the scene
+- area.join: the leaf's seat mark left out of its join -> the seat hatch's way in stands inside the low cabin, told
+- area.way_in: a seat join's way in stood inside, as any door's -> the seat hatch's way in is told
+- area.judged: the ways in left unchecked -> the low cabin passes
 """
 import json
 import math
@@ -111,19 +117,24 @@ def stairwell(folder, joined):
     return folder
 
 
-def flat(folder, joined_back, wide, backdrop, block, edge=False, reveal=0.0, opening=False):
+def flat(folder, joined_back, wide, backdrop, block, edge=False, reveal=0.0, opening=False, low=False, seat=False):
     """A room 4 x 4 m on its own floor at 0, its front door's leaf `wide` metres (marked to open) on its north edge,
     and its concept's `block` (low corner, size): beyond that door beside the way in, where the stairwell is seated,
     or across the way in; listed as its backdrop (a neighbour place stands for it) when `backdrop`. At the room's
     `edge`, its room's walls end 1.5 cm short of the leaf's middle and its join reads the leaf's inward itself; its leaf
     joined `reveal` metres in from the reveal's mouth. As an `opening`, no leaf: its plan draws the doorway, joined by
-    name."""
+    name. A `low` room is a cabin 1.2 m high behind its door (no one stands upright where the game stands its player
+    coming in, 0.6 m in); its leaf marked as a `seat` hatch onto its chair, climbed into from the stairwell's landing."""
     folder = started(folder, "flat")
     stage, place = place_build.opened(folder)
     box(stage, place, "floor", (4.0, 0.2, 4.1), (-2.0, -0.2, -4.0), "structure")
     if not opening:
         leaf = box(stage, place, "front_door", (wide, 2.05, 0.05), (-wide / 2, 0.0, -0.05), "door")
         leaf.CreateAttribute("score:opens", Sdf.ValueTypeNames.Bool).Set(True)
+        if seat:
+            leaf.CreateAttribute("score:seat", Sdf.ValueTypeNames.String).Set("chair")
+    if low:
+        box(stage, place, "cabin_roof", (4.0, 0.1, 3.9), (-2.0, 1.2, -4.0), "structure")
     box(stage, place, "block", block[1], block[0], "structure")
     stage.GetRootLayer().Save()
     if edge:  # its room's side walls, ending 1.5 cm short of the leaf's middle
@@ -173,6 +184,9 @@ ROWS = [  # (case, the core's joined storeys, the stairwell's flat door sill on 
      "flat's block and stairwell's core stand"),
     ("the flat's floor lies on the stairwell's landing", [1], 3.0, True, 0.96, 0.0, None, False, "town",
      "flat's block and stairwell's core lay floors at one height"),
+    ("the flat is a low cabin", [1], 3.0, True, 0.96, 0.0, None, True, "town",
+     "flat's way in through front_door stands on no walkers' floor"),
+    ("the low cabin's door is a seat hatch", [1], 3.0, True, 0.96, 0.0, None, True, "town", "seat"),
 ]
 
 
@@ -184,7 +198,8 @@ def test_places_of_an_area_meet_at_their_doors(tmp_path, case, joined, sill, joi
     block = ACROSS if "across its way in" in case else LANDING if "landing" in case else BLOCK
     folders = {"stairwell": stairwell(tmp_path / "stairwell", joined),
                "flat": flat(tmp_path / "flat", joined_back, wide, backdrop, block, edge="room's edge" in case,
-                            reveal=REVEAL if told == "reveal" else 0.0, opening=told == "opening")}
+                            reveal=REVEAL if told == "reveal" else 0.0, opening=told == "opening",
+                            low="low cabin" in case, seat=told == "seat")}
     if told == "holder":  # the outside drawn at 0.5, the flat at 2 by a 100 W bulb
         moon = {"elevation": 38.0, "heading": 112.0, "strength": 0.04, "colour": [0.5, 0.6, 1.0]}
         place_build.night(folders["stairwell"], [0.01, 0.02, 0.04], [0.0, 0.0, 0.01], 0.5, moon)
@@ -209,6 +224,10 @@ def test_places_of_an_area_meet_at_their_doors(tmp_path, case, joined, sill, joi
         seats = {name: np.asarray(record["seats"][name]["matrix"]).reshape(4, 4) for name in folders}
         assert np.allclose(seats["flat"][:3, :3], np.eye(3)) and abs(seats["flat"][3, 1] - 3.0) < 1e-6, seats
         assert abs(seats["stairwell"][3, 1]) < 1e-6 and record["faults"] == [], (seats, record["faults"])
+    elif told == "seat":  # climbed into from the landing: the way in stands outside, on the stairwell's floor
+        assert not any("way in" in fault for fault in record["faults"]), record["faults"]
+        assert place_build.record_of(folders["flat"])["joins"]["front_door"]["seat"] == "chair", \
+            place_build.record_of(folders["flat"])["joins"]
     elif told in (None, "reveal", "opening"):
         assert record["faults"] == [], record["faults"]
         seat = np.asarray(record["seats"]["flat"]["matrix"]).reshape(4, 4)
