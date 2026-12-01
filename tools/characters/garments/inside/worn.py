@@ -13,13 +13,20 @@ on, the body still at its bind, before it turns), "still_seconds" (standing at t
 plays), "body": <npz as drape.py reads it: `bind`, `faces`, `frames`, `clip_start`>, "dry" (optional: build and step
 this many frames on the still body only, each kept), "frames" (optional: the clip cut to so many frames), "garments": [{"name", "sim": <npz:
 `points` (m, the worn shape on the bind), `faces`, and optionally `weights` (points x joints) and `tether` (m):
-the hold, `Tether`, and `thickness` (m, how far its drawn model stands out over it, `Layer`)>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
+the hold, `Tether`, `thickness` (m, how far its drawn model stands out over it, `Layer`), and `standoff` (m, the
+room each point's cloth takes off the cloth beside it: the fabric's thickness, a puffer's loft, a hood's lying-out depth;
+given, it sets every `Layer` room and `thickness` is not read)>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
 "radius" m}}], innermost first, "contact": {"mu", "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
 (optional, default true)}, "layer_gap" (m, the room each garment keeps off the one under it, `Layer`), "layers" (optional, "every": each
 garment kept under every one worn over it, not only the next),
-"layer_reach" (optional, m, how far through it a point is put back; LAYER_REACH_M)}.
+"layer_reach" (optional, m, how far through it a point is put back; LAYER_REACH_M), "sleeves_kept" (optional: each
+sleeved garment's sleeves kept `layer_gap` off its own trunk and the trunk off them, `Layer.apart`), "floor" (optional,
+m: the ground plane's height, `laying.floor_of` by default)}. The body npz may carry the drawn shoes
+(`laying.shoes_joined`): they are part of the collision mesh.
 
-Garments are kept in their order by `Layer` (each substep, the outer one's points kept `layer_gap` out from the inner
+The cloth rests on a ground plane (the body's contact settings) at the floor the body stands on, so a hem has
+something to break on (none, a hem laid low hung through where the floor is drawn). Garments are kept in their order
+by `Layer` (each substep, the outer one's points kept `layer_gap` out from the inner
 one's surface, a hood lying out over the outer one kept out from its drawn model: its surface and its `thickness`); VBD's self contact is off unless the job's
 `self.on` says (it threw the jacket's own layers apart and him out of it, 2026-11-30), and when on, the pairs already
 crossing as laid are left out of it (`laying.crossing_filters`: self contact holds a crossed pair crossed). The body's mesh points and
@@ -27,7 +34,7 @@ velocities are set each substep where the skin is at the substep's end, so the c
 
 out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end, the first the standing rest),
 `<name>/rest` (the worn shape), `<name>/settled` (after settling), `<name>/faces`, `inside/<name>` clip frames x points
-(each point's signed distance to the body, m, negative inside), `seconds/clip`, `engine`, `blown_at` (-1, or the
+(each point's signed distance to the body, m, negative inside), `seconds/clip`, `engine`, `floor` (m), `blown_at` (-1, or the
 body frame where the cloth went non-finite: then each garment's frames are the turn's, one in ten, and the clip's up to
 it).
 """
@@ -76,6 +83,9 @@ class Worn:
                                                margin=contact["margin"])
         self.body = newton.Mesh(self.bind, self.faces.ravel())
         builder.add_shape_mesh(body=-1, mesh=self.body, cfg=shape)
+        self.floor = float(job.get("floor", laying.floor_of(self.frames, int(body["clip_start"]))))
+        builder.add_ground_plane(height=self.floor, cfg=shape)
+        names = [str(name) for name in body.get("names", [])]
         self.garments, self.tethers = [], []
         self.worlds = np.asarray(body["worlds"], np.float64)
         self.unbound = np.linalg.inv(np.asarray(body["joints"], np.float64))
@@ -101,7 +111,10 @@ class Worn:
                                   "rest": points, "over": sim["over"] if "over" in sim.files else
                                   np.zeros(len(points), bool),
                                   "depth": sim["thickness"].astype(float) if "thickness" in sim.files
-                                  else np.zeros(len(points))})
+                                  else np.zeros(len(points)),
+                                  "standoff": sim["standoff"].astype(float) if "standoff" in sim.files else None,
+                                  "sleeves": laying.sleeve_faces(faces, sim["weights"], names)
+                                  if "weights" in sim.files else np.zeros(len(faces), bool)})
             if "tether" in sim.files:
                 self.tethers.append(Tether(sim["weights"], sim["tether"], points, first))
         builder.color(include_bending=True)
@@ -131,8 +144,11 @@ class Worn:
             count = len(self.garments)
             pairs += [(self.garments[low], self.garments[low + step]) for step in range(2, count)
                       for low in range(count - step)]
-        self.layers = [Layer(under, over, job["layer_gap"], job.get("layer_reach", LAYER_REACH_M))
-                       for under, over in pairs]
+        reach = job.get("layer_reach", LAYER_REACH_M)
+        self.layers = [Layer(under, over, job["layer_gap"], reach) for under, over in pairs]
+        if job.get("sleeves_kept"):
+            self.layers += [Layer.apart(garment, job["layer_gap"], reach) for garment in self.garments
+                            if garment["sleeves"].any() and not garment["sleeves"].all()]
 
     def frame(self, frame, moving=True, capped=False):
         """Every substep from `frame` to the next (not `moving`: the body held at `frame`; `capped`: the cloth's
@@ -192,9 +208,8 @@ def kept_out(mesh: wp.uint64, rim: wp.array[wp.int32], particles: wp.array[wp.in
              side: float, face_depth: wp.array[wp.float32], particle_depth: wp.array[wp.float32],
              positions: wp.array[wp.vec3]):
     """Each particle within `reach` of the mesh standing less than its room on its `side` of it (+1 out along its
-    nearest face's normal, the faces wound outward: `gap` and the face's drawn depth, the mesh's model drawn out over
-    it; -1 in under it: `gap` and the particle's own drawn depth) moved to that room; a particle nearest a rim face (an
-    open edge's) is left."""
+    nearest face's normal, the faces wound outward, -1 in under it; the room `gap` plus the nearest face's and the
+    particle's own room, `Layer`) moved to that room; a particle nearest a rim face (an open edge's) is left."""
     index = wp.tid()
     particle = particles[index]
     point = positions[particle]
@@ -204,9 +219,7 @@ def kept_out(mesh: wp.uint64, rim: wp.array[wp.int32], particles: wp.array[wp.in
             nearest = wp.mesh_eval_position(mesh, query.face, query.u, query.v)
             normal = wp.mesh_eval_face_normal(mesh, query.face) * side
             height = wp.dot(point - nearest, normal)
-            room = gap + particle_depth[index]
-            if side > 0.0:
-                room = gap + face_depth[query.face]
+            room = gap + face_depth[query.face] + particle_depth[index]
             if height < room:
                 positions[particle] = point + normal * (room - height)
 
@@ -220,32 +233,43 @@ def rim_faces(faces):
 
 
 class Layer:
-    """Two garments worn one over the other, kept in that order each substep (the drawn depth kept only under a hood
-    lying over the outer one: kept between the garments too, the projection fought the hold, crossings 1200 to 2100
-    in 20 frames and a blow-up, #223 step 2g; the fit's room over the depth holds them there instead) (VBD's self contact is off: it threw
-    the jacket's own layers apart, 2026-11-30): the outer garment's points kept `gap` out from the inner one's surface,
-    looked for up to LAYER_REACH_M through it, and the inner one's under the outer one's (a vertex alone kept out, the hoodie's own points still
-    came through the jacket between them), and the inner one's points lying out over it (a hood, its `over`) out from
-    the outer one's."""
+    """Two garments worn one over the other, kept in that order each substep (VBD's self contact is off: it threw the
+    jacket's own layers apart, 2026-11-30): the outer garment's points kept out from the inner one's surface, looked
+    for up to LAYER_REACH_M through it, the inner one's under the outer one's (a vertex alone kept out, the hoodie's own
+    points still came through the jacket between them), and the inner one's points lying out over it (a hood, its
+    `over`) out from the outer one's. The room is `gap` plus each side's `standoff` where both garments carry one (the
+    cloth's thickness, a puffer's loft, a hood's depth: #223 garment foundation); without, the drawn depth is kept only
+    under a hood lying over the outer one (kept between the garments too, the projection fought the hold, crossings
+    1200 to 2100 in 20 frames and a blow-up, #223 step 2g; the fit's room over the depth holds them there instead)."""
 
     def __init__(self, under, over, gap, reach):
         self.gap, self.reach = gap, reach
-        self.surfaces = []
         lying = np.asarray(under["over"], bool)
         hidden = under["faces"][~lying[under["faces"]].any(axis=1)]  # the inner surface under the outer garment
-        for garment, faces, owner, kept, side, deep in (
-                (under, hidden, over, np.arange(over["count"]), 1.0, False),  # the jacket out over the hoodie
-                (over, over["faces"], under, np.flatnonzero(~lying), -1.0, False),  # the hoodie in under it
-                (over, over["faces"], under, np.flatnonzero(lying), 1.0, True)):  # the hood out over it
-            if not len(kept) or not len(faces):
-                continue
-            points = wp.array(garment["rest"].astype(np.float32), dtype=wp.vec3)
-            mesh = wp.Mesh(points=points, indices=wp.array(faces.astype(np.int32).ravel(), dtype=wp.int32))
-            face_depth = garment["depth"][faces].mean(axis=1) * deep
-            self.surfaces.append((garment["first"], points, mesh, wp.array(rim_faces(faces), dtype=wp.int32),
-                                  wp.array((owner["first"] + kept).astype(np.int32), dtype=wp.int32), side,
-                                  wp.array(face_depth.astype(np.float32), dtype=wp.float32),
-                                  wp.array((owner["depth"][kept] * deep).astype(np.float32), dtype=wp.float32)))
+        rooms = under["standoff"] is not None and over["standoff"] is not None
+        self.surfaces = [surface(garment, faces, owner, kept, side, rooms or deep, rooms)
+                         for garment, faces, owner, kept, side, deep in (
+                             (under, hidden, over, np.arange(over["count"]), 1.0, False),  # the jacket over the hoodie
+                             (over, over["faces"], under, np.flatnonzero(~lying), -1.0, False),  # the hoodie under it
+                             (over, over["faces"], under, np.flatnonzero(lying), 1.0, True))  # the hood out over it
+                         if len(kept) and len(faces)]
+
+    @classmethod
+    def apart(cls, garment, gap, reach):
+        """A sleeved garment's sleeves kept off its own trunk and its trunk off them, each out along the other's
+        outward faces (both `gap` and their standoffs apart where the garment carries one): with the arms out in the
+        walk the sleeve's inner side lay through the side panel under the arm, the jacket crossing itself at some 1500
+        edges a frame (#223 garment foundation). The faces where the two meet are each part's rim, so the armhole's
+        points are left."""
+        layer = cls.__new__(cls)
+        layer.gap, layer.reach = gap, reach
+        sleeves = garment["sleeves"]
+        rooms = garment["standoff"] is not None
+        sleeve_points = np.unique(garment["faces"][sleeves])
+        trunk_points = np.setdiff1d(np.unique(garment["faces"][~sleeves]), sleeve_points)
+        layer.surfaces = [surface(garment, garment["faces"][~sleeves], garment, sleeve_points, 1.0, rooms, rooms),
+                          surface(garment, garment["faces"][sleeves], garment, trunk_points, 1.0, rooms, rooms)]
+        return layer
 
     def kept(self, positions):
         for first, points, mesh, rim, particles, side, face_depth, particle_depth in self.surfaces:
@@ -253,6 +277,19 @@ class Layer:
             mesh.refit()
             wp.launch(kept_out, dim=len(particles), inputs=[mesh.id, rim, particles, self.gap, self.reach, side,
                                                              face_depth, particle_depth, positions])
+
+
+def surface(garment, faces, owner, kept, side, face_room, particle_room):
+    """One surface `Layer` keeps points off: `garment`'s `faces` (refit from its points each substep), `owner`'s
+    `kept` points kept on its `side`; the faces' room the garment's standoff (else its drawn depth) where `face_room`,
+    the points' their owner's where `particle_room`, else none."""
+    points = wp.array(garment["rest"].astype(np.float32), dtype=wp.vec3)
+    mesh = wp.Mesh(points=points, indices=wp.array(faces.astype(np.int32).ravel(), dtype=wp.int32))
+    face_depth, particle_depth = laying.layer_rooms(garment, faces, owner, kept, face_room, particle_room)
+    return (garment["first"], points, mesh, wp.array(rim_faces(faces), dtype=wp.int32),
+            wp.array((owner["first"] + kept).astype(np.int32), dtype=wp.int32), side,
+            wp.array(face_depth.astype(np.float32), dtype=wp.float32),
+            wp.array(particle_depth.astype(np.float32), dtype=wp.float32))
 
 
 @wp.kernel
@@ -345,7 +382,7 @@ def worn(world, job, clip_start):
 
 def run(job_path, out_path):
     job = json.loads(job_path.read_text())
-    body = dict(np.load(job["body"]))
+    body = laying.shoes_joined(dict(np.load(job["body"])))
     if job.get("frames"):  # a short run: the body's frames cut to this many after the clip's start
         body["frames"] = body["frames"][:int(body["clip_start"]) + int(job["frames"])]
     wp.init()
@@ -378,7 +415,7 @@ def run(job_path, out_path):
             out[f"{name}/settled"] = settled[name]
             out[f"inside/{name}"] = np.array([world.inside(min(clip_start + number, len(world.frames) - 1), points)
                                               for number, points in enumerate(found[name])])
-        out["blown_at"] = np.array(blown)
+        out["blown_at"], out["floor"] = np.array(blown), np.array(world.floor)
         np.savez_compressed(out_path, **out)
     print(json.dumps({"clip seconds": round(clip_seconds, 1), "clip frames": len(found[world.garments[0]["name"]])}),
           flush=True)

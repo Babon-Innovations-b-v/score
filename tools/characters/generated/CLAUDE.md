@@ -485,8 +485,9 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   over its length (the library's 1.3 made a boot), lifted onto the floor (TRELLIS.2's shoe is a closed solid, so its
   insole is its outsole's underside), carried by the foot and toe bones' weights so it bends at the ball; the body's
   skin under its top is left undrawn (`blender_worn.body_hidden`) and the cloth meets its outside (`shod.npz`,
-  `shoe_model.shell`). Run: `python -m tools.characters.generated.shoes <body.npz> <shoe glb> <out>` (2 min, under
-  10 GB), the fit and job on `<out>/shod.npz`, `worn draw ... --shoes <out>=<photo>=<mask>=<fabric>=<sheen>`; the
+  `shoe_model.shell`; the drawn shoe itself, cut to SHOE_BODY_FACES and skinned as drawn, rides in shod.npz as
+  `shoe/frames` for the run's collision mesh, `shoes.in_body`; `--in-body <out>` adds it to shoes fitted before).
+  Run: `python -m tools.characters.generated.shoes <body.npz> <shoe glb> <out>` (2 min, under 10 GB), the fit and job on `<out>/shod.npz`, `worn draw ... --shoes <out>=<photo>=<mask>=<fabric>=<sheen>`; the
   preview's close-ups by `PREVIEW_CLOSE` (`waist_front`, `knee`, `ankle`, `shoe_side`, `shoe_front`).
 - **A worn garment is judged by `worn_checks/`** (#223 garment foundation step 1): every gate the full-size frames
   called for, on plain arrays, the before figures on #223; a change to the worn route reports them before and after.

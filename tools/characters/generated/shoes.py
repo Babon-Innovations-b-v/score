@@ -15,14 +15,19 @@ cloth. The right shoe is the left's mirror.
    the floor where it was fitted, the drawn model carried to the bind through the weights of the proxy point nearest each of its points; the skin under each
    shoe's top (`hidden`) is left undrawn, and the body the cloth meets wears the shoe's outside (`shoe_model.shell`):
    a trouser hem breaks over the shoe, not through it.
+4. `in_body`: the drawn shoe itself, cut to SHOE_BODY_FACES and skinned as drawn, is carried in shod.npz for the
+   worn run's collision mesh (`laying.shoes_joined`): the skin moved out under the top alone stood 3 to 6 cm inside the
+   drawn boot (#223 garment foundation), so a hem laid lower rested on nothing.
 
     python -m tools.characters.generated.shoes <body.npz> <shoe glb> <out folder>
+    python -m tools.characters.generated.shoes --in-body <out folder>   (step 4 alone, on shoes fitted before)
 Writes <out>/shoe_<side>_render.glb (the drawn model at the bind, in the body's frame, stretched as worn),
 <out>/shoe_<side>_skin.npz (its points' SKIN_JOINTS joints and shares, `names`: the drawing skins it to the body's
 own armature), <out>/shoe_<side>.npz (the proxy: `points` at the bind as worn, `carried` before its stretch, `faces`,
 `weights`),
 <out>/hidden.npz (`points`: the body's bind points under the shoes' tops), <out>/shod.npz (body.npz with the skin
-under the shoes moved out to their outside), <out>/shoes.json.
+under the shoes moved out to their outside, and the drawn shoes as `shoe/bind`, `shoe/faces`, `shoe/frames`: both
+shoes' points at the bind, their faces, their points at each of the body's frames), <out>/shoes.json.
 """
 import json
 import pathlib
@@ -42,6 +47,7 @@ SCALES_OVER_LENGTH = (1.0, 1.04, 1.08)  # the heights and widths over its length
 KNEE_UNDER_M = 0.0  # the lower legs the fit reads: the body's points this far under the knee joints and down
 SIDES = ("Left", "Right")
 SKIN_JOINTS = 4  # the joints a drawn shoe point is skinned to (the foot's and the toes' at the ball)
+SHOE_BODY_FACES = 3000  # each drawn shoe cut to this many faces for the worn run's collision mesh
 
 
 def oriented(points, length):
@@ -190,11 +196,51 @@ def worn(body_path, shoe_path, out):
                         "shell_most_m": round(float(np.linalg.norm(whole["moves"], axis=1).max()), 4)}
         print(side, json.dumps(record[side]), flush=True)
     np.savez(out / "hidden.npz", points=np.asarray(body["bind"])[np.unique(np.concatenate(hidden))])
+    shod.update(in_body(out, shod))
     np.savez(out / "shod.npz", **shod)
     (out / "shoes.json").write_text(json.dumps(record, indent=1))
     return record
 
 
+def skinned(points, joints, shares, worlds, binds):
+    """Points at the bind carried to each frame by their joints and shares (linear blend skinning by each joint's
+    move from the bind, `worlds` frames x joints x 4 x 4, as the body's frames are): frames x points x 3."""
+    moves = worlds @ np.linalg.inv(binds)
+    placed = np.c_[points, np.ones(len(points))]
+    return np.einsum("pk,fpkab,pb->fpa", shares, moves[:, joints], placed)[..., :3]
+
+
+def in_body(out, body, count=SHOE_BODY_FACES):
+    """The drawn shoes (`out`'s shoe_<side>_render.glb and _skin.npz, written by `worn`) cut to `count` faces each,
+    each point skinned as the drawn point nearest it, at `body`'s frames: {"shoe/bind", "shoe/faces", "shoe/frames"}
+    (float32 frames; the faces wound as drawn, the right shoe's turned back by `drawn_at_bind`)."""
+    binds, faces, frames, first = [], [], [], 0
+    for side in SIDES:
+        name = f"shoe_{side.lower()}"
+        drawn = trimesh.load(out / f"{name}_render.glb", force="mesh")
+        points, cut = proxy(np.asarray(drawn.vertices, float), np.asarray(drawn.faces), count)
+        skin = np.load(out / f"{name}_skin.npz")
+        nearest = cKDTree(np.asarray(skin["points"], float)).query(points)[1]
+        frames.append(skinned(points, skin["joints"][nearest], skin["shares"][nearest],
+                              np.asarray(body["worlds"], float), np.asarray(body["joints"], float)))
+        binds.append(points)
+        faces.append(cut + first)
+        first += len(points)
+    return {"shoe/bind": np.concatenate(binds), "shoe/faces": np.concatenate(faces),
+            "shoe/frames": np.concatenate(frames, axis=1).astype(np.float32)}
+
+
+def body_given_shoes(out):
+    """`in_body` added to shoes fitted before (`out`'s shod.npz written again): the drawn shoes' face count."""
+    shod = dict(np.load(out / "shod.npz"))
+    shod.update(in_body(out, shod))
+    np.savez(out / "shod.npz", **shod)
+    return len(shod["shoe/faces"])
+
+
 if __name__ == "__main__":
-    print(json.dumps(worn(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]))))
+    if sys.argv[1] == "--in-body":
+        print(json.dumps({"shoe faces": body_given_shoes(pathlib.Path(sys.argv[2]))}))
+    else:
+        print(json.dumps(worn(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3]))))
     print("SHOES DONE")

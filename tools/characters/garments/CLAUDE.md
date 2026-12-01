@@ -35,6 +35,12 @@ runs them (an outfit file per look in `data/people/outfits/`).
   (`settling`): uncapped, self contact pushing apart the model's layers laid within its gap threw the jacket off his
   shoulders into a heap within a second (2026-11-30; with self contact off both garments stayed on). A run that blows
   up writes its frames up to there (`blown_at`), the turn's one in ten, rather than failing and being retried.
+  The cloth rests on a ground plane at the floor the planted foot stands on (`laying.floor_of`, the body's contact
+  settings), and a shod body's drawn shoes are part of the collision mesh (`laying.shoes_joined`, shoes.py's
+  `shoe/frames`): the skin moved out under the shoe's top stood 3 to 6 cm inside the drawn boot, so a hem rested on
+  nothing (#223 garment foundation). A sim carrying `standoff` (fabric thickness, loft, a hood's depth) sets every
+  `Layer` room from both sides' standoffs, the gap kept at 4 to 6 mm (at 9 mm the projection fought the hold and blew
+  up, step 2f); `sleeves_kept` keeps a garment's sleeves off its own trunk (`Layer.apart`).
 - **Runs on this PC's card through the card queue** (`tools/cloud/backends/card_queue.py`), each step in its own
   Python: the score venv (body, measures, cache), GarmentCode's (`inside/pattern.py`), Newton's
   (`inside/drape.py`), Blender (`inside/render.py`, its missing libSM/libICE from `blender-mcp/libs`).

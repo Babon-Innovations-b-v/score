@@ -479,3 +479,48 @@ def held_crossings(points, faces, under_points, under_faces, crossed, under_cros
     _, mine, theirs = crossings(points, faces, under_points, under_faces)
     held = [~(crossed[own].any(axis=1) | under_crossed[other].any(axis=1)) for own, other in zip(mine, theirs)]
     return np.unique(np.concatenate([own[keep].ravel() for own, keep in zip(mine, held)]))
+
+
+ARM_JOINTS = ("LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand")
+SLEEVE_SHARE = 0.5  # a ready-made garment's face is its sleeve's when its points hang more than this from the arms
+
+
+def floor_of(frames, start):
+    """The floor a worn run's cloth rests on: the median over the clip's frames (from `start`) of the body's lowest
+    point, the planted shoe's sole (the clip's own feet dip 2 to 3 cm under it for a few frames of the walk, 2026-12-01:
+    a floor at the lowest of all frames would leave a hem that far through the one drawn)."""
+    return float(np.median(np.asarray(frames)[start:, :, 1].min(axis=1)))
+
+
+def shoes_joined(body):
+    """A worn run's body with the drawn shoes it carries (shoes.py's `shoe/bind`, `shoe/faces`, `shoe/frames`) made
+    part of its collision mesh: the skin moved out under the shoes' tops alone stood 3 to 6 cm inside the drawn boot
+    (#223 garment foundation), so a hem had nothing to break over. A body without them is given back as it is."""
+    if "shoe/frames" not in body:
+        return body
+    joined = dict(body)
+    count = len(body["bind"])
+    joined["bind"] = np.concatenate([body["bind"], body["shoe/bind"]])
+    joined["faces"] = np.concatenate([body["faces"], np.asarray(body["shoe/faces"]) + count])
+    joined["frames"] = np.concatenate([body["frames"], body["shoe/frames"]], axis=1)
+    joined["skin_count"] = np.array(count)
+    return joined
+
+
+def sleeve_faces(faces, weights, names):
+    """Which faces of a ready-made garment's sim mesh are its sleeves' (their points hang from the arms' joints by
+    more than SLEEVE_SHARE on average, `weights` the garment's points by the body's joints `names`)."""
+    names = [str(name) for name in names]
+    arms = [names.index(joint) for joint in ARM_JOINTS if joint in names]
+    share = np.asarray(weights, float)[:, arms].sum(axis=1)
+    return share[np.asarray(faces)].mean(axis=1) > SLEEVE_SHARE
+
+
+def layer_rooms(garment, faces, owner, kept, face_room, particle_room):
+    """The room `Layer` keeps on each side of one surface: (each of `garment`'s `faces`' room, each of `owner`'s `kept`
+    points' room), m. A garment's room is its `standoff` (fabric thickness, loft, a hood's depth) where it carries
+    one, else its drawn `depth`; a side not asked for (`face_room`, `particle_room` false) keeps none."""
+    def room(of):
+        return np.asarray(of["standoff"] if of["standoff"] is not None else of["depth"], float)
+    return (room(garment)[np.asarray(faces)].mean(axis=1) * bool(face_room),
+            room(owner)[np.asarray(kept)] * bool(particle_room))

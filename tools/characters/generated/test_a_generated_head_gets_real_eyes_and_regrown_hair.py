@@ -412,6 +412,10 @@ fitted under the floor is raised onto it (`shoes.lifted`). Breaks (each applied 
 (a one-sleeved cloth counted); the waistband read from the bottom (held at the hem); the heel taken as the lower end
 (the shoe laid backwards); the shares left as cut (a shoe point short of its foot's whole weight); the lift's floor
 not kept at nought (a shoe over the floor pushed down).
+The drawn shoe is part of the worn run's body (`shoes.in_body`, #223 garment foundation): cut to its faces, each
+point moved by its joint's move from the bind, the right shoe's faces after the left's points. Breaks (each applied
+once, seen red, reverted, 2026-12-01): the joint's world taken for its move (the bind's place added again); the right
+shoe's faces not moved past the left's points.
 A garment's paint from its own pictures (`projected.py`, #223 flannel): a picture's camera is fitted to the model's
 silhouette (`camera_fitted`), and the clean check laid on unseen texels takes the phase the seen texels show
 (`phase_fitted`). Breaks (each applied once, seen red, reverted, 2026-12-01): the fit's miss read one way only (the
@@ -3983,6 +3987,29 @@ def shoes_skinned():
     return [sorted(joints[0].tolist()), shares.sum(axis=1).round(4).tolist(), int(joints[1, 0])]
 
 
+def shoes_in_body():
+    """[each drawn shoe's points moved as its joint moved from its bind, the right shoe's faces after the left's
+    points, the body's frames all kept]: two boxes as drawn shoes, the left on a foot joint bound at x 0.2 and moved 0.1
+    on x at frame 2, the right on the other joint, never moved (`shoes.in_body`)."""
+    import tempfile
+    folder = pathlib.Path(tempfile.mkdtemp())
+    binds = np.stack([np.eye(4), np.eye(4)])
+    binds[0, 0, 3] = 0.2
+    worlds = np.repeat(binds[None], 3, axis=0)
+    worlds[2, 0, 0, 3] += 0.1
+    for side, joint in (("left", 0), ("right", 1)):
+        box = trimesh.creation.box((0.1, 0.1, 0.3))
+        box.export(folder / f"shoe_{side}_render.glb")
+        np.savez(folder / f"shoe_{side}_skin.npz", points=np.asarray(box.vertices, np.float32),
+                 joints=np.full((len(box.vertices), 4), joint, np.int16),
+                 shares=np.tile(np.float32([1.0, 0.0, 0.0, 0.0]), (len(box.vertices), 1)))
+    found = shoes.in_body(folder, {"worlds": worlds, "joints": binds}, count=12)
+    count = len(found["shoe/bind"]) // 2
+    moved = found["shoe/frames"][2] - found["shoe/bind"]
+    return [np.round(moved[:count].mean(axis=0), 4).tolist(), np.round(np.abs(moved[count:]).max(), 4).tolist(),
+            int(found["shoe/faces"][len(found["shoe/faces"]) // 2:].min()) == count, found["shoe/frames"].shape[0]]
+
+
 def projected_camera_fitted():
     """[a picture's camera found from its silhouette alone: its scale within 1% and its shift within 2 px of the
     camera that drew it]: a box 0.6 wide, 0.4 high and 0.2 deep seen turned 0.1 about its height (so the silhouette's
@@ -4458,6 +4485,8 @@ def hands_fielded():
     ("a drawn shoe point is skinned to its four heaviest joints, its shares summing to one", shoes_skinned,
      [[0, 1, 2, 3], [1.0, 1.0], 2]),
     ("a shoe fitted under the floor is raised onto it, one over it stays", shoes_lifted, [0.01, 0.0, 0.0, 0.01]),
+    ("a drawn shoe in the run's body moves with its foot, both shoes' faces on their own points", shoes_in_body,
+     [[0.1, 0.0, 0.0], 0.0, True, 3]),
     ("a picture's camera is found from the garment's silhouette", projected_camera_fitted, [True, True]),
     ("the clean check laid on unseen texels takes the phase the seen texels show", projected_phase_found, [0.5, 0.25]),
     ("a paint laid from the garment's own pictures is toned at contrast 1, any other up to 2", projected_toned_flat,

@@ -54,7 +54,11 @@ past the cloth under it by its clear, moved in rather than out, or moved where n
 thighs face (each through the other's, its room ahead not halved: seen red 2026-11-26); an outer layer's points the
 lay takes through the cloth under it not put back, a crossing at cloth that crosses itself held (neither cloth's own
 crossings, or only one's, looked at) or every crossing left out, or cloth that crosses nothing read as crossing itself
-by its triangles sharing a corner (seen red 2026-11-26). In inside/pattern.py: a waistband laid where
+by its triangles sharing a corner (seen red 2026-11-26). In inside/laying.py for a worn run (#223 garment foundation): the floor read at the
+lowest the body ever reaches or before the clip starts rather than where its planted foot stands, the drawn shoe's
+faces not moved past the skin's points or a bare body changed, a sleeve read off one point's arm share rather than its
+face's mean, or a layer's room read off the drawn depth where both garments carry a standoff, or kept on a side not
+asked for. In inside/pattern.py: a waistband laid where
 GarmentCode lays it rather than at the level it is cut for, moved up rather than down, its flat copies left behind its
 points, or a garment with no worn top moved. In fabrics.py: a strip mark's pattern not a whole number of times in its
 repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its tile, or a fabric's roughness range
@@ -775,6 +779,49 @@ def fabric_thicknesses(folder):
     return real, given
 
 
+def worn_run_floor():
+    """A walking body's lowest point 1 cm under the floor at every frame but one, where the foot dips 3 cm through it:
+    the floor `laying.floor_of` reads (m)."""
+    frames = np.zeros((14, 4, 3))
+    frames[:, :, 1] = [[-0.01, 0.2, 0.5, 1.0]] * 14
+    frames[10, 0, 1] = -0.04
+    frames[:6, 0, 1] = -0.5  # the turn before the clip starts: not read
+    return laying.floor_of(frames, 6)
+
+
+def worn_run_shod():
+    """A two-triangle body carrying a one-triangle drawn shoe (`laying.shoes_joined`): (its faces, its frames' shape,
+    the skin's count) joined, and whether a body without shoes comes back as it is."""
+    body = {"bind": np.zeros((4, 3)), "faces": np.array([[0, 1, 2], [0, 2, 3]]), "frames": np.zeros((5, 4, 3)),
+            "shoe/bind": np.ones((3, 3)), "shoe/faces": np.array([[0, 1, 2]]), "shoe/frames": np.ones((5, 3, 3))}
+    joined = laying.shoes_joined(body)
+    bare = {key: body[key] for key in ("bind", "faces", "frames")}
+    return joined["faces"].tolist(), joined["frames"].shape, int(joined["skin_count"]), laying.shoes_joined(bare) is bare
+
+
+def worn_run_sleeves():
+    """A strip of three faces whose points hang from the trunk, half from the arm, and from the forearm: which faces
+    `laying.sleeve_faces` reads as the sleeve's."""
+    names = ["Chest", "LeftArm", "LeftForeArm"]
+    weights = np.array([[1, 0, 0], [1, 0, 0], [0.4, 0.6, 0], [0.6, 0.4, 0], [0, 0.5, 0.5], [0, 0, 1]], float)
+    faces = np.array([[0, 1, 2], [1, 2, 3], [3, 4, 5]])
+    return laying.sleeve_faces(faces, weights, names).tolist()
+
+
+def worn_run_rooms(standoffs):
+    """The rooms `laying.layer_rooms` keeps for a hoodie under a jacket, each side asked for: the jacket's points' and
+    the hoodie's faces' (mm), with standoffs given to both or neither (the drawn depth then)."""
+    hoodie = {"depth": np.array([5.0, 5.0, 5.0, 2.0]) / 1000.0, "standoff": None}
+    jacket = {"depth": np.array([8.0, 8.0, 8.0]) / 1000.0, "standoff": None}
+    if standoffs:
+        hoodie["standoff"], jacket["standoff"] = np.full(4, 0.0004), np.full(3, 0.00025)
+    faces, rooms = np.array([[0, 1, 3]]), {}
+    for face_room, particle_room in ((True, True), (True, False), (False, False)):
+        face, particle = laying.layer_rooms(hoodie, faces, jacket, np.array([0, 2]), face_room, particle_room)
+        rooms[(face_room, particle_room)] = (np.round(face * 1000, 4).tolist(), np.round(particle * 1000, 4).tolist())
+    return rooms
+
+
 @pytest.mark.parametrize("scale, wear, failed", [
     (1.0, "seated", []),
     (1.15, "seated", []),
@@ -821,6 +868,13 @@ def fabric_thicknesses(folder):
      ({"cloth": 0.61, "denim": 0.68, "flannel": 0.5, "jersey": 0.786, "twill": 0.7, "puffer_shell": 0.03,
        "melton": 1.45, "cable_knit": 1.8, "rib_knit": 0.688},
       {"sourced": 0.0007, "unsourced": "refused", "none": "refused", "in mm": "outside"})),
+    (1.0, "a worn run's floor where its planted foot stands", -0.01),
+    (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
+    (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
+    (1.0, "a worn layer's rooms from both garments' standoffs",
+     {(True, True): ([0.4], [0.25, 0.25]), (True, False): ([0.4], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
+    (1.0, "a worn layer's rooms from the drawn depth without standoffs",
+     {(True, True): ([4.0], [8.0, 8.0]), (True, False): ([4.0], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
 ])
@@ -884,6 +938,22 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         else:
             assert stretch > 20.0, stretch
         assert off_newton == pytest.approx(0.0, abs=1e-6) and half_area > 0.0
+        return
+    if wear.startswith("a worn run's floor"):
+        # the planted foot's floor, not the walk's deepest dip through it nor the frames before the clip
+        assert worn_run_floor() == pytest.approx(failed, abs=1e-9)
+        return
+    if wear.startswith("a worn run's body"):
+        # the shoe's faces after the skin's points, its frames beside the skin's; a bare body given back as it is
+        assert worn_run_shod() == failed
+        return
+    if wear.startswith("a ready-made garment's sleeves"):
+        # a face is the sleeve's by its points' mean arm share past a half, the trunk's half-arm point included
+        assert worn_run_sleeves() == failed
+        return
+    if wear.startswith("a worn layer's rooms"):
+        # with standoffs every side keeps its own; without, only the side asked for keeps the drawn depth
+        assert worn_run_rooms("both" in wear) == failed
         return
     if wear.startswith("fabric thicknesses"):
         # each row's measured figure as its source gives it; a toy row without a sourced one, or one in mm, refused
