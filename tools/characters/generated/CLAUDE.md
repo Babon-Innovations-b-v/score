@@ -332,7 +332,12 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   where the hair share smoothed over HAIRLINE_ROUNDS crosses a half (`hairline_even`); the torn notches that remain
   are the head model's own hair shell rim. Open: the stairwell woman's mouth is bent and soft (its rim lies on her
   head model's surface within 0.1 mm, so the shape is the head's; pinning the rim to the photo's lip seam, the face
-  texture's darkest row, opened a slit under the painted lips and lost their paint, reverted).
+  texture's darkest row, opened a slit under the painted lips and lost their paint, reverted). **The mouth rim is
+  pinned to the head's own lip seam** (face4, 2026-12-01: with no point under the nose in the fit, laying the face at
+  its photo's pitch moved SOMA's seam off the head's and its rim, a mouth-bag point the pull never matches, stood open
+  as a slit across both women's mouths): `lip_seam` reads the crease nearest SOMA's mouth down the nose's column (the
+  nostrils' and the chin's creases lie a centimetre and more either side) and follows it along the mouth; its middle
+  is in the fit and both lips' rim points are pinned to it at their own place across (`seam_pins`).
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'

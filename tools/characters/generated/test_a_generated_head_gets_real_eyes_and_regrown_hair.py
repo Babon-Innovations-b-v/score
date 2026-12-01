@@ -476,7 +476,10 @@ neutral trunk lies on SOMA's mean (`sex_field.field_of`, a bump on a mean turned
 surface's shape and leaves each joint's shift to the skeleton (`body.bones_kept`) and stays off the head
 (`body.off_head`); the head model's face is laid at the asked pitch, its way across and its middle kept
 (`body.pitch_laid`), at minus the standing clip's lift of the Head joint (`body.lift_of`); the lid margins are pulled to their pins PIN_PULL times as hard as the skin (`body.pinned_to`;
-`pulled` reads the strength); a beardless hairline is drawn where the smoothed hair share crosses a half, a notch of
+`pulled` reads the strength); the mouth rim is pinned to the head's lip seam, the crease nearest SOMA's mouth
+down the nose's column and followed to the corners, both lips to one line (`body.lip_seam`, `body.seam_pins`; face4:
+SOMA's rim left to the smooth move stood open as a slit under the head's seam; break, applied once, seen red,
+reverted: the lowest crease taken, the chin's fold); a beardless hairline is drawn where the smoothed hair share crosses a half, a notch of
 skin in the hair and a stray of hair in the skin taking their side's colour (`body.hairline_even`). Breaks (each
 applied once, seen red, reverted, 2026-12-01): the field left unscaled (half the bump); the joint's shift left in (the
 shifted joint's points moved 1 cm); the head's weight ignored (the head moved); the turn's sign flipped (the face 14
@@ -3239,6 +3242,35 @@ def margins_pinned():
     return [targets[0].tolist(), float(strength[0]), targets[1].tolist(), float(strength[1])]
 
 
+def lip_seam_followed():
+    """[a lip seam found 5 mm over SOMA's mouth and not at the chin's deeper fold under it (mm off its height), its
+    height followed to the mouth's corners where it rises 3 mm (mm off), an upper and a lower lip point pinned to one
+    place, a face with no crease refused]."""
+    def face(x, y):
+        seam = -0.026 + 8.0 * x * x
+        lips = np.exp(-(x / 0.022) ** 8)
+        return (0.02 * np.exp(-(x * x + y * y) / 0.0001) + 0.002 * np.exp(-((y + 0.018) / 0.004) ** 2)
+                + 0.002 * np.exp(-((y + 0.032) / 0.004) ** 2) - 0.003 * lips * np.exp(-((y - seam) / 0.0015) ** 2)
+                - 0.005 * np.exp(-((y + 0.041) / 0.003) ** 2))
+    points, triangles = grid_mesh(np.arange(-0.04, 0.0401, 0.0005), np.arange(-0.06, 0.0101, 0.0005), face)
+    mesh = trimesh.Trimesh(points, triangles, process=False)
+    frame = np.eye(3)
+    nose = np.array([0.0, 0.0, face(0.0, 0.0)])
+    columns, seams = body.lip_seam(mesh, nose, np.array([0.0, -0.031, 0.0]), 0.02, frame)
+    middle = seams[np.argmin(np.abs(columns))]
+    corner = seams[np.argmin(np.abs(columns - 0.02))]
+    pins = body.seam_pins(np.array([[0.01, -0.024, 0.0], [0.01, -0.029, 0.0]]), nose, columns, seams, frame)
+    flat = trimesh.Trimesh(*grid_mesh(np.arange(-0.04, 0.0401, 0.002), np.arange(-0.06, 0.0101, 0.002),
+                                      lambda x, y: 0.0 * x), process=False)
+    try:
+        body.lip_seam(flat, np.zeros(3), np.array([0.0, -0.03, 0.0]), 0.02, frame)
+        refused = False
+    except SystemExit:
+        refused = True
+    return [bool(abs(middle[1] + 0.026) < 0.0005), bool(abs(corner[1] - (-0.026 + 8.0 * 0.0004)) < 0.0007),
+            bool(np.allclose(pins[0], pins[1])), refused]
+
+
 def hairline_evened():
     """[the hair share of a row of points across a hairline (hair from x 0 up) with one skin notch in the hair and
     one hair stray in the skin, as drawn; the notch's and the stray's colour (red share)]."""
@@ -4904,6 +4936,8 @@ def face_refused():
      [0.0, 0.005, [0.0, 1.0]]),
     ("the head model's face is laid at the asked pitch; the standing clip's lift is read off the Head joint",
      head_pitch_laid, [[-4.25, -4.25, -4.25], True, 5.0]),
+    ("the head's lip seam is found by SOMA's mouth, followed to the corners, and pins both lips to it",
+     lip_seam_followed, [True, True, True, True]),
     ("the lid margins are pulled to their pins harder than the skin", margins_pinned,
      [[5.0, 5.0, 5.0], body.PIN_PULL, [1.0, 1.0, 1.0], 1.0]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",

@@ -34,11 +34,15 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    edge's ends' weights and texture places.
 6. The pull (`head_pulled`): the rims of SOMA's eye bags (its lid margins) are matched to the head model's lid
    openings' rims (`lid_openings`: where rays from the front meet the eye before the head), point by point at their
-   turn round the opening; an affine fit on those, the nose's tip and the head's back and top (`head_box`,
-   `affine_fit`: the head model is deeper than SOMA's) brings the head over, eased out over TURN_BAND under the chin;
+   turn round the opening; an affine fit on those, the nose's tip, the head's back and top (`head_box`,
+   `affine_fit`: the head model is deeper than SOMA's) and its lip seam (`lip_seam`: the crease between its lips
+   down the nose's column, followed along the mouth) brings the head over, eased out over TURN_BAND under the chin;
    then rounds of a smooth move (`pulled`: the graph Laplacian's, each round firmer, never exact) draw every skin
    point over the jaw and beard line to its closest place on the head's piece (`on_head`); SOMA's neck under the line
-   is carried only by the smooth move and held from PULL_BAND under it, so it keeps its own shape with no edge. Each bag is carried whole by its rim's move (`rims_carried`), the faces the pull turned over are
+   is carried only by the smooth move and held from PULL_BAND under it, so it keeps its own shape with no edge.
+   SOMA's mouth rim (its lips' inner edge, a mouth-bag point the pull never matches) is pinned to the head's lip seam
+   as the lid margins are to the lids (`seam_pins`), both lips to one line: left to the smooth move it stood open
+   as a dark slit wherever SOMA's seam missed the head's (face4, 2026-12-01). Each bag is carried whole by its rim's move (`rims_carried`), the faces the pull turned over are
    relaxed (`untangled`), the head's hair and beard rims eased into slopes (`ledges_eased`), the eye bags laid on the
    balls (`bags_in_balls`) and the mouth bag drawn in (`mouth_drawn_in`). Where the hair step has grown the head's
    strands (its folder beside the head's, HAIR_FOLDER: kept.glb and groom.npz), a skin point whose closest place is
@@ -70,7 +74,7 @@ import sys
 import numpy as np
 import trimesh
 from PIL import Image
-from scipy import ndimage, sparse
+from scipy import ndimage, signal, sparse
 from scipy.sparse import csgraph
 from scipy.sparse import linalg as splinalg
 from scipy.spatial import cKDTree
@@ -154,6 +158,20 @@ OPENING_CELLS = 160
 NOSE_ACROSS = 0.012
 NOSE_UNDER_EYES = (0.015, 0.06)
 NOSE_HOLD = 20  # the nose's tip (and each of the head's back and top) counts as this many margin points in the fit
+# The mouth (face4, 2026-12-01): with no point under the nose in the fit, SOMA's mouth landed wherever the eyes, nose
+# and the head's back put it; laid at the photo's pitch the fit's stretch up went from 0.95 to 1.06 and SOMA's lip
+# seam lay under the head's (the stairwell woman's across her lower lip), where its rim, a mouth-bag point the pull
+# never matches, stood open as a dark slit. The head's own lip seam (`lip_seam`) is in the fit and SOMA's mouth rim is
+# pinned to it, its upper and lower lip to the same line, so the mouth is closed where the head's is.
+MOUTH_HOLD = 20  # the head's lip seam's middle counts as this many margin points in the fit
+MOUTH_MIDDLE_M = 0.004  # SOMA's rim points within this of its middle across are its seam's middle
+SEAM_UNDER_NOSE_M = 0.045  # the lip seam is looked for down to this under the nose's tip
+SEAM_STEP_M = 0.0005  # m between a profile's rays down the face
+SEAM_SMOOTH = 3  # samples a profile is averaged over before its creases are read
+SEAM_DEEP_M = 0.0005  # a crease at least this deep between the bulges either side of it counts
+SEAM_FOLLOW_M = 0.002  # along the mouth, each column's seam is looked for within this of the one beside it
+SEAM_COLUMN_M = 0.001  # m between the columns the seam is followed along
+SEAM_PAST_M = 0.003  # the seam is followed this far past SOMA's rim's widest point
 BOX_LEVELS = (-0.04, 0.0, 0.04, 0.08)  # m over the eyes: the back of the head is matched there too, so the fit takes
 # the head model's depth (a similarity on the face alone set SOMA's nape 4 cm inside the head model's: a step all round
 # the nape where the pull began, 2026-11-30)
@@ -802,6 +820,77 @@ def head_box(points, eyes_middle, frame, levels=BOX_LEVELS, band=BOX_BAND):
     return np.array(found)
 
 
+def depth_profile(mesh, start, heights, frame):
+    """The head `mesh` met down a column: rays along the face's back from in front of `start` moved each of `heights`
+    up. (each ray's hit, nan where it meets nothing; its depth along the face's front, nan there too)."""
+    _, up, front = frame
+    origins = start + front * 0.1 + np.asarray(heights)[:, None] * up
+    hits = np.full((len(origins), 3), np.nan)
+    locations, rays, _ = mesh.ray.intersects_location(origins, np.tile(-front, (len(origins), 1)),
+                                                      multiple_hits=False)
+    hits[rays] = locations
+    return hits, hits @ front
+
+
+def creases(forward, deep=SEAM_DEEP_M):
+    """The indices of a depth profile's creases: its smoothed depth's local minima at least `deep` under the lower of
+    the bulges either side (a ray meeting nothing counts as the deepest)."""
+    filled = np.where(np.isfinite(forward), forward, np.nanmin(forward) if np.isfinite(forward).any() else 0.0)
+    smooth = ndimage.uniform_filter1d(filled, SEAM_SMOOTH, mode="nearest")
+    found, _ = signal.find_peaks(-smooth, prominence=deep)
+    return found
+
+
+def mouth_middle(rim, frame):
+    """SOMA's lip seam's middle: the mean of its mouth `rim` points within MOUTH_MIDDLE_M of the rim's middle across
+    (the upper and the lower lip's)."""
+    offsets = (rim - rim.mean(0)) @ frame[0]
+    return rim[np.abs(offsets - np.median(offsets)) < MOUTH_MIDDLE_M].mean(0)
+
+
+def lip_seam(mesh, nose, near, half_width, frame):
+    """The head model's lip seam: down the column through its `nose` tip, the crease nearest `near` (SOMA's mouth's
+    middle as first fitted; the nostrils' and the chin's creases lie a centimetre and more either side of it) within
+    SEAM_UNDER_NOSE_M; then followed out either side to `half_width` across, each column's deepest place within
+    SEAM_FOLLOW_M of the one before (level with it where none lies inside that). (each column's offset across from the
+    nose, its seam point: sorted across)."""
+    across, up, _ = frame
+    heights = -np.arange(0.0, SEAM_UNDER_NOSE_M, SEAM_STEP_M)
+    hits, forward = depth_profile(mesh, nose, heights, frame)
+    found = [index for index in creases(forward) if np.isfinite(hits[index]).all()]
+    if not found:
+        raise SystemExit(f"no lip seam under the nose's tip at {np.round(nose, 3)}")
+    middle = min(found, key=lambda index: abs(heights[index] - (near - nose) @ up))
+    columns, seams = [0.0], [hits[middle]]
+    window = np.arange(-SEAM_FOLLOW_M, SEAM_FOLLOW_M + 1e-9, SEAM_STEP_M)
+    for side in (-1.0, 1.0):
+        height = heights[middle]
+        for step in range(1, int(np.ceil(half_width / SEAM_COLUMN_M)) + 1):
+            offset = side * step * SEAM_COLUMN_M
+            column_hits, column_forward = depth_profile(mesh, nose + offset * across, height + window, frame)
+            if not np.isfinite(column_forward).any():
+                continue
+            smooth = ndimage.uniform_filter1d(np.where(np.isfinite(column_forward), column_forward, np.inf),
+                                              SEAM_SMOOTH, mode="nearest")
+            deepest = int(np.argmin(smooth))
+            if deepest in (0, len(window) - 1):  # no crease in reach: the line runs on level, never off down a slope
+                deepest = len(window) // 2
+            if not np.isfinite(column_hits[deepest]).all():
+                continue
+            height = height + window[deepest]
+            columns.append(offset)
+            seams.append(column_hits[deepest])
+    order = np.argsort(columns)
+    return np.asarray(columns)[order], np.asarray(seams)[order]
+
+
+def seam_pins(rim, nose, columns, seams, frame):
+    """Each SOMA mouth `rim` point's pin: the head's lip seam (`lip_seam`'s `columns` and `seams`) at the point's own
+    offset across from the `nose` tip, so the upper and the lower lip meet on it."""
+    offsets = (rim - nose) @ frame[0]
+    return np.column_stack([np.interp(offsets, columns, seams[:, axis]) for axis in range(3)])
+
+
 def affine_fit(source, target):
     """The least-squares affine move taking `source` onto `target` (rows): (3x3, shift)."""
     solved = np.linalg.lstsq(np.c_[source, np.ones(len(source))], target, rcond=None)[0]
@@ -1023,9 +1112,19 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
                                              NOSE_HOLD, 0)]
     target = np.r_[pins, np.repeat(np.r_[head_nose[None], head_box(held, eyes_middle, frame)], NOSE_HOLD, 0)]
     linear, shift = affine_fit(source, target)
+    mouth_rim = np.concatenate([loop for loop in bag_margins(faces, bags[:, 1]) if len(loop) > 8])
+    first_rim = points[mouth_rim] @ linear.T + shift
+    half_width = float(np.abs((first_rim - head_nose) @ across).max()) + SEAM_PAST_M
+    columns, seams = lip_seam(head_mesh, head_nose, mouth_middle(first_rim, frame), half_width, frame)
+    seam_middle = seams[np.argmin(np.abs(columns))]
+    soma_mouth = mouth_middle(points[mouth_rim], frame)
+    linear, shift = affine_fit(np.r_[source, np.repeat(soma_mouth[None], MOUTH_HOLD, 0)],
+                               np.r_[target, np.repeat(seam_middle[None], MOUTH_HOLD, 0)])
     turned = points @ linear.T + shift
     carried = share_down(points[:, 1], chin, TURN_BAND)
     start = points + carried[:, None] * (turned - points)
+    mouth_pins = seam_pins(start[mouth_rim], head_nose, columns, seams, frame)
+    fit_mouth_miss = float(np.linalg.norm(mouth_middle(start[mouth_rim], frame) - seam_middle))
     surface = Surface(np.asarray(head_mesh.vertices), np.asarray(head_mesh.faces))
     matchable = skin & (points[:, 1] > line)
     matcher = on_head(surface, matchable, faces)
@@ -1033,18 +1132,19 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
         matcher = on_bared(surface, bared[1], Surface(np.asarray(bared[0].vertices), np.asarray(bared[0].faces)),
                            matchable, faces)
         surface = Surface(np.asarray(bared[0].vertices), np.asarray(bared[0].faces))
-    whole = pulled(start, faces, share <= 0, pinned_to(matcher, margin, pins))
+    whole = pulled(start, faces, share <= 0, pinned_to(matcher, np.r_[margin, mouth_rim], np.r_[pins, mouth_pins]))
     laid = rims_carried(points, start + share[:, None] * (whole - start), faces, bags)
-    laid = untangled(points, laid, faces, share > 0)
+    lips = np.zeros(len(points), bool)
+    lips[mouth_rim] = True
+    laid = untangled(points, laid, faces, (share > 0) & ~lips)
     backward = np.clip(-(vertex_normals(points, faces) @ frame[2]), 0.0, 1.0)
     top = chin + LEDGE_OVER_CHIN + LEDGE_NAPE_RISE * backward
     laid = ledges_eased(points, laid, faces, (1.0 - share_down(points[:, 1], top, LEDGE_BAND))
                         * share_down(points[:, 1], chin - LEDGE_UNDER_CHIN, LEDGE_BAND))
-    laid = untangled(points, laid, faces, share > 0)
+    laid = untangled(points, laid, faces, (share > 0) & ~lips)
     eye_rims = np.zeros(len(points), bool)
     eye_rims[np.concatenate(bag_margins(faces, bags[:, 0]))] = True
     laid = bags_in_balls(laid, bags[:, 0] & ~eye_rims, eye_balls)
-    mouth_rim = np.concatenate([loop for loop in bag_margins(faces, bags[:, 1]) if len(loop) > 8])
     mouth_interior = bags[:, 1].copy()
     mouth_interior[mouth_rim] = False
     laid = mouth_drawn_in(laid, mouth_interior, mouth_rim, frame[2])
@@ -1053,6 +1153,9 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
               "turned_over_faces": turned_over(points, laid, faces, (share[faces] > 0).all(1)),
               "nose_moved_m": round(float(np.linalg.norm(soma_nose - head_nose)), 4),
               "fit_stretch": np.round(np.linalg.svd(linear, compute_uv=False), 3).tolist(),
+              "mouth_fit_miss_m": round(fit_mouth_miss, 4),
+              "mouth_seam_columns": int(len(columns)),
+              "mouth_rim_off_pin_m": round(float(np.linalg.norm(laid[mouth_rim] - mouth_pins, axis=1).max()), 4),
               "off_head_median_m": round(float(np.median(distance)), 5),
               "off_head_95_m": round(float(np.percentile(distance, 95)), 5)}
     return laid, record
