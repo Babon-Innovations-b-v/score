@@ -95,7 +95,10 @@ ARMPIT_M = 0.12  # arm skin this near its shoulder joint is the armpit's fold, n
 POSE_GAIN_M = 0.002  # a found pose is taken only when it sets the arm this much nearer the sleeve on the mean
 WEIGHT_ROUNDS = 10  # rounds the carried weights are averaged over the garment's neighbours
 STRETCH_MOST = 1.3  # a face whose edge carrying the sleeves onto the arms stretches past this many times is cut
-SLEEVE_PAST_M = 0.01  # a sleeve ends this far past the wrist joint (the photo's cuffs at the wrist, the hands out)
+SLEEVE_PAST_M = 0.025  # a sleeve ends this far past the wrist joint (the photo's cuffs over the wrist, the hands
+# out; at 1 cm the run settled the cuff's rim 0.2 to 0.8 cm short of the joint, its near side 2.5 cm, and the walk
+# showed a bare wrist; at 2.5 cm it lies 0.3 to 1.9 cm past through the walk; at 3.5 cm the hoodie's armpit tore in
+# the run's turn, #223 step 2i)
 UNDER_PAST_M = -0.06  # an under-garment's sleeve ends this far past the wrist joint, inside the outer cuff (its
 # ends past the jacket's cuffs were cut, and the drawn cloth bound to them left undrawn, 2026-11-30; ending 2 cm short
 # with its drawn depth kept under the jacket's slim cuff, it crossed it at 113 points, at 6 cm 14, step 2g)
@@ -113,6 +116,9 @@ GAP_M = 0.006  # and the drawn cloth off the drawn cloth under it (each sim surf
 # the drawn jacket's inner wall met the drawn hoodie: white streaks, step 2f round 1)
 RUN_GAP_M = 0.004  # the run keeps the drawn layers this far apart (at 9 mm between sim surfaces its projection fought
 # the tethers: 1200 crossing points, stretch to 3 times, and the cloth blew up at the walk's end, step 2f round 2)
+COVER_REACH_M = 0.06  # a body point is under a garment when a ray out along its skin's normal meets one this near (at
+# 4 cm the loose sides under the arms, 3 to 5 cm off the chest, kept the skin there drawn and it showed in the walk)
+BARE_KEEP_M = 0.04  # ... and drawn still this near the bare skin (a cuff, hem or neckline riding up shows skin)
 LAYER_REACH_M = 0.15  # an inner point is under the outer cloth when a ray out from its skin place meets it this near
 LAYER_ROUNDS = 16
 CONTRAST_MOST = 2.0  # the paint's lightness spread is widened toward the photo's at most this many times
@@ -693,6 +699,26 @@ def first_hits(origins, directions, points, faces, reach=LAYER_REACH_M):
         near = along < reach
         distance[ray[near]], met[ray[near]] = along[near], face[near]
     return distance, met
+
+
+def skin_covered(skin, skin_faces, models, reach=COVER_REACH_M, keep=BARE_KEEP_M):
+    """Which of the body's skin points (at the bind) lie under the garments (`models`: each drawn model's points and
+    faces at the bind) away from the bare skin: a ray out along the skin's normal meets one within `reach`, and no
+    skin point met by none lies within `keep`. That skin is never seen and is left undrawn (`blender_worn.body_hidden`):
+    drawn, the body's skinning bulged it a few millimetres through the drawn jacket and hoodie at the shoulder, under
+    the arm and at the waist in the walk (#223 step 2i). Beside the bare skin (the wrists, the neck, the ankles) it
+    stays, so a cuff or hem riding up shows skin, never a hole; read against the sim's rims instead, the hoodie's armpit
+    cuts (its sleeves' stretched faces, `unposed`) kept the skin under the arm drawn."""
+    from scipy.spatial import cKDTree
+    normal = trimesh.Trimesh(skin, skin_faces, process=False).vertex_normals
+    covered = np.zeros(len(skin), bool)
+    for points, faces in models:
+        covered |= np.isfinite(first_hits(skin + normal * 1e-4, normal, points, faces, reach)[0])
+    if covered.all() or not covered.any():
+        return covered
+    near_bare = cKDTree(skin[~covered]).query(skin[covered], distance_upper_bound=keep)[0] <= keep
+    covered[np.flatnonzero(covered)[near_bare]] = False
+    return covered
 
 
 def sleeves_to_wrists(points, skin, skin_faces, weights, joints, names, past=SLEEVE_PAST_M, armhole=ARMHOLE_M,
@@ -1337,8 +1363,16 @@ def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0):
         drawing = drawing_written(out / f"{name}_drawing.npz", drawn, np.load(fit / f"{name}_carried.npz"),
                                   np.load(fit / f"{name}_sim.npz"), body, outer)
         listing.append({**look_written(out, name, model, photo, mask, fabric, sheen, flat=True),
-                        "render": f"{name}_render.glb", "drawing": f"{name}_drawing.npz", "drawn": drawing})
+                        "render": f"{name}_render.glb", "drawing": f"{name}_drawing.npz", "drawn": drawing,
+                        "hide_body": "body_hidden.npz"})
         print(name, json.dumps(listing[-1]), flush=True)
+    skin = np.asarray(body["bind"], float)
+    models = [(np.load(out / f"{name}_drawing.npz")["rest"].astype(float),  # each model at its fitted rest
+               np.asarray(trimesh.load(out / f"{name}_render.glb", force="mesh", process=False).faces))
+              for name in names]
+    hidden = skin_covered(skin, np.asarray(body["faces"]), models)
+    np.savez(out / "body_hidden.npz", points=skin[hidden])
+    print(f"body: {int(hidden.sum())} of {len(skin)} skin points under the garments left undrawn", flush=True)
     if shoes is not None:
         listing += shoes_drawn(pathlib.Path(shoes[0]), out, shoes[1:])
     (out / "worn.json").write_text(json.dumps(listing, indent=1))

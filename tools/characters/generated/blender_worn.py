@@ -24,7 +24,7 @@ from blender_garment import NAP_SHEEN_ROUGHNESS, arms_out, image_node, to_blende
 
 ROUGHNESS = 0.85  # brushed cotton and fleece: no gloss but the sheen
 WEAVE_STRENGTH = 0.6  # the fabric tile's normal over the model's own relief
-HIDE_REACH_M = 0.002  # a body point this near one of a shoe's hidden skin points (worn.py's hide_body) is it
+HIDE_REACH_M = 0.002  # a body point this near one of a garment's or shoe's hidden skin points (worn.py's) is it
 
 
 def framed(item, frame_of):
@@ -95,7 +95,8 @@ def material_of(folder, wanted):
 
 def body_hidden(skinned, points):
     """The body's faces whose every point lies within HIDE_REACH_M of `points` (the bind's skin under the shoes'
-    tops, glTF's frame: shoes.py) taken off, so no foot shows through a shoe: the number taken."""
+    tops, shoes.py, or under a garment away from its rims, worn.skin_covered; glTF's frame) taken off, so no skin
+    shows through a shoe or a garment: the number taken."""
     import bmesh
     from mathutils import kdtree
     places = to_blender(points)
@@ -255,10 +256,10 @@ def made(folder, armature):
     hidden_done = set()
     for wanted in json.loads((folder / "worn.json").read_text()):
         name = wanted["name"]
-        if wanted.get("hide_body") and wanted["hide_body"] not in hidden_done:  # the feet in the shoes
+        if wanted.get("hide_body") and wanted["hide_body"] not in hidden_done:  # the skin under it
             hidden_done.add(wanted["hide_body"])
             print(f"body: {body_hidden(body_mesh(armature), np.load(folder / wanted['hide_body'])['points'])} faces "
-                  f"in the shoes left undrawn", flush=True)
+                  f"under {name} left undrawn", flush=True)
         if "skin" in wanted:  # a shoe: skinned, no cloth
             shoe_made(folder, wanted, armature, body_mesh(armature))
             continue

@@ -65,6 +65,9 @@ Step 2h (2026-12-01), each break applied once, seen red, reverted: the fit's mov
 the point at 3.5 cm stayed); the outer cloth's offset taken however far (`outer_followed` reaching 1 m: 0.94 at 8 cm);
 the specks left (`worn.specks_lifted` passing the luminance through: the blotch 0.1); the arms drawn as the run turned
 them (`worn.arms_turned` a no-op: the hand not moved in).
+Step 2i (2026-12-01), each break applied once, seen red, reverted: the skin beside the bare skin hidden too
+(`worn.skin_covered` without its keep: the skin 2 cm inside the sleeve's end left undrawn); the garment met however
+far (`first_hits` reaching 1 m: the middle hidden with the sleeve out of reach).
 
 Round 2 of the hair (2026-11-26): the skin at the hole's edge is laid onto the scalp (`scalp.laid`, over the toy with
 its hair's foot raised 3 mm more into a lip, standing up to 11 mm); the layer runs from the scalp's side to the outer
@@ -3167,7 +3170,7 @@ def worn_sleeve_shortened():
     weights = np.zeros((len(skin), len(names)))
     weights[:40, 1], weights[40:, 4] = 1.0, 1.0
     sleeve = np.array([[x, 1.45, 0.0] for x in np.linspace(0.25, 0.85, 30)])
-    made, found = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names)
+    made, found = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names, past=0.01)
     return [round(float(made[:, 0].max()), 3), bool(np.isclose(made[0, 0], 0.25)), bool(np.allclose(made[:, 1], 1.45)),
             found["Left"]]
 
@@ -3290,10 +3293,27 @@ def worn_cuff_whole():
     weights[:, 1] = 1.0
     sleeve = np.array([[x, 1.45, 0.0] for x in np.linspace(0.25, 0.85, 61)])
     band = sleeve[:, 0] > 0.78 - 1e-9
-    made, _ = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names)
-    pressed, _ = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names, cuff=0.0)
+    made, _ = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names, past=0.01)
+    pressed, _ = worn.sleeves_to_wrists(sleeve, skin, np.zeros((0, 3), int), weights, joints, names, past=0.01,
+                                        cuff=0.0)
     return [round(float(made[:, 0].max()), 3), bool(np.allclose(np.diff(made[band, 0]), 0.01)),
             bool(np.all(np.diff(pressed[band, 0]) < 0.009))]
+
+
+def worn_skin_covered():
+    """[an arm's skin 5 cm round under a sleeve 7 cm round from 10 cm under its middle to 15 cm over it: the skin at
+    its middle is left undrawn, 2 cm inside the sleeve's end (beside the bare skin) and past the sleeve it is drawn,
+    and with the sleeve out of reach the middle is drawn too]."""
+    skin = trimesh.creation.cylinder(radius=0.05, height=0.4, sections=24).subdivide_to_size(0.01)
+    sleeve = trimesh.creation.cylinder(radius=0.07, height=0.25, sections=24).subdivide_to_size(0.01)
+    sleeve.apply_translation([0.0, 0.0, 0.025])
+    side = np.abs(sleeve.face_normals[:, 2]) < 0.5  # the tube without its caps
+    tube = (np.asarray(sleeve.vertices), np.asarray(sleeve.faces)[side])
+    points = np.asarray(skin.vertices)
+    places = [np.argmin(np.linalg.norm(points - [0.05, 0.0, height], axis=1)) for height in (0.0, 0.13, -0.18)]
+    hidden = worn.skin_covered(points, np.asarray(skin.faces), [tube])
+    short = worn.skin_covered(points, np.asarray(skin.faces), [tube], reach=0.01)
+    return [bool(hidden[place]) for place in places] + [bool(short[places[0]])]
 
 
 def worn_collar_turned():
@@ -3737,6 +3757,8 @@ def worn_held():
     ("an inner garment's cloth takes the outer one's offset by how near it lies", worn_outer_followed,
      [1.0, 0.5, 0.0]),
     ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),
+    ("skin under a garment is left undrawn, beside the bare skin and past the garment it is drawn", worn_skin_covered,
+     [True, False, False, False]),
     ("the jacket's collar is turned down under a hood lying out over it, in front it stands", worn_collar_turned,
      [True, True, True, True]),
     ("layers are kept apart over the drawn depth of the model under them", worn_layered_depth, [True, True]),

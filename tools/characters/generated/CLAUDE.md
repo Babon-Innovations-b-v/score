@@ -286,7 +286,8 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   solve over the cloth and the cloth lying near it (`spread`: pushed neighbour to neighbour, the fused underarms and
   cuffs stretched up to 15 times; joined through the mesh alone, the jacket's flaps and collar were folded through
   it at 3112 points). The SOMA arm is 11 cm shorter than the full-person model's, so each sleeve is drawn in along it
-  to end 1 cm past the wrist (`sleeves_to_wrists`; an under-garment's 2 cm short of it, inside the outer cuff), and
+  to end SLEEVE_PAST_M (2.5 cm) past the wrist (`sleeves_to_wrists`; at 1 cm the run settled the cuff's rim at the
+  joint, its near side 2.5 cm short, and the walk showed a bare wrist; at 3.5 cm the hoodie tore at its armpit; an under-garment's inside the outer cuff), and
   given the photo's sleeve width (`fit ... jacket=<glb>=<matrix>=0.10`) set round the arm's middle and drawn in to it
   (`sleeves_slimmed`: the jacket's forearm hung 5 cm off the arm, 13.5 cm across at the elbow against the photo's
   some 10), never nearer the skin than 5 mm a layer. The run's rest is the fitted shape (Newton reads each triangle's
@@ -323,7 +324,13 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   (FOLLOW_ROUNDS, some 5 cm): the swing and sag, never the small crumples. Each garment under another takes the outer
   one's offset where it lies within FOLLOW_OUTER_NEAR_M of it (`outer_followed`; smoothed apart, the hoodie came
   through the jacket's front in the walk) and its drawn points are laid under the outer sim at rest (`kept_under`: the
-  hoodie's drawstring hung over the jacket's front). The run turns the arms out so the hands never crush the cloth;
+  hoodie's drawstring hung over the jacket's front). **The body's skin under the garments is left undrawn**
+  (`skin_covered`, through worn.json's `hide_body`, as under the shoes; #223 step 2i): a ray out along its normal at
+  the bind meets a drawn model within COVER_REACH_M and no bare skin lies within BARE_KEEP_M. Drawn, the body's
+  skinning bulged it 0 to 5 mm through the drawn jacket and hoodie at the shoulder, under the arm and at the waist in
+  the walk (measured by casting the film camera's rays through the Blender scene: the garment lay just behind the
+  skin seen); beside the bare skin it stays, so a cuff or neckline riding up shows skin, never a hole. Read against
+  the sim's rims instead, the hoodie's armpit cuts (`unposed`) kept the skin under the arm. The run turns the arms out so the hands never crush the cloth;
   the drawing turns them back in (`worn draw --arms-in`, `drawn_frames`' `skinning` against the run's
   `cloth_skinning`), so they hang as the clip holds them, the offset read against the run's own pose. Its paint's
   dark specks shorter than SPECK_M are lifted and its broad shading divided out first (`shading_flattened`:
