@@ -20,9 +20,11 @@ The checks (`ran`, CHECKS):
   the points it is held at against the outline of its lowest points: #244's 17, the lattice hung on the rocket by one
   touching point).
 - `drop edge`: the floor a player walks (player_floor: the game's step, height and radius, ready.PLAYER_*) ending in a
-  fall of over DROP onto the floor beside it (its highest surface within LANDING_OVER over the walked one: a level or
-  roof over it is no floor beside it) with no rail, wall or glass between RAIL_HEIGHTS within RAIL_REACH out, as the
-  game's suite 2 probes an edge (pad@34's tower, 2026-12-01: its cabin's deck, over every level, hid 28 open edges).
+  fall of over DROP onto the floor within the game's look past it (its highest surface within LANDING_OVER over the
+  walked one: a level or roof over it is no floor beside it) that no guard stands at as the game's suite 2 probes one:
+  level rays RAIL_REACH out at RAIL_HEIGHTS over every height its map may lie at (RIM_OVER), so a rail of thin tubes
+  its rays pass is no guard (pad@34 and pad@35's tower, 2026-12-01: suite 1 passed edges suite 2 fell from, first
+  under the cabin's deck, then past the stair's and levels' tube rails).
 - `ridge`: a strip of built floor (ground, structure, shell, connector) standing over the player's step and under
   RIDGE_HIGH across the walked floor, the floor beyond it back within a step (#244's 13: the pad's ridges to jump).
 - `outside the plan`: walked floor standing where no one may go (plan_fit.keep_out: past the plan's floor and every
@@ -80,9 +82,13 @@ DROP = 1.0  # metres of fall past which an edge needs a rail (Bouwbesluit 2012, 
 # what lies beside it is guarded)
 LANDING_OVER = 0.9  # metres over the walked floor a surface beside it may lie and still be what a step off lands on;
 # one higher (a level over it, a roof) is no floor beside it (2099 SuiteProbes.Beyond casts down from 0.9 m)
-RAIL_HEIGHTS = (0.5, 0.9)  # metres over the walked floor a rail, wall or glass is met between (2099
-# SuiteRules.RailHeights)
-RAIL_REACH = 0.7  # metres out past an edge a rail is looked for (2099 SuiteRules.Reach)
+RAIL_HEIGHTS = (0.5, 0.9)  # metres over the game's map a level ray out of an edge looks for a rail at (2099
+# SuiteRules.RailHeights): two hair-thin lines, so a rail of thin tubes is met only where a tube or post crosses them
+RIM_OVER = (0.0, 0.05, 0.1)  # metres the game's map lies over the floor (5 cm cells; pad@35's rims at 42.10 over the
+# cabin's 42.0 deck and 31.50 over the 31.4 level, 12-01): a guard is met at every one of them, so it is met whatever
+# height the map takes
+RAIL_REACH = 0.7  # metres out past an edge a rail is looked for, and how far past its map's rim the game looks for
+# the floor a fall lands on (2099 SuiteRules.Reach)
 WAY_IN = 0.6  # metres in from a joined doorway its way in stands (2099 PlaceSuite.InsideTheWay; out of it for a
 # seat's)
 EYE = (1.3, 2.0)  # metres a view's eye stands over its floor to be a way in (2099 PlaceSuite.LowestEye, HighestEye)
@@ -213,11 +219,11 @@ def footprint_faults(laid):
 def player_floor(laid):
     """The floor the game's player walks, its doors as they stand for the walkers (shut, or opened when marked): the
     grid, every span's cell and height, which spans are clear for the player's height, the steps between spans
-    no higher than its step (ready.PLAYER_STEP), and the meshes it was read from."""
+    no higher than its step (ready.PLAYER_STEP)."""
     grid, meshes, span_cells, span_heights = ready.floor_spans(laid, ready.doors_standing(laid))
     clear = reach.clear_overhead(grid, meshes, span_cells, span_heights, ready.PLAYER_HEIGHT)
     steps = reach.steps_between(grid, span_cells, span_heights, ready.PLAYER_STEP)
-    return grid, span_cells, span_heights, clear, steps, meshes
+    return grid, span_cells, span_heights, clear, steps
 
 
 def grown(mask, steps, within, times):
@@ -245,7 +251,7 @@ def seeds(laid, plan, joins):
 def walked(laid, floor, plan, joins):
     """The spans the player gets to: (standing, its centre's spans in every piece a seed stands in, eroded by
     ready.PLAYER_RADIUS; near, those and the clear spans its body reaches past them)."""
-    grid, span_cells, span_heights, clear, steps, _ = floor
+    grid, span_cells, span_heights, clear, steps = floor
     cells = int(np.ceil(ready.PLAYER_RADIUS / reach.CELL - 0.5))  # 2: reach.room_for_body's own erosion
     standing = reach.room_for_body(len(span_cells), steps, clear)
     pieces = reach.components(len(span_cells), steps, standing)
@@ -278,29 +284,32 @@ def neighbour_cells(grid, span_cells, picked, step_x, step_z, times=1):
 WAYS4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
-def drop_edges(floor, near):
-    """Spots of the walked floor (`near`, each its span's middle) beside a cell whose floor a step off lands on (its
-    highest surface within LANDING_OVER over the walked one: a level or roof over it is no floor beside it) lies over
-    DROP under it, with no rail, wall or glass between RAIL_HEIGHTS over the walked floor within RAIL_REACH out
-    (`railed`): (spots (x, y, z), each fall in metres; inf over nothing). A deck over a stair's column never hides a
-    fall under it (pad@34's tower, 2026-12-01: its cabin's deck over every level read as the floor beside each open
-    edge, so suite 1 passed 28 edges the game's suite 2 fell from)."""
-    grid, span_cells, span_heights, _, _, meshes = floor
+def drop_edges(floor, near, laid):
+    """Spots of the walked floor (`near`, each its span's middle) beside a fall: a cell within the game's look past its
+    rim (RAIL_REACH less the player's radius: the map's rim stands a body's radius in from what stops it) whose floor a
+    step off lands on (its highest surface within LANDING_OVER over the walked one: a level or roof over it is no floor
+    beside it) lies over DROP under it, and no guard (`guarded`: level rays at RAIL_HEIGHTS, as the game's suite 2 casts
+    them). (spots (x, y, z), each fall in metres; inf over nothing.) A deck over a stair's column never hides a fall
+    under it, and a rail of thin tubes the game's rays pass is no guard (pad@34 and pad@35's tower, 2026-12-01: suite 1
+    passed edges the game's suite 2 fell from, first under the cabin's deck, then past the stair's and levels' rails)."""
+    grid, span_cells, span_heights, _, _ = floor
     picked = np.flatnonzero(near)
     middles = grid.middles()
+    out = int(np.ceil((RAIL_REACH - ready.PLAYER_RADIUS) / reach.CELL))
     spots, falls = [], []
     for step_x, step_z in WAYS4:
-        cells = neighbour_cells(grid, span_cells, picked, step_x, step_z)
-        inside = cells >= 0
-        here, cells = picked[inside], cells[inside]
-        fall = span_heights[here] - landing(span_cells, span_heights, cells, span_heights[here] + LANDING_OVER)
+        fall = np.zeros(len(picked))
+        for times in range(1, out + 1):
+            cells = neighbour_cells(grid, span_cells, picked, step_x, step_z, times)
+            known = cells >= 0
+            fall[known] = np.maximum(fall[known], span_heights[picked[known]] - landing(
+                span_cells, span_heights, cells[known], span_heights[picked[known]] + LANDING_OVER))
         over = fall > DROP
-        here, fall = here[over], fall[over]
-        along = np.column_stack([neighbour_cells(grid, span_cells, here, step_x, step_z, times)
-                                 for times in range(1, int(np.ceil(RAIL_REACH / reach.CELL)) + 1)])
-        bare = ~railed(grid, meshes, along, span_heights[here])
-        edge = middles[span_cells[here[bare]]]  # the walked span's own middle, on what it stands on
-        spots.append(np.column_stack([edge[:, 0], span_heights[here[bare]], edge[:, 1]]))
+        here, fall = picked[over], fall[over]
+        edge = middles[span_cells[here]]  # the walked span's own middle, on what it stands on
+        at = np.column_stack([edge[:, 0], span_heights[here], edge[:, 1]])
+        bare = ~guarded(laid, at, np.array([step_x, 0.0, step_z], float))
+        spots.append(at[bare])
         falls.append(fall[bare])
     return np.concatenate(spots), np.concatenate(falls)
 
@@ -315,43 +324,17 @@ def landing(span_cells, span_heights, cells, under):
     return np.where(ok, span_heights[np.maximum(found, 0)], -np.inf)
 
 
-def railed(grid, meshes, along, heights):
-    """Whether a mesh stands in any of each edge's cells out (`along`, a row an edge, -1 past the grid) between
-    RAIL_HEIGHTS over its walked floor (`heights`): its points read a mesh at a time, only those over the edges' box."""
-    count, reach_out = along.shape if along.size else (len(heights), 0)
-    found = np.zeros(count, dtype=bool)
-    if not count or not reach_out:
-        return found
-    edge = np.repeat(np.arange(count), reach_out)
-    cells, floors = along.reshape(-1), np.repeat(heights, reach_out)
-    kept = cells >= 0
-    edge, cells, floors = edge[kept], cells[kept], floors[kept]
-    if not len(cells):
-        return found
-    low, high = RAIL_HEIGHTS
-    bottom = float(floors.min()) - 10.0
-    stride = float(floors.max()) - bottom + 10.0
-    order = np.argsort(cells * stride + (floors - bottom), kind="stable")
-    edge, keys = edge[order], (cells * stride + (floors - bottom))[order]
-    xs, zs = grid.middles()[cells, 0], grid.middles()[cells, 1]
-    within = (xs.min() - reach.CELL, zs.min() - reach.CELL, xs.max() + reach.CELL, zs.max() + reach.CELL)
-    marks = np.zeros(len(keys) + 1, dtype=np.int64)
-    for mesh in meshes:
-        box = mesh.bounds
-        if box[1][0] < within[0] or box[0][0] > within[2] or box[1][2] < within[1] or box[0][2] > within[3] \
-                or box[1][1] < floors.min() + low or box[0][1] > floors.max() + high:
-            continue
-        for points, _ in reach.surface_chunks(mesh, within=within):
-            which, touched = grid.cells_touched(points)
-            ys = points[which, 1] - bottom
-            first = np.searchsorted(keys, touched * stride + ys - high, side="left")
-            last = np.searchsorted(keys, touched * stride + ys - low, side="right")
-            met = last > first
-            np.add.at(marks, first[met], 1)
-            np.add.at(marks, last[met], -1)
-    hit = np.cumsum(marks)[:-1] > 0
-    found[edge[hit]] = True
-    return found
+def guarded(laid, spots, outward):
+    """Whether a solid guards each edge spot as the game's suite 2 sees a rail (2099 SuiteProbes.Railed): at every
+    height its map may lie over the floor (RIM_OVER), a level ray `outward` RAIL_REACH long from one of RAIL_HEIGHTS
+    over it meets a solid."""
+    if not len(spots):
+        return np.zeros(0, dtype=bool)
+    lifts = [(rim, height) for rim in RIM_OVER for height in RAIL_HEIGHTS]
+    origins = np.concatenate([spots + [0.0, rim + height, 0.0] for rim, height in lifts])
+    owners, _ = laid.nearest(origins, np.tile(outward, (len(origins), 1)), length=RAIL_REACH)
+    met = (np.asarray(owners) >= 0).reshape(len(RIM_OVER), len(RAIL_HEIGHTS), len(spots))
+    return met.any(axis=1).all(axis=0)
 
 
 def clear_within(span_cells, span_heights, clear, cells, heights):
@@ -369,7 +352,7 @@ def ridges(floor, walked_spans):
     """Spots where a strip over a step (ready.PLAYER_STEP) and under RIDGE_HIGH stands across the walked floor, the
     floor within a step again past it within RIDGE_WIDE: (spots on the strip's top (x, y, z), its heights over the
     floor)."""
-    grid, span_cells, span_heights, clear, _, _ = floor
+    grid, span_cells, span_heights, clear, _ = floor
     first, count = cell_lookup(grid, span_cells)
     middles = grid.middles()
     widest = int(round(RIDGE_WIDE / reach.CELL))
@@ -403,7 +386,7 @@ def ridges(floor, walked_spans):
 def outside_plan(floor, reached, plan, joins):
     """Spots of the walked floor where no one may go (plan_fit.keep_out, the same boxes the game's suite 2 reads): past
     the plan's floor and every planned and joined doorway's reach; (x, y, z)."""
-    grid, span_cells, span_heights, _, _, _ = floor
+    grid, span_cells, span_heights, _, _ = floor
     middles = grid.middles()[span_cells[reached]]
     spots = np.column_stack([middles[:, 0], span_heights[reached], middles[:, 1]])
     return spots[plan_fit.kept_out(spots, plan_fit.keep_out(plan, joins))]
@@ -449,7 +432,7 @@ def floor_failures(laid, plan, joins, lent, record):
     found = door_through_failures(laid, floor, record, lent)
     reached, near = walked(laid, floor, plan, joins)
     own = lambda owner: owner is not None and owner not in lent  # noqa: E731
-    spots, falls = drop_edges(floor, near)
+    spots, falls = drop_edges(floor, near, laid)
     found += told_by_owner("drop edge", spots, falls, owners(laid, spots),
                           lambda worst: f"a fall of {'over' if np.isinf(worst) else ''} "
                                         f"{DROP if np.isinf(worst) else worst:.1f} m with no rail or wall",
@@ -499,7 +482,7 @@ def door_through_failures(laid, floor, record, lent):
     sides on one floor, or its far side a join's. A door no way in reaches, one whose sides stand apart and one opening
     onto no floor are failures (pad@34, 2026-12-01: its tower's base door, seeded as a walkers' target, read as
     reached though no way from the crew arm led to it); so is a place with no way in, or a way in on no floor."""
-    grid, span_cells, span_heights, clear, steps, _ = floor
+    grid, span_cells, span_heights, clear, steps = floor
     standing = reach.room_for_body(len(span_cells), steps, clear)
     pieces = reach.components(len(span_cells), steps, standing)
     def on(spot):

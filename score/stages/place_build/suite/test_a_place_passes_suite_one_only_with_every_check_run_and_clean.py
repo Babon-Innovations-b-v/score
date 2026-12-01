@@ -2,7 +2,8 @@
 without that pass for the scene as it is. Each row lays a small place and reads one check's failures by (check,
 object): a strip 0.45 m high across the walked floor is a ridge, one 0.30 m high (under the game player's 0.32 m step)
 is not; a platform 1.5 m up with open edges is a drop edge, so is the same under a roof (the roof is no floor beside
-it), the same with rails round it, or walls standing just off it, is not; an opening door on the railed platform no
+it), and so is the same railed with two thin tubes at 0.55 and 1.1 m on its edge (the game's level rays at 0.5 and
+0.9 m over its map pass them), the same with solid rails round it, or walls standing just off it, is not; an opening door on the railed platform no
 way in reaches fails `door through`, one on the floor a view's eye stands over does not, and a place with no join and
 no view a player stands at fails it; floor walked past the
 plan's floor is outside the plan, none inside a plan covering it; two door leaves side by side in one doorway are a
@@ -26,8 +27,10 @@ Breaks that turn this red (each applied once, seen red, reverted):
 - suite.drop_edges: `fall > DROP` made `fall > 2.0` -> the platform's 1.5 m open edge passes
 - suite.drop_edges: the neighbour's highest surface taken as its lowest -> the railed platform is told; LANDING_OVER
   taken as 100 (the neighbour's highest surface, as before 2026-12-01) -> the platform under a roof passes (pad@34's
-  tower: its cabin's deck hid 28 open edges); suite.railed returning all True -> the open platform passes, all False
-  -> the walled platform is told
+  tower: its cabin's deck hid 28 open edges); suite.guarded returning all True -> the open platform passes, all False
+  -> the walled platform is told; RIM_OVER taken as (0.05,) alone -> the tube-railed platform passes (its 0.55 m tube
+  met by the 0.5 m ray at that height); the fall looked for only in the next cell (`out` 1) -> the tube-railed platform
+  passes (the floor under its tubes is the platform's own)
 - suite.door_through_failures: the reachable pieces taken as every piece -> the door on the platform passes (pad@34's
   tower base door); the way in's floor left unread (no ways) -> the reached door is told
 - plan_fit.keep_out: PLAN_MARGIN taken as 100 -> the floor past the plan passes
@@ -116,6 +119,19 @@ def walls(height):
         ("s", (3.2, height, 0.05), (-6.1, 0.0, -1.65)), ("n", (3.2, height, 0.05), (-6.1, 0.0, 1.6)))]
 
 
+def tubes(height):
+    """Two thin tubes (4 cm) along each edge of the platform `height` up, on it, at 0.55 and 1.1 m, posts at its
+    corners: a pipe railing of the pad's kind (pad@35's tower levels and stair)."""
+    found = []
+    for rail in (0.53, 1.08):
+        found += [(f"tube_{side}_{round(rail * 100)}", size, low, "structure", None) for side, size, low in (
+            ("w", (0.04, 0.04, 3.0), (-6.0, height + rail, -1.5)),
+            ("e", (0.04, 0.04, 3.0), (-3.04, height + rail, -1.5)),
+            ("s", (3.0, 0.04, 0.04), (-6.0, height + rail, -1.5)), ("n", (3.0, 0.04, 0.04), (-6.0, height + rail, 1.46)))]
+    return found + [(f"tube_post_{number}", (0.04, 1.12, 0.04), (x, height, z), "structure", None)
+                    for number, (x, z) in enumerate((x, z) for x in (-6.0, -3.04) for z in (-1.5, 1.46))]
+
+
 PLATFORM = [("platform", (3.0, 1.5, 3.0), (-6.0, 0.0, -1.5), "structure", None)]
 POSTS = {"one": [(-1.0, 1.0)], "four": [(-1.0, 1.0), (0.8, 1.0), (-1.0, 2.8), (0.8, 2.8)]}
 OPEN = {"floor": [[-9.0, -9.0], [9.0, 9.0]], "standing": [{"at": [-4.5, 0.0], "level": 1.5},
@@ -126,6 +142,7 @@ SCENES = {
     "open platform": PLATFORM,
     "railed platform": PLATFORM + rails(1.5),
     "walled platform": PLATFORM + walls(2.5),
+    "tube-railed platform": PLATFORM + tubes(1.5),
     "platform under a roof": PLATFORM + [("roof", (5.0, 0.2, 5.0), (-7.0, 4.0, -2.5), "shell", None)],
     "door unreached": PLATFORM + rails(1.5) + [("door_a", (1.0, 2.1, 0.05), (-5.0, 1.5, 0.0), None, None)],
     "door reached": [("door_a", (1.0, 2.1, 0.05), (0.0, 0.0, 3.0), None, None)],
@@ -269,6 +286,7 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "door through", "doubl
     ("open platform", OPEN, [("drop edge", "platform")]),
     ("railed platform", OPEN, []),
     ("walled platform", OPEN, []),
+    ("tube-railed platform", OPEN, [("drop edge", "platform")]),
     ("platform under a roof", OPEN, [("drop edge", "platform")]),
     ("door unreached", OPEN, [("door through", "door_a")]),
     ("door reached", OPEN, []),
