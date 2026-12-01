@@ -510,13 +510,18 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   (`narrowing`): her chestnut boots were painted in brown and crimson patches and scaled as one the crimson came out
   at chroma 60 against the photo's 20 to 25; nor its hue spread, where it is over 1 / HUE_KEPT_LEAST times the
   photo's (drawn, the boots' hues still ran 14 to 46 degrees against the photo's 33 to 43; a plaid's own hues, the
-  hoodie man's jacket's 0.9 of its photo's, are kept). **The hem is the photo's** (`worn hem`, `photo_hem`: the photo's hem over the floor as a share of
-  the shoes' height there, on the fitted shoes, plus the run's settle, HEM_SETTLE_M or as a round measured it: her
-  run lowered the hem 4 cm onto the boots' shafts): laid 5 cm under her boots' top the slim trousers bunched over
-  them. Centred legs are shortened from the hip (`hems_to_shoes`' `from_hip`): squeezed to 0.66 under the knee alone,
-  the lower leg drew in rolls. A leg losing over HEM_SQUEEZE_M first has its bottom laid flat, up to HEM_PILE_M
-  (`legs_hemmed`): her trousers, 20 cm too long, pile at their own bottom 10 cm, and drawn in, the pile rose up the
-  shin as rolls. **A melton coat wears its tile's fibre heather** (fabrics.py's `melton_maps`, surface.json's
+  hoodie man's jacket's 0.9 of its photo's, are kept). **The hem is the model's** (#223 garment foundation step 7, `hem_target`, `fit --person
+  <full-person glb>=<matrix>`): each leg's lowest point over the full-person model's sole on that side, scaled by the
+  hip's height over the body's sole against over the model's, beside the drawn shoes' tops (`shoe_tops`, fit.json's
+  `shoe_top_m`). The photo's hem read off the shoe mask (`photo_hem`, gone) took the hem for the boot's top wherever
+  trousers cover the shoe, so hems worn over the boots came out ending at their top. The length comes out evenly from
+  the hip to HEM_KEPT_OVER_KNEE_M over the knee and the leg under that moves up whole (`legs_lengthened`): drawn in
+  under the knee, or its bottom 8 cm laid flat (`legs_hemmed`, gone), her trousers had no slack over the knee,
+  stretched to 4 times rest as it bent, and rolled and tore at the ankle; the spare length breaks on the drawn shoe in
+  the run (`shoes.in_body`, the ground plane). A hem run into the drawn shoe is laid onto it the shorter way, out a face
+  that is not its sole or straight up through its top (`off_shoes`), and the trousers are never cleared down off the
+  shod skin under the shoes' top (`cleared`'s and `layered`'s `up_under`): pushed out along the coarse shod skin's
+  nearest normal, her hems went down through the soles to 1.3 cm under the floor. **A melton coat wears its tile's fibre heather** (fabrics.py's `melton_maps`, surface.json's
   `colour_mix`, `blender_worn.fibres_laid`): its smooth paint alone read as clay; its sheen is a wool's (0.8).
   A garment piece re-placed on the skin takes its span from the chain (`place_body`; the roll-neck to 9 cm under the
   hips, at 3 cm her waist showed). Previews render on the cluster (one L4 pod, about 8 minutes): this PC's 12 GB cap
@@ -564,9 +569,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
 - **Trousers and shoes** (#223 step 3, 2026-11-30). The trousers are worn as the jacket and hoodie are (their own
   TRELLIS.2 model, drawn alone legs apart by Nano Banana Pro from SAM 3's masks, placed on the full-person model's
   `trousers` faces), innermost, the hoodie and jacket over them: a garment with no sleeves (`covers_arms`) is never
-  arm-posed (its found arm pose turned the arms onto the thighs), its legs are brought to HEM_OVER_FLOOR_M (or
-  `--hem`) over the floor under the knee (`hems_to_shoes`: laid at 10 cm the run settles the hem 2 cm onto the shoe;
-  at the placed model's own 6.7 cm it hung to the midsole and hid the shoe's upper), and it hangs from its waistband
+  arm-posed (its found arm pose turned the arms onto the thighs), its hem is laid where the full-person model wears it
+  (`hem_target`, `legs_lengthened`, above; the old route laid it 10 cm over the floor and the run
+  settled it 2 cm onto the shoe; at the placed model's own 6.7 cm, with only the hidden skin moved out as the shoe, it hung to the
+  midsole and hid the shoe's upper), and it hangs from its waistband
   (`held`'s yoke: its top WAIST_BAND_M). Its cloth is data/physics/cloth.json's `twill`
   (Wang 2011's 11 oz denim, the database's cotton twill), its tile fabrics.py's `twill_cotton_grey`. **Shoes are no
   cloth** (`shoes.py`): the shoe's own TRELLIS.2 model (one left shoe, three-quarter, no logo or text) fitted to each

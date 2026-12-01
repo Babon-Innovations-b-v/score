@@ -64,12 +64,11 @@ no CHROMA_LEAST: the speck's chroma 80); slits left open (`slits_welded` merging
 The women's clothes round 2 (#223 wdress2, 2026-12-01), each break applied once, seen red, reverted: the sleeve read as
 every point (`worn.sleeve_alone` all true: the side panel pulled the pose to -15); no drawn face across a cut
 (`across_cut`'s jump never met); a paint's chroma spread kept whole (`worn.narrowing` 1: the crimson's chroma stayed
-far over the photo's); no settle on a photo's hem (`photo_hem` 0.135); a piece's faces kept whatever their paint
+far over the photo's); a piece's faces kept whatever their paint
 (`piece_of` with no colour limit: the coat's camel kept); wide legs centred with nothing kept apart (`legs_centred`
-`apart` 0: their inner sides met at the middle); a leg drawn in from the knee whatever `from_hip` says
-(`hems_to_shoes`: the point at the knee kept); a hue spread kept whole (`toned_paint` with HUE_KEPT_LEAST 0: the
+`apart` 0: their inner sides met at the middle); a hue spread kept whole (`toned_paint` with HUE_KEPT_LEAST 0: the
 crimson patch stayed 30 degrees off); a leg's folds left (`legs_rounded` with LEG_FOLD_M 1 m: the fold stayed 3 cm
-in); a long leg's pile left (`legs_hemmed` with no pile allowed: its lowest point stayed on the floor); webbing left
+in); webbing left
 off the sim (`webbing_laid` with WEB_FAR_M 1 m: the point stayed 5 cm out).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
@@ -433,15 +432,24 @@ point (the dark hair lightened).
 A cheek the photo did not see wears its mirror image's beard across the face's midplane between the eyes, a seen bare
 cheek and a seen beard keep their own (`sides_read`, `mirror_share`); break (applied once, seen red, reverted,
 2026-11-30): the place's own reading alone (the hoodie man's left cheek drew bald in the three-quarter).
-Trousers and shoes (#223 foundation step 3): a trouser leg is drawn in under the knee to break over the shoe, its
-knee and its hem's shape kept (`worn.hems_to_shoes`); a garment has sleeves only where the arms are in it
+Trousers and shoes (#223 foundation step 3): a garment has sleeves only where the arms are in it
 (`worn.covers_arms`); trousers are held at their waistband (`worn.held`); a shoe model is laid toe ahead, heel back,
 at its length (`shoes.oriented`); a drawn shoe point is skinned to its heaviest joints (`shoes.strongest`); a shoe
 fitted under the floor is raised onto it (`shoes.lifted`). Breaks (each applied once, seen red, reverted,
-2026-11-30): the share read off the floor, not the knee (the knee moved); the arm's skin share asked of one arm only
+2026-11-30): the arm's skin share asked of one arm only
 (a one-sleeved cloth counted); the waistband read from the bottom (held at the hem); the heel taken as the lower end
 (the shoe laid backwards); the shares left as cut (a shoe point short of its foot's whole weight); the lift's floor
 not kept at nought (a shoe over the floor pushed down).
+The trouser hem (#223 garment foundation step 7): a leg's hem is laid where the full-person model wears it over its
+sole, scaled by the legs' lengths (`worn.hem_target`), beside the drawn shoes' tops (`worn.shoe_tops`), and its length
+comes out between the hip and HEM_KEPT_OVER_KNEE_M over the knee, the leg under that moved up whole
+(`worn.legs_lengthened`); a hem run into a drawn shoe is laid onto it the shorter way, never down through its sole
+(`worn.off_shoes`), and is never cleared down off the shod skin near the shoes (`worn.cleared`'s `up_under`). Breaks
+(each applied once, seen red, reverted, 2026-12-01): the hem read over the body's floor, not the model's sole (7.5 cm
+became 35); no leg-length scale (5 cm for 7.5); the length taken out down to the knee (the knee's slack squeezed); the
+lower leg left where it was (the hem stayed 5 cm under the floor); the other side's shoe top; the sole allowed as the
+way out (the toe patch went under the shoe); always out through the top (the side patch climbed); `up_under` ignored
+(the patch went down); inside read as outside (nothing moved).
 The drawn shoe is part of the worn run's body (`shoes.in_body`, #223 garment foundation): cut to its faces, each
 point moved by its joint's move from the bind, the right shoe's faces after the left's points. Breaks (each applied
 once, seen red, reverted, 2026-12-01): the joint's world taken for its move (the bind's place added again); the right
@@ -3734,17 +3742,6 @@ def worn_legs_rounded():
             bool(np.allclose(made[high], leg[high]))]
 
 
-def worn_legs_hemmed():
-    """[a trouser leg ending on the floor, to end 20 cm over it: its lowest 8 cm laid flat (the rest left for drawing
-    in); one to end 4 cm over it keeps its bottom]."""
-    joints, names = leg_rig()
-    skin = np.array([[0.1, 0.0, 0.0], [0.1, 0.9, 0.0]])
-    leg = np.array([[0.1, y, 0.08] for y in np.arange(0.0, 0.5, 0.01)])
-    long, found = worn.legs_hemmed(leg, skin, joints, names, 0.20)
-    short, _ = worn.legs_hemmed(leg, skin, joints, names, 0.04)
-    return [found["Left"], round(float(long[:, 1].min()), 3), bool(np.allclose(short, leg))]
-
-
 def worn_webbing_laid():
     """[a drawn point 5 cm off a flat sim is laid just under it at its nearest place, one 1 cm off stays]."""
     points, faces = flat_grid(count=11, step=0.02)
@@ -3854,14 +3851,6 @@ def worn_hue_narrowed():
     plaid = lab2rgb(lab_of([40.0] * 50 + [10.0] * 50)[None])[0]
     kept, _ = worn.toned_paint(plaid, np.ones(100, bool), plaid, 1.0)
     return [bool(abs(hues_of(toned)[-1] - 40.0) < 8.0), bool(abs(np.ptp(hues_of(kept)) - 30.0) < 2.0)]
-
-
-def worn_photo_hem():
-    """[a photo's trousers ending 2 rows under a boot's top 20 rows tall: the hem laid at nine tenths of the fitted
-    boot's 15 cm, plus the run's settle]."""
-    trousers, shoes = np.zeros((130, 10), bool), np.zeros((130, 10), bool)
-    trousers[:103], shoes[100:121] = True, True
-    return round(worn.photo_hem(trousers, shoes, 0.15), 3)
 
 
 def worn_piece_painted():
@@ -4101,9 +4090,42 @@ def worn_main_cloth():
     return [len(kept), len(kept_faces), int(kept_faces.max())]
 
 
-def worn_hems():
-    """[a trouser leg reaching 5 cm under the floor along a straight shin is drawn in to stand 4.5 cm over it under the
-    knee, its points over the knee kept and its hem ring's width kept]."""
+def worn_hem_target():
+    """[each leg's hem over the floor as the full-person model wears it: 5 cm over its sole on a leg as long as the
+    body's, 7.5 cm on a model leg two thirds the body's; the drawn shoes' tops; none without drawn shoes]."""
+    joints, names = leg_rig()
+    skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 10)])
+    person = np.array([[0.1, 0.0, 0.0], [0.1, 1.5, 0.0], [-0.1, 0.3, 0.0], [-0.1, 1.5, 0.0]])
+    garment = np.array([[0.1, 0.05, 0.0], [0.1, 0.9, 0.0], [-0.1, 0.35, 0.0], [-0.1, 0.9, 0.0]])
+    found = worn.hem_target(person, garment, skin, joints, names)
+    body = {"bind": skin, "joints": joints, "shoe/bind": np.array([[0.1, 0.12, 0.05], [-0.1, 0.15, 0.05]])}
+    return [round(found["Left"], 3), round(found["Right"], 3), worn.shoe_tops(body, names),
+            worn.shoe_tops({"bind": skin, "joints": joints}, names)]
+
+
+def worn_hem_on_shoe():
+    """[a hem patch run into a low shoe's toe is laid up on its top, never through its sole; one run into its side wall
+    goes out sideways at its own height; none moves without a drawn shoe; cleared off a shod skin with `up_under` none
+    of it goes down, without it the patch goes out under the sole]."""
+    shoe = trimesh.creation.box(extents=[0.1, 0.04, 0.24])
+    shoe.apply_translation([0.0, 0.02, 0.0])
+    body = {"shoe/bind": np.asarray(shoe.vertices), "shoe/faces": np.asarray(shoe.faces)}
+    grid, faces = flat_grid(count=5, step=0.005)
+    toe = np.c_[grid[:, 0] - 0.01, np.full(len(grid), 0.01), grid[:, 1] + 0.05]
+    side = np.c_[np.full(len(grid), 0.047), grid[:, 0] + 0.01, grid[:, 1] - 0.01]
+    laid, sideways = worn.off_shoes(toe, faces, body)[0], worn.off_shoes(side, faces, body)[0]
+    skin, skin_faces = trimesh.remesh.subdivide_to_size(shoe.vertices, shoe.faces, 0.005)
+    kept_up = worn.cleared(toe, faces, skin, skin_faces, up_under=0.1)[0]
+    pushed = worn.cleared(toe, faces, np.array(skin), skin_faces)[0]
+    return [bool(laid[:, 1].min() > 0.04), bool(sideways[:, 0].min() > 0.05 and np.allclose(sideways[:, 1], side[:, 1])),
+            worn.off_shoes(toe, faces, {})[1], bool((kept_up[:, 1] >= toe[:, 1] - 1e-9).all()),
+            bool(pushed[:, 1].max() < 0.0)]
+
+
+def worn_legs_lengthened():
+    """[a trouser leg reaching 5 cm under the floor is shortened to stand 3 cm over it: its points under 10 cm over the
+    knee moved up whole (the knee's slack and the hem's shape kept), its length taken out between there and the hip,
+    nothing at the hip moved, nothing moved sideways]."""
     names = ["LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot", "RightToeBase"]
     joints = np.repeat(np.eye(4)[None], len(names), axis=0)
     joints[:, :3, 3] = [[0.1, 0.9, 0], [0.1, 0.5, 0], [0.1, 0.08, 0], [0.1, 0.02, 0.1],
@@ -4111,28 +4133,13 @@ def worn_hems():
     skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 46)])
     weights = np.zeros((len(skin), len(names)))
     weights[:46, 1], weights[46:, 5] = 1.0, 1.0
-    ring = [[0.1 + 0.06 * np.cos(angle), y, 0.06 * np.sin(angle)] for y in np.linspace(-0.05, 0.9, 20)
-            for angle in np.linspace(0, 2 * np.pi, 8, endpoint=False)]
-    leg = np.array(ring)
-    made, found = worn.hems_to_shoes(leg, skin, weights, joints, names, 0.045)
-    over = leg[:, 1] >= 0.5
-    return [round(float(made[:, 1].min()), 3), bool(np.allclose(made[over], leg[over])),
+    leg = np.array([[0.1 + 0.06 * np.cos(angle), y, 0.06 * np.sin(angle)] for y in np.linspace(-0.05, 0.9, 20)
+                    for angle in np.linspace(0, 2 * np.pi, 8, endpoint=False)])
+    made, found = worn.legs_lengthened(leg, skin, weights, joints, names, {"Left": 0.03, "Right": 0.03})
+    under = leg[:, 1] < 0.5 + worn.HEM_KEPT_OVER_KNEE_M - 1e-9
+    return [round(float(made[:, 1].min()), 3), bool(np.allclose(made[under, 1] - leg[under, 1], 0.08)),
+            bool(np.allclose(made[leg[:, 1] >= 0.9], leg[leg[:, 1] >= 0.9])),
             bool(np.allclose(made[:, [0, 2]], leg[:, [0, 2]])), found["Left"]]
-
-
-def worn_hems_from_hip():
-    """[the same leg drawn in from the hip: its lowest point 4.5 cm over the floor, its point at the knee moved up
-    with the shin (the shortening spread over the whole leg), its point at the hip kept]."""
-    names = ["LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot", "RightToeBase"]
-    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
-    joints[:, :3, 3] = [[0.1, 0.9, 0], [0.1, 0.5, 0], [0.1, 0.08, 0], [0.1, 0.02, 0.1],
-                        [-0.1, 0.9, 0], [-0.1, 0.5, 0], [-0.1, 0.08, 0], [-0.1, 0.02, 0.1]]
-    skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 46)])
-    weights = np.zeros((len(skin), len(names)))
-    weights[:46, 1], weights[46:, 5] = 1.0, 1.0
-    leg = np.array([[0.1, -0.05, 0.06], [0.1, 0.5, 0.06], [0.1, 0.9, 0.06]])
-    made, _ = worn.hems_to_shoes(leg, skin, weights, joints, names, 0.045, from_hip=True)
-    return [round(float(made[0, 1]), 3), bool(made[1, 1] > 0.51), bool(np.isclose(made[2, 1], 0.9))]
 
 
 def worn_sleeved():
@@ -4941,8 +4948,6 @@ def face_refused():
     ("wide trouser legs centred onto close legs keep apart at the middle", worn_legs_apart, 0.015),
     ("a trouser leg's deep fold under the knee is filled out, its round side kept", worn_legs_rounded,
      [True, True, True]),
-    ("a trouser leg far too long has its bottom laid flat, one a little long keeps it", worn_legs_hemmed,
-     [0.08, 0.08, True]),
     ("a separated garment's drawn point far off its sim is laid under it", worn_webbing_laid, [-0.002, True, 1]),
     ("a grey paint is toned by a shift, a speck in it never made a bright colour", worn_grey_toned,
      [[3.0, 9.0], True]),
@@ -4953,7 +4958,6 @@ def face_refused():
      [True, 0]),
     ("a paint's chroma spread is never wider than the photo's", worn_chroma_narrowed, [True, True]),
     ("a paint's hue patches the photo lacks are narrowed, a plaid's hues kept", worn_hue_narrowed, [True, True]),
-    ("a trouser hem is laid where the photo shows it on the shoe, plus the run's settle", worn_photo_hem, 0.155),
     ("a piece cut out by its labels leaves out faces painted as another garment", worn_piece_painted, [20, 160]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
@@ -4988,10 +4992,12 @@ def face_refused():
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
-    ("a trouser leg is drawn in under the knee to break over the shoe, its knee and hem's shape kept", worn_hems,
-     [0.045, True, True, [-0.05, 0.045]]),
-    ("a trouser leg drawn in from the hip spreads its shortening over the whole leg", worn_hems_from_hip,
-     [0.045, True, True]),
+    ("a trouser hem is laid where the full-person model wears it, scaled by the legs' lengths", worn_hem_target,
+     [0.05, 0.075, {"Left": 0.12, "Right": 0.15}, {}]),
+    ("a trouser leg's length comes out between the hip and over the knee, the lower leg moved up whole",
+     worn_legs_lengthened, [0.03, True, True, True, [-0.05, 0.03]]),
+    ("a hem run into a drawn shoe is laid onto it the short way, never down through its sole", worn_hem_on_shoe,
+     [True, True, 0, True, True]),
     ("a garment has sleeves only where both arms are in it", worn_sleeved, [True, False, False]),
     ("trousers are held at their waistband, longer down the legs", worn_held_trousers, [0.015, 0.03]),
     ("a shoe model is laid toe ahead, heel back, at its length, its sole at nought", shoes_laid, [0.3, 0.0, True]),
