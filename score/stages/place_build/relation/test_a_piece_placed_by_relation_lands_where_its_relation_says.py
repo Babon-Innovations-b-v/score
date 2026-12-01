@@ -61,6 +61,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - a door wall against: relation.place not recording a model's doorways again where it ends -> the door wall's
   doorway stays recorded where `put` started it, 0.5 m off the wall (the pad's arm end, 2026-11-30: its doorway 5 m
   into the arm, where a joined capsule would seat)
+- against through an opening: ready.past_middle left out of ready.mounted -> the lamp set against the hollow's east
+  side at its hole slides through the hole and is laid on the hollow's far (west) inside wall (2099's pad, 2026-12-01:
+  the rocket's crew hatch through the capsule's cavity onto the rocket's far inside wall)
 - a pipe against its wall: place_build.touching left out of pipe -> the riser run up the wall reads as set by hand (no
   score:relation); its gap check left out -> the riser 10 cm off the wall is laid (a pipe off its wall; the pad's
   cable tray 6 cm off the tower's frame, suite 1 2026-11-30)
@@ -88,6 +91,9 @@ HOOK_LAMP = [[-0.3, 0, -0.3, 0.3, 0.4, 0.3], [-0.05, 0.4, -0.05, 0.05, 0.5, 0.05
 # A lamp whose origin stands 2 m under it (a code-built model kept in its kit step's frame).
 RAISED_LAMP = [[-0.15, 2.0, -0.15, 0.15, 2.3, 0.15]]
 LEDGE_WALL = [[-0.1, 0, -0.5, 0.1, 3, 0.5], [-0.7, 1.4, -0.5, -0.1, 1.6, 0.5]]
+# A hollow 2 x 3 x 2 m with 0.1 m walls, a 0.6 x 0.6 m hole through its east wall 1.2 to 1.8 m up (a hull's cut).
+HOLLOW = [[-1, 0, -1, -0.9, 3, 1], [-1, 0, -1, 1, 3, -0.9], [-1, 0, 0.9, 1, 3, 1], [0.9, 0, -1, 1, 1.2, 1],
+          [0.9, 1.8, -1, 1, 3, 1], [0.9, 1.2, -1, 1, 1.8, -0.3], [0.9, 1.2, 0.3, 1, 1.8, 1]]
 
 
 def boxes_usda(boxes, doorways=None):
@@ -113,6 +119,7 @@ def library(root, files):
               for name, (wide, tall, deep) in SIZES.items()}
     pieces["bin"] = boxes_usda(BIN)
     pieces["ledge_wall"] = boxes_usda(LEDGE_WALL)
+    pieces["hollow"] = boxes_usda(HOLLOW)
     pieces["hook_lamp"] = boxes_usda(HOOK_LAMP)
     pieces["raised_lamp"] = boxes_usda(RAISED_LAMP)
     pieces["end_panel"] = boxes_usda([[-0.05, 0, -0.8, 0.05, 2.4, 0.8]], {"door": {  # a wall holding a doorway
@@ -421,6 +428,9 @@ CASES = {
                                              [2.505, 0.0, 3.5, 2.995, 0.2, 5.5, "tile"]]},
                                   place("lamp", "lamp", "against", "seam_wall", side="W", spot=[2.507, 4.5],
                                         height=0.3)], over_the_tiles),
+    "against through an opening": ([{"step": "put", "name": "hollow", "address": "kit/hollow", "at": [0.0, 0.0, -3.5]},
+                                    place("lamp", "lamp", "against", "hollow", side="E", height=1.35)],
+                                   refused("lamp", "only through an opening")),
     "blocks against": ([{"step": "blocks", "name": "label", "boxes": [[2.98, 1.0, -0.2, 3.0, 1.1, 0.2, "plate"]],
                          "role": "mount", "support": "wall:wall", "against": "wall"}], label_against),
     "blocks off their wall": ([{"step": "blocks", "name": "label", "boxes": [[2.93, 1.0, -0.2, 2.95, 1.1, 0.2, "plate"]],

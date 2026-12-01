@@ -2661,6 +2661,22 @@ def mount_height(laid, name, wall):
     return float(laid.meshes[name].bounds[0][1] - floor_under(laid, name, wall))
 
 
+def past_middle(laid, name, wall, middle, towards, move):
+    """Refuse a mount whose slide would carry its middle from the wall's near side past the wall's middle: every
+    straight line from it went through an opening in the wall (a hatch's cut, a window) and met only the wall's far
+    side, so it would hang inside the wall on its far face, not on the face it was set against (2099's pad, 2026-12-01:
+    the rocket's crew hatch slid through the capsule's cavity onto the rocket's far inside wall, 8 m from its plan box).
+    The wall's middle is its cut's at the piece's middle height, so a ledge standing out low on it moves no middle."""
+    cut = laid.meshes[wall].section(plane_origin=middle, plane_normal=[0.0, 1.0, 0.0])
+    if cut is None:
+        return
+    across = middle[[0, 2]] - cut.bounds.mean(axis=0)[[0, 2]]
+    start = float(across @ towards[[0, 2]])
+    if start < 0.0 <= start + move:
+        raise place_build.Refused(f"{name} meets {wall} only through an opening in it: slid {move:.2f} m it would "
+                                  f"hang past {wall}'s middle on its far side; set it where {wall} has a face")
+
+
 def mounted(laid, name, wall, height, pose, toward=None):
     """The object at `height` over the floor under it (the ground, a shell's, a connector's or a structure's deck, the
     wall itself left out), moved straight to the wall's nearest face at that height until it touches, or the way
@@ -2689,6 +2705,7 @@ def mounted(laid, name, wall, height, pose, toward=None):
     if not hit.any():
         raise place_build.Refused(f"{wall} lies in no straight line from {name}")
     move = float(along[hit].min())
+    past_middle(laid, name, wall, middle, towards, move)
     spot = [at[0] + towards[0] * move, at[1] + lift, at[2] + towards[2] * move]
     prim = laid.prims[name]
     place_build.posed(prim, spot, turn, scale)
