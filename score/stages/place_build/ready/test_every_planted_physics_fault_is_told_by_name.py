@@ -113,12 +113,14 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.gaps_down: its own faces cast against -> the cup whose base is its block's top reads floating over the ground
 - ready.check: the no-collision list left empty -> the decal passes
 - settle_mujoco.settled: the steps left out -> the tipping box reads stable
-- ready.held_by: the desk whose box holds the pad left out of the pad's statics -> the pad falls through it, unstable
+- ready.held_by: the desk whose box holds the pad left out of the pad's statics -> the pad falls through it, unstable;
+  its `smaller` test left out -> the bucket on its stand's shelf holds the stand (the flat's bucket fell through it)
 - ready.held_by: holds_up left unread -> the strings the pole holds up stay in its statics; holds_up taken as always
   True -> the rail mounted on nothing leaves them too
 - ready.Place: a ground cropped to no face kept a ground -> the far water 30 m off reads a ground with no triangles
 - ready.library_role: ROOTED_WORDS left out -> the palm trees read props (2099's square: its palms let go to tip);
-  "pole" left out of them -> the lantern poles read props (the square's, 7 m on a 0.6 m foot, fell 0.5 m let go)
+  "pole" left out of them -> the lantern poles read props (the square's, 7 m on a 0.6 m foot, fell 0.5 m let go);
+  RAILING_WORDS left out -> the glass railing reads a prop (the flat's balcony rail, let go, turned 89 degrees off)
 - ready.fit_faults: `gap > FIT` made `gap > 1.0` -> the small door passes; `past > FIT` the same -> the big one passes
 - ready.fit_faults: the outline's holes left unfilled -> the lattice gate filling its opening reads as not fitting
 - ready.person_faults: `abs(gap) > CONTACT` made `> 1.0` -> the floating person passes (and the floating walker)
@@ -847,6 +849,8 @@ def held_up_and_far_ground(monkeypatch):
         piece = box(stage, "p", name, (2.0, 0.1, 0.1), low)
         for key, value in marks.items():
             piece.CreateAttribute(key, Sdf.ValueTypeNames.String).Set(value)
+    box(stage, "p", "stand", (0.5, 0.75, 0.5), (5.0, 0.0, 5.0))  # a bucket on its shelf, the stand's middle in it
+    box(stage, "p", "bucket", (0.32, 0.34, 0.32), (5.09, 0.22, 5.09))
     box(stage, "p", "far_water", (10.0, 0.1, 10.0), (30.0, -0.1, -5.0)).CreateAttribute(
         "score:ground", Sdf.ValueTypeNames.Bool).Set(True)
     walkable = ready.walkable_of
@@ -854,6 +858,8 @@ def held_up_and_far_ground(monkeypatch):
     laid = ready.Place(stage, "p")
     monkeypatch.setattr(ready, "walkable_of", walkable)
     assert sorted(ready.held_by(laid, "pole")) == ["string", "strung"], ready.held_by(laid, "pole")
+    assert (ready.held_by(laid, "stand"), ready.held_by(laid, "bucket")) == (["bucket"], []), \
+        (ready.held_by(laid, "stand"), ready.held_by(laid, "bucket"))
     assert laid.roles["far_water"] == "scenery" and "far_water" not in laid.names, laid.roles["far_water"]
 
 
@@ -1163,6 +1169,7 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
                 ("model/hatch_cover@1", None, "door"), ("model/rock_big@1", "structure", "fixed"),
                 ("model/palm_tree_1.square@1", None, "fixed"),  # a tree stands rooted, never a loose prop
                 ("model/plaza_lantern_poles_trellis.square@1", None, "fixed"),  # a pole is set in its paving
+                ("model/balcony_glass_railing_trellis.square@1", None, "fixed"),  # a railing fixed to its deck
                 ("model/waterfront_palm_trellis.pad@1", "structure", "fixed"),
                 ("model/split_ac_outdoor_unit.street@1", "mount", "mount"),  # no door in outdoor
                 ("model/door_knob_trellis.flat@1", "mount", "mount"),  # a door's fitting

@@ -199,6 +199,9 @@ HATCH_REACH = 0.6  # metres either side of a hatch's plane the crouch lasts  # r
 STRUCTURE_WORDS = ("wall", "bulkhead", "partition", "frame", "fence")
 CONNECTOR_WORDS = ("tube", "tunnel", "corridor", "connector")
 BEDDED_WORDS = ("rock", "boulder", "stone")
+RAILING_WORDS = ("railing", "balustrade", "handrail")  # a railing is fixed to the deck it guards, never a loose prop
+# let go to tip (2099's flat r13, 2026-12-01: its balcony's glass railing, settled as a prop, moved 72 cm and turned 89
+# degrees off the balcony's edge)
 ROOTED_WORDS = ("tree", "palm", "pole")  # a tree stands rooted in the ground and a pole is set in its paving, fixed as
 # a rock lies bedded: never a loose prop let go to tip (2099's square, 2026-12-01: its palms, settled as props, leaned 3
 # degrees on their trunks' feet; its lantern poles, 7 m tall on a 0.6 m foot with the strings' lanterns on their arms,
@@ -389,7 +392,7 @@ def library_role(kind, address, stated=None):
         return "door"
     if words & set(STRUCTURE_WORDS):
         return "structure"
-    return "fixed" if words & set(BEDDED_WORDS + ROOTED_WORDS) else "prop"
+    return "fixed" if words & set(BEDDED_WORDS + ROOTED_WORDS + RAILING_WORDS) else "prop"
 
 
 def relabel_allowed(own, given):
@@ -2254,13 +2257,16 @@ def held_by(laid, name):
     close over what a cabinet stores, and a string tied to a pole's head lies in the pole's hull, which would push the
     pole off as it settles (2099's square, 2026-12-01: its lantern poles, each holding its string's end, read moving
     48 to 73 cm). What holds it stays in: a laptop on a desk with a raised back lies inside the desk's box and rests on
-    its top's triangles."""
+    its top's triangles, and so does a holder whose middle lies in what it holds, being the larger (2099's flat r13,
+    2026-12-01: the wash stand's middle inside its bucket's box, so the stand was left out of the bucket's statics and
+    the bucket fell 4.9 m through its shelf)."""
     low, high = laid.meshes[name].bounds
     held = []
     for other in laid.overlapping(name):
         other_low, other_high = laid.meshes[other].bounds
         middle = (other_low + other_high) / 2
-        if laid.roles[other] in ("prop", "mount") and np.all((middle >= low) & (middle <= high)):
+        smaller = np.prod(other_high - other_low) < np.prod(high - low)
+        if laid.roles[other] in ("prop", "mount") and smaller and np.all((middle >= low) & (middle <= high)):
             held.append(other)
         elif laid.roles[other] == "mount" and holds_up(laid.prims[other], name):
             held.append(other)
