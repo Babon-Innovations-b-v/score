@@ -488,6 +488,8 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   `shoe_model.shell`). Run: `python -m tools.characters.generated.shoes <body.npz> <shoe glb> <out>` (2 min, under
   10 GB), the fit and job on `<out>/shod.npz`, `worn draw ... --shoes <out>=<photo>=<mask>=<fabric>=<sheen>`; the
   preview's close-ups by `PREVIEW_CLOSE` (`waist_front`, `knee`, `ankle`, `shoe_side`, `shoe_front`).
+- **A worn garment is judged by `worn_checks/`** (#223 garment foundation step 1): every gate the full-size frames
+  called for, on plain arrays, the before figures on #223; a change to the worn route reports them before and after.
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
   (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the
