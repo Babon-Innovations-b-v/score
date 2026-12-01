@@ -10,7 +10,8 @@ segment meets the cloth (or ends within its clearance) is slid along the cloth's
 strand's side, its length kept; TRIES times at a curved spot, then left on the plane. Only strands that come within a
 voxel of the cloth at all are followed (`near`): the rest are unchanged.
 
-Inside Blender `blender_person.hair_over_cloth` casts the rays on the garments' BVH as they stand at the frame.
+Inside Blender `blender_person.hair_over_cloth` and `blender_body.hair_over` cast the rays (`caster`) on the garments'
+BVH as they stand at the frame.
 """
 import numpy as np
 
@@ -101,3 +102,16 @@ def laid_over(strands, cast, keys, size):
         done[:, number] = end
     laid[chosen] = done
     return laid, int(np.any(done != rest, axis=(1, 2)).sum())
+
+
+def caster(tree):
+    """`laid_over`'s cast on a BVH tree (mathutils'): (hit, location, normal) of each ray's first face."""
+    def cast(origins, ways, reaches):
+        hit = np.zeros(len(origins), bool)
+        location, normal = np.zeros((len(origins), 3)), np.zeros((len(origins), 3))
+        for number, (origin, way, reach) in enumerate(zip(origins, ways, reaches)):
+            found = tree.ray_cast(tuple(origin), tuple(way), float(reach))
+            if found[0] is not None:
+                hit[number], location[number], normal[number] = True, found[0], found[1]
+        return hit, location, normal
+    return cast

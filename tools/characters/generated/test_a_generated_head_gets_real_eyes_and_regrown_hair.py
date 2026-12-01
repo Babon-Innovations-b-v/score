@@ -400,6 +400,12 @@ skin in the hair and a stray of hair in the skin taking their side's colour (`bo
 applied once, seen red, reverted, 2026-12-01): the field left unscaled (half the bump); the joint's shift left in (the
 shifted joint's points moved 1 cm); the head's weight ignored (the head moved); the turn's sign flipped (the face 14
 degrees up); the pins pulled as the skin (strength 1); the hair share read unsmoothed (the notch stayed skin).
+The hair layer (#223 layer 3, 2026-12-01): the head is bared as the hair step left it (`body.bared_head`: the faces
+kept.glb lacks are hair, its points and the scalp and neck tube in the head's units, the tube in the skin's colour; a
+groom from another head refused), the pull matches skin over a hair place onto the bared head and over skin onto the
+haired one (`body.on_bared`), and a strand's cast is the tree's (`over_cloth.caster`). Breaks (each applied once,
+seen red, reverted, 2026-12-01): the hair mask inverted (faces 0, 2, 3 for 1); no place read as hair (the second
+target left on the haired head); the cast never hitting.
 """
 import ast
 import functools
@@ -2946,6 +2952,73 @@ def hairline_evened():
     return [drawn_hair.astype(int).tolist(), round(float(drawn[15, 0]), 2), round(float(drawn[5, 0]), 2)]
 
 
+def bared_found():
+    """[the head's faces the hair step took off as hair; the hair's scale; the step's moved point and the scalp's and
+    neck tube's first points in the head's units; the tube's colour; whether a groom from another head is refused]:
+    on a toy head.glb (a head of four triangles and an eye), the hair step's kept.glb (head.glb read as one mesh, the
+    eye first, scaled to a 0.42 m groom, its second triangle off and one point moved) and groom.npz."""
+    import tempfile
+    head_points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 2, 0]], float)
+    head_faces = np.array([[0, 1, 2], [1, 3, 2], [2, 3, 4], [0, 2, 4]])
+    eye = trimesh.Trimesh([[0, 0, 1], [0.1, 0, 1], [0, 0.1, 1]], [[0, 1, 2]], process=False)
+    scene = trimesh.Scene()
+    scene.add_geometry(eye, node_name="eyes", geom_name="eyes")
+    scene.add_geometry(trimesh.Trimesh(head_points, head_faces, process=False), node_name="head", geom_name="head")
+    with tempfile.TemporaryDirectory() as folder:
+        folder = pathlib.Path(folder)
+        (folder / "head").mkdir()
+        (folder / "hair").mkdir()
+        scene.export(str(folder / "head/head.glb"))
+        whole = trimesh.load(str(folder / "head/head.glb"), force="mesh", process=False)
+        scale = 0.42 / float(np.ptp(whole.vertices[:, 1]))
+        start = body.head_start(np.asarray(whole.vertices), head_points)
+        points = np.asarray(whole.vertices) * scale
+        points[start + 4] += [0.0, 0.0, 0.01]
+        faces = np.asarray(whole.faces)
+        removed = np.zeros(len(faces), bool)
+        removed[[index for index, face in enumerate(faces) if sorted(face - start) == [1, 2, 3]]] = True
+        trimesh.Trimesh(points, faces[~removed], process=False).export(str(folder / "hair/kept.glb"))
+        np.savez(folder / "hair/groom.npz", height=0.42, scalp_points=np.array([[0.0, 0.21, 0.0]] * 3),
+                 scalp_triangles=np.array([[0, 1, 2]]), scalp_colours=np.full((3, 3), 0.5),
+                 neck_points=np.array([[0.0, 0.042, 0.0]] * 3), neck_triangles=np.array([[0, 1, 2]]),
+                 skin_colour=np.array([0.8, 0.6, 0.5]))
+        bare = body.bared_head(folder / "head/head.glb", head_points, head_faces, body.groom_of(folder / "head"))
+        try:
+            body.head_start(np.asarray(whole.vertices), head_points + 1.0)
+            refused = False
+        except SystemExit:
+            refused = True
+    return [np.flatnonzero(bare["hair"]).tolist(), round(bare["scale"], 3), np.round(bare["points"][4], 3).tolist(),
+            np.round(bare["scalp_points"][[0, 3]], 3).tolist(), bare["scalp_colours"][3].tolist(), refused]
+
+
+def matched_on_bared():
+    """[the targets of a point over a skin face and of one over a hair face; whether each is matched]: the haired
+    head two triangles at z 0 (the second hair), the bared head one at z -0.01 under the second (each with eight far
+    triangles: the surface looks among eight candidates)."""
+    far = [[100.0 + number, 0, 0] for number in range(10)]
+    far_faces = [[number, number + 1, number + 2] for number in range(8)]
+    haired = body.Surface(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [2, 0, 0], [3, 0, 0], [2, 1, 0]] + far, float),
+                          np.array([[0, 1, 2], [3, 4, 5]] + [[a + 6, b + 6, c + 6] for a, b, c in far_faces]))
+    bared = body.Surface(np.array([[2, 0, -0.01], [3, 0, -0.01], [2, 1, -0.01]] + far),
+                         np.array([[0, 1, 2]] + [[a + 3, b + 3, c + 3] for a, b, c in far_faces]))
+    current = np.array([[0.2, 0.2, 0.005], [2.2, 0.2, 0.005], [0.2, 0.4, 0.005], [2.2, 0.4, 0.005]])
+    faces = np.array([[0, 1, 2], [1, 3, 2]])
+    hair = np.array([False, True] + [False] * 8)
+    targets, matched = body.on_bared(haired, hair, bared, np.ones(4, bool), faces)(current)
+    return [np.round(targets[:2], 3).tolist(), matched.tolist()]
+
+
+def cast_by_tree():
+    """[hit, where and the face's way] of two rays cast by `over_cloth.caster` on a tree meeting only the first."""
+    class Tree:
+        def ray_cast(self, origin, way, reach):
+            return ((origin[0], origin[1], 1.0), (0.0, 0.0, -1.0), 0, 1.0) if origin[0] < 1 else (None,) * 4
+    hit, location, normal = over_cloth.caster(Tree())(np.array([[0.0, 0, 0], [2.0, 0, 0]]),
+                                                       np.array([[0.0, 0, 1], [0.0, 0, 1]]), np.array([2.0, 2.0]))
+    return [hit.tolist(), location[0].tolist(), normal[0].tolist()]
+
+
 def unknown_label_refused():
     """whether a full-person model's label body.KINDS does not name is refused (read as nothing, a woman's puffer and
     jeans pulled nothing and her body came back as SOMA's mean)."""
@@ -3052,6 +3125,7 @@ def photo_read_at_place():
     paint.points = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
     paint.faces, paint.atlas = np.array([[0, 1, 2]]), np.zeros((3, 2))
     paint.gain, paint.front, paint.painted = np.ones((3, 3)), np.ones(3), np.array([True])
+    paint.scalp, paint.scalp_colour = np.array([False]), np.zeros((3, 3))
     paint.box = np.array([0.0, 1.0, 0.0, 1.0])
     paint.paint = np.zeros((8, 8, 3))
     ramp = np.linspace(0.0, 1.0, 64)
@@ -3103,7 +3177,7 @@ def beard_mirrored_unseen():
         @staticmethod
         def seen_on(triangles, shares):
             return np.where(right[triangles] | ~low[triangles], 1.0, 0.1)
-    Paint.points, Paint.faces = points, faces
+    Paint.points, Paint.faces, Paint.scalp = points, faces, np.zeros(len(faces), bool)
     mesh = trimesh.Trimesh(points, faces, process=False)
     queries = np.array([[-0.05, -0.05, 0.002], [-0.05, 0.05, 0.002], [0.05, -0.05, 0.002]])
     read = body.sides_read(Paint, mesh, queries, np.tile([0.0, 0.0, 1.0], (3, 1)), (1.0, np.eye(3), np.zeros(3)),
@@ -3796,6 +3870,11 @@ def worn_held():
     ("the head model's face is laid at most PITCH_MOST up or down", head_pitch_held, [[3.0, -3.0, 1.73], True]),
     ("the lid margins are pulled to their pins harder than the skin", margins_pinned,
      [[5.0, 5.0, 5.0], body.PIN_PULL, [1.0, 1.0, 1.0], 1.0]),
+    ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",
+     bared_found, [[1], 0.21, [0.0, 2.0, 0.048], [[0.0, 1.0, 0.0], [0.0, 0.2, 0.0]], [0.8, 0.6, 0.5], True]),
+    ("skin over a hair place is matched onto the bared head, over skin onto the haired head", matched_on_bared,
+     [[[0.2, 0.2, 0.0], [2.2, 0.2, -0.01]], [True, True, True, True]]),
+    ("a strand's cast meets the cloth the tree says", cast_by_tree, [[True, False], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]),
     ("a beardless hairline is drawn where the smoothed hair crosses a half", hairline_evened,
      [[0] * 10 + [1] * 11, 1.0, 0.0]),
     ("grey hair is kept in the head's piece, a grey hood is not", grey_hair_kept, [True, True]),

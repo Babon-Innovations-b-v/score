@@ -601,19 +601,6 @@ def cloth_surface(garments):
     return np.vstack(points), np.vstack(triangles)
 
 
-def caster(tree):
-    """`over_cloth.laid_over`'s cast on a BVH tree: (hit, location, normal) of each ray's first face."""
-    def cast(origins, ways, reaches):
-        hit = np.zeros(len(origins), bool)
-        location, normal = np.zeros((len(origins), 3)), np.zeros((len(origins), 3))
-        for number, (origin, way, reach) in enumerate(zip(origins, ways, reaches)):
-            found = tree.ray_cast(Vector(origin), Vector(way), float(reach))
-            if found[0] is not None:
-                hit[number], location[number], normal[number] = True, found[0], found[1]
-        return hit, location, normal
-    return cast
-
-
 def hair_over_cloth(hair, garments):
     """Each strand of `hair` (`hair_rest`) laid on and over the garments as they stand now (`over_cloth`); how many
     moved. The strands ride the Head and the cloth moves on its own: laid rigidly they ran through the stairwell
@@ -621,7 +608,7 @@ def hair_over_cloth(hair, garments):
     points, triangles = cloth_surface(garments)
     tree = BVHTree.FromPolygons([tuple(point) for point in points], triangles.tolist())
     edges = np.linalg.norm(points[triangles] - points[np.roll(triangles, 1, axis=1)], axis=2)
-    cast = caster(tree)
+    cast = over_cloth.caster(tree)
     moved = 0
     for item, rest in hair:
         world = np.array(item.matrix_world)

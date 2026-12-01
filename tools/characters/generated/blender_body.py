@@ -14,6 +14,10 @@ pores, mottle and spots on the rest points) over body.py's paint (the head model
 easing into the skin tone down the neck by its alpha), the tone the paint's own on the neck. The head step's eyes
 (the photo's iris), corneas, wet lines and lashes ride the Head joint in the head model's own frame, where the body's
 lid margins were pinned.
+With the hair step's groom beside the head's folder (body.py's `hair_scale`), its strands (hair and a man's beard,
+`blender_sheet.strand_pieces`: score_lib's hair_strands_ash_brown fitted to the photo) ride the Head joint in the
+groom's space, the beard's roots moved onto the skin (`beard_rooted`), and at every drawn frame the head hair is laid
+on and over the worn garments and the skin under its roots as they stand (`hair_over`, over_cloth.py).
 The light, lens and development are the generated route's (`blender_cloth`: the park sky, 85 mm, plain sRGB).
 
 Writes <renders>/standing_<view>.png, walk_<view>_<point>.png, walk_back_passing.png, close_<part>.png and
@@ -33,7 +37,8 @@ from mathutils import Matrix, Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 REPO, MADE, HEAD, LIBRARY, OUT, SAMPLES, SIZE, FILM_SAMPLES, FILM_SIZE, FILM_FRAMES, HEIGHT = ARGS[:11]
-GARMENT = pathlib.Path(ARGS[11]) if len(ARGS) > 11 else None  # blender_garment's folder: a sewn garment worn
+GARMENT = pathlib.Path(ARGS[11]) if len(ARGS) > 11 and ARGS[11] != "none" else None  # blender_garment's folder:
+# a sewn garment worn ("none": none, a quick look of the body alone)
 PREVIEW = len(ARGS) > 12 and ARGS[12] == "preview"  # a garment's quick look: PREVIEW_CLOSE, denoised, no film
 MADE, HEAD, OUT = pathlib.Path(MADE), pathlib.Path(HEAD), pathlib.Path(OUT)
 HERE = pathlib.Path(__file__).resolve().parent
@@ -42,6 +47,7 @@ STANDING = {"front": 180.0, "three_quarter": 215.0, "side": 270.0, "back": 0.0}
 # The close-ups: (the joint they are aimed at, the frame's height in metres, the turn); the hands and the near knee
 # and ankle from the side the walk is seen from.
 CLOSE = {"face_front": ("Head", 0.36, 180.0), "face_three_quarter": ("Head", 0.36, 215.0),
+         "face_side": ("Head", 0.36, 270.0), "face_back": ("Head", 0.36, 0.0),  # the hair's cut and its fall
          "neck_front": ("Neck1", 0.24, 180.0), "neck_side": ("Neck1", 0.24, 250.0), "neck_back": ("Neck1", 0.24, 0.0),
          "hand_right": ("RightHand", 0.26, 200.0), "hand_left": ("LeftHand", 0.26, 160.0),
          "knee": ("RightShin", 0.36, 235.0), "ankle": ("RightFoot", 0.32, 235.0)}
@@ -54,6 +60,8 @@ GARMENT_CLOSE = {"hem_front": ("Hips", 0.40, 200.0), "hem_back": ("Hips", 0.40, 
 # a round's quick look may name its own close-ups (PREVIEW_CLOSE="waist_front,knee,ankle"; #223 step 3's trousers)
 PREVIEW_CLOSE = tuple(os.environ.get("PREVIEW_CLOSE", "neck_front,neck_back,chest_front,cuff_right,hem_front,"
                                                       "armpit_right").split(","))
+HAIR_FOLDER = HEAD.parent / "hair"  # the hair step's (`__main__`), beside the head's: the strands body.py bared
+HAIR_UNDER_ROOTS_M = 0.02  # the skin the strands lie on: the body's faces this far under the hair's lowest root
 FACE_UNDER_JOINT_M = -0.06  # the face's close-ups aimed this far over the Head joint
 CLOSE_FSTOP = 8.0
 FILM_FPS = 24
@@ -87,6 +95,7 @@ cloth = loaded_with([REPO, MADE / "body.glb", "none", LIBRARY, OUT, "skinned", S
 blender_head = loaded_with([HEAD / "head.glb", HEAD / "eyes/eyes.npz", LIBRARY, 0.42, SAMPLES, OUT, HEAD],
                            lambda: __import__("blender_head"))
 import blender_eyes  # noqa: E402  (loaded above with the head's arguments)
+import over_cloth  # noqa: E402
 import blender_sheet  # noqa: E402
 import blender_skin  # noqa: E402
 import render  # noqa: E402  (../whole/render.py, on the path blender_cloth put it)
@@ -236,6 +245,126 @@ def eyes_dressed(armature, body, record):
     return frame, eyes
 
 
+def hair_dressed(frame, record):
+    """The hair step's strands (HAIR_FOLDER's groom.npz: the hair and a man's beard, in blender_sheet's finish fitted
+    to the photo, fibre.json) riding the Head joint in the groom's space under `frame` (the head model's frame times
+    body.npz's `hair_scale`: body.py laid the skin on the scalp they grow from). [(each strands object, its points as
+    laid, local)]; none when the body keeps the head model's painted hair (`hair_scale` 0)."""
+    scale = float(record.get("hair_scale", 0.0))
+    if not scale:
+        return []
+    groom = dict(np.load(HAIR_FOLDER / "groom.npz"))
+    fibre = __import__("json").loads((HAIR_FOLDER / "fibre.json").read_text())
+    space = bpy.data.objects.new("groom_space", None)
+    bpy.context.scene.collection.objects.link(space)
+    space.parent = frame
+    space.scale = (1.0 / scale,) * 3
+    items = blender_sheet.strand_pieces("hair", groom["counts"], groom["points"], groom["radius"], fibre["hair"], space)
+    if len(groom["beard_counts"]):
+        items += blender_sheet.strand_pieces("beard", groom["beard_counts"], groom["beard_points"],
+                                             groom["beard_radius"], fibre["beard"], space)
+    bpy.context.view_layer.update()
+    print(f"strands: {sum(len(item.data.curves) for item in items)} ({', '.join(item.name for item in items)})",
+          flush=True)
+    return [(item, positions_of(item)) for item in items]
+
+
+def beard_rooted(hair, body):
+    """Each beard strand moved whole so its root lies on the `body`'s skin at the bind (its closest place): the skin
+    lies on the head model's lumpy painted beard, the strands grew on the hair step's smoothed one, and half buried
+    they drew as black blots (2026-12-01). The beard's [(object, its points as laid)] in place of the old."""
+    from mathutils.bvhtree import BVHTree
+    world = np.array(body.matrix_world)
+    points = cloth.coordinates(body.data) @ world[:3, :3].T + world[:3, 3]
+    body.data.calc_loop_triangles()
+    corners = np.zeros(len(body.data.loop_triangles) * 3, np.int64)
+    body.data.loop_triangles.foreach_get("vertices", corners)
+    tree = BVHTree.FromPolygons(points.tolist(), corners.reshape(-1, 3).tolist())
+    laid = []
+    for item, rest in hair:
+        if item.name.startswith("beard"):
+            frame = np.array(item.matrix_world)
+            strands = rest.reshape(len(item.data.curves), -1, 3)
+            roots = strands[:, 0] @ frame[:3, :3].T + frame[:3, 3]
+            shift = np.array([np.array(tree.find_nearest(tuple(root))[0]) - root for root in roots])
+            strands = strands + (shift @ np.linalg.inv(frame[:3, :3]).T)[:, None]
+            rest = strands.reshape(-1, 3)
+            item.data.attributes["position"].data.foreach_set("vector", rest.astype(np.float32).ravel())
+            item.data.update_tag()
+            moved = np.linalg.norm(shift, axis=1) * 1000.0
+            print(f"{item.name}: roots moved onto the skin, median {np.median(moved):.1f} mm, most {moved.max():.1f} mm",
+                  flush=True)
+        laid.append((item, rest))
+    return laid
+
+
+def positions_of(item):
+    """A strands object's points (local)."""
+    found = np.zeros(len(item.data.points) * 3, np.float32)
+    item.data.attributes["position"].data.foreach_get("vector", found)
+    return found.reshape(-1, 3).astype(np.float64)
+
+
+def skin_met(body, hair):
+    """Which of the `body`'s points the hair may lie on (at the bind): those HAIR_UNDER_ROOTS_M or more under the
+    lowest root of its head hair (the beard rides its own skin): the strands root on the scalp, the body's own skin."""
+    roots = [((rest.reshape(len(item.data.curves), -1, 3)[:, 0]) @ np.array(item.matrix_world)[:3, :3].T
+              + np.array(item.matrix_world)[:3, 3]) for item, rest in hair if not item.name.startswith("beard")]
+    if not roots:
+        return np.zeros(len(body.data.vertices), bool)
+    world = np.array(body.matrix_world)
+    points = cloth.coordinates(body.data) @ world[:3, :3].T + world[:3, 3]
+    return points[:, 2] < np.vstack(roots)[:, 2].min() - HAIR_UNDER_ROOTS_M
+
+
+def surface_now(solids):
+    """The `solids` ((object, which of its points count, or None for all)) as they stand in the scene now, evaluated
+    (skinned, followed): (points, triangles whose every corner counts)."""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    points, triangles, count = [], [], 0
+    for item, wanted in solids:
+        evaluated = item.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        mesh.calc_loop_triangles()
+        corners = np.zeros(len(mesh.loop_triangles) * 3, np.int64)
+        mesh.loop_triangles.foreach_get("vertices", corners)
+        corners = corners.reshape(-1, 3)
+        if wanted is not None:
+            corners = corners[wanted[corners].all(1)]
+        world = np.array(evaluated.matrix_world)
+        points.append(cloth.coordinates(mesh) @ world[:3, :3].T + world[:3, 3])
+        triangles.append(corners + count)
+        count += len(points[-1])
+        evaluated.to_mesh_clear()
+    return np.vstack(points), np.vstack(triangles)
+
+
+def hair_over(hair, solids):
+    """Each head hair strand of `hair` laid on and over the `solids` (the worn garments, the body's skin under the
+    roots) as they stand now (`over_cloth`), its points as laid (`hair_dressed`) carried by the Head; how many moved.
+    The strands ride the Head and the cloth and shoulders move on their own (layer 3's fallback, foundation design)."""
+    from mathutils.bvhtree import BVHTree
+    points, triangles = surface_now(solids)
+    if not len(triangles):
+        return 0
+    tree = BVHTree.FromPolygons(points.tolist(), triangles.tolist())
+    edges = np.linalg.norm(points[triangles] - points[np.roll(triangles, 1, axis=1)], axis=2)
+    cast = over_cloth.caster(tree)
+    moved = 0
+    for item, rest in hair:
+        if item.name.startswith("beard"):
+            continue
+        world = np.array(item.matrix_world)
+        strands = (rest @ world[:3, :3].T + world[:3, 3]).reshape(len(item.data.curves), -1, 3)
+        size = over_cloth.voxel_size(np.linalg.norm(np.diff(strands, axis=1), axis=2), edges)
+        laid, count = over_cloth.laid_over(strands, cast, over_cloth.cloth_keys(points, triangles, size), size)
+        local = (laid.reshape(-1, 3) - world[:3, 3]) @ np.linalg.inv(world[:3, :3]).T
+        item.data.attributes["position"].data.foreach_set("vector", local.astype(np.float32).ravel())
+        item.data.update_tag()
+        moved += count
+    return moved
+
+
 def joint_point(armature, joint):
     """The joint's head in the scene, as posed."""
     return armature.matrix_world @ armature.pose.bones[joint].head
@@ -274,6 +403,8 @@ def main():
     armature.data.pose_position = "REST"
     bpy.context.view_layer.update()
     frame, eyes = eyes_dressed(armature, work, record)
+    hair = beard_rooted(hair_dressed(frame, record), work)
+    solids = [(work, skin_met(work, hair))] if hair else []
     tone = [float(value) for value in record["skin_srgb"]]
     print(f"one skin: {skinned(work, record, tone)} over tone {np.round(tone, 3).tolist()}", flush=True)
     garments, garment_data, arms_out, drawn_by = ({}, {}, 0.0, None)
@@ -284,6 +415,9 @@ def main():
         if (GARMENT / "worn.json").exists():  # ready-made garments (worn.py), their models bound to the cloth
             import blender_worn as drawn_by
         garments, garment_data = drawn_by.made(GARMENT, armature)
+        solids += [(follower["render"], None) for follower in getattr(drawn_by, "FOLLOWERS", {}).values()] if hair \
+            else []
+        solids += [(garment, None) for garment, _ in garments.values()] if hair else []
         arms_out = float(garment_data.pop("arms_out_deg", [0.0])[0])
         CLOSE.update(GARMENT_CLOSE)
 
@@ -298,6 +432,8 @@ def main():
             drawn_by.followed(data, key, index)
         if arms_out:
             blender_garment.arms_out(armature, arms_out)
+        if hair:
+            print(f"{key} {index}: strands laid over the clothes and skin {hair_over(hair, solids)}", flush=True)
 
     armature.data.pose_position = "POSE"
     scale = float(HEIGHT) / float(record["height"])
@@ -378,7 +514,7 @@ def main():
 def preview(scene, camera, turntable, armature, at, middle, high):
     """A garment's quick look (blender_body's `preview`): denoised, the stand standing from three quarters, the
     PREVIEW_CLOSE close-ups standing, and the walk's passing from the side and three quarters."""
-    scene.cycles.use_denoising = True
+    scene.cycles.use_denoising = os.environ.get("PREVIEW_DENOISE", "1") == "1"  # 0: strands seen as drawn
     for name in PREVIEW_CLOSE:
         joint, frame_m, degrees = CLOSE[name]
         close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees)

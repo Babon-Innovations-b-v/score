@@ -286,6 +286,22 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   close-ups of the hem, armpits, cuffs and chest. The arms are turned out at the shoulders as the run turned them
   (`arms_out`, the run's `arms_out_deg`): hanging 2 mm off his thighs below the armpit, his hands crushed the jacket
   between them as the arms came down from the A-pose, and it tore at the armhole and slid off his shoulder.
+- **The hair layer on the one skin** (#223 layer 3, 2026-12-01; the painted cap drew a helmet): body.py takes the
+  hair step's groom from the folder beside the head's (`groom_of`: `<made>/hair` beside `<made>/head`), bares the
+  head as the step left it (`bared_head`: the faces kept.glb lacks are hair, the step's moved points, its scalp and
+  neck tube in the head's units) and pulls a skin point onto it only where its closest place on the haired head is
+  hair (`on_bared`; pulled onto the bared head alone, the scalp patch closing a bob runs inside the jaw and drew the
+  chin 1.3 cm in, opening the mouth; the face stays as it was to 0.1 mm). The paint is still read off the head's own
+  places, the scalp wearing the step's scalp colour (skin darkened toward the hair at full roots) in the hair's finish
+  (no oil, no light under the skin: in the skin's, a white bob's crown showed red lines). A man's beard faces stay the
+  head's (laid on the step's smoothed beard, the paint read there drew pale radial streaks): `blender_body.beard_rooted`
+  moves each beard strand whole so its root lies on the skin (half buried they drew as black blots). The strands are
+  `blender_sheet.strand_pieces` riding the Head (score_lib's `hair_strands_ash_brown` fitted by `fibre.py`), and at
+  every drawn frame the head hair is laid on and over the worn garments and the skin under its roots
+  (`blender_body.hair_over`, `over_cloth`, the design's fallback): the strands do not swing yet (no strand solver in
+  this repo's Newton use; Newton cables would be new work). Judge the hair at 256 samples undenoised: denoised at 16
+  the strands read as clay. Quick look: `blender_body.py ... <garment folder | none> preview` with
+  PREVIEW_CLOSE=face_front,face_three_quarter,face_side,face_back (PREVIEW_DENOISE=0 for strands as drawn).
 - **Ready-made garments** (`worn.py`, simulated by `../garments/inside/worn.py`, drawn by `blender_worn.py` through
   blender_body.py's garment folder when it holds worn.json; #223 step 2e, 2026-11-30; owner of the GarmentCode
   jackets: "it needs to be scaled and fit properly, also be complete, i feel like it misses details"): each garment's
