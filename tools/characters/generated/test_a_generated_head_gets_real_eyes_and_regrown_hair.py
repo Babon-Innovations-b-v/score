@@ -468,6 +468,12 @@ as drawn turns it red); the wording copies no A-pose or arm angle off the person
 angle as her arms" turns it red). Breaks (each applied once, seen red, reverted, 2026-12-01): the arm turned by 45
 not 45 less its bind; the armpit read on the bare mannequin; the middle of the arc's runs from the first to the last
 instead of the outermost run's; the registration skipped; the old A-pose line put back.
+The face's proportions (#223 face, 2026-12-01: TRELLIS.2's close-up heads some 10% too wide for their height): a toy
+head whose face is 10% too wide comes back within 3% of the photo's width across the cheeks, its crown, the back of
+its head and its neck unmoved (`proportion.face_weight`, `proportion.narrowed`), and a head whose x over y stays
+outside 0.97 to 1.03 is refused (`proportion.refused`, `proportion.settled`). Breaks (each applied once, seen red,
+reverted, 2026-12-01): the depth's ease dropped (the back of the head moved); the oval's ease dropped (the neck moved);
+the limits read as 0.9 to 1.1 (a 0.95 head kept).
 """
 import ast
 import functools
@@ -482,7 +488,7 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         fibre, flow, hands, head, head_swap, labels, lids, mannequin, over_cloth, painted, person, scalp,
-                                        projected, sex_field, shoes, skin, strands, volume, worn)
+                                        projected, proportion, sex_field, shoes, skin, strands, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.whole import hair
 
@@ -4318,6 +4324,38 @@ def mannequin_worded():
     texts = [mannequin.wording(item, "front") for item in mannequin.ITEMS]
     return [all("mannequin in image 1" in text for text in texts),
             any("A-pose" in text or "same angle" in text for text in texts)]
+def toy_wide_head():
+    """A toy head (metres, facing +z, the eyes' line at y 0): an ellipsoid 10% too wide across with a neck under it,
+    the photo's face oval round its front, and its nose tip's depth."""
+    turns, heights = np.meshgrid(np.linspace(0.0, 2.0 * np.pi, 120, endpoint=False), np.linspace(-0.99, 0.99, 80))
+    across = np.sqrt(1.0 - heights ** 2)
+    skull = np.column_stack([(0.075 * 1.1 * across * np.sin(turns)).ravel(), (0.15 * heights).ravel() - 0.02,
+                             (0.10 * across * np.cos(turns)).ravel()])
+    neck_turns, neck_heights = np.meshgrid(np.linspace(0.0, 2.0 * np.pi, 60, endpoint=False),
+                                           np.linspace(-0.22, -0.16, 7))
+    neck = np.column_stack([(0.06 * np.sin(neck_turns)).ravel(), neck_heights.ravel(),
+                            (0.06 * np.cos(neck_turns)).ravel()])
+    angle = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
+    oval = np.column_stack([0.075 * np.sin(angle), -0.02 + 0.09 * np.cos(angle)])
+    return np.vstack([skull, neck]), len(skull), oval, 0.10
+
+
+def face_narrowed():
+    """The toy head narrowed by its 1 / 1.1: whether its width across the cheeks lies within 3% of the photo's, and how
+    far (mm) its crown, the back of its head and its neck moved."""
+    points, skull, oval, tip_z = toy_wide_head()
+    moved = proportion.narrowed(points, 0.0, 1.0 / 1.1, proportion.face_weight(points, oval, tip_z))
+    on_skull = np.arange(len(points)) < skull
+    cheeks = (np.abs(points[:, 1] + 0.02) < 0.01) & (points[:, 2] > 0.0) & on_skull
+    width = np.ptp(moved[cheeks, 0]) / (2.0 * 0.075)
+    shift = np.abs(moved - points).max(1) * 1000.0
+    parts = (points[:, 1] > 0.12, (points[:, 2] < -0.05) & on_skull, ~on_skull)
+    return [bool(abs(width - 1.0) < 0.03)] + [round(float(shift[part].max()), 2) for part in parts]
+
+
+def face_refused():
+    """Whether heads of x over y 0.95, 1.0 and 1.04 are refused, and whether 1.005 needs no more change."""
+    return [proportion.refused(0.95), proportion.refused(1.0), proportion.refused(1.04), proportion.settled(1.005)]
 
 
 @pytest.mark.parametrize("case, made_value, wanted", [
@@ -4643,6 +4681,9 @@ def mannequin_worded():
     ("a 45-degree sleeve is read at 45 degrees and its length", mannequin_sleeve_read, [[45, 0.6], [45, 0.6]]),
     ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
     ("the picture's wording is the mannequin's, never the person's A-pose", mannequin_worded, [True, False]),
+    ("a face 10% too wide comes back within 3% of the photo's, its crown, back and neck unmoved", face_narrowed,
+     [True, 0.0, 0.0, 0.0]),
+    ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

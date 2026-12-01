@@ -4,6 +4,9 @@
         --height <m>
 
 1. **Colour** (`colour.py`): the paint toned toward the cut-out photo the model was made from, garment by garment.
+1b. **Proportion** (`proportion.py`): the face narrowed or widened across until the photo registers on it with one
+   scale both ways (TRELLIS.2 made the close-up heads some 10% too wide for their height); a head left outside
+   `proportion.LIMITS` is refused. Every later step reads the moved points.
 2. **Eyes** (`eyes.py`): the face module's eyeball set behind each painted eye, the painted floor pushed back; the
    photo's own iris unrolled onto the eyeball's UV (`eyes.iris_picture`).
 3. **Lids** (`lids.py`): the openings laid on the photo's (`marks.json`, `marks.py`), the lids thin over the ball, the
@@ -17,7 +20,8 @@
    that paint.
 5. The hair (later) and the swap onto the body (`head_swap.py`) follow.
 
-Writes <out>/colour.glb and colour.json (not with --keep-paint), <out>/eyes/, <out>/lids/ and <out>/skin/ (each
+Writes <out>/colour.glb and colour.json (not with --keep-paint), <out>/proportion.glb (the toned head with its face
+moved, the model's own units), <out>/eyes/, <out>/lids/ and <out>/skin/ (each
 step's own files), <out>/iris.png (the photo's iris on the eyeball's UV, sRGB), <out>/head.glb (the model's own
 units and frame: the mended head in its paint, its skin toned to the photo's, the eyeballs wearing iris.png, the
 cornea's clear shell) and stats.json; prints one line.
@@ -31,7 +35,7 @@ import numpy as np
 import trimesh
 from PIL import Image
 
-from tools.characters.generated import colour, eyes, lids, skin
+from tools.characters.generated import colour, eyes, lids, proportion, skin
 
 SCLERA_LINEAR = (0.68, 0.58, 0.5)  # score_lib's face_sclera diffuse colour: the eyeball's white in head.glb
 
@@ -91,6 +95,10 @@ def made(model, cutout, photo_path, marks_path, out, height, toning=True, beard=
     scale = height / float(np.ptp(points[:, 1]))
     photo = np.asarray(Image.open(photo_path).convert("RGB"), np.float64) / 255.0
     marks = json.loads(pathlib.Path(marks_path).read_text())
+    _, _, _, raw = eyes.loaded(model)
+    moved, proportion_stats = proportion.made(points * scale, triangles, uv, raw, photo, marks)
+    points = moved / scale
+    textured_mesh(points, triangles, uv, paint_picture(texture)).export(out / "proportion.glb")
     _, ict = eyes.face_modules()
     model_ict = ict.load()
     sources = {side: eyes.ict_eye(model_ict, side) for side in ("right", "left")}
@@ -108,12 +116,12 @@ def made(model, cutout, photo_path, marks_path, out, height, toning=True, beard=
     mesh = (lid_result["points"], lid_result["triangles"])
     painted = skin.corner_split(*mesh, lid_result["uv"])
     pupils_at = np.array(eye_result["stats"]["pupils_m"])
-    _, _, _, raw = eyes.loaded(model)
     skin_stats, toned = skin.repainted_written(mesh, painted, texture, photo, pupils_at, np.zeros((0, 3)),
                                                out / "skin", scale, raw, marks, beard)
     head_scene((lid_result["points"] / scale, lid_result["triangles"], lid_result["uv"]), toned, eyes_npz,
                iris).export(out / "head.glb")
-    return {"eyes": eye_result["stats"], "iris": iris_stats, "lids": lid_result["stats"], "skin": skin_stats}
+    return {"proportion": proportion_stats, "eyes": eye_result["stats"], "iris": iris_stats,
+            "lids": lid_result["stats"], "skin": skin_stats}
 
 
 def arguments():
@@ -134,7 +142,8 @@ def main():
     stats = made(options.model, options.cutout, options.photo, options.marks, options.out, options.height,
                  not options.keep_paint, options.beard)
     (options.out / "stats.json").write_text(json.dumps(stats, indent=1))
-    print(f"head: {options.out}/head.glb, eyes {stats['eyes']['eye_diameter_mm']} mm, pupil share "
+    print(f"head: {options.out}/head.glb, face x over y {stats['proportion']['x_over_y_before']} to "
+          f"{stats['proportion']['x_over_y_after']}, eyes {stats['eyes']['eye_diameter_mm']} mm, pupil share "
           f"{stats['iris']['pupil_share']}, lashes {stats['lids']['lashes']} (share {stats['lids']['lash_share']}), "
           f"skin detail correlation {stats['skin']['detail_correlation_after']}, "
           f"{stats['skin']['points_with_photo']} points wear the photo, {stats['skin']['paint_lifted_points']} "

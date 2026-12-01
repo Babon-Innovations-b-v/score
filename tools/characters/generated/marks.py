@@ -1,5 +1,6 @@
-"""The close-up photo's eye and brow landmarks (#223), read by MediaPipe's Face Landmarker (Apache-2.0, on the CPU),
-for `lids.py`: each eye's upper and lower lid margin, its corners and its iris, each brow's upper and lower edge.
+"""The close-up photo's eye, brow and face-outline landmarks (#223), read by MediaPipe's Face Landmarker (Apache-2.0,
+on the CPU), for `lids.py`: each eye's upper and lower lid margin, its corners and its iris, each brow's upper and
+lower edge; and for `proportion.py` the face's outline (FACE_OVAL).
 
     uv run --no-project -p 3.12 --with mediapipe==1.2.3 --with pillow python -m tools.characters.generated.marks \
         <close-up photo> <marks.json>
@@ -30,6 +31,10 @@ EYES = ({"upper": [133, 173, 157, 158, 159, 160, 161, 246, 33], "lower": [133, 1
          "iris": [473, 474, 475, 476, 477]})
 BROWS = ({"upper": [107, 66, 105, 63, 70], "lower": [55, 65, 52, 53, 46]},
          {"upper": [336, 296, 334, 293, 300], "lower": [285, 295, 282, 283, 276]})
+# Face Mesh's FACE_OVAL, the face's outline in order from the forehead's middle round the subject's left (the
+# picture's right) and back: `proportion.py` lays it on the model as where the face is.
+FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149,
+             150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
 
 
 def model_path():
@@ -53,8 +58,8 @@ def landmarks(photo):
 
 
 def marks_of(points):
-    """The eyes' and brows' marks out of the 478 landmarks: {eyes: [{upper, lower, iris_centre, iris_radius}],
-    brows: [{upper, lower}]}, pixel lists."""
+    """The eyes', brows' and face's marks out of the 478 landmarks: {eyes: [{upper, lower, iris_centre, iris_radius}],
+    brows: [{upper, lower}], face_oval: the outline}, pixel lists."""
     eyes = []
     for eye in EYES:
         iris = points[eye["iris"]]
@@ -63,7 +68,7 @@ def marks_of(points):
                      "iris_radius": round(float(np.linalg.norm(iris[1:] - iris[0], axis=1).mean()), 2)})
     brows = [{"upper": points[brow["upper"]].round(2).tolist(), "lower": points[brow["lower"]].round(2).tolist()}
              for brow in BROWS]
-    return {"eyes": eyes, "brows": brows}
+    return {"eyes": eyes, "brows": brows, "face_oval": points[FACE_OVAL].round(2).tolist()}
 
 
 def main():

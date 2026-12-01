@@ -176,6 +176,19 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   <m>` (under 2 minutes, 1.6 GB), then `blender -b --python blender_head.py -- <model.glb>
   <out>/eyes/eyes.npz <library> <height> <samples> <renders> <out>` (CPU; before is the raw model), then `python -m
   tools.characters.generated.skin_sheet <name> <renders> <photo> <out>/skin/stats.json <sheet.jpg>`.
+- **The face's proportions are the photo's** (`proportion.py`, in head.py between the colour and the eyes; #223
+  face, 2026-12-01). TRELLIS.2 made the close-up heads some 10% too wide for their height (the photo registered on the
+  model's front by `skin.registered`: an affine x over y of 0.89 for the hoodie man, 0.92 for the older woman), the
+  skin step's displacement hid it in the texture and the body's pull reproduced it, so the man's and the older woman's
+  faces drew wider and fuller than their photos. The face is scaled across (never up or down: the chin, the neck and
+  the hair's cut keep their heights) about the pupils' middle until the photo registers with one scale both ways,
+  measured again each round (ROUNDS); the change is whole on the photo's face oval (marks.json's `face_oval`, read by
+  `marks.py`) grown by OVAL_GROW_M and down to DEPTH_M[0] behind the nose tip, eased out to nothing over the crown,
+  the ears, the back of the head and the neck. A head left outside LIMITS (0.97 to 1.03) is refused; old marks.json
+  files without `face_oval` are refused too (read the close-up again). The eyes, lids, skin and hair all read the moved
+  head (the hair step must be run again on the new head.glb: body.py refuses a groom from another head). Do not judge
+  this with MediaPipe width ratios on renders: they stayed within 2% of the photo while the geometry was 10 to 20%
+  wide.
 - **Colour** (`colour.py`, before every other step; it reads and writes each glTF primitive's own picture through
   its own UVs, never through trimesh's `force="mesh"`, which packed a swapped head's and body's pictures into one atlas
   and wrote it over the body's: the whole paint scrambled, round 2 of the cloth, 2026-11-26): TRELLIS.2's paint drifts
