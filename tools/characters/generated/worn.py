@@ -40,8 +40,8 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         sleeve width m>] ... [--hem <m>: a trouser leg's lowest over the floor, HEM_OVER_FLOOR_M] [--every: each
         garment kept under every one worn over it] [--sleeved <name,...>: garments with sleeves whatever covers_arms
         reads] [--hold-reach <m>: an inner garment held by the outer one only where it lies this near, `under_hold`]
-        [--centre-legs: each trouser leg moved onto the body's leg, `legs_centred`] [--as-placed <name,...>: sleeves
-        kept where placed, no arm pose]
+        [--centre-legs: each trouser leg moved onto the body's leg, `legs_centred`] [--as-placed <name,...>: the arm
+        pose looked for within AS_PLACED_DEG]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
         binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
@@ -99,6 +99,7 @@ HEM_OVER_FLOOR_M = 0.10  # a trouser leg's lowest point laid this far over the f
 SETTLE_SECONDS = 1.0  # the cloth hangs this long on the still body at its bind before it turns
 EDGE_M = 0.012  # the sim mesh's edge (the brief's 1 to 1.5 cm)
 POSE_OUT_DEG = tuple(np.arange(-40.0, 20.1, 2.5))  # the arm turns out (negative: down) tried for a sleeve's pose
+AS_PLACED_DEG = 10.0  # a garment `as_placed`: its arm pose looked for this near its placing (`sleeves_pose`)
 POSE_FORWARD_DEG = tuple(np.arange(-15.0, 15.1, 5.0))  # and forward
 ARMPIT_M = 0.12  # arm skin this near its shoulder joint is the armpit's fold, not in a sleeve's fit
 POSE_GAIN_M = 0.002  # a found pose is taken only when it sets the arm this much nearer the sleeve on the mean
@@ -680,12 +681,15 @@ def hems_to_shoes(points, skin, weights, joints, names, over=HEM_OVER_FLOOR_M):
     return moved, found
 
 
-def sleeves_pose(points, skin, weights, joints, names):
+def sleeves_pose(points, skin, weights, joints, names, most=None):
     """The bind's joints with each arm turned as the garment's sleeve holds it (`arm_pose_of`, kept at the bind unless
     the turn sets the arm POSE_GAIN_M nearer): (joints x 4 x 4, {side: [out, forward, mean miss m]})."""
     posed, pose = joints.copy(), {}
     for side in ARM_BONES:
-        miss, out, forward = arm_pose_of(points, skin, weights, joints, names, side)
+        outs, forwards = ((POSE_OUT_DEG, POSE_FORWARD_DEG) if most is None else
+                          ([turn for turn in POSE_OUT_DEG if abs(turn) <= most],
+                           [turn for turn in POSE_FORWARD_DEG if abs(turn) <= most]))
+        miss, out, forward = arm_pose_of(points, skin, weights, joints, names, side, outs, forwards)
         kept_miss = arm_pose_of(points, skin, weights, joints, names, side, (0.0,), (0.0,))[0]
         if kept_miss - miss < POSE_GAIN_M:  # the sleeve already holds the arm's own pose
             miss, out, forward = kept_miss, 0.0, 0.0
@@ -696,13 +700,13 @@ def sleeves_pose(points, skin, weights, joints, names):
     return posed, pose
 
 
-def unposed(points, faces, skin, weights, joints, names):
+def unposed(points, faces, skin, weights, joints, names, most=None):
     """The garment's sleeves carried onto the body's arms (module docstring step 3): the arms' pose the garment's
     sleeves hold found (`arm_pose_of`), each garment point given the weights of the posed body's nearest skin point
     and moved back to the bind with them, then the faces that moving stretched past STRETCH_MOST cut (a sleeve
     TRELLIS.2 fused to the trunk's side under the arm): (the kept points as given, as moved, their faces, {side:
     [out, forward, mean miss m]})."""
-    posed, pose = sleeves_pose(points, skin, weights, joints, names)
+    posed, pose = sleeves_pose(points, skin, weights, joints, names, most)
     posed_skin = skinned(skin, weights, joints, posed)
     if all(pose[side][:2] == [0.0, 0.0] for side in ARM_BONES):
         pose["cut_faces"] = 0
@@ -1518,9 +1522,10 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
     reads (#223 wdress: a puffer's fat sleeves, held lower than the body's arms, lie past ARM_COVER_M of 70% of them);
     an inner garment takes the outer one's hold only where it lies within `hold_reach` of the skin (`under_hold`);
     with `centre_legs` each trouser leg is moved onto the body's leg (`legs_centred`); a garment named in `as_placed`
-    keeps its sleeves where they were placed (#223 wdress: the older woman's coat sleeves lay on her arms as placed,
-    and the arm pose found, the arm turned 25 degrees down into the coat's side, raised them level with her
-    shoulders)."""
+    has its arm pose looked for within AS_PLACED_DEG of where it was placed (#223 wdress: the older woman's coat
+    sleeves lay near her arms as placed, and the arm pose found turned her arm 25 degrees down into the coat's wide
+    side and raised the sleeves level with her shoulders; kept as placed, they ran 10 degrees steeper than her arms and
+    her forearm came out through them)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1545,8 +1550,8 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
         points, faces = main_cloth(points, faces)
         drawn = trimesh.load(out / f"{name}_render.glb", force="mesh")
         if name in sleeved or covers_arms(points, skin, body["weights"], names, body["joints"]):
-            carried_points, points, faces, turns = (points, points, faces, {"as_placed": True}) if name in as_placed \
-                else unposed(points, faces, skin, body["weights"], body["joints"], names)
+            carried_points, points, faces, turns = unposed(points, faces, skin, body["weights"], body["joints"], names,
+                                                           AS_PLACED_DEG if name in as_placed else None)
             depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
             if width:  # the photo's width is the drawn sleeve's: the sim's less the model drawn out over it
                 points, turns["slimmed"] = sleeves_slimmed(points, faces, skin, skin_faces, body["weights"],
