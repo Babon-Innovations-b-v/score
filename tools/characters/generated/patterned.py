@@ -5,7 +5,8 @@ patterns sewn alone on the body came out clean (step2d j1) but plain and fitted 
 sewn pattern's, clean by construction, and its shape and look are the model's:
 
 1. `sewn_sheet`: a garment sewn alone (`../garments/inside/drape.py` on the raised-arm body, turned down to the bind
-   with the arms) as a sheet: its points, its faces on them wound out panel by panel (`wound_out`), its hood (`over`:
+   with the arms) as a sheet, moved apart where the sewing left it crossing itself (`untangled`): its points, its
+   faces on them wound out panel by panel (`wound_out`), its hood (`over`:
    the hood's panels, lying out over the garment worn over it) and its panels' flat places laid in one atlas (`atlas`).
 2. `fit_arrays`: the fitting's arrays (`../garments/inside/fitting/__main__.py`): the sewn sheets as the rest, each
    garment's TRELLIS.2 model as `worn fit --inputs-only` carried it as its wall, the body; the start is laid apart
@@ -40,6 +41,9 @@ ATLAS_MARGIN_M = 0.02  # room between two panels in the atlas (a bake's bleed ne
 BAKE_REACH_M = 0.03  # the cage stands this far out along the sheet's normal (the fit's WALL_REACH_M is 5 cm; the
 # sheet lies within millimetres of the wall where the fit holds it, 2 to 4 cm off it where the layers do not let it)
 HOOD = "hood"  # a panel named with this lies out over the garment worn over it
+UNTANGLE_STEP_M = 0.001  # how far each side of a crossing moves a round (under a cloth's own 2 mm room)
+UNTANGLE_ROUNDS = 60
+UNTANGLE_RINGS = 3  # how far round a crossing its two sides are read and moved
 
 
 def sewn_sheet(drape, record, name):
@@ -76,6 +80,52 @@ def wound_out(points, faces, face_panel, skin, skin_faces):
     return faces
 
 
+def self_crossings(points, faces):
+    """A sheet's edges through its own faces (sharing no corner with them): (edges as point pairs, faces), a row each."""
+    from tools.characters.garments.inside import laying
+    edges = laying.edges_of(faces)
+    segment, triangle = laying.through(points, edges, points, faces, edge_wise=True)
+    apart = ~(edges[segment][:, :, None] == faces[triangle][:, None, :]).any(axis=(1, 2))
+    return edges[segment[apart]], faces[triangle[apart]]
+
+
+def untangled(points, faces, skin, skin_faces, step=UNTANGLE_STEP_M, rounds=UNTANGLE_ROUNDS, ring=UNTANGLE_RINGS):
+    """A sewn sheet that crosses itself (a hood's halves folded through each other, a collar's fall through its stand:
+    the sewn hoodie 55 to 96 crossings, the jacket 13 to 24) moved apart where it crosses, the fitting being unable to
+    undo a crossing: at each crossing, the side lying further off the skin over its `ring` rings (the edge's or the
+    face's) is moved `step` out along its way off the skin and the other `step` in (never under the skin), the move
+    smoothed over the sheet, round after round until none is left or `rounds` are spent. (points, crossings each round)."""
+    points = np.array(points, float)
+    footing, outward, _ = worn.skin_footing(skin, skin_faces, points)
+    neighbours = worn.adjacency(faces, len(points))
+    left = []
+    for _ in range(rounds):
+        edges, crossed = self_crossings(points, faces)
+        left.append(len(edges))
+        if not len(edges):
+            break
+        height = np.einsum("ij,ij->i", points - footing, outward)
+        move = np.zeros(len(points))
+        for pair, triangle in zip(edges, crossed):
+            sides = []
+            for seeds in (pair, triangle):
+                reach = np.zeros(len(points))
+                reach[seeds] = 1.0
+                for _ in range(ring):
+                    reach = np.maximum(reach, neighbours @ reach)
+                sides.append(reach > 0)
+            own = [side & ~sides[1 - number] for number, side in enumerate(sides)]
+            if not own[0].any() or not own[1].any():
+                continue
+            up = 0 if height[own[0]].mean() >= height[own[1]].mean() else 1
+            move[own[up]] += step
+            move[own[1 - up]] -= step
+        move = neighbours @ (neighbours @ move)
+        move = np.maximum(move, -height)  # never in under the skin's surface
+        points += outward * move[:, None]
+    return points, left
+
+
 def atlas(flat, panel, margin=ATLAS_MARGIN_M):
     """Each copy's place in one square atlas (u, v in 0..1): the panels' flat places at one scale, kept upright, laid
     in rows tallest first (shelf packing), `margin` apart. (uv per copy, metres the atlas spans)."""
@@ -102,15 +152,17 @@ def atlas(flat, panel, margin=ATLAS_MARGIN_M):
 
 def fit_arrays(fit_inputs, sheets, names):
     """The fitting's arrays: the body and each garment's wall and thickness as `worn fit --inputs-only` wrote them
-    (`fit_inputs`), each sewn sheet (`sewn_sheet`, wound out) as its rest, its hood `over`, its whole wall trusted
+    (`fit_inputs`), each sewn sheet (`sewn_sheet`, `untangled`, wound out; its crossings each round as
+    `<name>_untangled`) as its rest, its hood `over`, its whole wall trusted
     (the mannequin's model is the garment alone, its every side made)."""
     skin, skin_faces = fit_inputs["body_points"], fit_inputs["body_faces"]
     arrays = {"body_points": skin, "body_faces": skin_faces}
     for name in names:
         sheet = sheets[name]
         face_panel = sheet["panel"][sheet["copies"][:, 0]]
-        arrays.update({f"{name}_points": sheet["points"],
-                       f"{name}_faces": wound_out(sheet["points"], sheet["faces"], face_panel, skin, skin_faces),
+        points, left = untangled(sheet["points"], sheet["faces"], skin, skin_faces)
+        arrays.update({f"{name}_points": points, f"{name}_untangled": np.array(left),
+                       f"{name}_faces": wound_out(points, sheet["faces"], face_panel, skin, skin_faces),
                        f"{name}_over": sheet["over"], f"{name}_data": np.ones(len(sheet["points"]), bool),
                        f"{name}_thickness_m": fit_inputs[f"{name}_thickness_m"],
                        f"{name}_wall_points": fit_inputs[f"{name}_wall_points"],

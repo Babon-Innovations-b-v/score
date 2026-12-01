@@ -559,7 +559,9 @@ wound into the skin is wound out (`wound_out`); the panels lie in one atlas at o
 reach seen nowhere (`baked`). Breaks (each applied once, seen red, reverted, 2026-12-02): no panel taken for the hood
 (the hood not `over`); the winding never turned (the inward panel kept); the panels laid at their own corners (two
 boxes meeting); the height read as the ray's travel from the cage (0.02 for 0.01); the cage's reach unbounded (the
-model 7 cm in seen everywhere).
+model 7 cm in seen everywhere). A sewn sheet crossing itself is moved apart (`untangled`), breaks seen red once
+(2026-12-02): the lower side moved out (42 crossings left, the upper patch under); the skin's floor dropped (points
+under the skin); no rings read round a crossing (the patch's rim left under the other).
 """
 import ast
 import functools
@@ -4924,6 +4926,23 @@ def patterned_atlas():
     return [bool(uv.min() >= 0 and uv.max() <= 1), apart, bool(np.allclose(scale[same], span))]
 
 
+def patterned_untangled():
+    """[a sheet whose upper patch dips through its lower one comes out with no crossing, the upper patch wholly over
+    the lower one, nothing moved under the skin]."""
+    skin, skin_faces = flat_grid(count=11, step=0.02)
+    lower, faces = flat_grid(count=9, step=0.005)
+    lower = lower + [0.06, 0.06, 0.02]
+    upper = lower + [0.002, 0.002, 0.008]
+    middle = np.linalg.norm(upper[:, :2] - [0.08, 0.08], axis=1) < 0.008
+    upper[middle, 2] = 0.012
+    points = np.concatenate([lower, upper])
+    both = np.concatenate([faces, faces + len(lower)])
+    before = len(patterned.self_crossings(points, both)[0])
+    after, left = patterned.untangled(points, both, skin, skin_faces)
+    return [before > 0, left[-1], bool(after[len(lower):, 2].min() > after[:len(lower), 2].max()),
+            bool(after[:, 2].min() >= 0.0)]
+
+
 def patterned_baked():
     """[a texel over the model's red half reads red and one over its blue half blue, the model 1 cm out read as 1 cm
     of height, its normal the sheet's own (a flat map), a model 7 cm in, past the cage's reach, seen nowhere]."""
@@ -5322,6 +5341,7 @@ def patterned_baked():
      patterned_sewn, [True, 0.08, True]),
     ("a panel wound into the skin is wound out, one wound out kept", patterned_wound, [True, True]),
     ("the panels lie in one atlas at one scale, none meeting another", patterned_atlas, [True, True, True]),
+    ("a sheet crossing itself is moved apart, its outer side out", patterned_untangled, [True, 0, True, True]),
     ("the model's paint, height and normal are baked onto the sheet's atlas, a model past the cage seen nowhere",
      patterned_baked, [True, True, 0.01, True, 0.0]),
 ])
