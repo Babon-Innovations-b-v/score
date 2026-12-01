@@ -1561,7 +1561,7 @@ def layer_pairs(made, every=False):
 
 
 def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=(), hold_reach=LAYER_REACH_M,
-           centre_legs=False, as_placed=(), welded=()):
+           centre_legs=False, as_placed=(), weld=()):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
     first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`); with `every`, each garment kept
     under every one worn over it (`layer_pairs`); a garment named in `sleeved` has sleeves whatever `covers_arms`
@@ -1571,7 +1571,7 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
     has its arm pose looked for within AS_PLACED_DEG of where it was placed (#223 wdress: the older woman's coat
     sleeves lay near her arms as placed, and the arm pose found turned her arm 25 degrees down into the coat's wide
     side and raised the sleeves level with her shoulders; kept as placed, they ran 10 degrees steeper than her arms and
-    her forearm came out through them); a garment named in `welded` has its sim's slits closed (`slits_welded`)."""
+    her forearm came out through them); a garment named in `weld` has its sim's slits closed (`slits_welded`)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1594,7 +1594,7 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
             points, faces = sim_mesh(model, np.asarray(welded.faces), [skin, held_by], skin_faces)
             np.savez(out / f"{name}_sim0.npz", points=points, faces=faces)
         points, faces = main_cloth(points, faces)
-        if name in welded:
+        if name in weld:
             points, faces, welds = slits_welded(points, faces)
         drawn = trimesh.load(out / f"{name}_render.glb", force="mesh")
         if name in sleeved or covers_arms(points, skin, body["weights"], names, body["joints"]):
@@ -1616,7 +1616,7 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
                 points, turns["legs"] = legs_centred(points, skin, body["weights"], body["joints"], names)
             points, turns["hems"] = hems_to_shoes(points, skin, body["weights"], body["joints"], names, hem)
         points, most, count = cleared(points, faces, skin, skin_faces)
-        record[name] = {"sim_points": len(points), "sim_faces": len(faces), "welded": welds if name in welded else 0,
+        record[name] = {"sim_points": len(points), "sim_faces": len(faces), "welded": welds if name in weld else 0,
                         "pieces": int(len(np.unique(cloth_mesh.pieces_of(faces, len(points))))),
                         "rims_m": sorted((round(float(np.linalg.norm(points[loop] - np.roll(points[loop], -1, 0),
                                                                      axis=1).sum()), 2)
