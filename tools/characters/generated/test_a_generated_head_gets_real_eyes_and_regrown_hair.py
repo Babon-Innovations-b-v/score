@@ -552,6 +552,14 @@ way, never the first triangle with no share of its corners (`body.Surface.closes
 missed wear the ear's skin round them and are no hair, a fold in the beard's room keeps its own
 (`HeadPaint.ears_filled`). Breaks (each applied once, seen red, reverted): the wider and any-way looks dropped (the
 first triangle, infinitely far, with no share); the fill skipped (the fold's own dark paint, read as hair).
+A sewn pattern's sheet worn as the garment (#223 pattern step, `patterned`): its hood's panels are its `over` and
+nothing else, its flat places in metres, a drape whose faces are not its record's refused (`sewn_sheet`); a panel
+wound into the skin is wound out (`wound_out`); the panels lie in one atlas at one scale, none meeting another
+(`atlas`); the model's paint, height and normal are baked along the sheet's normal from a cage, a model past its
+reach seen nowhere (`baked`). Breaks (each applied once, seen red, reverted, 2026-12-02): no panel taken for the hood
+(the hood not `over`); the winding never turned (the inward panel kept); the panels laid at their own corners (two
+boxes meeting); the height read as the ray's travel from the cage (0.02 for 0.01); the cage's reach unbounded (the
+model 7 cm in seen everywhere).
 """
 import ast
 import functools
@@ -566,7 +574,8 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         fibre, flow, hands, head, head_swap, labels, lids, mannequin, over_cloth, painted, person, scalp,
-                                        projected, proportion, sex_field, shoes, skin, strands, volume, worn)
+                                        patterned, projected, proportion, sex_field, shoes, skin, strands, volume,
+                                        worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.whole import hair
 
@@ -4852,6 +4861,101 @@ def face_refused():
     return [proportion.refused(0.95), proportion.refused(1.0), proportion.refused(1.04), proportion.settled(1.005)]
 
 
+def sewn_record():
+    """A sewn garment's record and drape as drape.py writes them: two 5 x 5 panels (a front, then a left hood) side by
+    side, their shared column welded (the hood's copies there are the front's points)."""
+    grid, faces = flat_grid(count=5, step=0.01)
+    flat = np.concatenate([grid[:, :2], grid[:, :2] + [0.04, 0.0]]) * 100.0  # centimetres
+    box = np.concatenate([np.arange(25), np.arange(25) + 25])
+    box[25:][np.arange(25) % 5 == 0] = np.arange(25)[np.arange(25) % 5 == 4]
+    points_count = int(box.max()) + 1
+    copies = np.concatenate([faces, faces + 25])
+    record = {"box": box, "faces": copies, "flat": flat, "panel": np.repeat([0, 1], 25),
+              "panel_names": np.array(["front", "left_hood"])}
+    points = np.zeros((points_count, 3))
+    points[box] = np.c_[flat * 0.01, np.zeros(len(flat))]
+    drape = {"hoodie": points[None], "hoodie/faces": box[copies]}
+    return record, drape
+
+
+def patterned_sewn():
+    """[the hood's points `over` and no other (the welded column the front's own, hood too), the flat places in metres,
+    a drape whose faces are not its record's refused]."""
+    record, drape = sewn_record()
+    sheet = patterned.sewn_sheet(drape, record, "hoodie")
+    hood = np.unique(record["box"][25:])
+    wrong = dict(drape, **{"hoodie/faces": drape["hoodie/faces"][::-1][:, ::-1][:-1]})
+    try:
+        patterned.sewn_sheet(wrong, record, "hoodie")
+        refused = False
+    except ValueError:
+        refused = True
+    return [bool(sheet["over"][hood].all() and not sheet["over"][np.setdiff1d(np.arange(len(sheet["over"])), hood)].any()),
+            round(float(sheet["flat"].max()), 3), refused]
+
+
+def patterned_wound():
+    """[every face of a panel wound into the skin wound out again, a panel already wound out left as it is]."""
+    skin, skin_faces = flat_grid(count=11, step=0.01)
+    sheet, faces = flat_grid(count=5, step=0.01)
+    sheet = sheet + [0.03, 0.03, 0.01]
+    faces = np.concatenate([faces, faces[:, ::-1]])
+    panel = np.repeat([0, 1], len(faces) // 2)
+    wound = patterned.wound_out(sheet, faces, panel, skin, skin_faces)
+    normal = np.cross(sheet[wound[:, 1]] - sheet[wound[:, 0]], sheet[wound[:, 2]] - sheet[wound[:, 0]])[:, 2]
+    return [bool((normal > 0).all()), bool(np.array_equal(wound[panel == 0], faces[panel == 0]))]
+
+
+def patterned_atlas():
+    """[every place inside the atlas, no two panels' boxes meeting, each panel at one scale (its flat edges over its
+    atlas edges the atlas' span)]."""
+    rng = np.random.default_rng(0)
+    flats, panels = [], []
+    for number, size in enumerate(([0.6, 0.4], [0.2, 0.7], [0.3, 0.3], [0.5, 0.1])):
+        flats.append(rng.uniform(0, 1, (40, 2)) * size + rng.uniform(-1, 1, 2))
+        panels.append(np.full(40, number))
+    flat, panel = np.concatenate(flats), np.concatenate(panels)
+    uv, span = patterned.atlas(flat, panel)
+    boxes = [(uv[panel == n].min(0), uv[panel == n].max(0)) for n in range(4)]
+    apart = all((boxes[a][1] < boxes[b][0]).any() or (boxes[b][1] < boxes[a][0]).any()
+                for a in range(4) for b in range(a + 1, 4))
+    scale = np.linalg.norm(flat[1:] - flat[:-1], axis=1) / np.maximum(np.linalg.norm(uv[1:] - uv[:-1], axis=1), 1e-12)
+    same = panel[1:] == panel[:-1]
+    return [bool(uv.min() >= 0 and uv.max() <= 1), apart, bool(np.allclose(scale[same], span))]
+
+
+def patterned_baked():
+    """[a texel over the model's red half reads red and one over its blue half blue, the model 1 cm out read as 1 cm
+    of height, its normal the sheet's own (a flat map), a model 7 cm in, past the cage's reach, seen nowhere]."""
+    from PIL import Image
+    skin, skin_faces = flat_grid(count=11, step=0.02)
+    record, drape = sewn_record()
+    record = dict(record, panel=np.zeros(50, int), panel_names=np.array(["front"]))
+    sheet = patterned.sewn_sheet(drape, record, "hoodie")
+    points = sheet["points"] + [0.05, 0.05, 0.02]
+    picture = np.zeros((8, 8, 3), np.uint8)
+    picture[:, :4] = (255, 0, 0)
+    picture[:, 4:] = (0, 0, 255)
+
+    def model_at(height):
+        corners = np.array([[0.0, 0.0, height], [0.2, 0.0, height], [0.2, 0.2, height], [0.0, 0.2, height]])
+        made = trimesh.Trimesh(corners, [[0, 1, 2], [0, 2, 3]], process=False)
+        made.visual = trimesh.visual.TextureVisuals(uv=[[0, 0], [1, 0], [1, 1], [0, 1]],
+                                                    material=trimesh.visual.material.PBRMaterial(
+                                                        baseColorTexture=Image.fromarray(picture)))
+        return made
+    maps, uv, record_made = patterned.baked(sheet, points, model_at(0.03), skin, skin_faces, 64)
+    places = points[sheet["box"]]
+    texel = np.round(np.c_[uv[:, 0] * 64, (1 - uv[:, 1]) * 64]).astype(int).clip(0, 63)
+    left, right = np.argmin(places[:, 0]), np.argmax(places[:, 0])
+    red = maps["paint"][texel[left, 1], texel[left, 0]]
+    blue = maps["paint"][texel[right, 1], texel[right, 0]]
+    far = patterned.baked(sheet, points, model_at(-0.05), skin, skin_faces, 64)[2]
+    return [bool(red[0] > 0.9 and red[2] < 0.1), bool(blue[2] > 0.9 and blue[0] < 0.1),
+            round(float(np.median(maps["height"])), 4), bool(np.allclose(maps["normal"], [0.5, 0.5, 1.0], atol=0.01)),
+            far["seen"]]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -5214,6 +5318,12 @@ def face_refused():
     ("the ears never wear the photo, the cheek and the jaw under them do", ears_kept_off, [True] * 4),
     ("a head's paint lit from one side comes back even over its skin, its hair's paint untouched", paint_delit_even,
      [True, True, True]),
+    ("a sewn garment's hood is its over and nothing else, its flat places in metres, a drape not its record's refused",
+     patterned_sewn, [True, 0.08, True]),
+    ("a panel wound into the skin is wound out, one wound out kept", patterned_wound, [True, True]),
+    ("the panels lie in one atlas at one scale, none meeting another", patterned_atlas, [True, True, True]),
+    ("the model's paint, height and normal are baked onto the sheet's atlas, a model past the cage seen nowhere",
+     patterned_baked, [True, True, 0.01, True, 0.0]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

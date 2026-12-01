@@ -586,6 +586,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   sleeve, and the roll-neck's old sleeve hanging under the coat (0.50 m) asked for sleeves short of the wrist. The
   wording asks the hands wholly bare, the puffer's and roll-neck's cuffs at the wrist, the coat just below the knee
   (its old hem 8 cm under the knee joint) and the tee's short sleeves standing out on the top third of the arm.
+- **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
+  made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
+  pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives
+  the fitting the sewn sheet as rest, its hood's panels `over`, each panel wound out, the wall `worn fit
+  --inputs-only` carried, which now also writes `<name>_carried.npz`), its look baked from the model onto the
+  panels' own atlas (`bake`: a cage BAKE_REACH_M out along the sheet's normal, the model's paint, its normal in the
+  sheet's tangent frame and its height) and `sims` the walk's sim arrays for `worn job`. Run: `python -m
+  tools.characters.generated.patterned arrays|bake|sims ...` (its docstring).
 - **A garment's paint from its own pictures** (`projected.py`; #223 flannel, 2026-12-01): TRELLIS.2 paints the
   jacket's check faint and mottled with baked dirt (lifting specks and dividing out shading only partly helped), so
   the paint is made again from the clean front and back pictures the model was made from: each picture's camera

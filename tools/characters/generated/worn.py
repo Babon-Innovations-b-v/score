@@ -2075,6 +2075,9 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
         garment["start"] = start  # starts from them laid apart, its rest the sheets as carried
     if inputs_only:
         np.savez(out / "fit_inputs.npz", **fit_inputs(body, made))
+        for garment in made:  # the render model's binding, so a bake can carry the painted model as its wall
+            np.savez(out / f"{garment['name']}_carried.npz", points=garment["carried"], fitted=garment["points"],
+                     faces=garment["faces"])
         (out / "fit.json").write_text(json.dumps(record, indent=1))
         print(json.dumps(record))
         print("WORN FIT INPUTS DONE")
