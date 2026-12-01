@@ -382,6 +382,11 @@ fitted under the floor is raised onto it (`shoes.lifted`). Breaks (each applied 
 (a one-sleeved cloth counted); the waistband read from the bottom (held at the hem); the heel taken as the lower end
 (the shoe laid backwards); the shares left as cut (a shoe point short of its foot's whole weight); the lift's floor
 not kept at nought (a shoe over the floor pushed down).
+A garment's paint from its own pictures (`projected.py`, #223 flannel): a picture's camera is fitted to the model's
+silhouette (`camera_fitted`), and the clean check laid on unseen texels takes the phase the seen texels show
+(`phase_fitted`). Breaks (each applied once, seen red, reverted, 2026-12-01): the fit's miss read one way only (the
+silhouette's outline left out: the camera shrank into the garment); the phase scored by the lowest correlation (the
+check laid half a repeat off).
 """
 import ast
 import functools
@@ -395,7 +400,7 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         fibre, flow, head, head_swap, labels, lids, over_cloth, painted, person, scalp,
-                                        shoes, skin, strands, volume, worn)
+                                        projected, shoes, skin, strands, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.whole import hair
 
@@ -3417,6 +3422,35 @@ def shoes_skinned():
     return [sorted(joints[0].tolist()), shares.sum(axis=1).round(4).tolist(), int(joints[1, 0])]
 
 
+def projected_camera_fitted():
+    """[a picture's camera found from its silhouette alone: its scale within 1% and its shift within 2 px of the
+    camera that drew it]: a box 0.6 wide, 0.4 high and 0.2 deep seen turned 0.1 about its height (so the silhouette's
+    box alone gives the wrong scale; the turn's sign the silhouette cannot tell), drawn as a silhouette, then fitted."""
+    from scipy.ndimage import binary_closing, binary_fill_holes
+    box = trimesh.creation.box((0.6, 0.4, 0.2))
+    points = trimesh.sample.sample_surface(box, 60000, seed=0)[0]
+    camera = {"scale": 500.0, "stretch": 1.0, "shift": [200.0, 160.0], "yaw": 0.1, "pitch": 0.0, "back": False}
+    pixels = np.round(projected.pixels_of(points, camera)[0]).astype(int)
+    garment = np.zeros((320, 400), bool)
+    garment[pixels[:, 1], pixels[:, 0]] = True
+    garment = binary_fill_holes(binary_closing(garment, iterations=2))
+    found = projected.camera_fitted(points[::10], garment, back=False)
+    return [bool(abs(found["scale"] / camera["scale"] - 1) < 0.01),
+            bool(np.abs(np.subtract(found["shift"], camera["shift"])).max() < 2.0)]
+
+
+def projected_phase_found():
+    """[the phase a check's seen texels show is found to a step: a tile with one dark column band and one dark row
+    band, read at random grain spots at phase (0.5, 0.25), gives (0.5, 0.25) back]."""
+    tile = np.full((32, 32, 3), 0.6)
+    tile[:, 4:8] = 0.1
+    tile[20:23, :] = 0.2
+    spots = np.random.default_rng(1).uniform(0.0, 1.0, (4000, 2))
+    repeat = np.array([0.09, 0.1])
+    seen = projected.tile_read(tile, spots[:, 0], spots[:, 1], repeat, (0.5, 0.25)) @ projected.LUMINANCE
+    return [float(value) for value in projected.phase_fitted(tile, spots[:, 0], spots[:, 1], repeat, seen)]
+
+
 def shoes_lifted():
     """[a shoe fitted a centimetre under the floor is raised onto it (the foot's lowest where it was fitted), its bind
     points with it; one standing a centimetre over the floor stays]."""
@@ -3717,6 +3751,8 @@ def worn_held():
     ("a drawn shoe point is skinned to its four heaviest joints, its shares summing to one", shoes_skinned,
      [[0, 1, 2, 3], [1.0, 1.0], 2]),
     ("a shoe fitted under the floor is raised onto it, one over it stays", shoes_lifted, [0.01, 0.0, 0.0, 0.01]),
+    ("a picture's camera is found from the garment's silhouette", projected_camera_fitted, [True, True]),
+    ("the clean check laid on unseen texels takes the phase the seen texels show", projected_phase_found, [0.5, 0.25]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

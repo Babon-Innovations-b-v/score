@@ -336,6 +336,16 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   <job.json> hoodie=jersey jacket=flannel`, the job on the cluster (`tools/cloud/people_cloud.py`, engine newton,
   script `../garments/inside/worn.py`), `... worn draw <body.npz> <body.json> <fit> <run.npz> <folder> <name>=<photo>=
   <mask>=<fabric>=<sheen> ...`, then blender_body.py with that folder.
+- **A garment's paint from its own pictures** (`projected.py`; #223 flannel, 2026-12-01): TRELLIS.2 paints the
+  jacket's check faint and mottled with baked dirt (lifting specks and dividing out shading only partly helped), so
+  the paint is made again from the clean front and back pictures the model was made from: each picture's camera
+  fitted to its silhouette, each texel read from the pictures by how squarely it faces them (hidden texels and the
+  outline's edge left out), the rest given one clean repeat of the back's check laid on the grain (trunk round an
+  ellipse, each sleeve round its axis) in the phase its neighbouring seen texels show. The worn route then tones it as
+  any paint (`look_written`, flattened, contrast at most 2: the pictures' check is softer than his photo's). Run:
+  `python -m tools.characters.generated.projected <TRELLIS.2 glb> <front> <back> <out glb>` (half a minute), and give
+  its paint to the placed model (same atlas). Open (2026-12-01, judged at full size): the pictures' own fold shade
+  reads as dark smears on the sleeves' fronts and the lines' edges streak, doubled by the tone's contrast.
 - **Trousers and shoes** (#223 step 3, 2026-11-30). The trousers are worn as the jacket and hoodie are (their own
   TRELLIS.2 model, drawn alone legs apart by Nano Banana Pro from SAM 3's masks, placed on the full-person model's
   `trousers` faces), innermost, the hoodie and jacket over them: a garment with no sleeves (`covers_arms`) is never
