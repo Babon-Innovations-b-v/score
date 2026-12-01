@@ -13,14 +13,19 @@ OUT_ANGLE and lying down the jaw (gravity along the skin), curled a little each 
 thickness (RADIUS). Under the chin (NECK_UNDER_NOSE_M under the nose) the roots thin out towards the beard's edge
 over NECK_FADE_M (`neck_kept`), so the beard fades out down the neck instead of ending on a line (round 1, cut at
 THROAT_M, 2026-11-26), and over the chin's line over EDGE_FADE_M. The chin (`chin_point`) grows the style's chin
-length and grey share (`beard_white`); the moustache turns out to its sides (`grown_way`). Its colour is read on the
-beard's darkest triangles (DARKEST)."""
+length, the chin and under the mouth's corners its grey share (`beard_white`, `grey_weight`, the grey strands
+WHITE_THICKER, the moustache's MOUSTACHE_THINNER); the cheeks and the moustache keep the style's
+share of their roots (`beard_thinned`), the hairs lie flat (OUT_ANGLE); the moustache turns out to its sides
+(`grown_way`). Its colour is read on the beard's darkest triangles (DARKEST), or on the close-up's beard hairs
+(`photo_beard_colour`) when there is one."""
 import numpy as np
+from PIL import Image
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
+from skimage.color import rgb2lab
 
-from tools.characters.generated import labels
+from tools.characters.generated import eyes, labels, skin
 from tools.characters.whole import hair
 
 CHIN = {"under_nose_m": 0.065, "radius_m": 0.012}
@@ -43,10 +48,19 @@ DENSITY = 0.8e6  # hairs a m2 (a full beard; a style's `beard_density_m2`, read 
 FULL_FROM_EDGE_M = 0.012  # a beard hair's length rises from stubble at the beard's edge to full this far in
 DARKEST = 30  # the beard's colour read on its darkest this percent (the paint mixes the skin between its hairs)
 LENGTH_SPREAD = 0.3
-OUT_ANGLE = 0.3  # the share of a strand's first direction straight out of the skin
+OUT_ANGLE = 0.12  # the share of a strand's first direction straight out of the skin (a trimmed beard's hairs lie
+# flat along their growth; at 0.3 the hoodie man's beard stood out as a heavy full mass, 2026-12-01)
 POINTS = 8
 CURL = 0.35  # a strand's tip turned off its way by up to this share of its length
 RADIUS = 0.00005
+WHITE_THICKER = 2.5  # a grey strand's radius over RADIUS: sub-pixel at the close-up, the photo's lit grey hairs read
+# as lines a pixel or two wide and the drawn ones not at all (beard3, 2026-12-01)
+MOUSTACHE_THINNER = 0.7  # a moustache strand's radius over RADIUS: the photo's moustache is lighter than the chin's
+# beard, its skin showing between finer hairs (beard4, 2026-12-01)
+GREY_FULL_M = 0.03  # the chin's grey share (a style's `beard_chin_white_share`) holds this far from the chin's point,
+GREY_REACH_M = 0.06  # and fades out to the beard's own by this far: the photo's grey runs over the chin and under the
+# mouth's corners and thins out up the cheeks; over CHIN_REACH_M it showed on the chin's point alone (beard4)
+PHOTO_HAIRS = 50  # percent: the beard's hairs are the photo beard's darker half (the skin between them the rest)
 SEED = 226
 NECK_UNDER_NOSE_M = 0.06
 NECK_FADE_M = 0.025
@@ -213,22 +227,57 @@ def chin_weight(places, chin):
     return share * share * (3.0 - 2.0 * share)
 
 
+def grey_weight(places, chin):
+    """How much each place takes the chin's grey: all within GREY_FULL_M of the `chin` point (`chin_point`), none from
+    GREY_REACH_M, eased between."""
+    share = np.clip((GREY_REACH_M - np.linalg.norm(places - chin, axis=1)) / (GREY_REACH_M - GREY_FULL_M), 0.0, 1.0)
+    return share * share * (3.0 - 2.0 * share)
+
+
 def beard_white(places, chin, style, rng):
     """Which strands are grey (white): the style's `beard_white_share` over the beard, rising to its
-    `beard_chin_white_share` on the chin (`chin_weight`), both read off the close-up."""
+    `beard_chin_white_share` on the chin and under the mouth's corners (`grey_weight`), both read off the close-up."""
     share = style.get("beard_white_share", 0.0)
-    share = share + (style.get("beard_chin_white_share", share) - share) * chin_weight(places, chin)
+    share = share + (style.get("beard_chin_white_share", share) - share) * grey_weight(places, chin)
     return rng.random(len(places)) < share
+
+
+def over_mouth(places, frame):
+    """Which places are the moustache's: over the mouth (MOUTH_UNDER_NOSE_M under the nose), MOUSTACHE_HALF_M either
+    side of the face's middle."""
+    return (places[:, 1] > frame["nose"][1] - MOUTH_UNDER_NOSE_M) \
+        & (np.abs(places[:, 0] - frame["middle_x"]) < MOUSTACHE_HALF_M)
 
 
 def grown_way(places, normal, frame):
     """Each root's way along the skin before its own scatter: down the cheeks and chin (down laid on the skin), and
-    over the mouth (MOUSTACHE_HALF_M either side of the middle) turned out to its side by MOUSTACHE_OUT."""
+    over the mouth (`over_mouth`) turned out to its side by MOUSTACHE_OUT."""
     side = np.zeros((len(places), 3))
     side[:, 0] = np.sign(places[:, 0] - frame["middle_x"])
-    over_mouth = (places[:, 1] > frame["nose"][1] - MOUTH_UNDER_NOSE_M) \
-        & (np.abs(places[:, 0] - frame["middle_x"]) < MOUSTACHE_HALF_M)
-    return hair.tangent(np.array([0.0, -1.0, 0.0]) + MOUSTACHE_OUT * side * over_mouth[:, None], normal)
+    return hair.tangent(np.array([0.0, -1.0, 0.0]) + MOUSTACHE_OUT * side * over_mouth(places, frame)[:, None], normal)
+
+
+def beard_thinned(places, chin, frame, style, rng):
+    """Which roots are kept: the style's `beard_cheek_share` on the cheeks and `beard_moustache_share` over the mouth
+    (`over_mouth`), all of them on the chin (`chin_weight`), both read off the close-up (a trimmed beard shows its
+    skin on the cheeks; kept whole, the hoodie man's cheeks drew a dark mass, 2026-12-01)."""
+    share = np.where(over_mouth(places, frame), style.get("beard_moustache_share", 1.0),
+                     style.get("beard_cheek_share", 1.0))
+    share = share + (1.0 - share) * chin_weight(places, chin)
+    return rng.random(len(places)) < share
+
+
+def photo_beard_colour(path):
+    """The close-up photo's (at `path`) beard hairs' colour: (sRGB, CIELAB) median over the darker PHOTO_HAIRS percent of its beard
+    (`skin.photo_beard`, scaled by the pupils' distance, eyes.PUPIL_DISTANCE_M). The model's painted beard read
+    darker (the hoodie man's L 11.4 against the photo's hairs' 14.1, 2026-12-01)."""
+    photo = np.asarray(Image.open(path).convert("RGB"), float) / 255.0
+    pupils = eyes.photo_pupils(photo)
+    pixels_per_m = float(np.linalg.norm(pupils[1] - pupils[0])) / eyes.PUPIL_DISTANCE_M
+    beard = skin.photo_beard(photo, pixels_per_m, pupils)
+    lab = rgb2lab(photo)
+    hairs = beard & (lab[..., 0] <= np.percentile(lab[..., 0][beard], PHOTO_HAIRS))
+    return np.median(photo[hairs], axis=0), np.median(lab[hairs], axis=0)
 
 
 def beard_strands(smooth, faces, beard, normals, frame, style):
@@ -241,9 +290,11 @@ def beard_strands(smooth, faces, beard, normals, frame, style):
                                                 rng)
     kept = neck_kept(places, smooth, faces, beard, frame, rng)
     places, picked, weights = places[kept], picked[kept], weights[kept]
+    chin = chin_point(places, frame)
+    kept = beard_thinned(places, chin, frame, style, rng)
+    places, picked, weights = places[kept], picked[kept], weights[kept]
     normal = hair.unit(np.einsum("pc,pcd->pd", weights, normals[triangles[picked]]))
     normal = oriented(normal, places, frame)
-    chin = chin_point(places, frame)
     length = beard_lengths(places, smooth, faces, beard, chin, style) * (
         1.0 + rng.uniform(-LENGTH_SPREAD, LENGTH_SPREAD, len(places)))
     down = grown_way(places, normal, frame)
@@ -255,5 +306,7 @@ def beard_strands(smooth, faces, beard, normals, frame, style):
     path = places[:, None] + np.concatenate([np.zeros((len(places), 1, 3)), np.cumsum(steps[:, 1:], axis=1)], axis=1)
     path += curl[:, None] * (CURL * rng.random(len(places)) * length)[:, None, None] * (along ** 2)[None, :, None]
     taper = 1.0 - 0.6 * np.clip((along - 0.7) / 0.3, 0.0, 1.0)
-    radius = np.tile(RADIUS * taper, len(places))
-    return np.full(len(places), POINTS, np.int64), path.reshape(-1, 3), radius, beard_white(places, chin, style, rng)
+    white = beard_white(places, chin, style, rng)
+    thick = np.where(white, WHITE_THICKER, np.where(over_mouth(places, frame), MOUSTACHE_THINNER, 1.0))
+    radius = (RADIUS * thick)[:, None] * taper[None, :]
+    return np.full(len(places), POINTS, np.int64), path.reshape(-1, 3), radius.ravel(), white

@@ -272,6 +272,11 @@ moustache turned out to its side (`grown_way`), and the skin under it one even s
 (`body.under_beard`). Breaks (each applied once, seen red, reverted): the old `neck_kept` (the cheek's edge kept whole:
 first False); `chin_weight` none (the chin 7 mm and 5% grey); `chin_point` the lowest root (the throat: the chin 5% grey); MOUSTACHE_OUT 0 (the moustache straight down);
 `under_beard` passing the paint through (spread 0.55).
+A trimmed beard (beard5, 2026-12-01): the skin under it laid smooth and set in, never within MOUTH_HELD_M of the
+mouth's rim (`body.mouth_held`, `beard_inset`), its chin's grey share to GREY_FULL_M and out by GREY_REACH_M
+(`beard.grey_weight`), its grey strands WHITE_THICKER and its moustache's MOUSTACHE_THINNER. Breaks (each applied
+once, seen red, reverted): `beard_inset`'s `held` ignored (the lips moved); `grey_weight` back to `chin_weight` (under
+the mouth's corner 0.1 grey); MOUSTACHE_THINNER 1 (the moustache's strands as thick as the cheek's).
 A jeans hem resting on a shoe turns with the foot (`cloth.hem_on_shoes`). Break (applied once, seen red, reverted,
 2026-11-27): HEM_SHOE_M 0 (the hem left on the shin, sliding in and out of the shoe).
 A garment's seam to a skinned kind takes none of the cloth's move (`cloth.seam_eased`). Break (applied once, seen
@@ -1864,6 +1869,45 @@ def beard_shaped():
     return (kept[:2000].mean() < 0.05 and kept[2000:].mean() > 0.95, np.round(lengths, 3).tolist(),
             [round(float(white[:4000].mean()), 2), round(float(white[4000:].mean()), 2)],
             bool(ways[0, 0] > 0.3), bool(ways[1, 1] < -0.99))
+
+
+def beard_trimmed():
+    """A trimmed beard (beard5, 2026-12-01). The skin under a beard, a lumpy 6 cm square with a mouth's rim in its
+    middle, laid smooth and set in (`body.beard_inset`) by its `body.mouth_held`: the most the lips (within
+    MOUTH_HELD_M of the rim) move, in mm, and whether the skin past the hold moves over a millimetre. The grey share
+    under a mouth's corner (35 mm from the chin's point) and up a cheek (70 mm), for a chin's 35% over the beard's 5%
+    (`beard.grey_weight`). On a beard square half grey, half under the moustache: whether a grey strand is thicker
+    and a moustache strand thinner than a dark cheek strand."""
+    steps = np.linspace(-0.03, 0.03, 31)
+    grid_x, grid_y = np.meshgrid(steps, steps)
+    flat = np.c_[grid_x.ravel(), grid_y.ravel()]
+    points = np.c_[flat, 0.002 * np.sin(flat[:, 0] * 900.0) * np.sin(flat[:, 1] * 700.0)]
+    index = np.arange(31 * 31).reshape(31, 31)
+    faces = np.concatenate([np.c_[index[:-1, :-1].ravel(), index[:-1, 1:].ravel(), index[1:, 1:].ravel()],
+                            np.c_[index[:-1, :-1].ravel(), index[1:, 1:].ravel(), index[1:, :-1].ravel()]])
+    rim = np.flatnonzero(np.linalg.norm(flat, axis=1) < 0.003)
+    held = body.mouth_held(points, rim)
+    moved = np.linalg.norm(body.beard_inset(points, faces, np.ones(len(points)), np.array([0.0, 0.0, 1.0]), held)
+                           - points, axis=1)
+    near = np.linalg.norm(flat[:, None] - flat[rim][None], axis=2).min(axis=1)
+    edge = np.abs(flat).max(axis=1) > 0.027
+    past = (near > body.MOUTH_HELD_M + body.MOUTH_FADE_M) & ~edge
+    style = {"beard_white_share": 0.05, "beard_chin_white_share": 0.35}
+    spots = np.repeat([[0.035, 0.0, 0.0], [0.07, 0.0, 0.0]], 4000, axis=0)
+    white = beard.beard_white(spots, np.zeros(3), style, np.random.default_rng(5))
+    square = np.array([[-0.02, -0.06, 0.05], [0.06, -0.06, 0.05], [0.06, -0.02, 0.05], [-0.02, -0.02, 0.05],
+                       [1.0, 1.0, 1.0]])
+    frame = {"centre": np.zeros(3), "nose": np.array([0.0, 0.0, 0.1]), "middle_x": 0.0}
+    counts, path, radius, grey = beard.beard_strands(
+        square, np.array([[0, 1, 2], [0, 2, 3], [4, 4, 4]]), np.array([True, True, False]),
+        np.tile([0.0, 0.0, 1.0], (5, 1)), frame,
+        {"beard_length_m": 0.006, "beard_stubble_m": 0.002, "beard_white_share": 0.5, "beard_density_m2": 0.4e6})
+    roots, first = path[::beard.POINTS], radius[::beard.POINTS]
+    mouth = beard.over_mouth(roots, frame)
+    return (round(float(moved[near < body.MOUTH_HELD_M].max() * 1000.0), 2), bool(moved[past].min() > 0.001),
+            [round(float(white[:4000].mean()), 1), round(float(white[4000:].mean()), 2)],
+            bool(first[grey].min() > first[~grey & ~mouth].max()),
+            bool(first[~grey & mouth].max() < first[~grey & ~mouth].min()))
 
 
 def under_beard_even():
@@ -3773,6 +3817,8 @@ def worn_held():
     ("a beard grows as dense as its style reads off the close-up", beard_density_read, 0.5),
     ("a beard thins out to its cheek's edge, its chin longer and greyer, its moustache turned out", beard_shaped,
      (True, [0.012, 0.007], [0.25, 0.05], True, True)),
+    ("a trimmed beard's skin is laid smooth but never the lips, its grey reaches under the mouth's corners, its "
+     "grey hairs thicker and its moustache's finer", beard_trimmed, (0.0, True, [0.3, 0.05], True, True)),
     ("the skin under a beard is one even shade of the face's own tone, a bare place keeps its paint",
      under_beard_even, (0.0, True, True, True)),
     ("a face no kind's place allows takes the nearest paint's kind, never the head", cloth_nowhere_kind,

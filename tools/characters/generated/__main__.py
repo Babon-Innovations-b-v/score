@@ -206,7 +206,8 @@ def main():
     closeup = labels.closeup_hair(args.closeup)
     finish = {"hair": fibre.fibre_of(closeup["srgb"], closeup["lab"], closeup["spread"])}
     if bearded is not None:
-        finish["beard"] = dict(fibre.fibre_of(bearded["srgb"], bearded["lab"]),
+        hairs_srgb, hairs_lab = beard.photo_beard_colour(args.closeup)
+        finish["beard"] = dict(fibre.fibre_of(hairs_srgb, hairs_lab),
                                white_share=round(float(bearded["white"].mean()), 3))
     kept_written(args.model, beard_laid(points, grown["laid"], bearded), faces, uv, labelled, out)
     patch, neck = grown["patch"], grown["neck"]

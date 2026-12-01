@@ -372,14 +372,17 @@ def joint_point(armature, joint):
 
 
 def close_drawn(scene, camera, turntable, armature, name, joint, frame_m, degrees):
-    """`joint` close up, `frame_m` tall, the person turned `degrees`."""
+    """`joint` close up, `frame_m` tall, the person turned `degrees`, focused on what the frame's middle sees (at the
+    joint inside the head, the face's front lay some 9 cm before the focus and the chin drew blurred, 2026-12-01)."""
     turntable.rotation_euler = (0.0, 0.0, -math.radians(degrees))
     bpy.context.view_layer.update()
     aim = joint_point(armature, joint)
     if joint == "Head":
         aim = aim + Vector((0.0, 0.0, -FACE_UNDER_JOINT_M))
     distance = frame_m / 2.0 / math.tan(camera.data.angle_y / 2.0)
-    render.aimed(camera, Vector((aim.x, aim.y - distance, aim.z)), aim, CLOSE_FSTOP, aim)
+    location = Vector((aim.x, aim.y - distance, aim.z))
+    hit, seen, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), location, (aim - location).normalized())
+    render.aimed(camera, location, aim, CLOSE_FSTOP, seen if hit else aim)
     path = OUT / f"close_{name}.png"
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
