@@ -3,7 +3,8 @@ without that pass for the scene as it is. Each row lays a small place and reads 
 object): a strip 0.45 m high across the walked floor is a ridge, one 0.30 m high (under the game player's 0.32 m step)
 is not; a platform 1.5 m up with open edges is a drop edge, so is the same under a roof (the roof is no floor beside
 it), and so is the same railed with two thin tubes at 0.55 and 1.1 m on its edge (the game's level rays at 0.5 and
-0.9 m over its map pass them), the same with solid rails round it, or walls standing just off it, is not; an opening door on the railed platform no
+0.9 m over its map pass them), the same with solid rails round it, walls standing just off it, or slats 3.5 cm apart (narrower than a way past)
+is not; an opening door on the railed platform no
 way in reaches fails `door through`, one on the floor a view's eye stands over does not, and a place with no join and
 no view a player stands at fails it; floor walked past the
 plan's floor is outside the plan, none inside a plan covering it; two door leaves side by side in one doorway are a
@@ -30,7 +31,7 @@ Breaks that turn this red (each applied once, seen red, reverted):
   tower: its cabin's deck hid 28 open edges); suite.guarded returning all True -> the open platform passes, all False
   -> the walled platform is told; RIM_OVER taken as (0.05,) alone -> the tube-railed platform passes (its 0.55 m tube
   met by the 0.5 m ray at that height); the fall looked for only in the next cell (`out` 1) -> the tube-railed platform
-  passes (the floor under its tubes is the platform's own)
+  passes (the floor under its tubes is the platform's own); SLIT taken as 0 -> the slatted platform is told
 - suite.door_through_failures: the reachable pieces taken as every piece -> the door on the platform passes (pad@34's
   tower base door); the way in's floor left unread (no ways) -> the reached door is told
 - plan_fit.keep_out: PLAN_MARGIN taken as 100 -> the floor past the plan passes
@@ -132,6 +133,19 @@ def tubes(height):
                     for number, (x, z) in enumerate((x, z) for x in (-6.0, -3.04) for z in (-1.5, 1.46))]
 
 
+def slats(height):
+    """Upright slats 6.5 cm wide, 3.5 cm apart, `height` high, standing on the ground just off the platform's four
+    edges: a guard with slits narrower than suite.SLIT twice over (a glass railing's panes 1 cm off its posts)."""
+    found = []
+    for number, along in enumerate(np.arange(-1.6, 1.6, 0.1)):
+        found += [(f"slat_w{number}", (0.05, height, 0.065), (-6.1, 0.0, along), "structure", None),
+                  (f"slat_e{number}", (0.05, height, 0.065), (-2.95, 0.0, along), "structure", None)]
+    for number, along in enumerate(np.arange(-6.1, -2.9, 0.1)):
+        found += [(f"slat_s{number}", (0.065, height, 0.05), (along, 0.0, -1.65), "structure", None),
+                  (f"slat_n{number}", (0.065, height, 0.05), (along, 0.0, 1.6), "structure", None)]
+    return found
+
+
 PLATFORM = [("platform", (3.0, 1.5, 3.0), (-6.0, 0.0, -1.5), "structure", None)]
 POSTS = {"one": [(-1.0, 1.0)], "four": [(-1.0, 1.0), (0.8, 1.0), (-1.0, 2.8), (0.8, 2.8)]}
 OPEN = {"floor": [[-9.0, -9.0], [9.0, 9.0]], "standing": [{"at": [-4.5, 0.0], "level": 1.5},
@@ -143,6 +157,7 @@ SCENES = {
     "railed platform": PLATFORM + rails(1.5),
     "walled platform": PLATFORM + walls(2.5),
     "tube-railed platform": PLATFORM + tubes(1.5),
+    "slatted platform": PLATFORM + slats(2.5),
     "platform under a roof": PLATFORM + [("roof", (5.0, 0.2, 5.0), (-7.0, 4.0, -2.5), "shell", None)],
     "door unreached": PLATFORM + rails(1.5) + [("door_a", (1.0, 2.1, 0.05), (-5.0, 1.5, 0.0), None, None)],
     "door reached": [("door_a", (1.0, 2.1, 0.05), (0.0, 0.0, 3.0), None, None)],
@@ -287,6 +302,7 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "door through", "doubl
     ("railed platform", OPEN, []),
     ("walled platform", OPEN, []),
     ("tube-railed platform", OPEN, [("drop edge", "platform")]),
+    ("slatted platform", OPEN, []),
     ("platform under a roof", OPEN, [("drop edge", "platform")]),
     ("door unreached", OPEN, [("door through", "door_a")]),
     ("door reached", OPEN, []),

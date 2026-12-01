@@ -87,6 +87,8 @@ RAIL_HEIGHTS = (0.5, 0.9)  # metres over the game's map a level ray out of an ed
 RIM_OVER = (0.0, 0.05, 0.1)  # metres the game's map lies over the floor (5 cm cells; pad@35's rims at 42.10 over the
 # cabin's 42.0 deck and 31.50 over the 31.4 level, 12-01): a guard is met at every one of them, so it is met whatever
 # height the map takes
+SLIT = 0.02  # metres either side of an edge's ray a guard is also looked for: a slit under twice this between a
+# railing's post and its pane is no way past (pad b10's glass railings, panes 1 cm off their posts)
 RAIL_REACH = 0.7  # metres out past an edge a rail is looked for, and how far past its map's rim the game looks for
 # the floor a fall lands on (2099 SuiteRules.Reach)
 WAY_IN = 0.6  # metres in from a joined doorway its way in stands (2099 PlaceSuite.InsideTheWay; out of it for a
@@ -327,13 +329,14 @@ def landing(span_cells, span_heights, cells, under):
 def guarded(laid, spots, outward):
     """Whether a solid guards each edge spot as the game's suite 2 sees a rail (2099 SuiteProbes.Railed): at every
     height its map may lie over the floor (RIM_OVER), a level ray `outward` RAIL_REACH long from one of RAIL_HEIGHTS
-    over it meets a solid."""
+    over it, or SLIT to either side of it, meets a solid."""
     if not len(spots):
         return np.zeros(0, dtype=bool)
-    lifts = [(rim, height) for rim in RIM_OVER for height in RAIL_HEIGHTS]
-    origins = np.concatenate([spots + [0.0, rim + height, 0.0] for rim, height in lifts])
+    aside = np.cross(outward, [0.0, 1.0, 0.0])
+    lifts = [(rim, height, side) for rim in RIM_OVER for height in RAIL_HEIGHTS for side in (-SLIT, 0.0, SLIT)]
+    origins = np.concatenate([spots + [0.0, rim + height, 0.0] + aside * side for rim, height, side in lifts])
     owners, _ = laid.nearest(origins, np.tile(outward, (len(origins), 1)), length=RAIL_REACH)
-    met = (np.asarray(owners) >= 0).reshape(len(RIM_OVER), len(RAIL_HEIGHTS), len(spots))
+    met = (np.asarray(owners) >= 0).reshape(len(RIM_OVER), len(RAIL_HEIGHTS) * 3, len(spots))
     return met.any(axis=1).all(axis=0)
 
 
