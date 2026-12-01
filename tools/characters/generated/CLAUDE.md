@@ -306,6 +306,21 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   this repo's Newton use; Newton cables would be new work). Judge the hair at 256 samples undenoised: denoised at 16
   the strands read as clay. Quick look: `blender_body.py ... <garment folder | none> preview` with
   PREVIEW_CLOSE=face_front,face_three_quarter,face_side,face_back (PREVIEW_DENOISE=0 for strands as drawn).
+- **The hands** (`hands.py`, run by body.py, drawn by `blender_body.hand_detail`; #223, 2026-12-01: the hoodie man's
+  hands read as a mannequin's, one straight-fingered slab, smooth and waxy). The clips rig has no finger joints, so
+  the fingers are bent in the body's bind and ride the Hand joint through every clip: SOMA's own template rig
+  (`SOMA_template_rig.usda`, its finger joints and skin weights on the same mid points) gives each joint, carried onto
+  the fitted body by the similarity of the points round it (`joints_on`), and each finger bends at its knuckles by
+  CURL toward the palm, each a little more than the one before, the thumb resting, one hand SIDE_SHARE of the other
+  (`relaxed`). body.npz carries the hands' fields (`fields`: the place along the end bone, which way a point faces,
+  its distance to the nearest knuckle; the knuckles' and tips' redness, finger and hand shares), matched onto the
+  imported points by place (`hand_fields`), linear over a face so the shader's thresholds draw crisp edges: the nail
+  (its own tint, a paler free edge, glossier, less light under it, a small rise), the cuticle, redder knuckles and
+  tips, broken wrinkles over the knuckles' backs, flexion creases and faint palm lines, soft veins on the back. The
+  numbers are the skin finish's `hands` (`../face/finishes.py`); until score_lib takes the finishes in again its
+  record has none and blender_body reads them off finishes.py as data (`library_hands`). The face and paint are
+  unchanged to the byte. Quick look without strands (they take over 10 GB): blender_body's preview with
+  `hair_dressed` stubbed and the hand close-ups, 64 samples denoised, some 30 s.
 - **Ready-made garments** (`worn.py`, simulated by `../garments/inside/worn.py`, drawn by `blender_worn.py` through
   blender_body.py's garment folder when it holds worn.json; #223 step 2e, 2026-11-30; owner of the GarmentCode
   jackets: "it needs to be scaled and fit properly, also be complete, i feel like it misses details"): each garment's

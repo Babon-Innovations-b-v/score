@@ -13,7 +13,8 @@ constants (`subsurface`: weight, mean free paths in mm, anisotropy, index, metho
 skin's tiles (`scan`, skin_scan.py: its files, its size, its relief's depth and the gloss's spread, the tiles the
 entry's own files under the scan's CC BY 3.0) and blotches wider than a tile (`mottle`); `regions`: the tone each
 of the skin's regions (face.tones: the flush, the thin bluish skin with its veins, the lips) is moved towards and by how
-much; `crevices`: the darker, redder tone in folds and holes such as the nostrils, by how near other surfaces close
+much; `hands`: the hand's own detail (generated/hands.py's fields: the nail's place, finish and paler free edge, the
+cuticle, the knuckles' and fingertips' tone, the knuckles' fine wrinkles, the palm's flexion creases and lines, the veins over the back of the hand); `crevices`: the darker, redder tone in folds and holes such as the nostrils, by how near other surfaces close
 round a point; `coat`: the skin's oil; `veins`, `fibres`: the eye white's vessels and the iris's fibres and dark edge
 on the eyeball's UV; `transmission`: the cornea's clear glass); a reader that knows them (blender_face.library_material)
 lays them on the imported material, any other reads the constants (#223).
@@ -47,6 +48,18 @@ FINISHES = {
                                     "sheen": {"roughness": -0.1}},
                         "crevices": {"reach_m": 0.004, "share": 0.25, "towards": [0.32, 0.2, 0.18], "own": True},
                         "coat": {"weight": 0.15, "roughness": 0.35, "ior": 1.45},
+                        "hands": {"nail": {"from": 0.42, "edge": 0.05, "facing": 0.45, "share": 0.75,
+                                           "towards": [0.72, 0.47, 0.44], "tip_from": 0.93,
+                                           "tip_towards": [0.8, 0.7, 0.62], "roughness": 0.2,
+                                           "subsurface": 0.35, "rise_m": 0.00015},
+                                  "cuticle": {"width": 0.06, "share": 0.4, "towards": [0.5, 0.24, 0.22]},
+                                  "knuckles": {"share": 0.4, "towards": [0.6, 0.27, 0.25]},
+                                  "wrinkles": {"spacing_m": 0.0014, "reach_m": 0.003, "depth_m": 0.00008, "broken_m": 0.003},
+                                  "creases": {"width_m": 0.0005, "depth_m": 0.00025, "share": 0.2,
+                                              "towards": [0.48, 0.27, 0.24]},
+                                  "palm": {"spacing_m": 0.016, "width": 0.02, "depth_m": 0.0001},
+                                  "veins": {"spacing_m": 0.035, "width": 0.14, "share": 0.14,
+                                            "towards": [0.36, 0.34, 0.44], "rise_m": 0.00015}},
                         "why": "a light skin's albedo (sRGB #E8BEAC, linear 0.81, 0.52, 0.41): the cockpit palette's "
                                "skin-light token (world1) was more orange (red over blue 2.7, a light skin's is about "
                                "2) and every shadowed hollow, the eye sockets most, went orange-brown in a real sky "
@@ -92,6 +105,18 @@ FINISHES = {
                                    "sheen": {"roughness": -0.1}},
                        "crevices": {"reach_m": 0.004, "share": 0.4, "towards": [0.06, 0.025, 0.018], "own": True},
                        "coat": {"weight": 0.18, "roughness": 0.33, "ior": 1.45},
+                       "hands": {"nail": {"from": 0.42, "edge": 0.05, "facing": 0.45, "share": 0.7,
+                                          "towards": [0.42, 0.26, 0.22], "tip_from": 0.93,
+                                          "tip_towards": [0.62, 0.52, 0.45], "roughness": 0.2,
+                                          "subsurface": 0.35, "rise_m": 0.00015},
+                                 "cuticle": {"width": 0.06, "share": 0.4, "towards": [0.08, 0.04, 0.03]},
+                                 "knuckles": {"share": 0.45, "towards": [0.07, 0.035, 0.025]},
+                                 "wrinkles": {"spacing_m": 0.0014, "reach_m": 0.003, "depth_m": 0.00008, "broken_m": 0.003},
+                                 "creases": {"width_m": 0.0005, "depth_m": 0.00025, "share": 0.2,
+                                             "towards": [0.08, 0.04, 0.03]},
+                                 "palm": {"spacing_m": 0.016, "width": 0.02, "depth_m": 0.0001},
+                                 "veins": {"spacing_m": 0.035, "width": 0.14, "share": 0.1,
+                                           "towards": [0.07, 0.045, 0.045], "rise_m": 0.00015}},
                        "why": "the cockpit palette's skin-dark token (#7c5139, design/tokens/tokens.json) as the base, "
                               "for the people whose skin is dark (man_coat; his plain skin_dark had no detail, no "
                               "light through it and no regions, a flat body under a detailed face, 2026-11-26); the "
@@ -163,7 +188,8 @@ FINISHES = {
 
 # A finish whose detail is the photographed skin carries skin_scan's tiles as its own files, under the scan's licence.
 SCANNED = ("face_skin_light", "face_skin_dark")
-READER_KEYS = ("subsurface", "detail", "regions", "crevices", "coat", "veins", "fibres", "transmission", "hair")
+READER_KEYS = ("subsurface", "detail", "regions", "crevices", "coat", "veins", "fibres", "transmission", "hair",
+               "hands")
 
 
 def material_usda(surface, constants):

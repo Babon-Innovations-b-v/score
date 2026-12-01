@@ -24,6 +24,7 @@ Writes <renders>/standing_<view>.png, walk_<view>_<point>.png, walk_back_passing
 film/<frame>.png (<film frames> at FILM_FPS, the walk looped, from three quarters). Under SCORE_SHARE="k/n" (card pods
 side by side, tools/cloud/people_cloud.py) only every n-th picture from the k-th (`in_share`).
 """
+import ast
 import itertools
 import math
 import os
@@ -64,6 +65,8 @@ HAIR_FOLDER = HEAD.parent / "hair"  # the hair step's (`__main__`), beside the h
 HAIR_UNDER_ROOTS_M = 0.02  # the skin the strands lie on: the body's faces this far under the hair's lowest root
 FACE_UNDER_JOINT_M = -0.06  # the face's close-ups aimed this far over the Head joint
 CLOSE_FSTOP = 8.0
+HANDS_OFF = (-9.0, 0.0, 0.02)  # hands.OFF_HAND: a point off the hands, no nail, no side, no crease
+HAND_MATCH_M = 1e-5  # a body point is a hand place this near it
 FILM_FPS = 24
 
 
@@ -177,7 +180,145 @@ def one_skin(body, paint_path, tone, finish_path, relief_most, hair_roughness):
              for spot in record["detail"].get("spots", [])]
     blender_face.spotted(tree, principled, spots, rest)
     finished(tree, principled, finish_path, body.data.uv_layers[0].name, relief_most, hair_roughness)
+    print(f"hand fields on {hand_fields(body, MADE)} points", flush=True)
+    hand_detail(tree, principled, library_hands(record, cloth.SKIN), moved, rest)
     return material.name
+
+
+def library_hands(record, surface):
+    """The skin finish's hand detail (its `hands`): the library record's, or until the record is taken in with it,
+    the finish's own in ../face/finishes.py (read as data: it imports nothing Blender has)."""
+    if "hands" in record:
+        return record["hands"]
+    source = (HERE.parent / "face" / "finishes.py").read_text()
+    table = next(node.value for node in ast.parse(source).body
+                 if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "FINISHES")
+    print(f"hands: {surface}'s hand detail read from finishes.py (the library record has none yet)", flush=True)
+    return ast.literal_eval(table)[surface]["hands"]
+
+
+def hand_fields(body, made):
+    """body.py's hand fields (hands.py) on the body's points as two point attributes, `hands_first` and
+    `hands_second`, matched by place (the importer splits points along the texture's seams and turns y up to z up);
+    a point off the hands takes hands.OFF_HAND's and none."""
+    record = np.load(made / "body.npz")
+    places = blender_face.z_up(np.asarray(record["hands_points"], float))
+    points = cloth.coordinates(body.data)
+    tree = cloth.tree_of(places)
+    first = np.tile(np.asarray(HANDS_OFF, float), (len(points), 1))
+    second = np.zeros((len(points), 3))
+    nearest = [tree.find(Vector(point)) for point in points]
+    found = np.array([distance < HAND_MATCH_M for _, _, distance in nearest])
+    numbers = np.array([number for _, number, _ in nearest])
+    if found.sum() < len(places):
+        raise RuntimeError(f"hand fields: {int(found.sum())} body points on {len(places)} hand places")
+    first[found] = record["hands_first"][numbers[found]]
+    second[found] = record["hands_second"][numbers[found]]
+    for name, values in (("hands_first", first), ("hands_second", second)):
+        body.data.attributes.new(name, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", values.ravel())
+    return int(found.sum())
+
+
+def math_of(tree, operation, *inputs):
+    """A math node's output over `inputs` (sockets or numbers)."""
+    node = tree.nodes.new("ShaderNodeMath")
+    node.operation = operation
+    for slot, value in zip(node.inputs, inputs):
+        if isinstance(value, (int, float)):
+            slot.default_value = value
+        else:
+            tree.links.new(value, slot)
+    return node.outputs[0]
+
+
+def ramp_of(tree, value, low, high):
+    """`value` eased from 0 at `low` to 1 at `high` (a smoothstep, clamped; `high` under `low` runs it downward)."""
+    node = tree.nodes.new("ShaderNodeMapRange")
+    node.interpolation_type = "SMOOTHSTEP"
+    node.inputs["From Min"].default_value, node.inputs["From Max"].default_value = low, high
+    tree.links.new(value, node.inputs["Value"])
+    return node.outputs["Result"]
+
+
+def gaussian_of(tree, value, spread):
+    """exp(-(value / spread)^2)."""
+    scaled = math_of(tree, "DIVIDE", value, spread)
+    return math_of(tree, "EXPONENT", math_of(tree, "MULTIPLY", math_of(tree, "MULTIPLY", scaled, scaled), -1.0))
+
+
+def hand_detail(tree, principled, hands, moved, rest):
+    """The skin's hand detail by hand_fields' attributes (the library finish's `hands`): the nail (its own tint,
+    a paler free edge, gloss, less light under it and a small rise), the cuticle, the knuckles' and fingertips' tone
+    moved as the skin tone is, the knuckles' fine wrinkles across the finger's back, the flexion creases across its
+    front at each knuckle, the palm's lines and the veins over the back of the hand, as colour and a bump under the
+    pores'."""
+    first, second = (tree.nodes.new("ShaderNodeAttribute") for _ in range(2))
+    first.attribute_name, second.attribute_name = "hands_first", "hands_second"
+    split_first, split_second = tree.nodes.new("ShaderNodeSeparateXYZ"), tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(first.outputs["Vector"], split_first.inputs["Vector"])
+    tree.links.new(second.outputs["Vector"], split_second.inputs["Vector"])
+    along, facing, knuckle = split_first.outputs
+    redness, finger, hand = split_second.outputs
+    nail_row, cuticle_row = hands["nail"], hands["cuticle"]
+    on_finger = ramp_of(tree, finger, 0.3, 0.6)
+    back = ramp_of(tree, facing, nail_row["facing"], nail_row["facing"] + 0.15)
+    nail = math_of(tree, "MULTIPLY", math_of(tree, "MULTIPLY", ramp_of(tree, along, nail_row["from"],
+                                                                        nail_row["from"] + nail_row["edge"]), back),
+                   on_finger)
+    tip = math_of(tree, "MULTIPLY", nail, ramp_of(tree, along, nail_row["tip_from"], nail_row["tip_from"] + 0.05))
+    before = ramp_of(tree, along, nail_row["from"] - cuticle_row["width"], nail_row["from"])
+    cuticle = math_of(tree, "MULTIPLY", math_of(tree, "MULTIPLY", before, math_of(tree, "SUBTRACT", 1.0, nail)),
+                      math_of(tree, "MULTIPLY", back, on_finger))
+    palmar = ramp_of(tree, facing, -0.3, -0.7)
+    tinted = lambda row: tuple(np.clip(np.asarray(row["towards"]) * moved, 0.0, 1.0))  # noqa: E731
+    colour = principled.inputs["Base Color"]
+    blender_face.toned(tree, colour, redness, hands["knuckles"]["share"], tinted(hands["knuckles"]))
+    crease = gaussian_of(tree, knuckle, hands["creases"]["width_m"])
+    blender_face.toned(tree, colour, math_of(tree, "MULTIPLY", crease, palmar), hands["creases"]["share"],
+                       tinted(hands["creases"]))
+    blender_face.toned(tree, colour, cuticle, cuticle_row["share"], tinted(cuticle_row))
+    blender_face.toned(tree, colour, nail, nail_row["share"], tuple(nail_row["towards"]))
+    blender_face.toned(tree, colour, tip, 1.0, tuple(nail_row["tip_towards"]))
+    rough = principled.inputs["Roughness"]
+    tree.links.new(mixed_value(tree, rough.links[0].from_socket if rough.is_linked else rough.default_value,
+                               nail_row["roughness"], nail), rough)
+    weight = principled.inputs["Subsurface Weight"]
+    tree.links.new(mixed_value(tree, weight.links[0].from_socket if weight.is_linked else weight.default_value,
+                               nail_row["subsurface"], nail), weight)
+    wrinkle_row, palm_row = hands["wrinkles"], hands["palm"]
+    broken = blender_face.grain_texture(tree, wrinkle_row["broken_m"], rest).outputs["Fac"]  # no two lines alike
+    phase = math_of(tree, "ADD", knuckle, math_of(tree, "MULTIPLY", math_of(tree, "SUBTRACT", broken, 0.5),
+                                                  wrinkle_row["spacing_m"]))
+    wave = math_of(tree, "COSINE", math_of(tree, "MULTIPLY", phase, 2.0 * math.pi / wrinkle_row["spacing_m"]))
+    wrinkles = math_of(tree, "MULTIPLY", math_of(tree, "MULTIPLY", wave, gaussian_of(tree, knuckle,
+                                                                                      wrinkle_row["reach_m"])),
+                       math_of(tree, "MULTIPLY", ramp_of(tree, facing, 0.1, 0.5),
+                               math_of(tree, "MULTIPLY", on_finger, ramp_of(tree, broken, 0.3, 0.6))))
+    cells = tree.nodes.new("ShaderNodeTexVoronoi")
+    cells.feature = "DISTANCE_TO_EDGE"
+    cells.inputs["Scale"].default_value = 1.0 / palm_row["spacing_m"]
+    tree.links.new(rest.outputs["Object"], cells.inputs["Vector"])
+    line = ramp_of(tree, cells.outputs["Distance"], palm_row["width"], 0.0)
+    in_palm = math_of(tree, "MULTIPLY", math_of(tree, "MULTIPLY", palmar, ramp_of(tree, hand, 0.85, 1.0)),
+                      math_of(tree, "SUBTRACT", 1.0, on_finger))
+    vein_row = hands["veins"]
+    on_back = math_of(tree, "MULTIPLY", math_of(tree, "MULTIPLY", ramp_of(tree, facing, 0.1, 0.5), hand),
+                      math_of(tree, "SUBTRACT", 1.0, on_finger))
+    veins = math_of(tree, "MULTIPLY", blender_face.vein_lines(tree, vein_row["spacing_m"], vein_row["width"],
+                                                              rest.outputs["Object"]), on_back)
+    blender_face.toned(tree, colour, veins, vein_row["share"], tinted(vein_row))
+    height = math_of(tree, "MULTIPLY", wrinkles, wrinkle_row["depth_m"])
+    for share, depth in ((veins, vein_row["rise_m"]), (math_of(tree, "MULTIPLY", crease, palmar), -hands["creases"]["depth_m"]),
+                         (math_of(tree, "MULTIPLY", line, in_palm), -palm_row["depth_m"]),
+                         (nail, nail_row["rise_m"])):
+        height = math_of(tree, "ADD", height, math_of(tree, "MULTIPLY", share, depth))
+    bump = tree.nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = 1.0
+    tree.links.new(height, bump.inputs["Height"])
+    pores = principled.inputs["Normal"].links[0].from_node
+    if pores.inputs["Normal"].is_linked:
+        tree.links.new(pores.inputs["Normal"].links[0].from_socket, bump.inputs["Normal"])
+    tree.links.new(bump.outputs["Normal"], pores.inputs["Normal"])
 
 
 def mixed_value(tree, first, second, factor):

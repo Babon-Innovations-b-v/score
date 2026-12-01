@@ -74,13 +74,14 @@ from scipy.sparse import csgraph
 from scipy.sparse import linalg as splinalg
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import head_swap, person
+from tools.characters.generated import hands, head_swap, person
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "still_rig"))
 import still_rig  # noqa: E402  (its own folder's imports: people/glb, maker/prop_rig)
 
 SOMA = pathlib.Path.home() / ".cache/gemx-check/soma/SOMA_neutral.npz"
+SOMA_RIG = SOMA.parent / "SOMA_template_rig.usda"  # SOMA's own joints and skin weights, its fingers' (hands.py)
 # A woman's shape over SOMA's mean (sex_field.py: Anny's female body less its neutral one, on SOMA's topology), added
 # to the mean before a woman's fit (person.PEOPLE's "sex"): the SOMA mean is both sexes' and none of its directions is
 # a sex, so a woman in a puffer or a long coat was fitted a man's flat chest and narrow hips (women round 1, 2026-12-01)
@@ -1721,6 +1722,8 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     reference = Reference(stood, labels["face_label"].astype(int), labels["label_names"])
     tissue, mid_faces, weights, fit_record = soma_fitted(names, bind, parents, body_low, low_weights, reference,
                                                          person.PEOPLE[name].get("sex"))
+    template_points, joint_places, hand_weights = hands.template(SOMA_RIG)
+    tissue, hand_joints, hand_moves = hands.relaxed(tissue, template_points, joint_places, hand_weights)
 
     head = trimesh.load(head_out / "head.glb", process=False).geometry["head"]
     (scale, rotation, translation, rms), chin, axis = head_laid(np.asarray(head.vertices, float), reference, height)
@@ -1751,6 +1754,8 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     mouth_rim = np.concatenate([loop for loop in bag_margins(faces, bags[:, 1]) if len(loop) > 8])
     points = beard_inset(points, faces, beard_share, front, mouth_held(points, mouth_rim))
     tone = photo_neck(photo, marks)
+    padded = {joint: np.r_[share, np.zeros(len(points) - len(share))] for joint, share in hand_weights.items()}
+    hand_points, hand_first, hand_second = hands.fields(points, padded, hand_joints, hand_moves)
     places = placed_on_tile(places)
     Image.fromarray(picture, "RGBA").save(out / "paint.png")
     Image.fromarray(finish, "RGB").save(out / "finish.png")
@@ -1767,6 +1772,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     np.savez_compressed(out / "body.npz", head_to_rig=to_rig, chin_level=chin, height=height, skin_srgb=tone,
                         relief_most=RELIEF_MOST, hair_roughness=HAIR_ROUGHNESS,
                         hair_scale=bare["scale"] if bare is not None else 0.0,
+                        hands_points=points[hand_points], hands_first=hand_first, hands_second=hand_second,
                         **{f"walking/{point}": seconds for point, seconds in times.items()})
     lengths = np.linalg.norm(points[faces] - points[np.roll(faces, 1, axis=1)], axis=2)
     record = {"person": name, "model": str(model_path), "dressed": str(dressed), "height_m": height,

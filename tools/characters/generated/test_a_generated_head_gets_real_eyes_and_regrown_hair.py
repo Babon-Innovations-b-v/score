@@ -425,6 +425,12 @@ groom from another head refused), the pull matches skin over a hair place onto t
 haired one (`body.on_bared`), and a strand's cast is the tree's (`over_cloth.caster`). Breaks (each applied once,
 seen red, reverted, 2026-12-01): the hair mask inverted (faces 0, 2, 3 for 1); no place read as hair (the second
 target left on the haired head); the cast never hitting.
+The hands (#223, 2026-12-01): on a toy hand hanging down, its palm forward, the back of the hand is found away from
+the thumb's tip (`hands.back_of`), each finger bends toward the palm and up, the ring and little finger further than
+the index, its base in the palm unmoved (`hands.bends`, `hands.curled`); the end bone's points read their place along
+it in its lengths (the nail's field) and which way they face (`hands.fields`). Breaks (each applied once, seen red,
+reverted, 2026-12-01): the back's sign flipped (the fingers bent backwards); the bend's axis crossed the other way
+(the same); the nail read from the end joint (along -0.5).
 """
 import ast
 import functools
@@ -437,7 +443,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
-                                        fibre, flow, head, head_swap, labels, lids, over_cloth, painted, person, scalp,
+                                        fibre, flow, hands, head, head_swap, labels, lids, over_cloth, painted, person, scalp,
                                         projected, sex_field, shoes, skin, strands, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.whole import hair
@@ -3868,6 +3874,50 @@ def worn_held():
             bool(np.allclose(made.sum(axis=1), 1.0))]
 
 
+def toy_hand():
+    """A right hand hanging down (-y), its palm forward (+z), its thumb's tip forward of the palm: its joints, and two
+    points on each finger's end bone (one on its back, one on its palm side, half along it) and one on its base,
+    each held wholly by its joint."""
+    joints = {"RightHand": np.zeros(3)}
+    across = {"Index": 0.03, "Middle": 0.01, "Ring": -0.01, "Pinky": -0.03}
+    for finger, x in across.items():
+        for number, y in zip(("1", "2", "3", "4", "End"), (-0.02, -0.09, -0.135, -0.165, -0.19)):
+            joints[f"RightHand{finger}{number}"] = np.array([x, y, 0.0])
+    for number, place in zip(("1", "2", "3", "End"), ((0.03, -0.02, 0.01), (0.045, -0.05, 0.02),
+                                                      (0.05, -0.07, 0.03), (0.05, -0.09, 0.04))):
+        joints[f"RightHandThumb{number}"] = np.array(place)
+    points, weights = [], {}
+    for finger in across:
+        names = hands.chain("Right", finger)
+        middle = (joints[names[3]] + joints[names[4]]) / 2
+        for place, name in ((middle + [0.0, 0.0, -0.008], names[3]), (middle + [0.0, 0.0, 0.008], names[3]),
+                            (joints[names[0]], names[0])):
+            weights.setdefault(name, []).append(len(points))
+            points.append(place)
+    held = {name: np.isin(np.arange(len(points)), numbers).astype(float) for name, numbers in weights.items()}
+    return np.array(points), joints, held
+
+
+def hands_curled():
+    """The back of the toy hand's z, its index and little fingers' tips' moves forward, and how far its index's
+    base in the palm moved."""
+    points, joints, weights = toy_hand()
+    moves = hands.bends(joints, "Right")
+    moved = hands.curled(points, weights, moves) - points
+    return [round(float(hands.back_of(joints, "Right")[2]), 2), bool(moved[0, 2] > 0.005),
+            bool(moved[9, 2] > moved[0, 2] and moved[9, 1] > moved[0, 1] > 0.0), round(float(abs(moved[2]).max()), 6)]
+
+
+def hands_fielded():
+    """The toy index's end bone points' fields unbent: (its place along the end bone, which way it faces) on its
+    back and on its palm side."""
+    points, joints, weights = toy_hand()
+    moves = {name: np.eye(4) for name in weights}
+    numbers, first, _ = hands.fields(points, weights, joints, moves, ("Right",))
+    rows = {int(number): row for number, row in zip(numbers, first)}
+    return [[round(float(rows[number][0]), 2), round(float(rows[number][1]), 1)] for number in (0, 1)]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -4157,6 +4207,10 @@ def worn_held():
     ("the clean check laid on unseen texels takes the phase the seen texels show", projected_phase_found, [0.5, 0.25]),
     ("a paint laid from the garment's own pictures is toned at contrast 1, any other up to 2", projected_toned_flat,
      [1.0, 2.0]),
+    ("a hand's fingers bend toward its palm, the little finger furthest, its palm unmoved", hands_curled,
+     [-1.0, True, True, 0.0]),
+    ("a finger's end bone reads its nail's place along it and which way it faces", hands_fielded,
+     [[0.5, 1.0], [0.5, -1.0]]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case
