@@ -276,7 +276,7 @@ def main():
     frame, eyes = eyes_dressed(armature, work, record)
     tone = [float(value) for value in record["skin_srgb"]]
     print(f"one skin: {skinned(work, record, tone)} over tone {np.round(tone, 3).tolist()}", flush=True)
-    garments, garment_data, arms_out = ({}, {}, 0.0)
+    garments, garment_data, arms_out, drawn_by = ({}, {}, 0.0, None)
     if GARMENT is not None:
         sys.path.insert(0, str(HERE))
         import blender_garment
@@ -294,6 +294,8 @@ def main():
             if hasattr(armature.animation_data, "action_slot") and action.slots:
                 armature.animation_data.action_slot = action.slots[0]
         cloth.at(armature, action, garments, data, key, index, holder)
+        if hasattr(drawn_by, "followed"):  # ready-made garments follow their cloth by their own skinning
+            drawn_by.followed(data, key, index)
         if arms_out:
             blender_garment.arms_out(armature, arms_out)
 
@@ -375,7 +377,7 @@ def main():
 
 def preview(scene, camera, turntable, armature, at, middle, high):
     """A garment's quick look (blender_body's `preview`): denoised, the stand standing from three quarters, the
-    PREVIEW_CLOSE close-ups standing, and the walk's passing from the side."""
+    PREVIEW_CLOSE close-ups standing, and the walk's passing from the side and three quarters."""
     scene.cycles.use_denoising = True
     for name in PREVIEW_CLOSE:
         joint, frame_m, degrees = CLOSE[name]
@@ -384,7 +386,8 @@ def preview(scene, camera, turntable, armature, at, middle, high):
     render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
     walking = cloth.playing(armature, "walking")
     at(walking, "walking/passing", 0)
-    render.drawn(scene, turntable, cloth.VIEWS[0][1], OUT, "walk_side_passing")
+    for view, degrees in cloth.VIEWS:
+        render.drawn(scene, turntable, degrees, OUT, f"walk_{view}_passing")
     print("PREVIEW RENDER DONE", flush=True)
 
 

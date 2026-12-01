@@ -32,8 +32,9 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
    Nothing is cut or hidden: every face of each model is drawn.
 6. `held`: each garment's hold (its skinned place and tether); an inner garment under the outer one held by the
    outer one's weights there (`under_hold`), so the two skinned places move by one blend and never cross.
-7. The render model is bound to its sim mesh as carried (step 2), so every later move (the fit, the run) carries its
-   full detail and paint (Blender's surface deform, `blender_worn.py`).
+7. `drawing_of`: the render model's own fitted rest and skin weights, read off its sim mesh as carried (step 2): the
+   drawing moves each of its points by its own skinning plus the run's cloth offset off its skinned place, smoothed
+   (`blender_worn.py`), so the fit and the run carry its full detail and paint with no surface deform.
 
     python -m tools.characters.generated.worn fit <body.npz> <out folder> <name>=<placed glb>=<matrix npz>[=<photo's
         sleeve width m>] ... [--hem <m>: a trouser leg's lowest over the floor, HEM_OVER_FLOOR_M]
@@ -47,8 +48,9 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         (`people_cloth.material_of`), the solver's and contact's the garments drape's (`garments.DRAPE`).
     python -m tools.characters.generated.worn draw <body.npz> <body.json> <fit folder> <run.npz> <out folder>
         <name>=<photo>=<photo mask>=<fabric folder>=<sheen> ... [--shoes <shoes.py folder>=<photo>=<photo mask>=
-        <fabric folder>=<sheen>]: blender_worn.py's folder (worn.json, frames.npz, each model and its paint toned to
-        the photo garment; the shoes and their skin weights, `shoes_drawn`).
+        <fabric folder>=<sheen>]: blender_worn.py's folder (worn.json, frames.npz, each model, its drawing and its
+        paint flattened and toned to the photo garment; the shoes and their skin weights, `shoes_drawn`)
+        [--arms-in <degrees>: the arms drawn this much further in than the run turned them out, `drawn_frames`].
 """
 import json
 import pathlib
@@ -135,6 +137,19 @@ SPREAD_NEAR_M = 0.015  # cloth points this near each other move together whether
 SPREAD_NEED = 10.0  # a pushed point's pull toward its own move
 SPREAD_ANCHOR = 1.0  # every point's pull toward not moving: a push fades out over some 6 sim edges (with no pull a
 # push carried the whole garment piece along, and the hoodie under the jacket crossed it at 4731 points)
+FIT_ROUNDS = 4  # rounds the fit's move carried onto the drawn model is averaged over its welded neighbours
+WEIGHT_DRAWN_ROUNDS = 10  # and its carried skin weights
+FOLLOW_ROUNDS = 20  # rounds the drawing averages the cloth's offset off its skinned place over the sim mesh (some 5
+# cm at its 12 mm edges): the drawn model takes the cloth's swing and sag, never its small crumples
+FLAT_SIGMA_M = 0.04  # the paint's broad light and dark is its luminance blurred this far over the garment (the
+# check's squares some 6 cm, its lines under 1 cm)
+FLAT_VOXEL_M = 0.01
+FLAT_RANGE = (0.5, 2.0)  # the most a texel is darkened or lightened by the flattening
+SPECK_M = 0.02  # a dark speck or blotch shorter than this every way is dirt and lifted (the check's lines run on)
+SPECK_TURNS = 8  # the directions a line is laid in to tell a line from a speck
+SPECK_LIFT_MOST = 3.0  # the most a speck's texel is lightened
+FOLLOW_OUTER_NEAR_M = 0.02  # an inner sim point this near the outer garment's sim is drawn with its offset
+FOLLOW_OUTER_FAR_M = 0.05  # and one this far or more with its own
 CLEAR_ROUNDS = 8
 CLEAR_SLACK_M = 0.0005
 SKIN_LOOKUPS = {}
@@ -399,16 +414,83 @@ def drawn_depth(points, faces, model, model_faces, most=DEPTH_MOST_M, rounds=DEP
     return np.maximum(depth, np.minimum(raw, depth + DEPTH_BUMP_M))
 
 
+def bound_to(points, faces, model):
+    """Each model point's place on the sim surface: the corners of its nearest sim triangle and its shares of them
+    (barycentric, clipped onto the triangle)."""
+    sim = trimesh.Trimesh(points, faces, process=False)
+    _, _, face = trimesh.proximity.closest_point(sim, model)
+    corners = faces[face]
+    shares = np.clip(trimesh.triangles.points_to_barycentric(points[corners], model), 0.0, None)
+    return corners, shares / np.maximum(shares.sum(axis=1, keepdims=True), 1e-12)
+
+
+def welded_neighbours(model, faces):
+    """The model's points welded where they share a place (glTF splits them at texture seams): (each point's welded
+    index, the welded points' row-normalised neighbour matrix)."""
+    _, inverse = np.unique(np.round(np.asarray(model, float), 6), axis=0, return_inverse=True)
+    inverse = inverse.ravel()
+    return inverse, adjacency(inverse[np.asarray(faces)], int(inverse.max()) + 1)
+
+
+def averaged(values, welded, rounds):
+    """`values` (points x k) averaged over the model's welded neighbours (`welded_neighbours`) `rounds` times, each
+    round half its own and half its neighbours' mean."""
+    inverse, neighbours = welded
+    count = np.bincount(inverse, minlength=neighbours.shape[0])[:, None]
+    merged = np.zeros((neighbours.shape[0], values.shape[1]))
+    np.add.at(merged, inverse, values)
+    merged /= np.maximum(count, 1)
+    for _ in range(rounds):
+        merged = 0.5 * merged + 0.5 * (neighbours @ merged)
+    return merged[inverse]
+
+
+def drawing_of(model, model_faces, carried, fitted, faces, weights):
+    """How the drawn model follows its cloth with no surface deform (#223 step 2h: Blender's surface deform bound the
+    detailed model onto the sim mesh in spikes, shards, ruffled fronts or a pole off the shoulder, however it was
+    bound): each model point's place on the sim as carried (`bound_to`), its fitted rest (the model moved by the fit's
+    move there, averaged over its welded neighbours FIT_ROUNDS times, so a thin piece rides with what it lies on and
+    the turned collar keeps its own shape) and its own skin weights (the sim's, carried and averaged WEIGHT_DRAWN_ROUNDS
+    times). The drawing then moves each point by its own skinning plus the cloth's smoothed offset off its skinned
+    place (blender_worn.py): (rest, weights, corners, shares)."""
+    corners, shares = bound_to(carried, faces, model)
+    welded = welded_neighbours(model, model_faces)
+    move = np.einsum("pk,pka->pa", shares, (fitted - carried)[corners])
+    rest = model + averaged(move, welded, FIT_ROUNDS)
+    skin = averaged(np.einsum("pk,pkj->pj", shares, weights[corners]), welded, WEIGHT_DRAWN_ROUNDS)
+    skin = np.clip(skin, 0.0, None)
+    return rest, skin / np.maximum(skin.sum(axis=1, keepdims=True), 1e-12), corners, shares
+
+
+def kept_under(model, over, outer, outer_faces, skin, skin_faces, gap=GAP_M):
+    """The inner garment's drawn points (its fitted rest) kept `gap` under the outer garment's sim surface as fitted
+    (the outer model's inner wall, `drawn_out`), read along the skin's normal as `layered` reads the cloth; points
+    lying `over` it (a hood) stay (#223 step 2h: the hoodie's drawstring, a piece of its own, hung out over the jacket's
+    front): (points, how many were moved)."""
+    height, place, normal = signed_off(model, skin, skin_faces)
+    outer_height, _ = first_hits(place + normal * 1e-4, normal, outer, outer_faces)
+    out = np.isfinite(outer_height) & (height > outer_height - gap) & ~over
+    moved = model.copy()
+    moved[out] += normal[out] * (outer_height[out] - gap - height[out])[:, None]
+    return moved, int(out.sum())
+
+
+def outer_followed(inner, outer, outer_faces, near=FOLLOW_OUTER_NEAR_M, far=FOLLOW_OUTER_FAR_M):
+    """Each inner sim point's place on the outer garment's sim (as fitted) and how much of the outer cloth's offset
+    it takes in the drawing: all within `near` of it, none past `far` (#223 step 2h: each smoothed on its own, the
+    drawn hoodie came through the jacket's front in the walk where the run had kept them apart): (corners, shares,
+    share)."""
+    corners, shares = bound_to(outer, outer_faces, inner)
+    distance = np.linalg.norm(np.einsum("pk,pka->pa", shares, outer[corners]) - inner, axis=1)
+    return corners, shares, np.clip((far - distance) / (far - near), 0.0, 1.0)
+
+
 def drawn_out(model, points, faces, depth):
     """The drawn model's points moved out by the sim's drawn depth (`drawn_depth`) along its normal, both read at the
     nearest place on the sim surface (as carried, the model's binding), so the model's inner wall lies on the sim
     surface. Moving the binding in instead, the surface deform drew the cloth in spikes (#223 step 2g round 1)."""
     sim = trimesh.Trimesh(points, faces, process=False)
-    _, _, face = trimesh.proximity.closest_point(sim, model)
-    corners = faces[face]
-    shares = trimesh.triangles.points_to_barycentric(points[corners], model)
-    shares = np.clip(shares, 0.0, None)
-    shares /= np.maximum(shares.sum(axis=1, keepdims=True), 1e-12)
+    corners, shares = bound_to(points, faces, model)
     normals = np.einsum("pk,pka->pa", shares, np.asarray(sim.vertex_normals)[corners])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     return model + normals * np.einsum("pk,pk->p", shares, depth[corners])[:, None]
@@ -973,6 +1055,78 @@ def used_texels(uv, faces, size):
     return np.asarray(picture) > 0
 
 
+def face_texels(uv, faces, size):
+    """Each texel's triangle (a size x size array of face numbers, -1 where none covers it; rasterised as
+    `used_texels`, glTF's v running down the picture)."""
+    from PIL import Image, ImageDraw
+    picture = Image.new("RGB", (size, size), (0, 0, 0))
+    draw = ImageDraw.Draw(picture)
+    corners = uv[faces] * [size, size]
+    corners[..., 1] = size - corners[..., 1]
+    for number, triangle in enumerate(corners, start=1):
+        draw.polygon([tuple(corner) for corner in triangle], fill=(number & 255, (number >> 8) & 255, number >> 16))
+    codes = np.asarray(picture).astype(np.int64)
+    return codes[..., 0] + (codes[..., 1] << 8) + (codes[..., 2] << 16) - 1
+
+
+def specks_lifted(luminance, used, length, turns=SPECK_TURNS):
+    """Each texel's luminance with the dark specks and blotches shorter than `length` texels lifted to the cloth round
+    them, lines longer than it kept: the least over `turns` directions of a grey closing along a line `length` long
+    (a dark line survives the closing along itself; a blotch shorter than the line in every direction is filled).
+    Texels no face covers take their nearest covered texel's first, so an island's edge reads no gutter."""
+    from scipy.ndimage import distance_transform_edt, grey_closing
+    filled = luminance[tuple(distance_transform_edt(~used, return_distances=False, return_indices=True))]
+    middle = length // 2
+    lifted = None
+    for angle in np.radians(np.arange(turns) * 180.0 / turns):
+        line = np.zeros((2 * middle + 1, 2 * middle + 1), bool)
+        steps = np.linspace(-middle, middle, 4 * length)
+        line[np.round(middle + steps * np.sin(angle)).astype(int), np.round(middle + steps * np.cos(angle)).astype(int)] = True
+        closed = grey_closing(filled, footprint=line)
+        lifted = closed if lifted is None else np.minimum(lifted, closed)
+    return lifted
+
+
+def shading_flattened(paint, uv, points, faces, sigma=FLAT_SIGMA_M, voxel=FLAT_VOXEL_M):
+    """The paint (sRGB 0..1, size x size x 3) with its broad light and dark divided out (#223 step 2h: TRELLIS.2 bakes
+    dirt and shading into its paint, and the jacket read blotchy and dirty against the clean check in his photo): its
+    dark specks shorter than SPECK_M every way lifted first (`specks_lifted`), then each face's luminance (linear,
+    its texels' mean) blurred over the garment's surface in space (a Gaussian of `sigma`
+    on a `voxel` grid, weighed by the faces' areas), and every texel's colour scaled by the paint's median over that
+    blur at its face, between FLAT_RANGE; what is smaller than the blur (the check's lines, seams, folds) is kept. A
+    texel no face covers takes its nearest covered texel's scale: (sRGB, the scales' 5th and 95th percentiles)."""
+    from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
+    owner = face_texels(uv, faces, paint.shape[0])
+    linear = np.where(paint <= 0.04045, paint / 12.92, ((paint + 0.055) / 1.055) ** 2.4)
+    luminance = linear @ np.array([0.2126, 0.7152, 0.0722])
+    seen = owner >= 0
+    texels = int(round(SPECK_M * paint.shape[0] / metres_per_uv(np.asarray(points), faces, uv)))
+    lifted = specks_lifted(luminance, seen, texels) if texels >= 3 else luminance
+    linear = np.clip(linear * np.clip(lifted / np.maximum(luminance, 1e-6), 1.0, SPECK_LIFT_MOST)[..., None], 0.0, 1.0)
+    luminance = linear @ np.array([0.2126, 0.7152, 0.0722])
+    count = np.bincount(owner[seen], minlength=len(faces))
+    face_light = np.bincount(owner[seen], weights=luminance[seen], minlength=len(faces)) / np.maximum(count, 1)
+    middles = np.asarray(points)[faces].mean(axis=1)
+    areas = cloth_mesh.areas(np.asarray(points), faces) * (count > 0)
+    low = middles.min(axis=0) - 4.0 * sigma
+    cells = np.floor((middles - low) / voxel).astype(int)
+    shape = tuple(cells.max(axis=0) + int(np.ceil(4.0 * sigma / voxel)) + 1)
+    weighed, weight = np.zeros(shape), np.zeros(shape)
+    np.add.at(weighed, tuple(cells.T), areas * face_light)
+    np.add.at(weight, tuple(cells.T), areas)
+    places = ((middles - low) / voxel - 0.5).T
+    blurred = map_coordinates(gaussian_filter(weighed, sigma / voxel), places, order=1) \
+        / np.maximum(map_coordinates(gaussian_filter(weight, sigma / voxel), places, order=1), 1e-12)
+    level = float(np.median(face_light[count > 0]))
+    face_scale = np.clip(level / np.maximum(blurred, 1e-6), *FLAT_RANGE)
+    scale = np.where(seen, face_scale[np.maximum(owner, 0)], np.nan)
+    nearest = distance_transform_edt(~seen, return_distances=False, return_indices=True)
+    scale = scale[tuple(nearest)]
+    flat = np.clip(linear * scale[..., None], 0.0, 1.0)
+    srgb = np.where(flat <= 0.0031308, flat * 12.92, 1.055 * flat ** (1.0 / 2.4) - 0.055)
+    return srgb, [round(float(value), 2) for value in np.percentile(face_scale[count > 0], [5, 95])]
+
+
 def toned_paint(paint, used, photo):
     """The paint (sRGB 0..1, texels x 3) with its used texels' median lightness, chroma and hue moved onto the photo
     garment's (`photo`: its pixels, sRGB 0..1), its own light and dark and its pattern kept (step 2b's one CIELAB
@@ -1009,19 +1163,48 @@ def metres_per_uv(points, faces, uv):
     return float(np.sqrt(np.median(surface[kept] / flat[kept])))
 
 
-def drawn_frames(drape, names, body, stride, rate=30.0):
+def arms_turned(worlds, names, parents, degrees):
+    """Joint worlds (frames x joints x 4 x 4) with each arm (its Arm joint and every joint under it) turned `degrees`
+    out about the body's forward axis (glTF z) round its shoulder, as the body's frames turned it (negative: in)."""
+    turned = np.array(worlds, float)
+    for side in ("Left", "Right"):
+        arm = names.index(ARM_BONES[side][0])
+        chain = [arm]
+        for child, parent in enumerate(parents):
+            if parent in chain and child not in chain:
+                chain.append(child)
+        sign = 1.0 if worlds[0, arm, 0, 3] > worlds[0, names.index("Hips"), 0, 3] else -1.0
+        move = np.repeat(np.eye(4)[None], len(worlds), axis=0)
+        turn = turned_about([0.0, 0.0, 1.0], sign * degrees)
+        pivot = turned[:, arm, :3, 3]
+        move[:, :3, :3] = turn
+        move[:, :3, 3] = pivot - pivot @ turn.T
+        turned[:, chain] = move[:, None] @ turned[:, chain]
+    return turned
+
+
+def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     """The run's cloth at the keys blender_body.py draws (blender_garment's frames.npz): the standing rest's last
     frame, the stride's three points on the last walk and every frame of the walks after the first as the film, each
-    with its time in its clip, and the arms' turn out."""
+    with its time in its clip, the joints' moves from the bind the run's cloth was skinned by (`cloth_skinning`) and
+    those the drawing poses (`skinning`: the arms turned `arms_in` degrees back in from the run's turn out, #223 step
+    2h), and the arms' turn out left."""
     count = min(len(drape[names[0]]), len(body["clip"]))
     clip, seconds, cycle = body["clip"][:count], body["seconds"][:count], body["cycle"][:count]
     frames = {}
+    unbound = np.linalg.inv(np.asarray(body["joints"], float))
+    start = int(body["clip_start"])
+    body_names = [str(name) for name in body["names"]]
 
     def put(key, indices, times):
         frames[f"{key}/time"] = np.asarray(times, float)
+        # each joint's move from the bind at the frame (the run's frame i is the body's clip_start + i)
+        worlds = np.asarray(body["worlds"])[start + np.asarray(indices, int)]
+        frames[f"{key}/cloth_skinning"] = (worlds @ unbound).astype(np.float32)
+        drawn = arms_turned(worlds, body_names, list(body["parents"]), -arms_in) if arms_in else worlds
+        frames[f"{key}/skinning"] = (drawn @ unbound).astype(np.float32)
         for name in names:
             frames[f"{key}/{name}"] = drape[name][indices]
-            frames[f"{key}/{name}_normal"] = np.zeros((len(indices), drape[name].shape[1], 3))
 
     rest = np.flatnonzero(clip == "standing")
     put("standing/standing", [rest[-1]], [0.0])
@@ -1032,7 +1215,7 @@ def drawn_frames(drape, names, body, stride, rate=30.0):
         put(f"walking/{point}", chosen[:1], [wanted])
     film = np.flatnonzero((clip == "walking") & (cycle >= 1))
     put("walking/film", film, seconds[film])
-    frames["arms_out_deg"] = np.array([float(body["arms_out_deg"])])
+    frames["arms_out_deg"] = np.array([float(body["arms_out_deg"]) - arms_in])
     return frames
 
 
@@ -1066,9 +1249,10 @@ def job_of(body_path, fit, rows, frames=None):
     return job
 
 
-def look_written(out, name, model, photo, mask, fabric, sheen):
-    """A drawn model's paint toned onto its photo garment and its fabric copied into blender_worn.py's folder: its
-    worn.json entry (render and sim0 to be named by the caller)."""
+def look_written(out, name, model, photo, mask, fabric, sheen, flat=False):
+    """A drawn model's paint (its broad shading divided out first when `flat`, `shading_flattened`) toned onto its
+    photo garment and its fabric copied into blender_worn.py's folder: its worn.json entry (render and drawing to be
+    named by the caller)."""
     import shutil
     from PIL import Image
     from scipy.ndimage import binary_erosion
@@ -1076,11 +1260,16 @@ def look_written(out, name, model, photo, mask, fabric, sheen):
     picture = model.visual.material.baseColorTexture.convert("RGB")
     paint = np.asarray(picture, float) / 255.0
     used = used_texels(uv, np.asarray(model.faces), paint.shape[0])
+    scales = None
+    if flat:
+        paint, scales = shading_flattened(paint, uv, np.asarray(model.vertices), np.asarray(model.faces))
     pixels = np.asarray(Image.open(photo).convert("RGB"), float) / 255.0
     chosen = binary_erosion(np.asarray(Image.open(mask).convert("L")) > 127, iterations=PHOTO_INSET_PX)
     toned, record = toned_paint(paint.reshape(-1, 3), used.ravel(), pixels[chosen])
     Image.fromarray((toned.reshape(paint.shape) * 255 + 0.5).astype(np.uint8)).save(out / f"{name}_paint.png")
     shutil.copytree(fabric, out / f"fabric_{name}", dirs_exist_ok=True)
+    if scales is not None:
+        record["flattened"] = scales
     return {"name": name, "paint": f"{name}_paint.png", "fabric": f"fabric_{name}", "sheen": float(sheen),
             "metres_per_uv": metres_per_uv(np.asarray(model.vertices), np.asarray(model.faces), uv), "tone": record}
 
@@ -1104,25 +1293,56 @@ def shoes_drawn(shoes, out, look):
     return listing
 
 
-def drawn_folder(body, stride, fit, run, out, looks, shoes=None):
-    """blender_worn.py's folder (module docstring, `draw`): each garment's model, sim mesh as carried, toned paint
-    and fabric, and the run's frames."""
+def drawing_written(path, drawn, carried, sim, body, outer=None):
+    """A garment's drawing (`drawing_of`) for blender_worn.py: the model's own points as its file holds them
+    (`points`, glTF's frame: Blender's points are matched to them), its fitted `rest` (kept under the garment worn
+    over it, `outer`: (name, its fitted sim npz), `kept_under`), `weights`, `corners` and `shares` on the sim, the
+    sim's fitted rest (`sim_rest`), `sim_weights` and `sim_faces`, and with `outer` its name and each sim point's place
+    on it (`outer_followed`): {how many points were kept under it}."""
+    model = trimesh.load(drawn, force="mesh", process=False)
+    points, model_faces = np.asarray(model.vertices, float), np.asarray(model.faces)
+    rest, weights, corners, shares = drawing_of(points, model_faces, carried["points"], sim["points"], sim["faces"],
+                                                sim["weights"])
+    made = {"points": points.astype(np.float32), "weights": weights.astype(np.float32),
+            "corners": corners.astype(np.int32), "shares": shares.astype(np.float32),
+            "sim_rest": sim["points"].astype(np.float32), "sim_weights": sim["weights"].astype(np.float32),
+            "sim_faces": sim["faces"].astype(np.int32), "rounds": np.array(FOLLOW_ROUNDS)}
+    record = {}
+    if outer is not None:
+        name, outer_sim = outer
+        over = sim["over"][corners].any(axis=1) if "over" in sim.files else np.zeros(len(rest), bool)
+        rest, record["kept_under"] = kept_under(rest, over, outer_sim["points"], outer_sim["faces"],
+                                                np.asarray(body["bind"], float), np.asarray(body["faces"]))
+        outer_corners, outer_shares, share = outer_followed(sim["points"], outer_sim["points"], outer_sim["faces"])
+        made.update(outer=np.array(name), outer_corners=outer_corners.astype(np.int32),
+                    outer_shares=outer_shares.astype(np.float32), outer_share=share.astype(np.float32))
+        record["following_outer"] = int((share > 0.5).sum())
+    np.savez(path, rest=rest.astype(np.float32), **made)
+    return record
+
+
+def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0):
+    """blender_worn.py's folder (module docstring, `draw`): each garment's model, its drawing (`drawing_written`),
+    toned paint and fabric, and the run's frames."""
     import shutil
     out.mkdir(parents=True, exist_ok=True)
     listing = []
-    for name, photo, mask, fabric, sheen in looks:
+    names = [look[0] for look in looks]
+    for number, (name, photo, mask, fabric, sheen) in enumerate(looks):
         drawn = fit / f"{name}_drawn.glb" if (fit / f"{name}_drawn.glb").exists() else fit / f"{name}_render.glb"
         model = trimesh.load(drawn, force="mesh")
         shutil.copy(drawn, out / f"{name}_render.glb")
-        shutil.copy(fit / f"{name}_carried.npz", out / f"{name}_carried.npz")
-        listing.append({**look_written(out, name, model, photo, mask, fabric, sheen), "render": f"{name}_render.glb",
-                        "sim0": f"{name}_carried.npz"})
+        outer = (names[number + 1], np.load(fit / f"{names[number + 1]}_sim.npz")) if number + 1 < len(names) \
+            else None
+        drawing = drawing_written(out / f"{name}_drawing.npz", drawn, np.load(fit / f"{name}_carried.npz"),
+                                  np.load(fit / f"{name}_sim.npz"), body, outer)
+        listing.append({**look_written(out, name, model, photo, mask, fabric, sheen, flat=True),
+                        "render": f"{name}_render.glb", "drawing": f"{name}_drawing.npz", "drawn": drawing})
         print(name, json.dumps(listing[-1]), flush=True)
-    names = [look[0] for look in looks]
     if shoes is not None:
         listing += shoes_drawn(pathlib.Path(shoes[0]), out, shoes[1:])
     (out / "worn.json").write_text(json.dumps(listing, indent=1))
-    np.savez_compressed(out / "frames.npz", **drawn_frames(run, names, body, stride))
+    np.savez_compressed(out / "frames.npz", **drawn_frames(run, names, body, stride, arms_in=arms_in))
 
 
 def command():
@@ -1139,9 +1359,10 @@ def command():
         stride = json.loads(pathlib.Path(given[2]).read_text())["stride"]
         shoes_given = given[given.index("--shoes") + 1] if "--shoes" in given else "--"
         shoes = shoes_given.split("=") if "--shoes" in given else None
+        arms_in = float(given[given.index("--arms-in") + 1]) if "--arms-in" in given else 0.0
         looks = [item.split("=") for item in given[6:] if item.count("=") == 4 and not item.startswith(shoes_given)]
         drawn_folder(body, stride, pathlib.Path(given[3]), dict(np.load(given[4])), pathlib.Path(given[5]), looks,
-                     shoes)
+                     shoes, arms_in)
         print("WORN DRAW DONE")
     else:
         hem = float(given[given.index("--hem") + 1]) if "--hem" in given else HEM_OVER_FLOOR_M

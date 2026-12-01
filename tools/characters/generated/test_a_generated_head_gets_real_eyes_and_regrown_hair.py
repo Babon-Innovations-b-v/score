@@ -60,6 +60,11 @@ zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` 
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
 apart over their sim surfaces alone (`layered_round` given no depths: no further apart); the model left where it lies
 (`worn.drawn_out` returning it: moved 0 mm).
+Step 2h (2026-12-01), each break applied once, seen red, reverted: the fit's move left off the drawn model
+(`worn.averaged` zeroing moves: 0 mm for 1 cm); nothing laid under the outer cloth (`worn.first_hits` meeting nothing:
+the point at 3.5 cm stayed); the outer cloth's offset taken however far (`outer_followed` reaching 1 m: 0.94 at 8 cm);
+the specks left (`worn.specks_lifted` passing the luminance through: the blotch 0.1); the arms drawn as the run turned
+them (`worn.arms_turned` a no-op: the hand not moved in).
 
 Round 2 of the hair (2026-11-26): the skin at the hole's edge is laid onto the scalp (`scalp.laid`, over the toy with
 its hair's foot raised 3 mm more into a lip, standing up to 11 mm); the layer runs from the scalp's side to the outer
@@ -3083,14 +3088,67 @@ def worn_arm_turned():
 def worn_frames():
     """[the run's keys the drawing reads: the standing rest's last frame, the stride's passing on the last walk at its
     time, the film every walking frame after the first walk]."""
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0, 1, 0], [0.2, 1.4, 0], [0.3, 1.2, 0], [0.4, 1.0, 0], [-0.2, 1.4, 0], [-0.3, 1.2, 0],
+                        [-0.4, 1.0, 0]]
     body_record = {"clip": np.array(["standing", "standing", "walking", "walking", "walking", "walking"]),
                    "seconds": np.array([0.0, 0.0, 0.0, 1 / 30, 0.0, 1 / 30]),
-                   "cycle": np.array([-1, -1, 0, 0, 1, 1]), "arms_out_deg": np.array(12.0)}
+                   "cycle": np.array([-1, -1, 0, 0, 1, 1]), "arms_out_deg": np.array(12.0), "names": np.array(names),
+                   "joints": joints, "worlds": np.repeat(joints[None], 7, axis=0), "clip_start": np.array(1),
+                   "parents": np.array([-1, 0, 1, 2, 0, 4, 5])}
     drape = {"hoodie": np.arange(6)[:, None, None] * np.ones((6, 2, 3))}
-    frames = worn.drawn_frames(drape, ["hoodie"], body_record, {"left_ahead": 0.0, "passing": 1 / 30,
-                                                                 "right_ahead": 0.0})
+    stride = {"left_ahead": 0.0, "passing": 1 / 30, "right_ahead": 0.0}
+    frames = worn.drawn_frames(drape, ["hoodie"], body_record, stride)
+    turned = worn.drawn_frames(drape, ["hoodie"], body_record, stride, arms_in=12.0)
+    hand = turned["walking/passing/skinning"][0, 3] @ np.r_[joints[3, :3, 3], 1.0]
     return [float(frames["standing/standing/hoodie"][0, 0, 0]), float(frames["walking/passing/hoodie"][0, 0, 0]),
-            frames["walking/film/hoodie"][:, 0, 0].tolist(), float(frames["arms_out_deg"][0])]
+            frames["walking/film/hoodie"][:, 0, 0].tolist(), float(frames["arms_out_deg"][0]),
+            bool(np.allclose(frames["walking/film/skinning"], np.eye(4))),
+            bool(np.allclose(turned["walking/film/cloth_skinning"], np.eye(4))), bool(hand[0] < 0.4 - 0.05),
+            float(turned["arms_out_deg"][0])]
+
+
+def worn_drawing():
+    """[a model lying on a sim sheet whose fitted rest is the carried sheet moved 1 cm out takes that move, and the
+    sim's weights at its place (all the first joint's on the sheet's left half, the second's on its right)]."""
+    points, faces = flat_grid(count=11, step=0.01)
+    weights = np.where(points[:, :1] < 0.05, [[1.0, 0.0]], [[0.0, 1.0]])
+    model, model_faces = flat_grid(count=5, step=0.005)
+    model = model + [0.005, 0.03, 0.0]
+    rest, skin, _, _ = worn.drawing_of(model, model_faces, points, points + [0.0, 0.0, 0.01], faces, weights)
+    return [np.round(rest[:, 2], 4).max().item(), np.round(rest[:, 2], 4).min().item(), np.round(skin[0], 2).tolist()]
+
+
+def worn_kept_under():
+    """[on a flat skin, under an outer sheet 3 cm out: an inner point 2 cm out stays, one 3.5 cm out is laid the gap
+    under the sheet, and one lying over it (a hood) stays over it]."""
+    skin, skin_faces = flat_grid(count=11, step=0.02)
+    outer, outer_faces = flat_grid(count=11, step=0.02)
+    outer = outer + [0.0, 0.0, 0.03]
+    inner = np.array([[0.1, 0.1, 0.02], [0.1, 0.12, 0.035], [0.12, 0.1, 0.035]])
+    moved, count = worn.kept_under(inner, np.array([False, False, True]), outer, outer_faces, skin, skin_faces)
+    return [np.round(moved[:, 2], 3).tolist(), count]
+
+
+def worn_outer_followed():
+    """[inner sim points 1, 3.5 and 8 cm under an outer sheet take all, half and none of its offset]."""
+    outer, outer_faces = flat_grid(count=11, step=0.02)
+    inner = np.array([[0.1, 0.1, -0.01], [0.1, 0.1, -0.035], [0.1, 0.1, -0.08]])
+    return np.round(worn.outer_followed(inner, outer, outer_faces)[2], 3).tolist()
+
+
+def worn_specks_lifted():
+    """[on cloth of luminance 0.5, a dark blotch 5 texels across is lifted to the cloth round it and a dark line 3
+    texels wide and 60 long is kept; texels no face covers count as their nearest covered one]."""
+    luminance = np.full((80, 80), 0.5)
+    luminance[10:15, 10:15] = 0.1
+    luminance[40:43, 10:70] = 0.1
+    used = np.ones((80, 80), bool)
+    used[70:, :] = False
+    luminance[70:, :] = 0.0
+    lifted = worn.specks_lifted(luminance, used, 15)
+    return [round(float(lifted[12, 12]), 2), round(float(lifted[41, 40]), 2), round(float(lifted[60, 40]), 2)]
 
 
 def worn_sleeve_shortened():
@@ -3624,7 +3682,7 @@ def worn_held():
     ("a garment's paint is toned onto the photo's median, its pattern kept", worn_toned, [True, True, 2.0]),
     ("an arm turned out at the shoulder carries its hand round, the other arm kept", worn_arm_turned, [10.0, True]),
     ("the run's keys the drawing reads are the rest, the stride on the last walk and the film after the first",
-     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0]),
+     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0, True, True, True, 0.0]),
     ("a sleeve longer than the body's arm ends just past the wrist, its armhole kept", worn_sleeve_shortened,
      [0.76, True, True, [0.1, 0.01]]),
     ("a garment's sim mesh is one closed shell's outer side: no rim along a slit in the model", worn_closed_shell,
@@ -3639,6 +3697,12 @@ def worn_held():
      [True, True, True]),
     ("a shortened sleeve's cuff band moves whole with its end", worn_cuff_whole, [0.76, True, True]),
     ("a drawn model is moved out by its sim's drawn depth", worn_drawn_out, [[0.003, 0.008], True]),
+    ("a drawn model takes its sim's fit move and weights at its place", worn_drawing, [0.01, 0.01, [1.0, 0.0]]),
+    ("an inner garment's drawn point out over the outer cloth is laid under it, a hood's stays over",
+     worn_kept_under, [[0.02, 0.024, 0.035], 1]),
+    ("an inner garment's cloth takes the outer one's offset by how near it lies", worn_outer_followed,
+     [1.0, 0.5, 0.0]),
+    ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),
     ("the jacket's collar is turned down under a hood lying out over it, in front it stands", worn_collar_turned,
      [True, True, True, True]),
     ("layers are kept apart over the drawn depth of the model under them", worn_layered_depth, [True, True]),

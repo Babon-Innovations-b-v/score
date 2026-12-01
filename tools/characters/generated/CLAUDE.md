@@ -309,14 +309,25 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   collar over its top; the hood's `over` is read before the turn. A shortened outer sleeve's last CUFF_M moves whole
   (pressed with the sleeve, the drawn cuff crumpled). Small sim pieces (drawstrings, flaps,
   buttons) are dropped from the cloth (`main_cloth`: alone they hung on nothing and fell); their drawn detail rides
-  the cloth by the surface deform. Each garment is held as the cloth code holds one (`held`, cloth_tether's max
+  the cloth with the model. Each garment is held as the cloth code holds one (`held`, cloth_tether's max
   distance: within 1.5 cm of its skinned place at the yoke to 3 cm on the jacket, 1.5 cm on the hoodie under it;
   nothing pinned): free, the jacket fell to the floor and its sleeves stretched into poles (r7). The hoodie under the
   jacket is held by the jacket's own weights where the jacket covers it (`under_hold`): each with its own, their
   skinned places crossed at 407 points in the walk before any cloth moved. Nothing is cut or left undrawn (round 3
-  left two thirds of the hoodie's faces undrawn so it could not show through; hiding faces is not a fix). The model is
-  bound by surface deform to its sim mesh as carried, so every fit move and the run carry its pockets, flaps, buttons,
-  collar, hood and paint; its paint is toned onto the photo garment in CIELAB (`toned_paint`, one median move, its lightness spread
+  left two thirds of the hoodie's faces undrawn so it could not show through; hiding faces is not a fix). **The model
+  is drawn by its own skinning, never by surface deform** (#223 step 2h; three rounds of Blender's surface deform drew
+  spikes, shards, ruffled fronts or a pole off the shoulder, however it was bound): `drawing_of` reads each model
+  point's place on the sim as carried, gives it the fit's move there (averaged over its welded neighbours, so a thin
+  piece and the turned collar ride what they lie on) and the sim's skin weights; `blender_worn.followed` draws it each
+  frame at its own skinning plus the run's cloth offset off its skinned place, smoothed over the sim mesh
+  (FOLLOW_ROUNDS, some 5 cm): the swing and sag, never the small crumples. Each garment under another takes the outer
+  one's offset where it lies within FOLLOW_OUTER_NEAR_M of it (`outer_followed`; smoothed apart, the hoodie came
+  through the jacket's front in the walk) and its drawn points are laid under the outer sim at rest (`kept_under`: the
+  hoodie's drawstring hung over the jacket's front). The run turns the arms out so the hands never crush the cloth;
+  the drawing turns them back in (`worn draw --arms-in`, `drawn_frames`' `skinning` against the run's
+  `cloth_skinning`), so they hang as the clip holds them, the offset read against the run's own pose. Its paint's
+  dark specks shorter than SPECK_M are lifted and its broad shading divided out first (`shading_flattened`:
+  TRELLIS.2's flannel read blotchy and dirty; lowering the contrast instead lost the check). Its paint is toned onto the photo garment in CIELAB (`toned_paint`, one median move, its lightness spread
   widened toward the photo's at most twice: the jacket's plaid drew 22 to 30 L against the photo's 12 to 31; the
   photo's mask read 25 px in from its edge), the
   library fabric's normal laid on its atlas scaled to metres, the nap's sheen tinted by the paint.

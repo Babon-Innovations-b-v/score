@@ -1,18 +1,18 @@
 """Inside Blender: a generated person's ready-made garments (worn.py, #223 foundation step 2e) drawn on him for
 blender_body.py: each garment's full-detail TRELLIS.2 model (its walls, pockets, flaps, buttons, collar and hood, in its
-own paint toned to the photo) bound by Blender's surface deform to its sim mesh as carried, and the sim mesh laid at the
-Newton run's cloth at every drawn frame (blender_cloth.at's `garments`, hidden from the render), so the model follows
-the fit and the run with all its detail. The fabric: the model's paint, the library fabric's thread-level normal over
-it on a metric texture place (the atlas' own places scaled by the model's texel size), and a nap's sheen tinted by
-the cloth's own colour (#223 step 2b: a white sheen washed the olive flannel to grey clay).
+own paint toned to the photo) moved at every drawn frame by its own skinning from its fitted rest plus the Newton
+run's cloth offset off its skinned place, smoothed over the sim mesh (`followed`; worn.drawing_of: Blender's surface
+deform drew the model in spikes, shards and poles, #223 step 2h). The fabric: the model's paint, the library fabric's
+thread-level normal over it on a metric texture place (the atlas' own places scaled by the model's texel size), and a
+nap's sheen tinted by the cloth's own colour (#223 step 2b: a white sheen washed the olive flannel to grey clay).
 
-<garment folder> holds worn.json ([{"name", "render": its model in the body's frame (glb), "sim0": the sim mesh as
-carried (npz; every face of the model is drawn; a shoe instead names "skin", shoes.py's skin weights, and rides the
-armature), optionally "hide_body" (npz `points`: the body's skin in the shoes, left undrawn), "paint": its toned
+<garment folder> holds worn.json ([{"name", "render": its model in the body's frame (glb), "drawing": its drawing
+(worn.drawing_written's npz; a shoe instead names "skin", shoes.py's skin weights, and rides the armature),
+optionally "hide_body" (npz `points`: the body's skin in the shoes, left undrawn), "paint": its toned
 paint (png), "fabric": a fabric folder (colour.png, normal.png, orm.png, surface.json with `tile_m`),
 "metres_per_uv": the atlas' metres a texture unit, "sheen"}], innermost first) and
-frames.npz (as blender_garment.py's: `<key>/time`, `<key>/<name>` the sim mesh's points, `<key>/<name>_normal`,
-`arms_out_deg`).
+frames.npz (as blender_garment.py's: `<key>/time`, `<key>/skinning` the joints' moves from the bind as drawn and
+`<key>/cloth_skinning` as the run had them, `<key>/<name>` the sim mesh's points, `arms_out_deg`).
 """
 import json
 import pathlib
@@ -25,18 +25,6 @@ from blender_garment import NAP_SHEEN_ROUGHNESS, arms_out, image_node, to_blende
 ROUGHNESS = 0.85  # brushed cotton and fleece: no gloss but the sheen
 WEAVE_STRENGTH = 0.6  # the fabric tile's normal over the model's own relief
 HIDE_REACH_M = 0.002  # a body point this near one of a shoe's hidden skin points (worn.py's hide_body) is it
-
-
-def sim_object(name, points, faces, frame_of):
-    """The sim mesh as an object hidden from the render, laid in `frame_of`'s frame."""
-    mesh = bpy.data.meshes.new(f"{name}_sim")
-    mesh.from_pydata(to_blender(points).tolist(), [], np.asarray(faces).tolist())
-    mesh.update()
-    item = bpy.data.objects.new(f"{name}_sim", mesh)
-    bpy.context.scene.collection.objects.link(item)
-    framed(item, frame_of)
-    item.hide_render = True
-    return item
 
 
 def framed(item, frame_of):
@@ -179,23 +167,92 @@ def shoe_made(folder, wanted, armature, body):
     print(f"{wanted['name']}: {len(render.data.vertices)} drawn points skinned to {joints} joints", flush=True)
 
 
-def bound(render, sim):
-    """`render` bound to `sim` (as it stands now) by surface deform."""
-    modifier = render.modifiers.new("cloth", "SURFACE_DEFORM")
-    modifier.target = sim
-    with bpy.context.temp_override(object=render, active_object=render, modifier=modifier):
-        bpy.ops.object.surfacedeform_bind(modifier=modifier.name)
-    if not modifier.is_bound:
-        raise RuntimeError(f"{render.name}: surface deform did not bind to {sim.name}")
+def followed_by(render, drawing):
+    """`render`'s drawing (worn.drawing_written's npz) in Blender's point order: each Blender point is the file's
+    point at its place (the importer may reorder or split them)."""
+    from mathutils import kdtree
+    places = to_blender(drawing["points"])
+    tree = kdtree.KDTree(len(places))
+    for index, place in enumerate(places):
+        tree.insert(place, index)
+    tree.balance()
+    order = np.array([tree.find(vertex.co)[1] for vertex in render.data.vertices])
+    edges = np.concatenate([drawing["sim_faces"][:, pair] for pair in ([0, 1], [1, 2], [2, 0])])
+    follower = {"render": render, "rest": drawing["rest"][order].astype(np.float64),
+                "weights": drawing["weights"][order], "corners": drawing["corners"][order],
+                "shares": drawing["shares"][order], "sim_rest": drawing["sim_rest"].astype(np.float64),
+                "sim_weights": drawing["sim_weights"], "edges": np.concatenate([edges, edges[:, ::-1]]),
+                "rounds": int(drawing["rounds"])}
+    if "outer" in drawing.files:  # under another garment: its offset taken where the two lie close
+        follower.update(outer=str(drawing["outer"]), outer_corners=drawing["outer_corners"],
+                        outer_shares=drawing["outer_shares"], outer_share=drawing["outer_share"][:, None])
+    return follower
+
+
+def skinned_by(points, weights, skinning):
+    """`points` (glTF's frame) moved by linear blend skinning: `weights` (points x joints) over each joint's move from
+    the bind (`skinning`, joints x 4 x 4)."""
+    blended = (weights @ skinning[:, :3, :].reshape(len(skinning), 12)).reshape(-1, 3, 4)
+    return np.einsum("pab,pb->pa", blended[:, :, :3], points) + blended[:, :, 3]
+
+
+def smoothed_over(values, edges, count, rounds):
+    """`values` (points x 3) averaged over the sim mesh's neighbours (`edges` both ways) `rounds` times, each round
+    half its own and half its neighbours' mean."""
+    degree = np.maximum(np.bincount(edges[:, 0], minlength=count), 1)[:, None]
+    for _ in range(rounds):
+        mean = np.stack([np.bincount(edges[:, 0], weights=values[edges[:, 1], axis], minlength=count)
+                         for axis in range(3)], axis=1) / degree
+        values = 0.5 * values + 0.5 * mean
+    return values
+
+
+def cloth_offsets(followers, cloths, skinning):
+    """Each garment's cloth offset off its skinned place (sim points x 3, glTF's frame) at a frame whose joints moved
+    by `skinning` in the run, its sim points `cloths[name]`: smoothed over its sim mesh, and where it lies under another garment
+    (`outer`) taking that one's offset by its share (outermost first)."""
+    offsets = {}
+    for name in reversed(list(followers)):
+        follower = followers[name]
+        sim_rest = follower["sim_rest"]
+        offset = np.asarray(cloths[name], np.float64) - skinned_by(sim_rest, follower["sim_weights"], skinning)
+        offset = smoothed_over(offset, follower["edges"], len(sim_rest), follower["rounds"])
+        if follower.get("outer") in offsets:
+            over = offsets[follower["outer"]][follower["outer_corners"]]
+            outer = np.einsum("pk,pka->pa", follower["outer_shares"], over)
+            offset = offset + follower["outer_share"] * (outer - offset)
+        offsets[name] = offset
+    return offsets
+
+
+def drawn_points(follower, offset, skinning):
+    """A garment's drawn points (glTF's frame) at a frame whose joints moved by `skinning`: each point's own skinning
+    of its fitted rest plus its cloth's `offset` (`cloth_offsets`) carried to the point by its place on the sim."""
+    carried = np.einsum("pk,pka->pa", follower["shares"], offset[follower["corners"]])
+    return skinned_by(follower["rest"], follower["weights"], skinning) + carried
+
+
+FOLLOWERS = {}
+
+
+def followed(data, key, index):
+    """Every garment drawn at `key` frame `index` (blender_body's `at`, after the person is posed)."""
+    skinning = np.asarray(data[f"{key}/skinning"][index], np.float64)
+    offsets = cloth_offsets(FOLLOWERS, {name: data[f"{key}/{name}"][index] for name in FOLLOWERS},
+                            np.asarray(data[f"{key}/cloth_skinning"][index], np.float64))
+    for name, follower in FOLLOWERS.items():
+        points = to_blender(drawn_points(follower, offsets[name], skinning))
+        follower["render"].data.vertices.foreach_set("co", points.astype(np.float32).ravel())
+        follower["render"].data.update()
 
 
 def made(folder, armature):
-    """The garments (blender_garment.made's shape): ({name: (sim object, each Blender point's run point)}, frames
-    dict). Each render model is bound to its sim mesh as carried, then the sim mesh is laid at the run's frames."""
+    """The garments drawn by `followed` (FOLLOWERS) and blender_garment.made's shape for blender_body: ({} (no sim
+    mesh is laid), frames dict)."""
     folder = pathlib.Path(folder)
     frames = dict(np.load(folder / "frames.npz"))
     skinned = next(child for child in armature.children if child.type == "MESH")
-    made_here, hidden_done = {}, set()
+    hidden_done = set()
     for wanted in json.loads((folder / "worn.json").read_text()):
         name = wanted["name"]
         if wanted.get("hide_body") and wanted["hide_body"] not in hidden_done:  # the feet in the shoes
@@ -205,8 +262,6 @@ def made(folder, armature):
         if "skin" in wanted:  # a shoe: skinned, no cloth
             shoe_made(folder, wanted, armature, body_mesh(armature))
             continue
-        carried = np.load(folder / wanted["sim0"])
-        sim = sim_object(name, carried["points"], carried["faces"], skinned)
         render = render_object(name, folder / wanted["render"])
         framed(render, skinned)
         tile = float(json.loads((folder / wanted["fabric"] / "surface.json").read_text())["tile_m"])
@@ -214,9 +269,10 @@ def made(folder, armature):
         render.data.materials.clear()
         render.data.materials.append(material_of(folder, wanted))
         render.data.polygons.foreach_set("use_smooth", [True] * len(render.data.polygons))
-        bpy.context.view_layer.update()
-        bound(render, sim)
-        print(f"{name}: {len(render.data.vertices)} drawn points bound to {len(sim.data.vertices)} cloth points",
-              flush=True)
-        made_here[name] = (sim, np.arange(len(carried["points"])))
-    return made_here, {key: list(value) for key, value in frames.items()}
+        if render.data.has_custom_normals:  # the file's normals would stay as imported while the points move
+            with bpy.context.temp_override(object=render, active_object=render):
+                bpy.ops.mesh.customdata_custom_splitnormals_clear()
+        FOLLOWERS[name] = followed_by(render, np.load(folder / wanted["drawing"]))
+        print(f"{name}: {len(render.data.vertices)} drawn points following {len(FOLLOWERS[name]['sim_rest'])} cloth "
+              f"points", flush=True)
+    return {}, {key: list(value) for key, value in frames.items()}
