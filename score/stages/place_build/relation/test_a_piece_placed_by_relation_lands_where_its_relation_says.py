@@ -26,6 +26,10 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against by its spot: relation.against_pose sliding a piece set at a spot with no side named along the guessed
   side's way (the wall's west, toward the plan's middle) instead of to the nearest face -> the lamp east of the wall
   is refused ("lies in no straight line"; the pad's streaks round its silo, 2026-11-30)
+- against over a flush underside: ready.floor_under casting the faces looking down too -> the screen's foot, laid
+  flush on the plinth's top and kept by the caster in its place (as embree keeps one of two faces met at one spot),
+  hides the plinth, and the lamp hangs its height over the ground, 1 m low (2099's square, 12-01: its red flags over
+  the platform wall's foot read the coast 3.4 m down and were refused, one in three)
 - against over a band: ready.floor_under reading a band mounted on the wall (support wall:<wall>, a cornice) as the
   floor -> the lamp hangs its height over the band's top, not the ground's (the square's shop sign, 2026-11-30)
 - a pipe between its ends: place_build.pipe's `ends` unread (no score:relation written) -> the cord from the slab to
@@ -228,6 +232,11 @@ def against_wall(folder, answers):
     return near(high[0], 3.0) and near((low[1] + high[1]) / 2, 1.5) and marks["score:role"] == "mount"
 
 
+def over_the_plinth(folder, answers):
+    low, high, marks = laid(folder, "lamp")
+    return near(high[0], 3.0) and near(low[1], 1.5) and marks["score:relation"] == "against backing"
+
+
 def over_the_ledge(folder, answers):
     low, high, marks = laid(folder, "lamp")
     return near(high[0], 3.0) and near(low[1], 2.2) and marks["score:relation"] == "against ledge_wall"
@@ -372,6 +381,11 @@ CASES = {
     "on off its top": ([place("cup", "cup", "on", "slab", spot=[1.05, 0.0])], refused("cup", "off slab")),
     "in": ([place("cup", "cup", "in", "bin")], in_bin),
     "against": ([place("lamp", "lamp", "against", "wall", side="W")], against_wall),
+    "against over a flush underside": ([
+        {"step": "put", "name": "backing", "address": "kit/wall", "at": [3.1, 0, -4.0]},
+        {"step": "put", "name": "plinth", "address": "kit/wall", "at": [2.9, 0.9, -4.0], "turn": [0, 0, 90]},
+        {"step": "put", "name": "screen", "address": "kit/wall", "at": [2.2, 1.0, -4.0]},
+        place("lamp", "lamp", "against", "backing", side="W", spot=[2.2, -4.0], height=0.5)], over_the_plinth),
     "against by a heading": ([place("lamp", "lamp", "against", "wall", side=270.0)], against_wall),
     "against by its spot": ([place("lamp", "lamp", "against", "wall", spot=[3.6, 0.0])], east_of_wall),
     "against facing": ([place("lamp", "lamp", "against", "wall", side="W")], turned_from_wall),
@@ -451,6 +465,20 @@ CASES = {
 }
 
 
+FLUSH = ("against over a flush underside",)  # rows cast as embree may: of faces met at one spot, the last kept
+
+
+def last_of_flush(cast):
+    """`cast` keeping, of a ray's hits at one spot (within 1 mm), only the one on the last triangle: the screen's foot
+    over the plinth's top, as the caster may keep either."""
+    def kept(triangles, origins, directions, multiple_hits=True):
+        where, rays, faces = cast(triangles, origins, directions, multiple_hits)
+        keep = [not np.any((rays == ray) & (faces > face) & (np.linalg.norm(where - spot, axis=1) < 1e-3))
+                for spot, ray, face in zip(where, rays, faces)]
+        return where[keep], rays[keep], faces[keep]
+    return kept
+
+
 ROOMS = {"on what was let go": 1}  # the ready.KEPT_ROOM a row runs with: one mesh kept at a time
 KEPT_HELD = []  # how many meshes the row's Kept holds after each one it keeps
 
@@ -469,6 +497,8 @@ def counting(monkeypatch):
 def test_a_piece_placed_by_relation_lands_where_its_relation_says(case, tmp_path, monkeypatch):
     steps, holds = CASES[case]
     folder = scene(tmp_path, monkeypatch)
+    if case in FLUSH:
+        monkeypatch.setattr(ready, "cast", last_of_flush(ready.cast))
     if case in ROOMS:
         monkeypatch.setattr(ready, "KEPT_ROOM", ROOMS[case])
         counting(monkeypatch)

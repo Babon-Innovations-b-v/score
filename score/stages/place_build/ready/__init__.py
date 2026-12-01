@@ -2656,6 +2656,13 @@ def floor_under(laid, name, wall):
     # calls a structure read its own top as floor)
     level_tops, ring_tops, steep_tops = [], [], []
     for triangles, _ in laid.parts_in(*ray_box(origin, down), among=among):
+        # only faces looking up are cast: a face looking down laid flush on a floor (a wall's foot on its promenade) is
+        # met at the same spot, and the caster keeps one of the two, so the floor under it was read or not by chance
+        # (2099's square, 12-01: red flags over the platform wall's foot read the coast 3.4 m down, one in three)
+        upward = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])[:, 1] > 0.0
+        triangles = triangles[upward]
+        if not len(triangles):
+            continue
         where, rays, faces = cast(triangles, origin, down)
         normals = np.cross(triangles[faces, 1] - triangles[faces, 0], triangles[faces, 2] - triangles[faces, 0])
         # looks up: a face that looks down (an overhang's or a bay's underside over a piece started inside it) is no
