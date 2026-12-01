@@ -165,8 +165,7 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   plate missing
 - place_build.kit: a switchback's ways left unmarked -> the laid stair carries no `score:ways` for the check's walkway
 - launch_kit.switchback: the top landing's lane rail left out -> its edge over the -z lane's flight stands open
-  (pad@35's tower stair, 3.9 m over the flight under it); `infill` unread -> no sheet between its posts (suite 2's
-  level rays passed pad@35's stair rails)
+  (pad@35's tower stair, 3.9 m over the flight under it)
 - launch_kit.switchback: `open` unread -> its top landing's end keeps the rail a flush deck meets (the pad's cabin,
   2099 #161); `feet` unread -> the stair's points on the ground are its first step's alone (the pad's stair held over
   9% of its foot, suite 1 2026-11-30)
@@ -1403,15 +1402,11 @@ def kitted(tmp_path):
     grounded = np.vstack([points[points[:, 1] < 1e-6][:, [0, 2]] for _, points, *_ in launch_kit.switchback(
         levels=[4.2], feet=True)])  # its points on the ground: its feet's outline is its whole plan (5.58 x 2.6)
     assert ConvexHull(grounded).volume > 0.9 * 5.58 * 2.6, "the stair stands on its first step alone"
-    rails = {infill: [points for part, points, *_ in launch_kit.switchback(levels=[4.2], infill=infill)
-                      if part == "rail"] for infill in (False, True)}
-    top_lane = [points for points in rails[False] if np.all(np.abs(points[:, 0] - 1.53) < 0.04)
+    rails = [points for part, points, *_ in launch_kit.switchback(levels=[4.2]) if part == "rail"]
+    top_lane = [points for points in rails if np.all(np.abs(points[:, 0] - 1.53) < 0.04)
                 and np.all(points[:, 2] < -0.05) and np.ptp(points[:, 2]) > 1.0 and points[:, 1].min() > 4.6]
     # its top lands at +x from the +z lane: a rail across the -z lane on the landing's edge
-    sheets = {infill: [points for points in found if len(points) == 4 and np.ptp(points[:, 1]) > 0.8]
-              for infill, found in rails.items()}
     assert top_lane, "the top landing's edge over the -z lane's flight stood open"
-    assert sheets[True] and not sheets[False], "the stair's rails took no sheet with infill, or one without"
     with pytest.raises(place_build.Refused, match="lever"):
         place_build.kit(folder, "bare", "toggle", looks={"metal": "palette/hull_paint"})
     stage = Usd.Stage.Open(str(folder / "scene.usda"))

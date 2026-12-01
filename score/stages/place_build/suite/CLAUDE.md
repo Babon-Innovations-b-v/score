@@ -14,10 +14,10 @@ suite's own ready.json, and refuses it unless `rests` is [] (none, or no check o
   change them only when the game's player changes.
 - **Suite 1 judges an edge and a door as suite 2 does** (pad@34, 12-01: suite 1 passed 28 open edges and an
   unreached door the game's suite 2 failed): an edge's fall is to the floor a step off lands on within suite 2's
-  look past its rim, never a deck or roof over it, and a guard is what suite 2's level rays meet (RailHeights over
-  every height its map may lie at, RIM_OVER), so a rail of thin tubes they pass is none (pad@35, 12-01): a guard on
-  a walked edge is a solid infill (a railing's `infill` glass, a switchback's `infill` sheet). Every opening door is
-  walked through from suite 2's ways in (`door through`). A limit taken from 2099's suite changes with it.
+  look past its rim, never a deck or roof over it, and a guard is what stops the player's body stepping out over the
+  edge (`stopped`: its radius to either side, from its step to its height), as suite 2 sweeps it: a handrail and
+  knee rail of thin tubes guard, a kerb or posts wider apart than the body do not. Every opening door is walked
+  through from suite 2's ways in (`door through`). A limit taken from 2099's suite changes with it.
 - **No marks exempt a walking fault**: drop edges, ridges and floor outside the plan honour no `score:lattice`,
   `score:ways` or role; a new exemption needs the owner's yes on #243, with the fault it was proven right on.
 - A fault is told by the object it stands on (`owners`), a neighbour's (`--among`) left to its own suite.

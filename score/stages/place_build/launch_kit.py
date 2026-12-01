@@ -43,7 +43,7 @@ import math
 import numpy as np
 import trimesh
 
-from score.stages.place_build.cockpit_kit import about, box, moved, oriented, outline_slab, piece, tube, turned, written
+from score.stages.place_build.cockpit_kit import about, box, moved, outline_slab, tube, turned, written
 
 UP = about("x", -90)
 STAIR_RISE = 0.19  # the highest riser a switchback's flight takes (an industrial stair's, about 7.5 in)
@@ -795,32 +795,8 @@ def switchback_spots(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), land
     return spots
 
 
-SHEET_LOW = 0.05  # metres over its floor a stair rail's sheet starts (switchback's `infill`)
-SHEET = 0.006  # metres: a stair rail's sheet's thickness
-
-
-def sheet(start, end, inset, low, high):
-    """A steel sheet between two posts' feet `start` and `end` (sloped with them up a flight), set in `inset` from each,
-    from `low` to `high` over them, SHEET thick (part rail)."""
-    way = end - start
-    level = np.array([way[0], 0.0, way[2]])
-    level = level / (np.linalg.norm(level) or 1.0)
-    across = np.cross(level, [0.0, 1.0, 0.0]) * SHEET / 2
-    inward = way / (np.linalg.norm(way) or 1.0) * inset
-    corners = np.asarray([foot + np.array([0.0, height, 0.0]) + side * across
-                          for foot in (start + inward, end - inward) for height in (low, high) for side in (-1, 1)])
-    middle = corners.mean(axis=0)
-    found = []
-    for quad in ([0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]):
-        points = corners[quad]
-        found.append(piece("rail", points, oriented(points, np.array([[0, 1, 2], [0, 2, 3]]),
-                                                    points.mean(axis=0) - middle), False))
-    return found
-
-
 def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.3, tread=0.265, well=0.1,
-               plate=0.04, slab=0.1, stringer=0.25, rail=1.0, bar=0.02, nosing=0.08, guard=(), open=(), feet=False,
-               infill=False):
+               plate=0.04, slab=0.1, stringer=0.25, rail=1.0, bar=0.02, nosing=0.08, guard=(), open=(), feet=False):
     """A steel switchback stair `long` (x) by `deep` (z), centred on x = z = 0, its foot on y = 0 (a launch tower's,
     2099 #161: pad@30's stair stacked every flight in one 1.2 m lane, so near each turn the flight over it came within
     1.1 m of its treads and no walker climbed it). Two lanes either side of a `well` (z), a landing `landing` long
@@ -834,10 +810,8 @@ def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.
     left the deck joined to the stair by a gap narrower than a walkway). `feet`: the lowest landing at each end stands
     on two posts at its outer corners down to the ground (part stringer), so the stair stands on its whole plan and
     not on its first step alone (#243: suite 1's footprint read the pad's stair held over 9% of its foot, 2026-11-30).
-    The top landing is railed across the lane no flight leaves it by (its edge over the flight under it). `infill`: a
-    steel sheet (part rail) between each two posts of every rail, from SHEET_LOW over the floor to under the handrail,
-    so a guard stands at every height (2099's suite 2 looks for a rail with two level rays, at 0.5 and 0.9 m: they
-    passed the pad's handrail and knee rail, pad@35, 2026-12-01). Parts: tread (grating plates `plate` thick), landing (`slab` thick), stringer (`stringer` deep
+    The top landing is railed across the lane no flight leaves it by (its edge over the flight under it: pad@35's,
+    3.9 m over the flight below, 2026-12-01). Parts: tread (grating plates `plate` thick), landing (`slab` thick), stringer (`stringer` deep
     channels under each flight's sides), rail (posts, handrail and knee rail, `bar` round)."""
     risers, flights = switchback_flights(long, landing, tread, levels)
     run = long - 2 * landing
@@ -858,10 +832,6 @@ def switchback(long=5.58, deep=2.6, levels=(10.5, 20.95, 31.4, 42.0), landing=1.
             pieces += tube("rail", [foot, foot + [0.0, rail, 0.0]], bar, 8)
         for height in (rail, rail / 2):
             pieces += tube("rail", [start + [0.0, height, 0.0], end + [0.0, height, 0.0]], bar * 1.2, 8)
-        if infill:
-            for number in range(count):
-                pieces += sheet(start + (end - start) * number / count, start + (end - start) * (number + 1) / count,
-                                bar + 0.01, SHEET_LOW, rail - bar * 1.5)
         return pieces
 
     for number, (foot, top, rise) in enumerate(flights):
