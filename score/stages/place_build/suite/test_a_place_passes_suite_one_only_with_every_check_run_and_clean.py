@@ -1,7 +1,10 @@
 """Invariant: suite 1 passes a place only when every check ran on it and none failed, and take-in refuses a place
 without that pass for the scene as it is. Each row lays a small place and reads one check's failures by (check,
 object): a strip 0.45 m high across the walked floor is a ridge, one 0.30 m high (under the game player's 0.32 m step)
-is not; a platform 1.5 m up with open edges is a drop edge, the same with rails round it is not; floor walked past the
+is not; a platform 1.5 m up with open edges is a drop edge, so is the same under a roof (the roof is no floor beside
+it), the same with rails round it, or walls standing just off it, is not; an opening door on the railed platform no
+way in reaches fails `door through`, one on the floor a view's eye stands over does not, and a place with no join and
+no view a player stands at fails it; floor walked past the
 plan's floor is outside the plan, none inside a plan covering it; two door leaves side by side in one doorway are a
 doubled door, one leaf is not; a frame held on one corner post stands on under FOOTPRINT of its foot, one on four
 corner posts does not; a crate the plan's rows name traces, and so does a keg its score:plan_row ties to the crate
@@ -21,7 +24,12 @@ before the library is asked, and refuses one with no check of the scene to give 
 Breaks that turn this red (each applied once, seen red, reverted):
 - ready.PLAYER_STEP taken as 0.5 -> the 0.45 m ridge passes
 - suite.drop_edges: `fall > DROP` made `fall > 2.0` -> the platform's 1.5 m open edge passes
-- suite.drop_edges: the neighbour's highest surface taken as its lowest -> the railed platform is told
+- suite.drop_edges: the neighbour's highest surface taken as its lowest -> the railed platform is told; LANDING_OVER
+  taken as 100 (the neighbour's highest surface, as before 2026-12-01) -> the platform under a roof passes (pad@34's
+  tower: its cabin's deck hid 28 open edges); suite.railed returning all True -> the open platform passes, all False
+  -> the walled platform is told
+- suite.door_through_failures: the reachable pieces taken as every piece -> the door on the platform passes (pad@34's
+  tower base door); the way in's floor left unread (no ways) -> the reached door is told
 - plan_fit.keep_out: PLAN_MARGIN taken as 100 -> the floor past the plan passes
 - suite.doubled_doors: `edges <= DOUBLED` made `edges <= -1` -> the doubled leaves pass
 - suite.footprint_faults: FOOTPRINT taken as 0 -> the frame held on one post passes
@@ -100,6 +108,13 @@ def rails(height):
         ("s", (3.0, 1.0, 0.05), (-6.0, height, -1.5)), ("n", (3.0, 1.0, 0.05), (-6.0, height, 1.45)))]
 
 
+def walls(height):
+    """Walls `height` high standing on the ground just off the platform's four edges (glass round a stair's well)."""
+    return [(f"wall_{side}", size, low, "structure", None) for side, size, low in (
+        ("w", (0.05, height, 3.2), (-6.1, 0.0, -1.6)), ("e", (0.05, height, 3.2), (-2.95, 0.0, -1.6)),
+        ("s", (3.2, height, 0.05), (-6.1, 0.0, -1.65)), ("n", (3.2, height, 0.05), (-6.1, 0.0, 1.6)))]
+
+
 PLATFORM = [("platform", (3.0, 1.5, 3.0), (-6.0, 0.0, -1.5), "structure", None)]
 POSTS = {"one": [(-1.0, 1.0)], "four": [(-1.0, 1.0), (0.8, 1.0), (-1.0, 2.8), (0.8, 2.8)]}
 OPEN = {"floor": [[-9.0, -9.0], [9.0, 9.0]], "standing": [{"at": [-4.5, 0.0], "level": 1.5},
@@ -109,6 +124,11 @@ SCENES = {
     "kerb": [("kerb", (0.5, 0.30, 4.0), (3.0, 0.0, -2.0), "structure", None)],
     "open platform": PLATFORM,
     "railed platform": PLATFORM + rails(1.5),
+    "walled platform": PLATFORM + walls(2.5),
+    "platform under a roof": PLATFORM + [("roof", (5.0, 0.2, 5.0), (-7.0, 4.0, -2.5), "shell", None)],
+    "door unreached": PLATFORM + rails(1.5) + [("door_a", (1.0, 2.1, 0.05), (-5.0, 1.5, 0.0), None, None)],
+    "door reached": [("door_a", (1.0, 2.1, 0.05), (0.0, 0.0, 3.0), None, None)],
+    "no way in": [("kerb", (0.5, 0.30, 4.0), (3.0, 0.0, -2.0), "structure", None)],
     "doubled door": [("door_a", (1.0, 2.1, 0.05), (0.0, 0.0, 3.0), None, None),
                      ("door_b", (1.0, 2.1, 0.05), (1.05, 0.0, 3.0), None, None)],
     "one door": [("door_a", (1.0, 2.1, 0.05), (0.0, 0.0, 3.0), None, None)],
@@ -128,6 +148,9 @@ SCENES = {
                ("keg", (0.3, 0.3, 0.3), (1.1, 0.5, 1.1), None, None),
                ("wall", (0.2, 2.0, 4.0), (5.0, 0.0, -2.0), "structure", None)],
 }
+EYES = {"platform": (-2.5, 1.6, 0.0), "door unreached": (-2.5, 1.6, 0.0), "ridge": (2.5, 1.6, 0.0),
+        "kerb": (2.5, 1.6, 0.0), "door": (0.5, 1.6, 2.4), "frame": (0.0, 1.6, 0.5)}  # each floor row's view's eye,
+# on the ground beside its pieces (inside the walkers' grid round them); `no way in` has none
 AREA_FAULTS = ["square's plaza_tiers_left and stairwell's core stand 47.5 m3 inside each other, seated",
                "square's plaza_tiers_left and street's bld_l3 stand 41.5 m3 inside each other, seated",
                "stairwell_b's hall and street's bld_l3 stand 2.0 m3 inside each other, seated",
@@ -162,7 +185,12 @@ def told(found, checks):
 
 
 def judged(folder, scene, plan):
-    """The failures a row's scene gives: its floor, doors, footprints and plan rows judged."""
+    """The failures a row's scene gives: its floor, doors, footprints and plan rows judged, the floor walked from a
+    view's eye over the ground (none for `no way in`)."""
+    if scene.startswith("door "):
+        place_build.door(folder, "door_a", opens=True)
+    eye = next((spot for words, spot in EYES.items() if words in scene), None)
+    record = {"place": "yard", **({} if eye is None else {"views": {"eye": {"eye": list(eye)}}})}
     stage, place = place_build.opened(folder)
     laid = ready.Place(stage, place)
     if scene == "rows":
@@ -178,7 +206,8 @@ def judged(folder, scene, plan):
         stage.GetPrimAtPath(f"/{place}/Objects/keg").CreateAttribute("score:relation", Sdf.ValueTypeNames.String) \
             .Set("on crate_1")
         return suite.hand_laid_failures(stage, place, set())
-    return suite.floor_failures(laid, plan, {}, set()) + suite.doubled_doors(laid) + suite.footprint_faults(laid)
+    return suite.floor_failures(laid, plan, {}, set(), record) + suite.doubled_doors(laid) \
+        + suite.footprint_faults(laid)
 
 
 def whole_suite(tmp_path, monkeypatch):
@@ -229,7 +258,7 @@ def taken_in_with_pieces(tmp_path, monkeypatch):
     return answers
 
 
-FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "doubled door", "footprint")
+FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "door through", "doubled door", "footprint")
 
 
 @pytest.mark.parametrize("scene, plan, expected", [
@@ -237,6 +266,11 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "doubled door", "footp
     ("kerb", OPEN, []),
     ("open platform", OPEN, [("drop edge", "platform")]),
     ("railed platform", OPEN, []),
+    ("walled platform", OPEN, []),
+    ("platform under a roof", OPEN, [("drop edge", "platform")]),
+    ("door unreached", OPEN, [("door through", "door_a")]),
+    ("door reached", OPEN, []),
+    ("no way in", OPEN, [("door through", "yard")]),
     ("ridge", {**OPEN, "floor": [[-1.0, -1.0], [9.0, 1.0]]}, [("outside the plan", "ground"), ("ridge", "ridge")]),
     ("doubled door", OPEN, [("doubled door", "door_b")]),
     ("one door", OPEN, []),
