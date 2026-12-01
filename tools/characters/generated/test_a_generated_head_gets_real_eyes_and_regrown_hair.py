@@ -58,7 +58,8 @@ kept).
 The women's clothes (#223 wdress, 2026-12-01), each break applied once, seen red, reverted: a short sleeve drawn to the
 wrist (`worn.sleeves_to_wrists` with no short-sleeve rule: the tee's sleeve moved); every pair left out (`worn.layer_pairs`
 with `every` ignored: the roll-neck never under the coat); the hold's reach ignored (`under_hold` reading every
-hit within LAYER_REACH_M: the far point held by the outer cloth).
+hit within LAYER_REACH_M: the far point held by the outer cloth); a trouser leg moved whole from the hip
+(`worn.legs_centred` with no ease: 10 cm at 9 cm under the hip).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
@@ -3434,6 +3435,27 @@ def worn_sleeve_short():
     return [bool(np.allclose(made[:10], short)), found["Left"][1], round(float(-made[10:, 0].min()), 3)]
 
 
+def worn_legs_centred():
+    """[a trouser leg standing 10 cm out of the body's leg is moved onto it at the hem, a fifth of the way 9 cm under
+    the hip; the other leg too, the other way]."""
+    names = ["LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot", "RightToeBase"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.1, 0.9, 0], [0.1, 0.5, 0], [0.1, 0.1, 0], [0.1, 0.0, 0.1],
+                        [-0.1, 0.9, 0], [-0.1, 0.5, 0], [-0.1, 0.1, 0], [-0.1, 0.0, 0.1]]
+    heights = np.linspace(0.05, 0.9, 60)
+    ring = [(np.cos(turn), np.sin(turn)) for turn in np.linspace(0, 2 * np.pi, 12, endpoint=False)]
+    skin = np.array([[side * 0.1 + 0.05 * c, y, 0.05 * z] for side in (1, -1) for y in heights for c, z in ring])
+    weights = np.zeros((len(skin), len(names)))
+    weights[: len(skin) // 2, 1], weights[len(skin) // 2:, 5] = 1.0, 1.0
+    cloth = np.array([[side * 0.2 + 0.08 * c, y, 0.08 * z] for side in (1, -1) for y in heights[:-6]
+                      for c, z in ring])
+    moved, found = worn.legs_centred(cloth, skin, weights, joints, names)
+    hem = moved[:12]
+    top = moved[len(heights[:-6]) * 12 - 12: len(heights[:-6]) * 12]
+    return [round(float(hem[:, 0].mean()), 3), round(float(top[:, 0].mean() - 0.2), 2),
+            round(float(moved[-12:, 0].mean()), 2) < 0, sorted(found)]
+
+
 def worn_layer_pairs():
     """[four garments innermost first: each under the next alone, or with `every` under each one over it, nearest
     first; a hoodie's hood may lie over the garment over it, a scarf's never]."""
@@ -4054,6 +4076,8 @@ def worn_held():
     ("a sleeve longer than the body's arm ends just past the wrist, its armhole kept", worn_sleeve_shortened,
      [0.76, True, True, [0.1, 0.01]]),
     ("a short sleeve stays as it is, a long one is drawn to the wrist", worn_sleeve_short, [True, "short", 0.76]),
+    ("a trouser leg standing out of the body's leg is moved onto it under the knee", worn_legs_centred,
+     [0.1, -0.02, True, ["Left", "Right"]]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",

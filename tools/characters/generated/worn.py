@@ -40,6 +40,7 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         sleeve width m>] ... [--hem <m>: a trouser leg's lowest over the floor, HEM_OVER_FLOOR_M] [--every: each
         garment kept under every one worn over it] [--sleeved <name,...>: garments with sleeves whatever covers_arms
         reads] [--hold-reach <m>: an inner garment held by the outer one only where it lies this near, `under_hold`]
+        [--centre-legs: each trouser leg moved onto the body's leg, `legs_centred`]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
         binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
@@ -90,6 +91,7 @@ ARM_COVER_M = 0.05  # arm skin this near a garment is in its sleeve
 ARM_COVER_SHARE = 0.2  # a garment with this share of the arm's skin in it has sleeves (unposed, drawn to the wrists)
 LEG_BONES = {"Left": ("LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase"),
              "Right": ("RightLeg", "RightShin", "RightFoot", "RightToeBase")}
+LEG_BAND_M = 0.02  # a trouser leg is moved onto the body's leg a slice this tall at a time (`legs_centred`)
 HEM_OVER_FLOOR_M = 0.10  # a trouser leg's lowest point laid this far over the floor: the run settles it some 2 cm onto
 # the shoe, resting on the laces with a small break and over the heel counter (laid at the placed 6.7 cm it hung to
 # the midsole and hid the shoe's upper; the hoodie man, 2026-11-30)
@@ -623,6 +625,36 @@ def covers_arms(points, skin, weights, names, joints):
             np.linalg.norm(skin - shoulder, axis=1) > ARMPIT_M)
         found.append(np.mean(tree.query(skin[arm])[0] < ARM_COVER_M))
     return min(found) >= ARM_COVER_SHARE
+
+
+def legs_centred(points, skin, weights, joints, names, band=LEG_BAND_M):
+    """Each trouser leg moved across (x and z) onto the body's leg: the full-person model the garment was placed on
+    stands with its feet wider apart than the body's SOMA legs (#223 wdress: the stairwell woman's wide jeans stood 10
+    cm out of her shins, each shin through the leg's inner side). A leg's points (its side of the hip joints' middle)
+    in each `band` of height take the move from their slice's middle to the body leg's skin's middle there, eased in
+    from none at the hip joint to all at the knee: (points, {side: the most a point moved, m})."""
+    middle = 0.5 * (joints[names.index(LEG_BONES["Left"][0])][0, 3] + joints[names.index(LEG_BONES["Right"][0])][0, 3])
+    moved, found = points.copy(), {}
+    for side, bones in LEG_BONES.items():
+        hip, knee = (float(joints[names.index(bone)][1, 3]) for bone in bones[:2])
+        sign = np.sign(joints[names.index(bones[0])][0, 3] - middle)
+        leg_skin = skin[(weights[:, [names.index(bone) for bone in bones]].sum(axis=1) > 0.5)]
+        mine = (sign * (points[:, 0] - middle) > 0) & (points[:, 1] < hip)
+        if not mine.any() or not len(leg_skin):
+            continue
+        shift = np.zeros((len(points), 3))
+        for low in np.arange(points[mine, 1].min(), hip, band):
+            here = mine & (points[:, 1] >= low) & (points[:, 1] < low + band)
+            near = (leg_skin[:, 1] >= low - band) & (leg_skin[:, 1] < low + 2 * band)
+            if not here.any() or not near.any():
+                continue
+            cloth = 0.5 * (points[here].min(axis=0) + points[here].max(axis=0))
+            body = 0.5 * (leg_skin[near].min(axis=0) + leg_skin[near].max(axis=0))
+            shift[here, 0], shift[here, 2] = body[0] - cloth[0], body[2] - cloth[2]
+        share = np.clip((hip - points[:, 1]) / max(hip - knee, 1e-6), 0.0, 1.0)[:, None]
+        moved += share * shift
+        found[side] = round(float(np.linalg.norm(share * shift, axis=1).max()), 3)
+    return moved, found
 
 
 def hems_to_shoes(points, skin, weights, joints, names, over=HEM_OVER_FLOOR_M):
@@ -1443,13 +1475,13 @@ def command():
         print("WORN DRAW DONE")
     else:
         hem = float(given[given.index("--hem") + 1]) if "--hem" in given else HEM_OVER_FLOOR_M
-        every = "--every" in given
+        every, centre = "--every" in given, "--centre-legs" in given
         sleeved = tuple(given[given.index("--sleeved") + 1].split(",")) if "--sleeved" in given else ()
         reach = float(given[given.index("--hold-reach") + 1]) if "--hold-reach" in given else LAYER_REACH_M
         given = [item for number, item in enumerate(given) if not {"--hem", "--sleeved", "--hold-reach"} & set(
-            given[max(number - 1, 0):number + 1]) and item != "--every"]
-        fitted(*given[1:3], given[3:], hem, every, sleeved, reach) if given[0] == "fit" else \
-            fitted(*given[0:2], given[2:], hem, every, sleeved, reach)
+            given[max(number - 1, 0):number + 1]) and item not in ("--every", "--centre-legs")]
+        fitted(*given[1:3], given[3:], hem, every, sleeved, reach, centre) if given[0] == "fit" else \
+            fitted(*given[0:2], given[2:], hem, every, sleeved, reach, centre)
 
 
 def hooded(name):
@@ -1468,12 +1500,14 @@ def layer_pairs(made, every=False):
     return pairs
 
 
-def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=(), hold_reach=LAYER_REACH_M):
+def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=(), hold_reach=LAYER_REACH_M,
+           centre_legs=False):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
     first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`); with `every`, each garment kept
     under every one worn over it (`layer_pairs`); a garment named in `sleeved` has sleeves whatever `covers_arms`
     reads (#223 wdress: a puffer's fat sleeves, held lower than the body's arms, lie past ARM_COVER_M of 70% of them);
-    an inner garment takes the outer one's hold only where it lies within `hold_reach` of the skin (`under_hold`)."""
+    an inner garment takes the outer one's hold only where it lies within `hold_reach` of the skin (`under_hold`);
+    with `centre_legs` each trouser leg is moved onto the body's leg (`legs_centred`)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1512,6 +1546,8 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
         else:  # no sleeves: trousers, their legs brought to the shoes
             carried_points, turns = points, {}
             depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
+            if centre_legs:
+                points, turns["legs"] = legs_centred(points, skin, body["weights"], body["joints"], names)
             points, turns["hems"] = hems_to_shoes(points, skin, body["weights"], body["joints"], names, hem)
         points, most, count = cleared(points, faces, skin, skin_faces)
         record[name] = {"sim_points": len(points), "sim_faces": len(faces),
