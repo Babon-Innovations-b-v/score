@@ -21,7 +21,8 @@ given, it sets every `Layer` room and `thickness` is not read)>, "material": {"d
 garment kept under every one worn over it, not only the next),
 "layer_reach" (optional, m, how far through it a point is put back; LAYER_REACH_M), "sleeves_kept" (optional: each
 sleeved garment's sleeves kept `layer_gap` off its own trunk and the trunk off them, `Layer.apart`), "floor" (optional,
-m: the ground plane's height, `laying.floor_of` by default)}. The body npz may carry the drawn shoes
+m: the ground plane's height, `laying.floor_of` by default), "solver" (optional: further SolverVBD settings as
+given, such as newton-mj4's soft_contact_damping_bidirectional and enable_fast_math; none on the newton image's 1.7)}. The body npz may carry the drawn shoes
 (`laying.shoes_joined`): they are part of the collision mesh.
 
 The cloth rests on a ground plane (the body's contact settings) at the floor the body stands on, so a hem has
@@ -141,7 +142,7 @@ class Worn:
             self.model, iterations=job["iterations"], particle_enable_self_contact=job["self"].get("on", True),
             particle_self_contact_margin=job["self"]["margin"], particle_self_contact_gap=job["self"]["gap"],
             particle_external_vertex_contact_filtering_map=points_to,
-            particle_external_edge_contact_filtering_map=edges_to)
+            particle_external_edge_contact_filtering_map=edges_to, **job.get("solver", {}))
         self.model.set_gravity((0.0, -job["gravity"], 0.0))
         pairs = list(zip(self.garments[:-1], self.garments[1:]))
         if job.get("layers") == "every":  # each under every garment worn over it, nearest first (#223 wdress)
