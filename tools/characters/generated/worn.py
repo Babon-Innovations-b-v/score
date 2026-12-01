@@ -37,7 +37,9 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
    (`blender_worn.py`), so the fit and the run carry its full detail and paint with no surface deform.
 
     python -m tools.characters.generated.worn fit <body.npz> <out folder> <name>=<placed glb>=<matrix npz>[=<photo's
-        sleeve width m>] ... [--hem <m>: a trouser leg's lowest over the floor, HEM_OVER_FLOOR_M]
+        sleeve width m>] ... [--hem <m>: a trouser leg's lowest over the floor, HEM_OVER_FLOOR_M] [--every: each
+        garment kept under every one worn over it] [--sleeved <name,...>: garments with sleeves whatever covers_arms
+        reads]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
         binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
@@ -1440,10 +1442,11 @@ def command():
     else:
         hem = float(given[given.index("--hem") + 1]) if "--hem" in given else HEM_OVER_FLOOR_M
         every = "--every" in given
-        given = [item for number, item in enumerate(given) if "--hem" not in given[max(number - 1, 0):number + 1]
-                 and item != "--every"]
-        fitted(*given[1:3], given[3:], hem, every) if given[0] == "fit" else \
-            fitted(*given[0:2], given[2:], hem, every)
+        sleeved = tuple(given[given.index("--sleeved") + 1].split(",")) if "--sleeved" in given else ()
+        given = [item for number, item in enumerate(given) if not {"--hem", "--sleeved"} & set(
+            given[max(number - 1, 0):number + 1]) and item != "--every"]
+        fitted(*given[1:3], given[3:], hem, every, sleeved) if given[0] == "fit" else \
+            fitted(*given[0:2], given[2:], hem, every, sleeved)
 
 
 def hooded(name):
@@ -1462,10 +1465,11 @@ def layer_pairs(made, every=False):
     return pairs
 
 
-def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False):
+def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=()):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
     first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`); with `every`, each garment kept
-    under every one worn over it (`layer_pairs`)."""
+    under every one worn over it (`layer_pairs`); a garment named in `sleeved` has sleeves whatever `covers_arms`
+    reads (#223 wdress: a puffer's fat sleeves, held lower than the body's arms, lie past ARM_COVER_M of 70% of them)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1484,12 +1488,12 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False):
             model = np.asarray(welded.vertices)
             held_by = skinned(skin, body["weights"], body["joints"],
                               sleeves_pose(model[::50], skin, body["weights"], body["joints"], names)[0]) \
-                if covers_arms(model[::50], skin, body["weights"], names, body["joints"]) else skin
+                if name in sleeved or covers_arms(model[::50], skin, body["weights"], names, body["joints"]) else skin
             points, faces = sim_mesh(model, np.asarray(welded.faces), [skin, held_by], skin_faces)
             np.savez(out / f"{name}_sim0.npz", points=points, faces=faces)
         points, faces = main_cloth(points, faces)
         drawn = trimesh.load(out / f"{name}_render.glb", force="mesh")
-        if covers_arms(points, skin, body["weights"], names, body["joints"]):
+        if name in sleeved or covers_arms(points, skin, body["weights"], names, body["joints"]):
             carried_points, points, faces, turns = unposed(points, faces, skin, body["weights"], body["joints"],
                                                            names)
             depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
