@@ -77,6 +77,22 @@ sys.path.insert(0, str(HERE.parent / "still_rig"))
 import still_rig  # noqa: E402  (its own folder's imports: people/glb, maker/prop_rig)
 
 SOMA = pathlib.Path.home() / ".cache/gemx-check/soma/SOMA_neutral.npz"
+# A woman's shape over SOMA's mean (sex_field.py: Anny's female body less its neutral one, on SOMA's topology), added
+# to the mean before a woman's fit (person.PEOPLE's "sex"): the SOMA mean is both sexes' and none of its directions is
+# a sex, so a woman in a puffer or a long coat was fitted a man's flat chest and narrow hips (women round 1, 2026-12-01)
+FEMALE_FIELD = SOMA.parent / "SOMA_female_field.npz"
+FEMALE_FIELD_MADE = ("uv run --no-project -p 3.12 --with anny==0.6.2 --with numpy python -m "
+                     "tools.characters.generated.sex_field " + str(SOMA) + " " + str(FEMALE_FIELD))
+BUST_START = 0.7  # the share of sex_field's bust (Anny's largest cup less its average, 32 mm of breast over the
+# sternum) a woman's fit starts from, and BUST_STEP of it a shape number's standard deviation: the bust is fitted as the
+# last shape number (a tee between a puffer's fronts shows it; under a coat and a scarf it stays at the start). Anny's
+# average-cup woman stands 9.4 mm of breast over her sternum, a man's 10.7; at 0.35 the women's fitted breasts stood
+# 12.5 and 5 mm and read flat (women round 2, 2026-12-01); 0.7 is some 30 mm
+BUST_STEP = 0.2
+PITCH_MOST = 3.0  # degrees: the head model's face (its photo looks level into the camera) laid at most this far up or
+# down; the trimmed ICP on an older woman's round bob turned her face 6.4 degrees up, and the walk's own 7.6 degrees
+# on top of it had her look at the sky (women round 1, 2026-12-01; the hoodie man's 2.3 and the stairwell woman's -1.7
+# are inside it)
 SHAPES = 24  # shape numbers fitted (standard deviations), the first by their eigenvalues
 PRIOR = 0.004  # each shape number's pull to the mean (m of residual per standard deviation)
 SHAPE_MOST = 3.0  # standard deviations
@@ -135,6 +151,11 @@ BOX_LEVELS = (-0.04, 0.0, 0.04, 0.08)  # m over the eyes: the back of the head i
 BOX_BAND = 0.01
 EYE_INSIDE = 0.97
 MOUTH_SHRINK = 0.3
+HAIRLINE_ROUNDS = 40  # rounds the hair's share is smoothed over the skin (some 9 mm) before the hairline is drawn at
+# its half: read face by face off the head model, a woman's painted cap met her forehead in torn notches and skin-coloured
+# strips (women round 1, 2026-12-01)
+PIN_PULL = 10.0  # the lid margins' pull to their pins, over the skin's to the head: at the skin's
+# own the stairwell woman's openings came out 15 mm tall against the head's 12 (women round 2, 2026-12-01)
 MOUTH_BACK = 0.008
 UNTANGLE_ROUNDS = 60
 LEDGE_ROUNDS = 120  # (30 left a crease round the nape where the pull began over the deeper head, 2026-11-30)
@@ -428,12 +449,27 @@ def head_placed(head_points, target, height, scales=np.arange(0.40, 0.58, 0.01),
     return fit_at(head_swap.lowest(scales, misses), head_swap.ICP_ROUNDS)
 
 
+def pitch_held(head_points, placement, most=PITCH_MOST):
+    """The placement (scale, rotation, translation, rms) with the head model's front (its +z) turned at most `most`
+    degrees up or down off level, turned about the placed head's middle round the level line across the face."""
+    scale, rotation, translation, rms = placement
+    front = rotation @ np.array([0.0, 0.0, 1.0])
+    pitch = np.degrees(np.arcsin(np.clip(front[1], -1.0, 1.0)))
+    if abs(pitch) <= most:
+        return placement
+    across = np.cross(front, [0.0, 1.0, 0.0])
+    across /= np.linalg.norm(across)
+    turn = trimesh.transformations.rotation_matrix(np.radians(np.sign(pitch) * most - pitch), across)[:3, :3]
+    middle = head_swap.moved(head_points, scale, rotation, translation).mean(0)
+    return scale, turn @ rotation, middle + turn @ (translation - middle), rms
+
+
 def head_laid(head_points, reference, height):
     """The head model placed on the full model's head (`head_placed`, module step 5) and its chin's level there:
     (placement (scale, rotation, translation, rms), the chin's level, the head's axis (x, z))."""
     target = reference.points[np.isin(reference.kind, ("skin", "none"))
                               & (reference.points[:, 1] > height * (1 - 2 * head_swap.HEAD_SPAN))]
-    placement = head_placed(head_points, target, height)
+    placement = pitch_held(head_points, head_placed(head_points, target, height))
     placed = head_swap.moved(head_points, *placement[:3])
     crown = float(placed[:, 1].max())
     axis = np.median(target[target[:, 1] > crown - head_swap.HEAD_SPAN * height][:, [0, 2]], axis=0)
@@ -751,8 +787,8 @@ def pulled(points, faces, fixed, matched_of, weights=PULL_WEIGHTS):
     current = points.copy()
     for weight in weights:
         targets, matched = matched_of(current)
-        strength = np.where(matched, weight, 0.0)
-        goal = np.where(matched[:, None], targets - current, 0.0)
+        strength = weight * np.asarray(matched, float)
+        goal = np.where(strength[:, None] > 0, targets - current, 0.0)
         strength[fixed], goal[fixed] = PIN_WEIGHT, 0.0
         solve = splinalg.factorized((laplacian + sparse.diags(strength)).tocsc())
         current = current + np.column_stack([solve(strength * goal[:, axis]) for axis in range(3)])
@@ -768,6 +804,19 @@ def on_head(surface, matchable, faces, reach=None, agree=MATCH_AGREE):
         agreeing = np.abs(np.einsum("ij,ij->i", vertex_normals(current, faces), surface.normals[triangles])) > agree
         return places, matchable & (distance < (MATCH_MOST if reach is None else reach)) & agreeing
     return matched_of
+
+
+def pinned_to(matched_of, kept, pins, pull=PIN_PULL):
+    """`pulled`'s matcher with the `kept` points matched to their `pins` `pull` times as hard (SOMA's lid margins to
+    the head's lid margins), every other point as `matched_of` says. The margins are eye-bag points, never skin, so
+    the pull matched none of them and they rode the lids' skin onto the head's lids: the stairwell woman's openings
+    20 mm tall against the head's 12, a stare (women round 1, 2026-12-01)."""
+    def matched(current):
+        targets, matching = matched_of(current)
+        targets, matching = targets.copy(), np.asarray(matching, float).copy()
+        targets[kept], matching[kept] = pins, pull
+        return targets, matching
+    return matched
 
 
 def rims_carried(before, after, faces, bags):
@@ -920,7 +969,8 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
     carried = share_down(points[:, 1], chin, TURN_BAND)
     start = points + carried[:, None] * (turned - points)
     surface = Surface(np.asarray(head_mesh.vertices), np.asarray(head_mesh.faces))
-    whole = pulled(start, faces, share <= 0, on_head(surface, skin & (points[:, 1] > line), faces))
+    whole = pulled(start, faces, share <= 0,
+                   pinned_to(on_head(surface, skin & (points[:, 1] > line), faces), margin, pins))
     laid = rims_carried(points, start + share[:, None] * (whole - start), faces, bags)
     laid = untangled(points, laid, faces, share > 0)
     backward = np.clip(-(vertex_normals(points, faces) @ frame[2]), 0.0, 1.0)
@@ -1240,6 +1290,19 @@ def beard_darkened(colour, beard_colour, share):
     return colour + share[:, None] * (np.minimum(colour, beard_colour) - colour)
 
 
+def hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces, rounds=HAIRLINE_ROUNDS):
+    """The texels' `colour` and `hair` with the hairline drawn where the points' hair share, smoothed over `rounds`,
+    crosses a half: a texel on the hair's side wears the hair's colour smoothed round it, one on the skin's side the
+    skin's (each read only off the `near` points of its own kind); (colour, hair 0 or 1)."""
+    even = masked_smooth(point_hair, near, faces, rounds)
+    hairy = np.einsum("pc,pc->p", shares, even[corners]) >= 0.5
+    hair_colour = masked_smooth(point_colour, near & (point_hair > 0.5), faces, rounds)
+    skin_colour = masked_smooth(point_colour, near & (point_hair <= 0.5), faces, rounds)
+    crossed = hairy != (hair > 0.5)
+    fill = np.einsum("pc,pck->pk", shares, np.where(hairy[:, None, None], hair_colour[corners], skin_colour[corners]))
+    return np.where(crossed[:, None], fill, colour), hairy.astype(float)
+
+
 def under_hair(colour, hair, facing):
     """The linear `colour` of `hair` texels facing down (`facing`: their normal's rise) taken toward the hair's
     upward-facing median shaded by HAIR_UNDER_SHADE; (colour, each texel's share taken)."""
@@ -1259,8 +1322,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     beard, RELIEF_MOST either way of 0.5; how much is hair; how much beard). The islands' edges bled out PAINT_BLEED
     texels. The beard (`beard_of`, its share and its darker half's colour smoothed over BEARD_ROUNDS) is
     `beard_darkened`, and wears the relief and the beard's finish (flat, a mirrored beard read as a shadow); a
-    person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a woman's chin). Hair facing down is
-    `under_hair`."""
+    person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a woman's chin); her
+    hairline is drawn smooth (`hairline_even`) and her hair facing down is `under_hair`."""
     scale, rotation, translation = placement
     on_tile = (places[..., 0] < 1.0).all(1)
     tile_faces = np.flatnonzero(on_tile)
@@ -1272,8 +1335,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     point_normals = vertex_normals(points, faces)
     near = alpha > 0
     read = sides_read(paint, mesh, points[near], point_normals[near], placement, eyes)
-    point_colour, beard = np.zeros((len(points), 3)), np.zeros(len(points))
-    point_colour[near] = read[:, :3]
+    point_colour, beard, point_hair = np.zeros((len(points), 3)), np.zeros(len(points)), np.zeros(len(points))
+    point_colour[near], point_hair[near] = read[:, :3], read[:, 3]
     beard[near] = beard_of(points[near], read[:, 3], read[:, 4], midplane(eyes)[0], rotation[:, 2]) * has_beard
     marked = beard.copy()
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
@@ -1299,6 +1362,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     colour = beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
                             np.einsum("pc,pc->p", shares, beard[corners]))
     if not has_beard:  # a beard's underside faces down too, and his short hair has no rim hanging off the skull
+        colour, hair = hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces)
         colour, under = under_hair(colour, hair, toward[:, 1])
         relief = relief * (1.0 - under)
     picture[rows, columns, :3] = srgb_of_linear(colour)
@@ -1413,14 +1477,47 @@ def skeleton_and_model(name, model_path):
     return document, blob, names, bind, parents, body_low, low_weights, stood, height, arm_turns, dressed
 
 
-def soma_fitted(names, bind, parents, body_low, low_weights, reference):
-    """SOMA's mid body laid on the bind, shaped and given soft tissue (module steps 2 to 4): (points, faces, weights,
-    record)."""
+def female_field(path=FEMALE_FIELD):
+    """sex_field.py's woman's shape over SOMA's mean and her bust (each points, 3), refused with the command that
+    makes them when missing."""
+    if not path.exists():
+        raise SystemExit(f"{path} missing: make it with {FEMALE_FIELD_MADE}")
+    made = np.load(path)
+    if "bust" not in made.files:
+        raise SystemExit(f"{path} has no bust: make it again with {FEMALE_FIELD_MADE}")
+    return made["field"].astype(float), made["bust"].astype(float)
+
+
+def bones_kept(field, weights):
+    """The field less each joint's own shift (its points' weighted mean move), blended back by the weights: the
+    shape it gives the surface kept, the bones' lengths and places left to the skeleton (Anny's woman is shorter, her
+    limbs too)."""
+    shifts = (weights.T @ field) / np.maximum(weights.sum(0), 1e-9)[:, None]
+    return field - weights @ shifts
+
+
+def off_head(field, weights, names):
+    """The field faded out by each point's weight on the head (Head, HeadEnd): the head is the head model's, and
+    Anny's woman's face moved SOMA's mouth bag under the pull (a's lower lip flattened, a slit at its corner)."""
+    head = [number for number, name in enumerate(names) if name in ("Head", "HeadEnd")]
+    return field * (1.0 - weights[:, head].sum(1))[:, None]
+
+
+def soma_fitted(names, bind, parents, body_low, low_weights, reference, sex=None):
+    """SOMA's mid body laid on the bind, shaped and given soft tissue (module steps 2 to 4), from a woman's mean for
+    `sex` "female": (points, faces, weights, record)."""
     mean, directions, mid_faces, low, low_faces = soma_model()
     weights = mid_weights(mean, low, low_faces, low_weights)
+    directions = directions[:SHAPES]
+    if sex == "female":
+        field, bust = female_field()
+        mean = mean + off_head(bones_kept(field + BUST_START * bust, weights), weights, names)
+        directions = np.concatenate([directions, off_head(bones_kept(BUST_STEP * bust, weights), weights, names)[None]])
+    elif sex is not None:
+        raise SystemExit(f"sex {sex!r}: only 'female' has a field (none is SOMA's mean)")
     moves = joint_moves(mean[low], body_low.vertices, low_weights, parents)
     base = blended(mean, weights, moves)
-    posed_directions = turned(directions[:SHAPES], weights, moves)
+    posed_directions = turned(directions, weights, moves)
     laying_rms = float(np.sqrt(((base[low] - body_low.vertices) ** 2).sum(1).mean()))
     numbers, shaped, rounds = shape_fitted(base, posed_directions, mid_faces, weights, names, bind, reference)
     tissue, offsets = soft_tissue(shaped, mid_faces, weights, names, reference)
@@ -1428,6 +1525,8 @@ def soma_fitted(names, bind, parents, body_low, low_weights, reference):
               "fit_rounds": rounds, "tissue_most_m": round(float(offsets.max()), 4),
               "tissue_mean_m": round(float(offsets[offsets > 0].mean()), 4) if (offsets > 0).any() else 0.0,
               "outside_after_m": round(float(outside(reference, tissue)[0].max()), 4)}
+    if sex == "female":
+        record["bust_share"] = round(float(BUST_START + BUST_STEP * numbers[-1]), 3)
     return tissue, mid_faces, weights, record
 
 
@@ -1454,7 +1553,8 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
         skeleton_and_model(name, model_path)
     labels = np.load(labels_path)
     reference = Reference(stood, labels["face_label"].astype(int), labels["label_names"])
-    tissue, mid_faces, weights, fit_record = soma_fitted(names, bind, parents, body_low, low_weights, reference)
+    tissue, mid_faces, weights, fit_record = soma_fitted(names, bind, parents, body_low, low_weights, reference,
+                                                         person.PEOPLE[name].get("sex"))
 
     head = trimesh.load(head_out / "head.glb", process=False).geometry["head"]
     (scale, rotation, translation, rms), chin, axis = head_laid(np.asarray(head.vertices, float), reference, height)

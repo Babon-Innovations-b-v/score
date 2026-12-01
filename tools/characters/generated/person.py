@@ -60,10 +60,11 @@ CLIPS = pathlib.Path(os.environ.get("SCORE_PEOPLE_CLIPS",
 # open under the chin, a hoodie's, so the chin and beard stay the head's), the dressed body whose
 # skeleton and clips she plays (in DRESSED_LIBRARY, or in LIBRARY when `dressed_in` says "props": the hoodie man's
 # dress_person_made_v2 is only there); `tether` a garment's longest tether where her clothes want other than
-# cloth_tether.TETHER_M (`cloth.made`'s reach: a long coat's hem).
-PEOPLE = {"a_stairwell_woman": {"height_m": 1.68, "head_m": 0.42, "collar_depth": 0.125,
+# cloth_tether.TETHER_M (`cloth.made`'s reach: a long coat's hem); `sex` "female" fits her body from a woman's mean
+# (`body.FEMALE_FIELD`; none is SOMA's mean of both).
+PEOPLE = {"a_stairwell_woman": {"height_m": 1.68, "head_m": 0.42, "collar_depth": 0.125, "sex": "female",
                                 "dressed": "character/dress_woman_stair_made/1/body.glb"},
-          "c_older_woman": {"height_m": 1.64, "head_m": 0.42,
+          "c_older_woman": {"height_m": 1.64, "head_m": 0.42, "sex": "female",
                             "dressed": "character/dress_woman_stair_made/1/body.glb", "tether": {"jacket": 0.10}},
           "b_hoodie_man": {"height_m": 1.80, "head_m": 0.42, "cut_depth": 0.155, "collar_depth": 0.11,
                            "hood_open_front": True,

@@ -390,6 +390,16 @@ silhouette (`camera_fitted`), and the clean check laid on unseen texels takes th
 (`phase_fitted`). Breaks (each applied once, seen red, reverted, 2026-12-01): the fit's miss read one way only (the
 silhouette's outline left out: the camera shrank into the garment); the phase scored by the lowest correlation (the
 check laid half a repeat off).
+The women round 2 (2026-12-01): a woman's shape is Anny's female body less its neutral one turned and scaled as the
+neutral trunk lies on SOMA's mean (`sex_field.field_of`, a bump on a mean turned a quarter and doubled); it keeps its
+surface's shape and leaves each joint's shift to the skeleton (`body.bones_kept`) and stays off the head
+(`body.off_head`); the head model's face is laid at most PITCH_MOST up or down, its way across and its middle kept
+(`body.pitch_held`); the lid margins are pulled to their pins PIN_PULL times as hard as the skin (`body.pinned_to`;
+`pulled` reads the strength); a beardless hairline is drawn where the smoothed hair share crosses a half, a notch of
+skin in the hair and a stray of hair in the skin taking their side's colour (`body.hairline_even`). Breaks (each
+applied once, seen red, reverted, 2026-12-01): the field left unscaled (half the bump); the joint's shift left in (the
+shifted joint's points moved 1 cm); the head's weight ignored (the head moved); the turn's sign flipped (the face 14
+degrees up); the pins pulled as the skin (strength 1); the hair share read unsmoothed (the notch stayed skin).
 """
 import ast
 import functools
@@ -403,7 +413,7 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         fibre, flow, head, head_swap, labels, lids, over_cloth, painted, person, scalp,
-                                        projected, shoes, skin, strands, volume, worn)
+                                        projected, sex_field, shoes, skin, strands, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.whole import hair
 
@@ -2870,6 +2880,72 @@ def texels_found():
             bool(np.allclose(again, centres))]
 
 
+def female_field_laid():
+    """[the laid field's largest move (m), whether the neutral body lay exactly on the mean]: a 1 cm bump on a
+    neutral body, the mean that body turned a quarter round its height and doubled."""
+    neutral = np.random.default_rng(3).normal(size=(200, 3)) * 0.1
+    female = neutral.copy()
+    female[0, 2] += 0.01
+    turn = trimesh.transformations.rotation_matrix(np.pi / 2.0, [0.0, 1.0, 0.0])[:3, :3]
+    (field,), rms = sex_field.field_of([female], neutral, 2.0 * neutral @ turn.T + 0.3)
+    return [round(float(np.linalg.norm(field, axis=1).max()), 4), rms < 1e-9]
+
+
+def female_field_on_bones():
+    """[the largest move left on a joint's points all shifted 1 cm, the move left on a 1 cm bump on one of another
+    joint's two points (half: the other half is its joint's shift), the move off_head leaves on a point the head holds
+    whole and one it holds none of]."""
+    weights = np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0]])
+    field = np.array([[0.01, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.0, 0.01], [0.0, 0.0, 0.0]])
+    kept = body.bones_kept(field, weights)
+    headed = body.off_head(np.ones((2, 3)), np.array([[1.0, 0.0], [0.0, 1.0]]), ["Head", "Chest"])
+    return [round(float(np.abs(kept[:2]).max()), 4), round(float(kept[2, 2]), 4),
+            np.round(headed[:, 0], 3).tolist()]
+
+
+def head_pitch_held():
+    """[a face laid 10 degrees up, 10 down and 2 up, as held (degrees); whether its way across and middle stay]."""
+    points = np.random.default_rng(4).normal(size=(50, 3))
+    found, kept = [], True
+    for degrees in (10.0, -10.0, 2.0):
+        rotation = (trimesh.transformations.rotation_matrix(np.radians(degrees), [-1.0, 0.0, 0.0])
+                    @ trimesh.transformations.rotation_matrix(np.radians(30.0), [0.0, 1.0, 0.0]))[:3, :3]
+        scale, held, shift, _ = body.pitch_held(points, (1.0, rotation, np.zeros(3), 0.0))
+        front = held @ np.array([0.0, 0.0, 1.0])
+        found.append(round(float(np.degrees(np.arcsin(front[1]))), 2))
+        kept &= abs(np.degrees(np.arctan2(front[0], front[2])) - 30.0) < 1.0
+        kept &= bool(np.allclose(head_swap.moved(points, scale, held, shift).mean(0), (points @ rotation.T).mean(0)))
+    return [found, bool(kept)]
+
+
+def margins_pinned():
+    """[a pinned point's target, its pull's strength, a skin point's target and strength]."""
+    def matched_of(current):
+        return current + 1.0, np.array([True, True])
+    targets, strength = body.pinned_to(matched_of, np.array([0]), np.array([[5.0, 5.0, 5.0]]))(np.zeros((2, 3)))
+    return [targets[0].tolist(), float(strength[0]), targets[1].tolist(), float(strength[1])]
+
+
+def hairline_evened():
+    """[the hair share of a row of points across a hairline (hair from x 0 up) with one skin notch in the hair and
+    one hair stray in the skin, as drawn; the notch's and the stray's colour (red share)]."""
+    xs, ys = np.meshgrid(np.linspace(-1, 1, 21), np.linspace(-0.2, 0.2, 5))
+    points = np.c_[xs.ravel(), ys.ravel(), np.zeros(xs.size)]
+    rows, columns = xs.shape
+    number = np.arange(xs.size).reshape(rows, columns)
+    faces = np.vstack([np.c_[number[:-1, :-1].ravel(), number[1:, :-1].ravel(), number[:-1, 1:].ravel()],
+                       np.c_[number[1:, :-1].ravel(), number[1:, 1:].ravel(), number[:-1, 1:].ravel()]])
+    hair = (points[:, 0] >= 0).astype(float)
+    notch, stray = number[2, 15], number[2, 5]
+    hair[notch], hair[stray] = 0.0, 1.0
+    colour = np.where(hair[:, None] > 0.5, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
+    middle = number[2]
+    corners, shares = np.repeat(middle[:, None], 3, 1), np.tile([1.0, 0.0, 0.0], (len(middle), 1))
+    drawn, drawn_hair = body.hairline_even(colour[middle], hair[middle], corners, shares, colour, hair,
+                                           np.ones(len(points), bool), faces, rounds=6)
+    return [drawn_hair.astype(int).tolist(), round(float(drawn[15, 0]), 2), round(float(drawn[5, 0]), 2)]
+
+
 def unknown_label_refused():
     """whether a full-person model's label body.KINDS does not name is refused (read as nothing, a woman's puffer and
     jeans pulled nothing and her body came back as SOMA's mean)."""
@@ -3714,6 +3790,14 @@ def worn_held():
     ("the photo's neck is read under the eyes by the pupils' distance", neck_read_off_photo, True),
     ("the photo's neck is read on its skin only, the cheeks' where cloth covers it", neck_skin_only, [True, True]),
     ("a full-person label the fit does not know is refused", unknown_label_refused, True),
+    ("a woman's field is laid on SOMA's mean as her neutral body lies on it", female_field_laid, [0.02, True]),
+    ("a woman's field keeps its surface, leaves the bones' shifts and stays off the head", female_field_on_bones,
+     [0.0, 0.005, [0.0, 1.0]]),
+    ("the head model's face is laid at most PITCH_MOST up or down", head_pitch_held, [[3.0, -3.0, 1.73], True]),
+    ("the lid margins are pulled to their pins harder than the skin", margins_pinned,
+     [[5.0, 5.0, 5.0], body.PIN_PULL, [1.0, 1.0, 1.0], 1.0]),
+    ("a beardless hairline is drawn where the smoothed hair crosses a half", hairline_evened,
+     [[0] * 10 + [1] * 11, 1.0, 0.0]),
     ("grey hair is kept in the head's piece, a grey hood is not", grey_hair_kept, [True, True]),
     ("no hair paint is kept under a woman's mouth in front of her ears; a bearded man's is", jaw_kept_bare,
      [[True, False, False], [False, False, False]]),

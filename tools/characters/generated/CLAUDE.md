@@ -260,6 +260,23 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   of the ears (`bare_jaw`: hair hanging behind the jaw baked onto it as torn streaks), no beard marks are drawn,
   and hair facing down takes the hair's own colour shaded (`under_hair`: TRELLIS.2's paint of the hair's inside
   tore dark-brown under a bob's rim).
+  Women round 2 (2026-12-01, the coordinator's full-size judgment: both women a man's build, the older woman looking
+  at the sky as she walks, the stairwell woman staring). **A woman is fitted from a woman's mean**: SOMA_neutral's
+  mean is both sexes' (its breast 0.8 cm over the sternum) and no shape direction is a sex (each moves the bust under
+  0.7 cm a standard deviation), so under a puffer or a coat the fit came back at that mean. `person.PEOPLE`'s `"sex":
+  "female"` adds `sex_field.py`'s field (Anny's female body less its neutral one, both on SOMA's topology; Anny is not
+  a repo dependency, so the field is made once in a throwaway environment into SOMA's cache folder, `FEMALE_FIELD`,
+  and body.py names the command when it is missing) with each joint's own shift taken out (`bones_kept`: Anny's woman
+  is shorter) and faded off the head (`off_head`: on the face it bent the mouth), and BUST_START of its bust (Anny's
+  largest cup less its average: Anny's average-cup woman has a man's 1 cm of breast) as the fit's last shape number.
+  The head model's face is laid at most PITCH_MOST up or down (`pitch_held`: the trimmed ICP on a round bob turned it
+  6.4 degrees up and the walk adds 7.6). The lid margins are eye-bag points, never skin, so the pull never matched
+  them and they rode the lids' skin 20 mm apart against the head's 12 mm openings: they are pinned to the head's
+  margins PIN_PULL times as hard as the skin (`pinned_to`; at the skin's own pull 15 mm). A beardless hairline is drawn
+  where the hair share smoothed over HAIRLINE_ROUNDS crosses a half (`hairline_even`); the torn notches that remain
+  are the head model's own hair shell rim. Open: the stairwell woman's mouth is bent and soft (its rim lies on her
+  head model's surface within 0.1 mm, so the shape is the head's; pinning the rim to the photo's lip seam, the face
+  texture's darkest row, opened a slit under the painted lips and lost their paint, reverted).
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'
