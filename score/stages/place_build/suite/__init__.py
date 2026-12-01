@@ -592,14 +592,16 @@ def unjoined_openings(plan, joins):
     `joins`, one each), as an `area joins` failure on the doorway: a door the plan leads to a neighbour with no join
     is paired with no door back in the game (2099's street@25: its stairwell opening joined to nothing, so the game
     walked it from its views, the stairwell's door left unpaired), and the area's check judges only the joins
-    recorded."""
+    recorded. A doorway leading to `sealed` (the plan's word for a door no place lies past: a neighbour's flat behind
+    its gate, scene_record/plan.doors_of) has no place to join, so it is none of these (2099's stairwell, 2026-12-01:
+    its first and second floors' neighbours' doors)."""
     joined = {}
     for spot in (joins or {}).values():
         joined[spot.get("to")] = joined.get(spot.get("to"), 0) + 1
     found = []
     for doorway in plan.get("doorways") or []:
         to = doorway.get("to")
-        if not to:
+        if not to or to == "sealed":
             continue
         if joined.get(to, 0) > 0:
             joined[to] -= 1

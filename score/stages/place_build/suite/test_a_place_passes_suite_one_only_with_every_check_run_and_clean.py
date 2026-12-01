@@ -49,7 +49,8 @@ Breaks that turn this red (each applied once, seen red, reverted):
   (identity) -> the stand-in clear of the wall, seated, is told in it; a backdrop with no neighbours returning [] ->
   the unjudged backdrop passes
 - suite.unjoined_openings: a recorded join to the doorway's place not counted -> the joined opening is told; the
-  doorway's `to` unread -> the unjoined opening passes (2099's street@25, joined to nothing at its stairwell opening)
+  doorway's `to` unread -> the unjoined opening passes (2099's street@25, joined to nothing at its stairwell opening);
+  a `sealed` lead taken for a place -> the neighbour's door leading to no place is told unjoined (2099's stairwell)
 - suite.take_in_refused: the scene_sha compare left out -> the older suite lets take-in through
 - suite.take_in: pieces_written left out -> the library is asked with no pieces/scene.json (flat@51, 2026-11-30: the
   game's "scene.json is missing"); its `rests != []` test made `rests` truthy -> a place with no ready.json (rests
@@ -155,7 +156,8 @@ AREA_FAULTS = ["square's plaza_tiers_left and stairwell's core stand 47.5 m3 ins
                "square's plaza_tiers_left and street's bld_l3 stand 41.5 m3 inside each other, seated",
                "stairwell_b's hall and street's bld_l3 stand 2.0 m3 inside each other, seated",
                "flat's front_door to stairwell's core_door3: no walker's way through it"]
-OPENINGS_PLAN = {"doorways": [{"name": "door-1", "to": None}, {"name": "opening-2", "to": "stairwell"}]}
+OPENINGS_PLAN = {"doorways": [{"name": "door-1", "to": None}, {"name": "opening-2", "to": "stairwell"},
+                               {"name": "door-3", "to": "sealed"}]}
 ROWS_PLAN = {"items": [{"name": "crates", "kind": "item", "rows": ["crate"], "box": [0.5, 0.5, 1.5, 1.5]}],
              "walls": []}
 
