@@ -20,7 +20,10 @@ model steps the same way. Entry: `batch.py`; its docstring says how to call it.
   pixal image, its takes grouped as many to a job as a 24 GB card runs at once and finished here as today. `unreal/render.py`
   (Unreal Engine renders, #222) runs on the cluster only, with the unreal image. `people_cloud.py` (#223) runs a
   generated person's Blender render (blender image) or Newton cloth script (newton image) on the cluster only, a
-  script and its files at their own absolute paths, split over card pods by `SCORE_SHARE="k/n"`.
+  script and its files at their own absolute paths, split over card pods by `SCORE_SHARE="k/n"`; its python engine
+  runs a person build step (`head.py`, the hair step, `body.py`) as a module in the runner image (uv.lock's
+  environment), the spec naming the repo paths it imports (`code`, this checkout's files) and its home caches sent
+  as inputs (HOME is this PC's home up there), its pod 16 GiB by default.
   `characters.py` sends only its clip makes (people-clips-made, scene-clips: the steps `characters.CLUSTER_STEPS`)
   to the cluster, one job a make in the characters-motion image, which holds the motion environment alone; a look's
   shell, build and route need the person chain's other environments, so a make with one of those steps is refused

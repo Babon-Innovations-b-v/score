@@ -1,15 +1,18 @@
 """A generated person's render or cloth run on the cluster instead of this PC's card (#223; owner, 2026-11-30: "why does
 the rendering take so long if we're doing the rendering on scale way anyway"): a Blender script's stills and film
-frames split over several card pods side by side, or a Newton script on a card pod, its inputs and outputs through the
-job store (cluster_jobs: every file up once by its sha256), the outputs brought back to the paths they were named at.
+frames split over several card pods side by side, a Newton script on a card pod, or a person build step (head.py,
+the hair step, body.py) as a Python module on a pod, its inputs and outputs through the job store (cluster_jobs: every file up once by its sha256), the outputs brought back to the paths they were named at.
 
     SCORE_SPEND_TICKET="override <name>" <the cluster's SCORE_K8S_* variables> \
     .venv/bin/python tools/cloud/people_cloud.py <spec.json> --who "<session>" [--detach] [--resume <run>]
 
 A spec:
     {"engine": "blender",                  blender: the blender image's Blender (5.0.1), Cycles on the card with its
-                                           kernel cache; newton: the newton image's Python (newton_env.sh's pins)
-     "script": "/abs/render5.py",          the script, sent up with every file of its folder
+                                           kernel cache; newton: the newton image's Python (newton_env.sh's pins);
+                                           python: the runner image's Python (this PC's uv.lock) running `module`
+     "script": "/abs/render5.py",          the script, sent up with every file of its folder (blender, newton)
+     "module": "tools.characters.generated.body",  python: the module run with `-m` in this checkout's code
+     "code": ["tools/characters", "data/people"],  python: the repo paths the module imports and reads
      "args": ["/abs/...", "1024"],         what follows its `--` (blender) or its name (newton)
      "inputs": ["/abs/folder", "/abs/file"],  files and folders it reads, at the same paths up there
      "outputs": ["/abs/out"],              files and folders it writes, brought back to the same paths here
@@ -17,7 +20,8 @@ A spec:
      "pods": 8,                            card pods side by side (default 1)
      "share": "6/10",                      only this share's items, split over the pods (default: every item)
      "minutes": 40,                        about how long one pod's share runs
-     "classes": ["gpu-24gb"]}              card classes in order (default gpu-24gb, the L4)
+     "classes": ["gpu-24gb"],              card classes in order (default gpu-24gb, the L4)
+     "memory": "16Gi", "cpu": "4"}         python: what its pod asks for (default PYTHON_POD: body.py peaks near 12 GB)
 
 Each pod runs the whole script with SCORE_SHARE="<k>/<n>" set (k from 0): a script that splits renders item i only
 when i % n == k (`in_share`, copied into the script, which runs in Blender's own Python), and every pod's outputs
@@ -27,7 +31,9 @@ missing ones (a spec without `expect` is refused before anything runs): a short 
 `--resume <run>` brings back an already finished run's outputs (its runner died before it did) through the door's
 own bring-back, no pod started, checked and summed up the same way. A spec with `"share": "k/n"` renders only share k
 of n (an earlier run's share that ran out of time), split over its pods: pod j takes SCORE_SHARE="<k + j*n>/<n*pods>",
-so the pods hold exactly that share's items between them. The one
+so the pods hold exactly that share's items between them. A python step runs with HOME set to this PC's home, so the
+home caches it reads (SOMA under ~/.cache/gemx-check, ICT-FaceKit under ~/.cache/score, the clips rig, the library),
+sent as inputs at their own paths, are found where it looks. The one
 summary line gives the wall minutes, the pods and the euros the
 submitter booked for the run (its ledger rows). The cluster's nodes go when idle (its autoscaler); nothing here holds
 one after the run.
@@ -49,7 +55,9 @@ import detached  # noqa: E402
 KIND = "blender"  # the ledger's kind for the run, as blender_cloud books its cluster runs
 CLASSES = ("gpu-24gb",)
 KERNELS = "blender-5.0.1"  # the blender image's compiled card kernels (blender_cloud.CLUSTER_KERNELS)
-ENGINES = {"blender": "blender", "newton": "newton"}  # engine: its job image (tools/cloud/images)
+ENGINES = {"blender": "blender", "newton": "newton", "python": "runner"}  # engine: its job image (tools/cloud/images)
+PYTHON = "/opt/score/env/bin/python"  # the runner image's environment (uv.lock's, as this PC's .venv)
+PYTHON_POD = {"memory": "16Gi", "cpu": "4"}  # a python step's pod: body.py peaks at 10 to 12 GB (2026-12-01)
 
 
 def in_share(index, share=None):
@@ -65,6 +73,8 @@ def command_of(spec):
     if spec["engine"] == "blender":
         return ["/opt/blender/blender", "-b", "-setaudio", "None", "--python-exit-code", "1", "--python",
                 spec["script"], "--", *arguments]
+    if spec["engine"] == "python":
+        return [PYTHON, "-m", spec["module"], *arguments]
     return ["newton-run", spec["script"], *arguments]
 
 
@@ -72,21 +82,34 @@ def jobs_of(spec):
     """One cluster job a pod: the same command, inputs and outputs, its share named in SCORE_SHARE."""
     if spec.get("engine") not in ENGINES:
         raise SystemExit(f"engine {spec.get('engine')!r}: one of {', '.join(ENGINES)}")
-    script = pathlib.Path(spec["script"])
-    if not script.is_absolute() or not script.is_file():
-        raise SystemExit(f"the script {script} is no file at an absolute path")
     pods = int(spec.get("pods", 1))
     mine, count = (int(word) for word in spec.get("share", "0/1").split("/"))
-    inputs = [str(script.parent), *(str(path) for path in spec.get("inputs", ()))]
+    inputs = [*script_folder(spec), *(str(path) for path in spec.get("inputs", ()))]
     jobs = []
     for number in range(pods):
-        job = {"command": command_of(spec), "code": [], "inputs": inputs,
+        job = {"command": command_of(spec), "code": list(spec.get("code", ())), "inputs": inputs,
                "outputs": [str(path) for path in spec.get("outputs", ())], "minutes": float(spec.get("minutes", 30)),
                "env": {"SCORE_SHARE": f"{mine + number * count}/{count * pods}", "FARM_CYCLES_GPU": "1"}}
         if spec["engine"] == "blender":
             job["kernel_cache"] = KERNELS
+        if spec["engine"] == "python":
+            job["env"]["HOME"] = str(pathlib.Path.home())
+            job.update({key: str(spec.get(key, PYTHON_POD[key])) for key in PYTHON_POD})
         jobs.append(job)
     return jobs
+
+
+def script_folder(spec):
+    """The folder of a blender or newton spec's script (sent up whole: its sibling imports), none for a python step,
+    whose code is the spec's repo paths (`code`) and its module a name in them."""
+    if spec["engine"] == "python":
+        if not spec.get("module") or not spec.get("code"):
+            raise SystemExit("a python step names its module and the repo paths it needs (`module`, `code`)")
+        return []
+    script = pathlib.Path(spec["script"])
+    if not script.is_absolute() or not script.is_file():
+        raise SystemExit(f"the script {script} is no file at an absolute path")
+    return [str(script.parent)]
 
 
 def expected(spec):
@@ -151,7 +174,7 @@ def main():
     euros = booked_euros(run_name)
     money = f"EUR {euros:.2f}" if euros is not None else "EUR not booked"
     gone = missing(spec)
-    print(f"people-cloud: {run_name} {spec['engine']} {pathlib.Path(spec['script']).name}: "
+    print(f"people-cloud: {run_name} {spec['engine']} {spec.get('module') or pathlib.Path(spec['script']).name}: "
           f"{int(spec.get('pods', 1)) - len(failed)} of {spec.get('pods', 1)} pods done in {minutes:.1f} min, "
           f"{len(expected(spec)) - len(gone)} of {len(expected(spec))} outputs back, {money}", flush=True)
     if failed or gone:
