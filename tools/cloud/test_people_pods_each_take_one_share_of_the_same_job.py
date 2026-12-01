@@ -9,7 +9,9 @@ pod); `missing` returning [] (a short return reported as done, the run of 2026-1
 bringing back no job's outputs (a finished run whose runner died, 2026-11-30, left short with its frames in the store);
 a spec's `share` ignored (a rerun of one timed-out share renders every item again, or its pods miss some of it,
 2026-12-01); a python step's repo paths left out of its job (the module not found up there), or its HOME left the
-pod's (SOMA and the face model's caches, sent at this PC's home, not found).
+pod's (SOMA and the face model's caches, sent at this PC's home, not found); a render or cloth pod held to the L4
+alone (no L40S when the L4s are sold out, 2026-12-01), or a python step sent to a card (numpy alone, it held one of the
+quota's cards while the card pools were out of stock).
 """
 import pathlib
 import sys
@@ -76,6 +78,9 @@ def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, 
     assert all(job["code"] == named.get("code", []) and (job["env"].get("HOME") == str(pathlib.Path.home())) == (
         engine == "python") for job in jobs)
     assert all(("kernel_cache" in job) == kernels for job in jobs)
+    classes = people_cloud.classes_of(spec)
+    assert classes == (["cpu-48c-96gb"] if engine == "python" else ["gpu-24gb", "gpu-48gb"])
+    assert cluster_jobs.one_kind(classes) == classes and people_cloud.classes_of({**spec, "classes": ["x"]}) == ["x"]
     owners = [[share for share in (job["env"]["SCORE_SHARE"] for job in jobs) if people_cloud.in_share(item, share)]
               for item in range(105)]
     assert all(len(owner) == people_cloud.in_share(item, share or "0/1") for item, owner in enumerate(owners))

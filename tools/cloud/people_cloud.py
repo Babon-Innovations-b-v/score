@@ -20,7 +20,8 @@ A spec:
      "pods": 8,                            card pods side by side (default 1)
      "share": "6/10",                      only this share's items, split over the pods (default: every item)
      "minutes": 40,                        about how long one pod's share runs
-     "classes": ["gpu-24gb"],              card classes in order (default gpu-24gb, the L4)
+     "classes": ["gpu-24gb"],              classes in order (default: the L4, then the L40S when no L4 node comes
+                                           (CLASSES); a python step a 48-core processor node, PYTHON_CLASSES)
      "memory": "16Gi", "cpu": "4"}         python: what its pod asks for (default PYTHON_POD: body.py peaks near 12 GB)
 
 Each pod runs the whole script with SCORE_SHARE="<k>/<n>" set (k from 0): a script that splits renders item i only
@@ -53,7 +54,8 @@ sys.path.insert(0, str(HERE / "k8s"))
 import detached  # noqa: E402
 
 KIND = "blender"  # the ledger's kind for the run, as blender_cloud books its cluster runs
-CLASSES = ("gpu-24gb",)
+CLASSES = ("gpu-24gb", "gpu-48gb")  # a render or cloth pod: the L4, widened to the L40S when no L4 node comes (#223)
+PYTHON_CLASSES = ("cpu-48c-96gb",)  # a python step: head, hair and body are numpy alone, no card (2026-12-01)
 KERNELS = "blender-5.0.1"  # the blender image's compiled card kernels (blender_cloud.CLUSTER_KERNELS)
 ENGINES = {"blender": "blender", "newton": "newton", "python": "runner"}  # engine: its job image (tools/cloud/images)
 PYTHON = "/opt/score/env/bin/python"  # the runner image's environment (uv.lock's, as this PC's .venv)
@@ -133,6 +135,11 @@ def booked_euros(run_name):
     return sum(float(entry.get("euros") or 0.0) for entry in rows) if rows else None
 
 
+def classes_of(spec):
+    """The classes the spec's pods may take, in order: its own `classes`, else its engine's default."""
+    return list(spec.get("classes") or (PYTHON_CLASSES if spec["engine"] == "python" else CLASSES))
+
+
 def run(spec, who):
     """The spec's pods as one cluster run; (the shares that failed, the run's name, its wall minutes)."""
     import cluster_jobs
@@ -140,7 +147,7 @@ def run(spec, who):
     jobs = jobs_of(spec)
     run_name = cluster_jobs.run_id(f"people-{spec['engine']}")
     started = time.time()
-    failed = cluster_jobs.run(KIND, jobs, who, list(spec.get("classes") or CLASSES), image=ENGINES[spec["engine"]],
+    failed = cluster_jobs.run(KIND, jobs, who, classes_of(spec), image=ENGINES[spec["engine"]],
                               parallel=len(jobs), name=run_name)
     return failed, run_name, (time.time() - started) / 60
 
