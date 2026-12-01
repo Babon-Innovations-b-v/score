@@ -58,7 +58,9 @@ by its triangles sharing a corner (seen red 2026-11-26). In inside/laying.py for
 lowest the body ever reaches or before the clip starts rather than where its planted foot stands, the drawn shoe's
 faces not moved past the skin's points or a bare body changed, a sleeve read off one point's arm share rather than its
 face's mean, or a layer's room read off the drawn depth where both garments carry a standoff, or kept on a side not
-asked for. In inside/pattern.py: a waistband laid where
+asked for; a layer's room left past its reach (a hood point put where the next look cannot see it) or cut on the
+points without the widest face's room taken off, a room within the reach cut; a blown run's fastest points read off
+their places rather than their moves, or slowest first. In inside/pattern.py: a waistband laid where
 GarmentCode lays it rather than at the level it is cut for, moved up rather than down, its flat copies left behind its
 points, or a garment with no worn top moved. In fabrics.py: a strip mark's pattern not a whole number of times in its
 repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its tile, or a fabric's roughness range
@@ -822,6 +824,25 @@ def worn_run_rooms(standoffs):
     return rooms
 
 
+def worn_run_reach():
+    """A hood's points laid out 2, 9 and 15 mm over a jacket whose faces stand 0.25 and 3 mm, kept 4 mm off at a 16 mm
+    reach (`laying.rooms_within`): (the faces' rooms, the points' rooms), mm."""
+    faces, points = laying.rooms_within(np.array([0.25, 3.0]) / 1000.0, np.array([2.0, 9.0, 15.0]) / 1000.0,
+                                        0.004, 0.016)
+    return np.round(faces * 1000, 4).tolist(), np.round(points * 1000, 4).tolist()
+
+
+def worn_run_fastest():
+    """Five points 10 cm apart in a row, a frame later the fourth moved 3 cm, the second 1 cm, the rest 1 mm: the two
+    `laying.fastest` names first."""
+    before = np.zeros((5, 3))
+    before[:, 0] = np.arange(5) * 0.1
+    last = before + [0.001, 0.0, 0.0]
+    last[3] += [0.0, 0.03, 0.0]
+    last[1] += [0.0, 0.0, -0.01]
+    return laying.fastest(before, last, 2).tolist()
+
+
 @pytest.mark.parametrize("scale, wear, failed", [
     (1.0, "seated", []),
     (1.15, "seated", []),
@@ -875,6 +896,8 @@ def worn_run_rooms(standoffs):
      {(True, True): ([0.4], [0.25, 0.25]), (True, False): ([0.4], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
     (1.0, "a worn layer's rooms from the drawn depth without standoffs",
      {(True, True): ([4.0], [8.0, 8.0]), (True, False): ([4.0], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
+    (1.0, "a worn layer's rooms within its reach", ([0.25, 3.0], [2.0, 8.0, 8.0])),
+    (1.0, "a blown worn run's fastest points", [3, 1]),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
 ])
@@ -950,6 +973,14 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("a ready-made garment's sleeves"):
         # a face is the sleeve's by its points' mean arm share past a half, the trunk's half-arm point included
         assert worn_run_sleeves() == failed
+        return
+    if wear.startswith("a worn layer's rooms within"):
+        # gap plus the widest face's room plus a point's never past the reach less 1 mm; rooms within it kept
+        assert worn_run_reach() == failed
+        return
+    if wear.startswith("a blown worn run's"):
+        # the points that moved most between the last two finite states, fastest first
+        assert worn_run_fastest() == failed
         return
     if wear.startswith("a worn layer's rooms"):
         # with standoffs every side keeps its own; without, only the side asked for keeps the drawn depth

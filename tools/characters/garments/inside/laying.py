@@ -41,6 +41,8 @@ RING_WAYS = 360  # level ways out from a waistband's middle the skin's ring roun
 CROTCH_GAP_M = 0.01  # a leg moved in towards the crotch's middle keeps its points this far off it (the legs apart)
 UNDER_FOOT_M = 0.03  # sewn cloth whose nearest skin lies this near a point's is the cloth over (or under) it
 FACING_DEGREES = 45.0  # off a skin point's normal, the skin ahead of it that faces it is looked for
+ROOM_SLACK_M = 0.001  # a worn run's `Layer` puts a point back at most its reach less this (`rooms_within`)
+FASTEST_POINTS = 32  # a blown worn run records this many of each garment's fastest points (`fastest`)
 
 
 def winding(points, skin, faces):
@@ -524,3 +526,24 @@ def layer_rooms(garment, faces, owner, kept, face_room, particle_room):
         return np.asarray(of["standoff"] if of["standoff"] is not None else of["depth"], float)
     return (room(garment)[np.asarray(faces)].mean(axis=1) * bool(face_room),
             room(owner)[np.asarray(kept)] * bool(particle_room))
+
+
+def rooms_within(face_room, particle_room, gap, reach, slack=ROOM_SLACK_M):
+    """`layer_rooms`' rooms cut so that `gap` plus a face's room plus a point's never puts the point further out than
+    `reach` less `slack`, whichever face it is kept off: put past its reach, a point is out of the next substep's look,
+    falls back into it and is put out again, every substep (#223 garment foundation: the hoodie man's hood, laid out its
+    drawn depth over the jacket, asked for rooms up to 19.6 mm at the 16 mm reach, 179 of its points; every walk of his
+    since the hood carried its depth blew up): (face rooms, point rooms), m; the points' rooms are cut first."""
+    most = max(reach - slack - gap, 0.0)
+    faces = np.minimum(np.asarray(face_room, float), most)
+    widest = float(faces.max()) if len(faces) else 0.0
+    return faces, np.minimum(np.asarray(particle_room, float), most - widest)
+
+
+def fastest(before, last, count=FASTEST_POINTS):
+    """The `count` points that moved most from `before` to `last` (two kept states of a garment's points, the last
+    finite ones before a run blew up), fastest first: where the blow-up began (a run kept nothing near the frame it blew
+    up at, the hoodie man's at body frame 9 of the turn, and recorded one that blew up while settling as held,
+    #223 garment foundation)."""
+    moved = np.linalg.norm(np.asarray(last, float) - np.asarray(before, float), axis=1)
+    return np.argsort(-moved, kind="stable")[:count]

@@ -36,7 +36,10 @@ out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end
 `<name>/rest` (the worn shape), `<name>/settled` (after settling), `<name>/faces`, `inside/<name>` clip frames x points
 (each point's signed distance to the body, m, negative inside), `seconds/clip`, `engine`, `floor` (m), `blown_at` (-1, or the
 body frame where the cloth went non-finite: then each garment's frames are the turn's, one in ten, and the clip's up to
-it).
+it), `blown_stage` (empty, or where it blew up: "settle" (at frame 0), "turn", "still" or "clip"; a settle's blow-up
+was written as -1, held, #223 garment foundation), and for a blown run `<name>/before_blown`, `<name>/last_finite`
+(the last two finite states, a frame apart) and `<name>/fastest` (the points that moved most between them, fastest
+first).
 """
 import json
 import pathlib
@@ -126,6 +129,7 @@ class Worn:
         self.contacts = self.pipeline.contacts()
         self.now, self.next = self.model.state(), self.model.state()
         self.control = self.model.control()
+        self.kept = None  # the last two finite states of every point (`finite`)
         self.rate, self.substeps = job["rate"], job["substeps"]
         self.frames_card = wp.array(self.frames.reshape(-1, 3), dtype=wp.vec3)
         points_to, edges_to = {}, {}
@@ -187,14 +191,18 @@ class Worn:
                                                                    found])
         return found.numpy()
 
-    def finite(self, found, frame):
-        """Raises Blown at `frame` when a point has gone non-finite (the frames before it are kept in `found`)."""
-        if np.isfinite(self.now.particle_q.numpy()).all():
+    def finite(self, found, frame, stage):
+        """Raises Blown at `frame` of `stage` ("settle", "turn", "still" or "clip") when a point has gone non-finite
+        (the frames before it are kept in `found`); else keeps the state as the last finite one, the one before it
+        beside it (`kept`: where a blow-up began is read off the two, `laying.fastest`)."""
+        now = self.now.particle_q.numpy()
+        if np.isfinite(now).all():
+            self.kept = (self.kept[1] if self.kept else now, now.copy())
             return
         for frames in found.values():
             if frames:
                 frames.pop()
-        raise Blown(frame)
+        raise Blown(frame, stage)
 
 
 @wp.kernel
@@ -247,7 +255,7 @@ class Layer:
         lying = np.asarray(under["over"], bool)
         hidden = under["faces"][~lying[under["faces"]].any(axis=1)]  # the inner surface under the outer garment
         rooms = under["standoff"] is not None and over["standoff"] is not None
-        self.surfaces = [surface(garment, faces, owner, kept, side, rooms or deep, rooms)
+        self.surfaces = [surface(garment, faces, owner, kept, side, rooms or deep, rooms, gap, reach)
                          for garment, faces, owner, kept, side, deep in (
                              (under, hidden, over, np.arange(over["count"]), 1.0, False),  # the jacket over the hoodie
                              (over, over["faces"], under, np.flatnonzero(~lying), -1.0, False),  # the hoodie under it
@@ -267,8 +275,10 @@ class Layer:
         rooms = garment["standoff"] is not None
         sleeve_points = np.unique(garment["faces"][sleeves])
         trunk_points = np.setdiff1d(np.unique(garment["faces"][~sleeves]), sleeve_points)
-        layer.surfaces = [surface(garment, garment["faces"][~sleeves], garment, sleeve_points, 1.0, rooms, rooms),
-                          surface(garment, garment["faces"][sleeves], garment, trunk_points, 1.0, rooms, rooms)]
+        layer.surfaces = [surface(garment, garment["faces"][~sleeves], garment, sleeve_points, 1.0, rooms, rooms, gap,
+                                  reach),
+                          surface(garment, garment["faces"][sleeves], garment, trunk_points, 1.0, rooms, rooms, gap,
+                                  reach)]
         return layer
 
     def kept(self, positions):
@@ -279,13 +289,15 @@ class Layer:
                                                              face_depth, particle_depth, positions])
 
 
-def surface(garment, faces, owner, kept, side, face_room, particle_room):
+def surface(garment, faces, owner, kept, side, face_room, particle_room, gap, reach):
     """One surface `Layer` keeps points off: `garment`'s `faces` (refit from its points each substep), `owner`'s
     `kept` points kept on its `side`; the faces' room the garment's standoff (else its drawn depth) where `face_room`,
-    the points' their owner's where `particle_room`, else none."""
+    the points' their owner's where `particle_room`, else none, cut so a point is never put past the `reach` it is
+    looked for within (`laying.rooms_within`)."""
     points = wp.array(garment["rest"].astype(np.float32), dtype=wp.vec3)
     mesh = wp.Mesh(points=points, indices=wp.array(faces.astype(np.int32).ravel(), dtype=wp.int32))
-    face_depth, particle_depth = laying.layer_rooms(garment, faces, owner, kept, face_room, particle_room)
+    face_depth, particle_depth = laying.rooms_within(
+        *laying.layer_rooms(garment, faces, owner, kept, face_room, particle_room), gap, reach)
     return (garment["first"], points, mesh, wp.array(rim_faces(faces), dtype=wp.int32),
             wp.array((owner["first"] + kept).astype(np.int32), dtype=wp.int32), side,
             wp.array(face_depth.astype(np.float32), dtype=wp.float32),
@@ -325,7 +337,8 @@ class Tether:
 
 
 class Blown(Exception):
-    """The cloth went non-finite at a body frame (its argument)."""
+    """The cloth went non-finite at a body frame of a stage (its arguments: the frame, and "settle" (the body held at
+    frame 0), "turn", "still" or "clip")."""
 
 
 def settling(world, job, frames=None):
@@ -351,12 +364,12 @@ def worn(world, job, clip_start):
     WORN_SO_FAR.update(found)
     WORN_SO_FAR["settled"] = {garment["name"]: garment["rest"] for garment in world.garments}
     for count in settling(world, job):
-        world.finite(found, -1)
+        world.finite(found, 0, "settle")
     settled = {garment["name"]: world.points(garment) for garment in world.garments}
     WORN_SO_FAR["settled"] = settled
     for frame in range(clip_start):
         world.frame(frame)
-        world.finite(found, frame)
+        world.finite(found, frame, "turn")
         if frame % 10 == 0:  # the turn kept a frame in ten, so a blow-up in it can be seen
             for garment in world.garments:
                 found[garment["name"]].append(world.points(garment))
@@ -364,6 +377,7 @@ def worn(world, job, clip_start):
         found[garment["name"]].clear()
     for _ in range(int(job["still_seconds"] * job["rate"])):
         world.frame(clip_start, moving=False)
+        world.finite(found, clip_start, "still")
     for garment in world.garments:
         found[garment["name"]].append(world.points(garment))
     wp.synchronize()
@@ -372,7 +386,7 @@ def worn(world, job, clip_start):
         world.frame(frame)
         for garment in world.garments:
             found[garment["name"]].append(world.points(garment))
-        world.finite(found, frame)
+        world.finite(found, frame, "clip")
         if (frame - clip_start) % 30 == 0:
             print(f"clip frame {frame - clip_start} of {len(world.frames) - 1 - clip_start}, "
                   f"{time.monotonic() - began:.0f} s", flush=True)
@@ -400,12 +414,14 @@ def run(job_path, out_path):
             print("WORN DRY DONE", flush=True)
             return
         clip_start = int(body["clip_start"])
+        stage = ""
         try:
             found, settled, clip_seconds, blown = (*worn(world, job, clip_start), -1)
         except Blown as stop:  # the frames before it written all the same, so the run's last good state can be seen
             found = {garment["name"]: np.asarray(WORN_SO_FAR[garment["name"]]) for garment in world.garments}
             settled, clip_seconds, blown = WORN_SO_FAR["settled"], 0.0, int(stop.args[0])
-            print(f"the cloth blew up at body frame {blown}", flush=True)
+            stage = stop.args[1]
+            print(f"the cloth blew up at body frame {blown} ({stage})", flush=True)
         out = {"engine": np.array(f"newton {newton.__version__} SolverVBD on warp {wp.__version__} "
                                   f"({job['iterations']} iterations, {job['substeps']} substeps a frame) on "
                                   f"{wp.get_device()}"), "seconds/clip": np.array(clip_seconds)}
@@ -415,7 +431,12 @@ def run(job_path, out_path):
             out[f"{name}/settled"] = settled[name]
             out[f"inside/{name}"] = np.array([world.inside(min(clip_start + number, len(world.frames) - 1), points)
                                               for number, points in enumerate(found[name])])
-        out["blown_at"], out["floor"] = np.array(blown), np.array(world.floor)
+            if stage and world.kept:  # the last two finite states and the points fastest between them
+                before, last = (state[garment["first"]:garment["first"] + garment["count"]] for state in world.kept)
+                out[f"{name}/before_blown"], out[f"{name}/last_finite"] = before, last
+                out[f"{name}/fastest"] = laying.fastest(before, last)
+        out["blown_at"], out["blown_stage"] = np.array(blown), np.array(stage)
+        out["floor"] = np.array(world.floor)
         np.savez_compressed(out_path, **out)
     print(json.dumps({"clip seconds": round(clip_seconds, 1), "clip frames": len(found[world.garments[0]["name"]])}),
           flush=True)

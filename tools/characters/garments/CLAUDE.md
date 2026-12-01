@@ -34,13 +34,18 @@ runs them (an outfit file per look in `data/people/outfits/`).
   comes to rest on the still body first with its speeds capped at drape.SEW_SPEED and gravity off for half of it
   (`settling`): uncapped, self contact pushing apart the model's layers laid within its gap threw the jacket off his
   shoulders into a heap within a second (2026-11-30; with self contact off both garments stayed on). A run that blows
-  up writes its frames up to there (`blown_at`), the turn's one in ten, rather than failing and being retried.
+  up writes its frames up to there (`blown_at`), the turn's one in ten, rather than failing and being retried, with
+  where it blew up (`blown_stage`: a settle's blow-up was written as -1, held, and the hoodie man's self-contact run
+  passed as one) and its last two finite states and fastest points (`laying.fastest`: his turn's blow-up at frame 9
+  left nothing to read it by).
   The cloth rests on a ground plane at the floor the planted foot stands on (`laying.floor_of`, the body's contact
   settings), and a shod body's drawn shoes are part of the collision mesh (`laying.shoes_joined`, shoes.py's
   `shoe/frames`): the skin moved out under the shoe's top stood 3 to 6 cm inside the drawn boot, so a hem rested on
   nothing (#223 garment foundation). A sim carrying `standoff` (fabric thickness, loft, a hood's depth) sets every
   `Layer` room from both sides' standoffs, the gap kept at 4 to 6 mm (at 9 mm the projection fought the hold and blew
-  up, step 2f); `sleeves_kept` keeps a garment's sleeves off its own trunk (`Layer.apart`).
+  up, step 2f); `sleeves_kept` keeps a garment's sleeves off its own trunk (`Layer.apart`). A room never puts a point
+  past the reach it is looked for within (`laying.rooms_within`): his hood, laid out its drawn depth, asked up to
+  19.6 mm at a 16 mm reach, so 179 hood points were put out of the look and fell back into it every substep.
 - **Runs on this PC's card through the card queue** (`tools/cloud/backends/card_queue.py`), each step in its own
   Python: the score venv (body, measures, cache), GarmentCode's (`inside/pattern.py`), Newton's
   (`inside/drape.py`), Blender (`inside/render.py`, its missing libSM/libICE from `blender-mcp/libs`).
