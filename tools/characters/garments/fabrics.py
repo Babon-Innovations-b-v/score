@@ -21,7 +21,8 @@ construction at its real thread counts:
   under a dense felt; chunky knit: a hand-knit scarf's loops, 3.5 wales and 4.5 courses a centimetre; leather: a
   shoe's smooth grain, a fine pebble under a low roughness. Each grey, laid under a garment whose colour is its own
   paint; a fabric whose relief is the garment's own construction (the scarf's cables, the puffer's quilting) also
-  names `paint_bump`, the strength its paint's light and dark is drawn as relief with (#223 wdress).
+  names `paint_bump`, the strength its paint's light and dark is drawn as relief with (#223 wdress), and a fabric
+  whose tile's own light and dark is laid on that paint (melton's fibre heather) names `colour_mix`, its share.
 
 Construction marks (decals: colour with transparency, and a normal for the thread's relief), each drawn at its
 maker's measures; a strip mark's u runs along its seam or edge (STRIP_PERIOD_MM a repeat), its v from the seam (0) out
@@ -76,7 +77,7 @@ NYLON = {"ends": 600, "picks": 600, "warp": (0.45, 0.45, 0.45), "worn": (0.45, 0
 # A coat's wool melton (some 450 to 600 g/m2): a twill of 18 ends and picks a cm fulled and raised into a dense felt,
 # its weave nearly hidden under the fibres.
 MELTON = {"ends": 180, "picks": 180, "warp": (0.45, 0.45, 0.45), "weft": (0.43, 0.43, 0.43), "relief_mm": 0.04,
-          "nap_mm": 0.12, "roughness": 0.95}
+          "nap_mm": 0.12, "roughness": 0.95, "heather": 0.10, "mottle": 0.05}
 # A chunky hand knit (a scarf's, some 3.5 wales and 4.5 courses a cm): jersey's V loops at a tenth of a tee's count.
 CHUNKY = {"wales": 35, "courses": 45, "dark": (0.40, 0.40, 0.395), "light": (0.44, 0.44, 0.435),
           "light_share": 0.5, "relief_mm": 1.2, "roughness": 0.92}
@@ -162,6 +163,17 @@ def flannel_maps(spec=FLANNEL, size=TILE_PX):
     colour = colour * (0.9 + 0.1 * soft + 0.04 * yarn + 0.05 * fuzz)[..., None]
     roughness = spec["roughness"] + 0.02 * fuzz
     return colour, height_mm - height_mm.min(), roughness
+
+
+def melton_maps(spec=MELTON, size=TILE_PX):
+    """A fulled wool melton's colour, height and roughness: flannel's felted twill and nap (`flannel_maps`) under a
+    heather of its fibres (their own light and dark, `heather`, some 0.4 mm across) and the felt's broad mottle
+    (`mottle`, some 5 mm), laid on the garment's paint (`colour_mix`; #223 wdress2: the coat drawn in its smooth paint
+    alone read as clay)."""
+    colour, height_mm, roughness = flannel_maps(spec, size)
+    fibres = periodic_noise(size, size / 8.0, 41)
+    felt = periodic_noise(size, TILE_M * 1000.0 / 5.0, 42)
+    return colour * (1.0 + spec["heather"] * fibres + spec["mottle"] * felt)[..., None], height_mm, roughness
 
 
 def jersey_maps(spec=JERSEY, size=TILE_PX):
@@ -581,9 +593,10 @@ FABRICS = {
                            "why": "a puffer jacket's shell: a plain weave of fine filament, 60 ends and picks a cm, "
                                   "glossy; grey, its colour and its quilting's stitched channels the garment's own",
                            "roughness_range": [0.12, 0.35], "paint_bump": 0.6},
-    "melton_wool_grey": {"title": "Wool melton, fulled and raised, grey", "maps": flannel_maps, "spec": MELTON,
+    "melton_wool_grey": {"title": "Wool melton, fulled and raised, grey", "maps": melton_maps, "spec": MELTON,
                          "why": "a coat's wool melton: 18 ends and picks a cm fulled into a dense felt, the weave "
-                                "nearly hidden; grey, its colour the garment's own"},
+                                "nearly hidden, a heather of its fibres; grey, its colour the garment's own",
+                         "colour_mix": 1.0},
     "knit_chunky_grey": {"title": "Chunky hand knit, grey", "maps": jersey_maps, "spec": CHUNKY,
                          "why": "a hand-knit scarf's loops: 3.5 wales and 4.5 courses a cm; grey, its colour and its "
                                 "cables the garment's own (drawn as relief from its paint)",
@@ -681,7 +694,7 @@ def fabric_written(own, surface, fabric):
     record = {"family": "fabric", "tile_m": TILE_M, "why": fabric["why"],
               "made_by": "score tools/characters/garments/fabrics.py",
               "maps": {"colour": "colour.png", "normal": "normal.png", "orm": "orm.png"}}
-    record.update({key: fabric[key] for key in ("roughness_range", "paint_bump") if key in fabric})
+    record.update({key: fabric[key] for key in ("roughness_range", "paint_bump", "colour_mix") if key in fabric})
     (own / "surface.json").write_text(json.dumps(record, indent=2) + "\n")
     return ["colour.png", "normal.png", "orm.png", "material.usda", "surface.json"]
 

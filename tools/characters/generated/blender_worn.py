@@ -65,20 +65,53 @@ def fabric_places(item, metres_per_uv, tile_m):
     atlas.name = "atlas"
 
 
+def linear_mean(image):
+    """An 8-bit sRGB image's mean grey in linear light, as the shader's RGB to BW reads it (`pixels` holds the
+    encoded values)."""
+    encoded = np.asarray(image.pixels[:], np.float32).reshape(-1, 4)[:, :3]
+    linear = np.where(encoded <= 0.04045, encoded / 12.92, ((encoded + 0.055) / 1.055) ** 2.4)
+    return float((linear @ np.array([0.2126, 0.7152, 0.0722])).mean())
+
+
+def fibres_laid(tree, paint, fabric, share):
+    """The paint times the fabric tile's own light and dark (its grey over its mean), `share` of it: a fabric naming
+    `colour_mix` (#223 wdress2: a melton coat drawn in its smooth paint alone read as clay; its tile's fibre
+    heather is the wool's): the colour socket."""
+    weave = image_node(tree, fabric / "colour.png", "fabric", "sRGB")
+    grey = tree.nodes.new("ShaderNodeRGBToBW")
+    tree.links.new(weave.outputs["Color"], grey.inputs["Color"])
+    scaled = tree.nodes.new("ShaderNodeMapRange")  # 1 + share * (grey / mean - 1)
+    mean = linear_mean(weave.image)
+    scaled.inputs["From Min"].default_value, scaled.inputs["From Max"].default_value = 0.0, mean
+    scaled.inputs["To Min"].default_value, scaled.inputs["To Max"].default_value = 1.0 - share, 1.0
+    scaled.clamp = False
+    tree.links.new(grey.outputs["Val"], scaled.inputs["Value"])
+    multiply = tree.nodes.new("ShaderNodeMix")
+    multiply.data_type, multiply.blend_type = "RGBA", "MULTIPLY"
+    multiply.inputs["Factor"].default_value = 1.0
+    sockets = [socket for socket in multiply.inputs if socket.type == "RGBA"]
+    tree.links.new(paint.outputs["Color"], sockets[0])
+    tree.links.new(scaled.outputs["Result"], sockets[1])
+    return next(socket for socket in multiply.outputs if socket.type == "RGBA")
+
+
 def material_of(folder, wanted):
-    """The model's paint (toned) as base colour, its sheen tinted by it, the fabric tile's normal and roughness."""
+    """The model's paint (toned) as base colour (times the tile's fibres for a fabric naming `colour_mix`,
+    `fibres_laid`), its sheen tinted by it, the fabric tile's normal and roughness."""
     fabric = folder / wanted["fabric"]
     material = bpy.data.materials.new(wanted["name"])
     material.use_nodes = True
     tree = material.node_tree
     principled = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
     paint = image_node(tree, folder / wanted["paint"], "atlas", "sRGB")
-    tree.links.new(paint.outputs["Color"], principled.inputs["Base Color"])
+    surface = json.loads((fabric / "surface.json").read_text()) if (fabric / "surface.json").exists() else {}
+    colour = fibres_laid(tree, paint, fabric, float(surface["colour_mix"])) if surface.get("colour_mix") else \
+        paint.outputs["Color"]
+    tree.links.new(colour, principled.inputs["Base Color"])
     principled.inputs["Metallic"].default_value = 0.0
     orm = image_node(tree, fabric / "orm.png", "fabric", "Non-Color")
     split = tree.nodes.new("ShaderNodeSeparateColor")
     tree.links.new(orm.outputs["Color"], split.inputs["Color"])
-    surface = json.loads((fabric / "surface.json").read_text()) if (fabric / "surface.json").exists() else {}
     rough = tree.nodes.new("ShaderNodeMapRange")  # a glossy fabric (a puffer's shell, a shoe's leather) names its own
     low, high = surface.get("roughness_range", (ROUGHNESS - 0.1, 1.0))
     rough.inputs["To Min"].default_value, rough.inputs["To Max"].default_value = low, high
@@ -99,7 +132,7 @@ def material_of(folder, wanted):
     else:
         tree.links.new(normal.outputs["Normal"], principled.inputs["Normal"])
     principled.inputs["Sheen Weight"].default_value = float(wanted["sheen"])
-    tree.links.new(paint.outputs["Color"], principled.inputs["Sheen Tint"])
+    tree.links.new(colour, principled.inputs["Sheen Tint"])
     principled.inputs["Sheen Roughness"].default_value = NAP_SHEEN_ROUGHNESS
     return material
 

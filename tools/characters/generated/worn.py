@@ -42,11 +42,17 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         reads] [--hold-reach <m>: an inner garment held by the outer one only where it lies this near, `under_hold`]
         [--centre-legs: each trouser leg moved onto the body's leg, `legs_centred`] [--as-placed <name,...>: the arm
         pose looked for within AS_PLACED_DEG] [--weld <name,...>: the sim's slits closed, `slits_welded`]
+        [--by-sleeve <name,...>: the arm pose read off the sleeve alone, `arm_pose_by_sleeve`]
         (innermost first): <out>/<name>_render.glb (the model in the body's frame), <out>/<name>_sim0.npz (the sim
         mesh as made), <out>/<name>_carried.npz (as carried, on the cloth's own points and faces: the render model's
         binding), <out>/<name>_drawn.glb (the model moved out by its drawn depth, `drawn_out`: the one drawn),
         <out>/<name>_sim.npz (fitted: the run's start and rest, `over`, its points lying out over the garment worn
         over it: a hood, and `thickness`, its drawn depth), <out>/fit.json.
+    python -m tools.characters.generated.worn hem <trousers photo mask> <shoes photo mask> <shoe top m> [<settle
+        m>, HEM_SETTLE_M]: the --hem that brings the trousers' hem to the photo's (`photo_hem`).
+    python -m tools.characters.generated.worn piece <person glb> <labels npz> <label[,label...]> <out glb>: a
+        garment cut out of the full-person model by its labels, its faces painted as another garment left out
+        (`piece_of`).
     python -m tools.characters.generated.worn job <body.npz> <fit folder> <job.json> <name>=<cloth.json row> ...
         [--frames n]: the Newton job (tools/characters/garments/inside/worn.py), the cloth values the rows' own
         (`people_cloth.material_of`), the solver's and contact's the garments drape's (`garments.DRAPE`).
@@ -56,7 +62,8 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         paint flattened and toned to the photo garment; the shoes and their skin weights, `shoes_drawn`)
         [--arms-in <degrees>: the arms drawn this much further in than the run turned them out, `drawn_frames`]
         [--contrast <most>: the paint's lightness spread widened at most this much, for every garment (by default
-        `contrast_most`'s)].
+        `contrast_most`'s)] [--separate <name,...>: those garments drawn without their faces across a sleeve's cut
+        in the sim, `across_cut`].
 """
 import json
 import pathlib
@@ -92,10 +99,17 @@ ARM_COVER_M = 0.05  # arm skin this near a garment is in its sleeve
 ARM_COVER_SHARE = 0.2  # a garment with this share of the arm's skin in it has sleeves (unposed, drawn to the wrists)
 LEG_BONES = {"Left": ("LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase"),
              "Right": ("RightLeg", "RightShin", "RightFoot", "RightToeBase")}
+LEGS_APART_M = 0.015  # a centred trouser leg's inner side kept this far off the middle between the legs (`legs_centred`)
 LEG_BAND_M = 0.02  # a trouser leg is moved onto the body's leg a slice this tall at a time (`legs_centred`)
+LEG_ROUND_BAND_M = 0.01  # a trouser leg's slices this tall when its folds are filled out (`legs_rounded`)
+LEG_FOLD_M = 0.006  # ... a point deeper than this inside its slice's outline is in a fold (its walls 2 to 5 mm apart)
+LEG_ROUND_REACH_M = 0.005  # ... its move averaged over the points this near
+HEM_SQUEEZE_M = 0.05  # a centred trouser leg loses up to this much length by being drawn in (`hems_to_shoes`) ...
+HEM_PILE_M = 0.08  # ... and up to this much more off its bottom laid flat (`legs_hemmed`)
 HEM_OVER_FLOOR_M = 0.10  # a trouser leg's lowest point laid this far over the floor: the run settles it some 2 cm onto
 # the shoe, resting on the laces with a small break and over the heel counter (laid at the placed 6.7 cm it hung to
 # the midsole and hid the shoe's upper; the hoodie man, 2026-11-30)
+HEM_SETTLE_M = 0.02  # a hem laid over a shoe settles this much in the run (`photo_hem`)
 SETTLE_SECONDS = 1.0  # the cloth hangs this long on the still body at its bind before it turns
 EDGE_M = 0.012  # the sim mesh's edge (the brief's 1 to 1.5 cm)
 POSE_OUT_DEG = tuple(np.arange(-40.0, 20.1, 2.5))  # the arm turns out (negative: down) tried for a sleeve's pose
@@ -106,6 +120,10 @@ POSE_FORWARD_DEG = tuple(np.arange(-15.0, 15.1, 5.0))  # and forward
 ARMPIT_M = 0.12  # arm skin this near its shoulder joint is the armpit's fold, not in a sleeve's fit
 POSE_GAIN_M = 0.002  # a found pose is taken only when it sets the arm this much nearer the sleeve on the mean
 WEIGHT_ROUNDS = 10  # rounds the carried weights are averaged over the garment's neighbours
+PIECE_COLOUR_OFF = 10.0  # a cut-out piece's face this far off its median colour (CIELAB a, b) is not its own
+WEB_FAR_M = 0.03  # a separated garment's drawn point this far off its fitted sim is webbing the sim cut away
+WEB_UNDER_M = 0.002  # ... laid this far under the sim's surface there (`webbing_laid`)
+ARM_JUMP = 0.5  # a drawn face whose points' arm shares on the sim differ this much spans a sleeve's cut (`across_cut`)
 STRETCH_MOST = 1.3  # a face whose edge carrying the sleeves onto the arms stretches past this many times is cut
 SLEEVE_PAST_M = 0.025  # a sleeve ends this far past the wrist joint (the photo's cuffs over the wrist, the hands
 # out; at 1 cm the run settled the cuff's rim 0.2 to 0.8 cm short of the joint, its near side 2.5 cm, and the walk
@@ -135,6 +153,7 @@ COVER_REACH_M = 0.06  # a body point is under a garment when a ray out along its
 BARE_KEEP_M = 0.04  # ... and drawn still this near the bare skin (a cuff, hem or neckline riding up shows skin)
 LAYER_REACH_M = 0.15  # an inner point is under the outer cloth when a ray out from its skin place meets it this near
 LAYER_ROUNDS = 16
+HUE_KEPT_LEAST = 0.5  # a paint's hue spread is narrowed only when the photo's is under this share of it (`toned_paint`)
 CHROMA_LEAST = 2.0  # a paint whose median chroma is under this is grey: toned by a shift (`toned_paint`)
 CONTRAST_MOST = 2.0  # the paint's lightness spread is widened toward the photo's at most this many times
 PROJECTED_CONTRAST_MOST = 1.0  # ... a paint laid from the garment's own pictures (projected.py) not widened: it holds
@@ -485,6 +504,34 @@ def drawing_of(model, model_faces, carried, fitted, faces, weights):
     return rest, skin / np.maximum(skin.sum(axis=1, keepdims=True), 1e-12), corners, shares
 
 
+def across_cut(model_faces, corners, shares, weights, names, jump=ARM_JUMP):
+    """The drawn model's faces that span a cut in its sim mesh between a sleeve and the trunk (a mask): a face whose
+    points' arm shares, read off the sim as carried (`drawing_of`'s binding, never averaged), differ by more than
+    `jump` (#223 wdress2: `unposed` cut the stairwell woman's puffer sleeves off the webbing TRELLIS.2 fused under her
+    arms, but the drawn webbing, its points bound some to the sleeve and some to the side, stretched between them and
+    crumpled into a lump at her side and back as she walked). A sim with no cut is smoothed over its cloth
+    (`held`'s weights) and has no such face."""
+    carried = np.einsum("pk,pkj->pj", shares, weights[corners])
+    spans = np.zeros(len(model_faces), bool)
+    for bones in ARM_BONES.values():
+        arm = carried[:, [names.index(bone) for bone in bones]].sum(axis=1)[model_faces]
+        spans |= arm.max(axis=1) - arm.min(axis=1) > jump
+    return spans
+
+
+def webbing_laid(rest, points, faces, far=WEB_FAR_M, under=WEB_UNDER_M):
+    """The drawn points lying more than `far` off the fitted sim (`points`, `faces`) laid `under` its surface at their
+    nearest place on it (#223 wdress2: TRELLIS.2's webbing between the puffer's sleeve and side, which the sim cut
+    away, kept 19000 drawn points 3 to 8 cm off it under the arm, and they crumpled into a lump at her side and back
+    as she walked): (rest, how many were laid)."""
+    sim = trimesh.Trimesh(points, faces, process=False)
+    nearest, distance, face = trimesh.proximity.closest_point(sim, rest)
+    laid = distance > far
+    moved = rest.copy()
+    moved[laid] = nearest[laid] - sim.face_normals[face[laid]] * under
+    return moved, int(laid.sum())
+
+
 def kept_under(model, over, outer, outer_faces, skin, skin_faces, gap=GAP_M):
     """The inner garment's drawn points (its fitted rest) kept `gap` under the outer garment's sim surface as fitted
     (the outer model's inner wall, `drawn_out`), read along the skin's normal as `layered` reads the cloth; points
@@ -618,6 +665,45 @@ def arm_pose_of(points, skin, weights, joints, names, side, outs=POSE_OUT_DEG, f
     return min(found)
 
 
+def sleeve_alone(points, faces, joints, names, side):
+    """The garment's sleeve on `side` (a mask over its points): those reached over the cloth from its cuff (the rim
+    whose middle lies nearest the hand joint) within the arm's length, shoulder to hand, and past ARMPIT_M from the
+    shoulder joint (#223 wdress2: a long coat's wide side panels, hanging by the hand, are no sleeve)."""
+    from scipy.sparse.csgraph import dijkstra
+    bones = ARM_BONES[side]
+    shoulder, hand = (joints[names.index(bones[index])][:3, 3] for index in (0, 2))
+    edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    lengths = np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1)
+    graph = coo_matrix((lengths, (edges[:, 0], edges[:, 1])), shape=(len(points), len(points))).tocsr()
+    cuff = min(cloth_mesh.rims(faces), key=lambda loop: float(np.linalg.norm(points[loop].mean(axis=0) - hand)))
+    arm = float(np.linalg.norm(hand - shoulder))
+    reached = dijkstra(graph, indices=cuff, min_only=True, limit=arm)
+    return (reached < arm) & (np.linalg.norm(points - shoulder, axis=1) > ARMPIT_M)
+
+
+def to_bone(points, start, end):
+    """Each point's distance to the bone from `start` to `end` (a segment)."""
+    along = end - start
+    share = np.clip((points - start) @ along / max(float(along @ along), 1e-12), 0.0, 1.0)
+    return np.linalg.norm(points - (start + share[:, None] * along), axis=1)
+
+
+def arm_pose_by_sleeve(sleeve, joints, names, side, outs=POSE_OUT_DEG, forwards=POSE_FORWARD_DEG):
+    """The turn of the arm on `side` (out, forward degrees) that sets its bones down the middle of the `sleeve`'s
+    points (`sleeve_alone`): the one whose upper arm and forearm the sleeve's points lie nearest on the mean, so the
+    arm runs inside the tube rather than along its wall (#223 wdress2: scored by the arm skin's distance to every coat
+    point, the older woman's arm was turned 25 degrees down onto the coat's side panels; scored by the skin's distance
+    to the sleeve alone, it lay on the sleeve's wall and her forearm came out through it): (mean m, out, forward)."""
+    found = []
+    for out in outs:
+        for forward in forwards:
+            posed = arm_posed(joints, names, side, out, forward)
+            at = [posed[names.index(bone)][:3, 3] for bone in ARM_BONES[side]]
+            found.append((float(np.minimum(to_bone(sleeve, at[0], at[1]), to_bone(sleeve, at[1], at[2])).mean()),
+                          out, forward))
+    return min(found)
+
+
 def covers_arms(points, skin, weights, names, joints):
     """Whether the garment has sleeves: ARM_COVER_SHARE or more of the arms' skin past the armpit within
     ARM_COVER_M of it (trousers have none, and their arm pose found, the arms turned down onto the thighs, carried
@@ -632,12 +718,14 @@ def covers_arms(points, skin, weights, names, joints):
     return min(found) >= ARM_COVER_SHARE
 
 
-def legs_centred(points, skin, weights, joints, names, band=LEG_BAND_M):
+def legs_centred(points, skin, weights, joints, names, band=LEG_BAND_M, apart=LEGS_APART_M):
     """Each trouser leg moved across (x and z) onto the body's leg: the full-person model the garment was placed on
     stands with its feet wider apart than the body's SOMA legs (#223 wdress: the stairwell woman's wide jeans stood 10
     cm out of her shins, each shin through the leg's inner side). A leg's points (its side of the hip joints' middle)
-    in each `band` of height take the move from their slice's middle to the body leg's skin's middle there, eased in
-    from none at the hip joint to all at the knee: (points, {side: the most a point moved, m})."""
+    in each `band` of height take the move from their slice's middle to the body leg's skin's middle there, never so
+    far in that the slice's inner side comes nearer the middle than `apart` (#223 wdress2: centred on legs 20 cm
+    apart, her wide legs' inner sides met, the closed shell joined them and the walk stretched them 22 times), eased
+    in from none at the hip joint to all at the knee: (points, {side: the most a point moved, m})."""
     middle = 0.5 * (joints[names.index(LEG_BONES["Left"][0])][0, 3] + joints[names.index(LEG_BONES["Right"][0])][0, 3])
     moved, found = points.copy(), {}
     for side, bones in LEG_BONES.items():
@@ -655,23 +743,99 @@ def legs_centred(points, skin, weights, joints, names, band=LEG_BAND_M):
                 continue
             cloth = 0.5 * (points[here].min(axis=0) + points[here].max(axis=0))
             body = 0.5 * (leg_skin[near].min(axis=0) + leg_skin[near].max(axis=0))
-            shift[here, 0], shift[here, 2] = body[0] - cloth[0], body[2] - cloth[2]
+            across = body[0] - cloth[0]
+            inner = float((sign * (points[here, 0] + across - middle)).min())
+            across += sign * max(apart - inner, 0.0)  # the legs kept apart at the middle
+            shift[here, 0], shift[here, 2] = across, body[2] - cloth[2]
         share = np.clip((hip - points[:, 1]) / max(hip - knee, 1e-6), 0.0, 1.0)[:, None]
         moved += share * shift
         found[side] = round(float(np.linalg.norm(share * shift, axis=1).max()), 3)
     return moved, found
 
 
-def hems_to_shoes(points, skin, weights, joints, names, over=HEM_OVER_FLOOR_M):
+def photo_hem(trousers, shoes, shoe_top, settle=HEM_SETTLE_M):
+    """The `--hem` that brings a trouser leg's lowest point to where the photo shows it (#223 wdress2: laid 5 cm under
+    a boot's top, the older woman's slim trousers bunched over her chelsea boots; her photo's hem rests on the
+    boots' top): the photo's hem over the floor (its masks' lowest rows, `trousers` and `shoes`, both boolean
+    pictures) as a share of the shoes' height there, times the fitted shoes' `shoe_top` over the floor (m), plus the
+    `settle` the run lowers a hem by."""
+    rows = lambda mask: np.flatnonzero(mask.any(axis=1))  # noqa: E731
+    floor, top, hem = rows(shoes).max(), rows(shoes).min(), rows(trousers).max()
+    return float(shoe_top) * (floor - hem) / max(floor - top, 1) + settle
+
+
+def legs_rounded(points, joints, names, band=LEG_ROUND_BAND_M, fold=LEG_FOLD_M, reach=LEG_ROUND_REACH_M):
+    """Each trouser leg under the knee filled out where it folds deeper than `fold` into itself: a leg's points (its
+    side of the hip joints' middle) in each `band` of height lying deeper than `fold` inside the convex outline of
+    their slice (x and z) moved out from the slice's middle by the excess, averaged over the points within `reach`
+    (so a fold's two walls move together). #223 wdress2: TRELLIS.2 made the stairwell woman's wide jeans with each
+    inner hem folded 5 cm in behind its front panel, drawn as a slit up the inner hem however its sim was closed:
+    (points, {side: the most a point moved, m})."""
+    from scipy.spatial import ConvexHull
+    middle = 0.5 * (joints[names.index(LEG_BONES["Left"][0])][0, 3] + joints[names.index(LEG_BONES["Right"][0])][0, 3])
+    shift, found = np.zeros_like(points), {}
+    for side, bones in LEG_BONES.items():
+        knee = float(joints[names.index(bones[1])][1, 3])
+        sign = np.sign(joints[names.index(bones[0])][0, 3] - middle)
+        mine = (sign * (points[:, 0] - middle) > 0) & (points[:, 1] < knee)
+        if not mine.any():
+            continue
+        for low in np.arange(points[mine, 1].min(), knee, band):
+            here = np.flatnonzero(mine & (points[:, 1] >= low) & (points[:, 1] < low + band))
+            if len(here) < 8:
+                continue
+            flat = points[here][:, [0, 2]]
+            hull = ConvexHull(flat)
+            depth = -(flat @ hull.equations[:, :2].T + hull.equations[:, 2]).max(axis=1)  # inside the outline, m
+            outward = flat - flat.mean(axis=0)
+            outward /= np.maximum(np.linalg.norm(outward, axis=1, keepdims=True), 1e-9)
+            excess = np.maximum(depth - fold, 0.0)
+            shift[here[:, None], [0, 2]] = outward * excess[:, None]
+        moving = np.flatnonzero(mine)
+        if len(moving):
+            tree = cKDTree(points[moving])
+            near = tree.query_ball_point(points[moving], reach)
+            averaged_shift = np.array([shift[moving[group]].mean(axis=0) for group in near])
+            shift[moving] = averaged_shift
+            found[side] = round(float(np.linalg.norm(averaged_shift, axis=1).max()), 3)
+    return points + shift, found
+
+
+def legs_hemmed(points, skin, joints, names, hem, kept=HEM_SQUEEZE_M, pile=HEM_PILE_M):
+    """Each trouser leg's bottom laid flat where it must lose more length than `kept`: a leg's points (its side of the
+    hip joints' middle, under its knee) lower than its lowest point plus the excess (at most `pile`) raised to that
+    height, so the pile the generated model drapes at its hem is folded up flat instead of squeezed into the shin
+    (#223 wdress2: the older woman's trousers, 20 cm too long for her legs, drew their own ankle pile as rolls over her
+    boots however the shortening was spread): (points, {side: the height laid flat, m})."""
+    floor = float(skin[:, 1].min())
+    middle = 0.5 * (joints[names.index(LEG_BONES["Left"][0])][0, 3] + joints[names.index(LEG_BONES["Right"][0])][0, 3])
+    moved, found = points.copy(), {}
+    for side, bones in LEG_BONES.items():
+        sign = np.sign(joints[names.index(bones[0])][0, 3] - middle)
+        mine = (sign * (points[:, 0] - middle) > 0) & (points[:, 1] < joints[names.index(bones[1])][1, 3])
+        if not mine.any():
+            continue
+        lowest = float(points[mine, 1].min())
+        flat = float(np.clip(floor + hem - lowest - kept, 0.0, pile))
+        if flat > 0:
+            low = mine & (points[:, 1] < lowest + flat)
+            moved[low, 1] = lowest + flat
+        found[side] = round(flat, 3)
+    return moved, found
+
+
+def hems_to_shoes(points, skin, weights, joints, names, over=HEM_OVER_FLOOR_M, from_hip=False):
     """Each trouser leg drawn in (or let out) under the knee so its lowest point stands `over` the floor (the skin's
     lowest, the shod body's: the shoes' soles): the body's SOMA legs are not the full-person model's that the
     garment was placed on. A leg's points under its knee joint are scaled toward the knee's height by one share,
-    so the knee keeps its place and the hem its shape: (points, {side: [lowest over the floor before, after, m]})."""
+    so the knee keeps its place and the hem its shape; `from_hip`, under the hip joint toward the hip's (#223
+    wdress2: shortened 16 cm under the knee alone, the older woman's slim trousers drew in rolls over her boots):
+    (points, {side: [lowest over the floor before, after, m]})."""
     tree = cKDTree(skin)
     floor = float(skin[:, 1].min())
     moved, found = points.copy(), {}
     for side, bones in LEG_BONES.items():
-        knee = float(joints[names.index(bones[1])][1, 3])
+        knee = float(joints[names.index(bones[0 if from_hip else 1])][1, 3])  # the pivot: the hip's or the knee's
         leg = (weights[tree.query(points)[1]][:, [names.index(bone) for bone in bones]].sum(axis=1) > 0.5) & (
             points[:, 1] < knee)
         if not leg.any():
@@ -683,16 +847,22 @@ def hems_to_shoes(points, skin, weights, joints, names, over=HEM_OVER_FLOOR_M):
     return moved, found
 
 
-def sleeves_pose(points, skin, weights, joints, names, most=None):
-    """The bind's joints with each arm turned as the garment's sleeve holds it (`arm_pose_of`, kept at the bind unless
-    the turn sets the arm POSE_GAIN_M nearer): (joints x 4 x 4, {side: [out, forward, mean miss m]})."""
+def sleeves_pose(points, skin, weights, joints, names, most=None, faces=None):
+    """The bind's joints with each arm turned as the garment's sleeve holds it (`arm_pose_of`, or with the cloth's
+    `faces` given `arm_pose_by_sleeve` on `sleeve_alone`; kept at the bind unless the turn sets the arm POSE_GAIN_M
+    nearer): (joints x 4 x 4, {side: [out, forward, mean miss m]})."""
     posed, pose = joints.copy(), {}
     for side in ARM_BONES:
         outs, forwards = ((POSE_OUT_DEG, POSE_FORWARD_DEG) if most is None else
                           ([turn for turn in POSE_OUT_DEG if abs(turn) <= most],
                            [turn for turn in POSE_FORWARD_DEG if abs(turn) <= most]))
-        miss, out, forward = arm_pose_of(points, skin, weights, joints, names, side, outs, forwards)
-        kept_miss = arm_pose_of(points, skin, weights, joints, names, side, (0.0,), (0.0,))[0]
+        if faces is not None:
+            sleeve = points[sleeve_alone(points, faces, joints, names, side)]
+            miss, out, forward = arm_pose_by_sleeve(sleeve, joints, names, side, outs, forwards)
+            kept_miss = arm_pose_by_sleeve(sleeve, joints, names, side, (0.0,), (0.0,))[0]
+        else:
+            miss, out, forward = arm_pose_of(points, skin, weights, joints, names, side, outs, forwards)
+            kept_miss = arm_pose_of(points, skin, weights, joints, names, side, (0.0,), (0.0,))[0]
         if kept_miss - miss < POSE_GAIN_M:  # the sleeve already holds the arm's own pose
             miss, out, forward = kept_miss, 0.0, 0.0
         pose[side] = [float(out), float(forward), round(miss, 4)]
@@ -702,13 +872,13 @@ def sleeves_pose(points, skin, weights, joints, names, most=None):
     return posed, pose
 
 
-def unposed(points, faces, skin, weights, joints, names, most=None):
+def unposed(points, faces, skin, weights, joints, names, most=None, by_sleeve=False):
     """The garment's sleeves carried onto the body's arms (module docstring step 3): the arms' pose the garment's
-    sleeves hold found (`arm_pose_of`), each garment point given the weights of the posed body's nearest skin point
-    and moved back to the bind with them, then the faces that moving stretched past STRETCH_MOST cut (a sleeve
-    TRELLIS.2 fused to the trunk's side under the arm): (the kept points as given, as moved, their faces, {side:
-    [out, forward, mean miss m]})."""
-    posed, pose = sleeves_pose(points, skin, weights, joints, names, most)
+    sleeves hold found (`arm_pose_of`; `by_sleeve`, `arm_pose_by_sleeve` on the sleeve alone), each garment point
+    given the weights of the posed body's nearest skin point and moved back to the bind with them, then the faces that
+    moving stretched past STRETCH_MOST cut (a sleeve TRELLIS.2 fused to the trunk's side under the arm): (the kept
+    points as given, as moved, their faces, {side: [out, forward, mean miss m]})."""
+    posed, pose = sleeves_pose(points, skin, weights, joints, names, most, faces if by_sleeve else None)
     posed_skin = skinned(skin, weights, joints, posed)
     if all(pose[side][:2] == [0.0, 0.0] for side in ARM_BONES):
         pose["cut_faces"] = 0
@@ -1208,14 +1378,28 @@ def shading_flattened(paint, uv, points, faces, sigma=FLAT_SIGMA_M, voxel=FLAT_V
     return srgb, [round(float(value), 2) for value in np.percentile(face_scale[count > 0], [5, 95])]
 
 
+def narrowing(paint_values, photo_values):
+    """How far the paint's values off their median are kept so their spread (the middle half) is never wider than the
+    photo garment's: the photo's spread over the paint's, at most 1 (#223 wdress2: TRELLIS.2 painted the older
+    woman's chestnut boots in brown and crimson patches; scaled as one, the crimson's chroma came out at 60 against the
+    photo's even 20 to 25 and the boots read red)."""
+    spread = lambda values: float(np.subtract(*np.percentile(values, [75, 25])))  # noqa: E731
+    if len(paint_values) < 2 or len(photo_values) < 2:
+        return 1.0
+    return float(np.clip(spread(photo_values) / max(spread(paint_values), 1e-6), 0.0, 1.0))
+
+
 def toned_paint(paint, used, photo, most=CONTRAST_MOST):
     """The paint (sRGB 0..1, texels x 3) with its used texels' median lightness, chroma and hue moved onto the photo
     garment's (`photo`: its pixels, sRGB 0..1), its own light and dark and its pattern kept (step 2b's one CIELAB
     move), its lightness spread round the median widened toward the photo's (its middle half), at most `most`
     times (the photo's spread holds its own light's shading too; the jacket's plaid read 22 to 30 L drawn against the
     photo's 12 to 31, a muddy brown). A paint greyer than CHROMA_LEAST is moved by one shift in a and b instead (#223
-    wdress: scaled 7 times and turned 100 degrees, a cream scarf's few bluish texels came out bright green): (sRGB,
-    {"photo": L C hue, "paint": L C hue, "contrast"})."""
+    wdress: scaled 7 times and turned 100 degrees, a cream scarf's few bluish texels came out bright green); a coloured
+    paint's chroma spread round the photo's median never wider than the photo's, and its hue spread narrowed to the
+    photo's where it is over 1 / HUE_KEPT_LEAST times as wide (`narrowing`: patches the photo has none of; a plaid's
+    hues, the hoodie man's jacket's 0.9 of its photo's, kept): (sRGB, {"photo": L C hue, "paint": L C hue,
+    "contrast", "chroma_kept", "hue_kept"})."""
     from skimage.color import lab2rgb, rgb2lab
     lab = rgb2lab(paint[None])[0]
     target = rgb2lab(photo[None])[0]
@@ -1233,11 +1417,21 @@ def toned_paint(paint, used, photo, most=CONTRAST_MOST):
         lab[:, 1:] += shift
     else:
         chroma = np.hypot(lab[:, 1], lab[:, 2]) * goal[1] / max(have[1], 1e-6)
-        hue = np.arctan2(lab[:, 2], lab[:, 1]) + goal[2] - have[2]
-        lab[:, 1], lab[:, 2] = chroma * np.cos(hue), chroma * np.sin(hue)
+        photo_chroma = np.hypot(target[:, 1], target[:, 2])
+        kept_chroma = narrowing(chroma[used], photo_chroma)
+        chroma = goal[1] + (chroma - goal[1]) * kept_chroma
+        turned = np.angle(np.exp(1j * (np.arctan2(lab[:, 2], lab[:, 1]) - have[2])))  # off the paint's median hue
+        coloured, photo_coloured = used & (chroma > CHROMA_LEAST), photo_chroma > CHROMA_LEAST
+        kept_hue = narrowing(turned[coloured], np.angle(np.exp(1j * (np.arctan2(
+            target[photo_coloured, 2], target[photo_coloured, 1]) - goal[2]))))
+        kept_hue = 1.0 if kept_hue > HUE_KEPT_LEAST else kept_hue  # a pattern's own hues (a plaid) kept
+        hue = goal[2] + turned * kept_hue
+        lab[:, 1], lab[:, 2] = np.maximum(chroma, 0.0) * np.cos(hue), np.maximum(chroma, 0.0) * np.sin(hue)
     record = {key: [round(float(value[0]), 1), round(float(value[1]), 1), round(float(np.degrees(value[2])), 1)]
               for key, value in (("photo", goal), ("paint", have))}
     record["contrast"] = round(contrast, 2)
+    if have[1] >= CHROMA_LEAST:
+        record["chroma_kept"], record["hue_kept"] = round(kept_chroma, 2), round(kept_hue, 2)
     return np.clip(lab2rgb(lab[None])[0], 0.0, 1.0), record
 
 
@@ -1392,23 +1586,39 @@ def shoes_drawn(shoes, out, look, contrast=None):
     return listing
 
 
-def drawing_written(path, drawn, carried, sim, body, outer=None, further=()):
+def drawing_written(path, drawn, carried, sim, body, render, outer=None, further=(), separate=False):
     """A garment's drawing (`drawing_of`) for blender_worn.py: the model's own points as its file holds them
     (`points`, glTF's frame: Blender's points are matched to them), its fitted `rest` (kept under the garment worn
     over it, `outer`: (name, its fitted sim npz), `kept_under`), `weights`, `corners` and `shares` on the sim, the
     sim's fitted rest (`sim_rest`), `sim_weights` and `sim_faces`, and with `outer` its name and each sim point's place
     on it (`outer_followed`), and the same for each garment worn `further` over it (`more_outer`, `more<k>_*`; #223
-    wdress: a roll-neck's sleeves under a coat's with a scarf between them on the chest): {how many points were kept
-    under it}."""
+    wdress: a roll-neck's sleeves under a coat's with a scarf between them on the chest). The model is written to
+    `render`, with `separate` without its faces across a sleeve's cut (`across_cut`), its points far off the sim laid
+    on it (`webbing_laid`) and its drawing on the points left: {how many points were kept under it, how many faces
+    were cut, how many points laid}."""
+    import shutil
     model = trimesh.load(drawn, force="mesh", process=False)
     points, model_faces = np.asarray(model.vertices, float), np.asarray(model.faces)
     rest, weights, corners, shares = drawing_of(points, model_faces, carried["points"], sim["points"], sim["faces"],
                                                 sim["weights"])
+    spans = across_cut(model_faces, corners, shares, sim["weights"], [str(name) for name in body["names"]]) \
+        if separate else np.zeros(len(model_faces), bool)
+    if separate:
+        rest, record_laid = webbing_laid(rest, sim["points"], sim["faces"])
+    if spans.any():
+        model.update_faces(~spans)
+        used = np.zeros(len(points), bool)
+        used[np.asarray(model.faces).ravel()] = True
+        model.remove_unreferenced_vertices()
+        model.export(render)
+        points, rest, weights, corners, shares = (values[used] for values in (points, rest, weights, corners, shares))
+    else:
+        shutil.copy(drawn, render)
     made = {"points": points.astype(np.float32), "weights": weights.astype(np.float32),
             "corners": corners.astype(np.int32), "shares": shares.astype(np.float32),
             "sim_rest": sim["points"].astype(np.float32), "sim_weights": sim["weights"].astype(np.float32),
             "sim_faces": sim["faces"].astype(np.int32), "rounds": np.array(FOLLOW_ROUNDS)}
-    record = {}
+    record = {"cut_across": int(spans.sum()), "webbing_laid": record_laid if separate else 0}
     for number, (name, outer_sim) in enumerate(further):  # farther ones first, the next one over it last
         rest, record[f"kept_under_{name}"] = kept_under(rest, np.zeros(len(rest), bool), outer_sim["points"],
                                                       outer_sim["faces"], np.asarray(body["bind"], float),
@@ -1432,24 +1642,24 @@ def drawing_written(path, drawn, carried, sim, body, outer=None, further=()):
     return record
 
 
-def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0, contrast=None):
-    """blender_worn.py's folder (module docstring, `draw`): each garment's model, its drawing (`drawing_written`),
-    toned paint and fabric, and the run's frames."""
-    import shutil
+def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0, contrast=None, separate=()):
+    """blender_worn.py's folder (module docstring, `draw`): each garment's model, its drawing (`drawing_written`; a
+    garment named in `separate` without its faces across a sleeve's cut), toned paint and fabric, and the run's
+    frames."""
     out.mkdir(parents=True, exist_ok=True)
     listing = []
     names = [look[0] for look in looks]
     for number, (name, photo, mask, fabric, sheen) in enumerate(looks):
         drawn = fit / f"{name}_drawn.glb" if (fit / f"{name}_drawn.glb").exists() else fit / f"{name}_render.glb"
-        model = trimesh.load(drawn, force="mesh")
-        shutil.copy(drawn, out / f"{name}_render.glb")
         outer = (names[number + 1], np.load(fit / f"{names[number + 1]}_sim.npz")) if number + 1 < len(names) \
             else None
         every = json.loads((fit / "fit.json").read_text()).get("layers") == "every"
         further = [(names[later], np.load(fit / f"{names[later]}_sim.npz"))
                    for later in range(len(names) - 1, number + 1, -1)] if every else []
         drawing = drawing_written(out / f"{name}_drawing.npz", drawn, np.load(fit / f"{name}_carried.npz"),
-                                  np.load(fit / f"{name}_sim.npz"), body, outer, further)
+                                  np.load(fit / f"{name}_sim.npz"), body, out / f"{name}_render.glb", outer, further,
+                                  name in separate)
+        model = trimesh.load(out / f"{name}_render.glb", force="mesh")
         listing.append({**look_written(out, name, model, photo, mask, fabric, sheen, flat=True, contrast=contrast),
                         "render": f"{name}_render.glb", "drawing": f"{name}_drawing.npz", "drawn": drawing,
                         "hide_body": "body_hidden.npz"})
@@ -1476,6 +1686,18 @@ def command():
         job = job_of(pathlib.Path(given[1]), pathlib.Path(given[2]), rows, frames)
         pathlib.Path(given[3]).write_text(json.dumps(job, indent=1))
         print(json.dumps({garment["name"]: garment["material"] for garment in job["garments"]}))
+    elif given[0] == "hem":
+        from PIL import Image
+        masks = [np.asarray(Image.open(path).convert("L")) > 127 for path in given[1:3]]
+        print(round(photo_hem(*masks, *(float(value) for value in given[3:5])), 3))
+    elif given[0] == "piece":
+        labels = np.load(given[2])
+        ids = {str(name): int(number) for name, number in zip(labels["label_names"], labels["label_ids"])}
+        piece, left = piece_of(trimesh.load(given[1], force="mesh", process=False), labels["face_label"], ids,
+                               given[3].split(","))
+        piece.export(given[4])
+        print(json.dumps({"faces": len(piece.faces), "left_out": left}))
+        print("PIECE DONE")
     elif given[0] == "draw":
         body = np.load(given[1])
         stride = json.loads(pathlib.Path(given[2]).read_text())["stride"]
@@ -1483,9 +1705,10 @@ def command():
         shoes = shoes_given.split("=") if "--shoes" in given else None
         arms_in = float(given[given.index("--arms-in") + 1]) if "--arms-in" in given else 0.0
         contrast = float(given[given.index("--contrast") + 1]) if "--contrast" in given else None
+        separate = tuple(given[given.index("--separate") + 1].split(",")) if "--separate" in given else ()
         looks = [item.split("=") for item in given[6:] if item.count("=") == 4 and not item.startswith(shoes_given)]
         drawn_folder(body, stride, pathlib.Path(given[3]), dict(np.load(given[4])), pathlib.Path(given[5]), looks,
-                     shoes, arms_in, contrast)
+                     shoes, arms_in, contrast, separate)
         print("WORN DRAW DONE")
     else:
         hem = float(given[given.index("--hem") + 1]) if "--hem" in given else HEM_OVER_FLOOR_M
@@ -1494,11 +1717,13 @@ def command():
         reach = float(given[given.index("--hold-reach") + 1]) if "--hold-reach" in given else LAYER_REACH_M
         placed = tuple(given[given.index("--as-placed") + 1].split(",")) if "--as-placed" in given else ()
         weld = tuple(given[given.index("--weld") + 1].split(",")) if "--weld" in given else ()
+        by_sleeve = tuple(given[given.index("--by-sleeve") + 1].split(",")) if "--by-sleeve" in given else ()
         given = [item for number, item in enumerate(given) if not {"--hem", "--sleeved", "--hold-reach",
-                                                                    "--as-placed", "--weld"} & set(
+                                                                    "--as-placed", "--weld", "--by-sleeve"} & set(
             given[max(number - 1, 0):number + 1]) and item not in ("--every", "--centre-legs")]
-        fitted(*given[1:3], given[3:], hem, every, sleeved, reach, centre, placed, weld) if given[0] == "fit" else \
-            fitted(*given[0:2], given[2:], hem, every, sleeved, reach, centre, placed, weld)
+        fitted(*given[1:3], given[3:], hem, every, sleeved, reach, centre, placed, weld, by_sleeve) \
+            if given[0] == "fit" else fitted(*given[0:2], given[2:], hem, every, sleeved, reach, centre, placed, weld,
+                                             by_sleeve)
 
 
 def slits_welded(points, faces, reach=SLIT_M, apart=SLIT_APART):
@@ -1544,6 +1769,31 @@ def slits_welded(points, faces, reach=SLIT_M, apart=SLIT_APART):
     return moved[used], number[faces], merged
 
 
+def face_paint(model):
+    """Each face's paint (CIELAB) read at its middle's texture place."""
+    from skimage.color import rgb2lab
+    picture = np.asarray(model.visual.material.baseColorTexture.convert("RGB"), float) / 255.0
+    places = np.asarray(model.visual.uv, float)[np.asarray(model.faces)].mean(axis=1)
+    rows = np.clip(((1.0 - places[:, 1]) * picture.shape[0]).astype(int), 0, picture.shape[0] - 1)
+    columns = np.clip((places[:, 0] * picture.shape[1]).astype(int), 0, picture.shape[1] - 1)
+    return rgb2lab(picture[rows, columns][None])[0]
+
+
+def piece_of(person, face_label, ids, wanted, off=PIECE_COLOUR_OFF):
+    """A garment cut out of the full-person model by its labels (`wanted` of `ids`, {name: label id}), in that
+    model's frame with its own paint, for a garment whose own TRELLIS.2 model cannot be worn (#223 wdress: the scarf's
+    own model made its loop a flat ring in the picture's plane). A labelled face whose paint lies more than `off` from
+    the piece's median colour (CIELAB a and b) is another garment's under the labels' edge and is left out (#223
+    wdress2: the coat's paint on 5600 of the scarf's faces drew as orange flakes at its edge): (piece, faces left
+    out)."""
+    labelled = np.flatnonzero(np.isin(face_label, [ids[name] for name in wanted]))
+    paint = face_paint(person)[labelled]
+    unlike = np.linalg.norm(paint[:, 1:] - np.median(paint[:, 1:], axis=0), axis=1) > off
+    piece = person.submesh([labelled[~unlike]], append=True)
+    piece.remove_unreferenced_vertices()
+    return piece, int(unlike.sum())
+
+
 def hooded(name):
     """Whether a garment has a hood that may lie out over the garment worn over it (`hood_band`): a hoodie's. A
     scarf at the back of the neck lies under a coat's collar, never out over it (#223 wdress)."""
@@ -1561,17 +1811,19 @@ def layer_pairs(made, every=False):
 
 
 def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sleeved=(), hold_reach=LAYER_REACH_M,
-           centre_legs=False, as_placed=(), weld=()):
+           centre_legs=False, as_placed=(), weld=(), by_sleeve=()):
     """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
     first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`); with `every`, each garment kept
     under every one worn over it (`layer_pairs`); a garment named in `sleeved` has sleeves whatever `covers_arms`
     reads (#223 wdress: a puffer's fat sleeves, held lower than the body's arms, lie past ARM_COVER_M of 70% of them);
     an inner garment takes the outer one's hold only where it lies within `hold_reach` of the skin (`under_hold`);
-    with `centre_legs` each trouser leg is moved onto the body's leg (`legs_centred`); a garment named in `as_placed`
+    with `centre_legs` each trouser leg is moved onto the body's leg (`legs_centred`, before its sim mesh is read) and
+    its hem brought to the shoes from the hip (`hems_to_shoes`' `from_hip`); a garment named in `as_placed`
     has its arm pose looked for within AS_PLACED_DEG of where it was placed (#223 wdress: the older woman's coat
     sleeves lay near her arms as placed, and the arm pose found turned her arm 25 degrees down into the coat's wide
     side and raised the sleeves level with her shoulders; kept as placed, they ran 10 degrees steeper than her arms and
-    her forearm came out through them); a garment named in `weld` has its sim's slits closed (`slits_welded`)."""
+    her forearm came out through them); a garment named in `by_sleeve` has its arm pose read off its sleeve alone
+    (`arm_pose_by_sleeve`); a garment named in `weld` has its sim's slits closed (`slits_welded`)."""
     body_path, out = pathlib.Path(body_path), pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     body = np.load(body_path)
@@ -1585,12 +1837,23 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
             points, faces = made_before["points"], made_before["faces"]
         else:
             render = carried(trimesh.load(placed), np.load(matrix)["matrix"])
+            has_sleeves = name in sleeved or covers_arms(np.asarray(render.vertices)[::50], skin, body["weights"],
+                                                         names, body["joints"])
+            if centre_legs and not has_sleeves:  # the legs on the body's before the shell is read (#223 wdress2: read
+                # 10 cm off her shins, the shins stood through each leg's inner side and its outer side was taken
+                # inside out there: a 17 to 23 cm slit up each inner hem, open in the drawing however it was welded)
+                moved, centred = legs_centred(np.asarray(render.vertices), skin, body["weights"], body["joints"],
+                                              names)
+                moved, centred["rounded"] = legs_rounded(moved, body["joints"], names)
+                moved, centred["hemmed"] = legs_hemmed(moved, skin, body["joints"], names, hem)
+                render.vertices = moved
+                print(name, "legs centred before the sim mesh", json.dumps(centred), flush=True)
             render.export(out / f"{name}_render.glb")
             welded = trimesh.Trimesh(render.vertices, render.faces, process=True)
             model = np.asarray(welded.vertices)
             held_by = skinned(skin, body["weights"], body["joints"],
                               sleeves_pose(model[::50], skin, body["weights"], body["joints"], names)[0]) \
-                if name in sleeved or covers_arms(model[::50], skin, body["weights"], names, body["joints"]) else skin
+                if has_sleeves else skin
             points, faces = sim_mesh(model, np.asarray(welded.faces), [skin, held_by], skin_faces)
             np.savez(out / f"{name}_sim0.npz", points=points, faces=faces)
         points, faces = main_cloth(points, faces)
@@ -1599,7 +1862,8 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
         drawn = trimesh.load(out / f"{name}_render.glb", force="mesh")
         if name in sleeved or covers_arms(points, skin, body["weights"], names, body["joints"]):
             carried_points, points, faces, turns = unposed(points, faces, skin, body["weights"], body["joints"], names,
-                                                           AS_PLACED_DEG if name in as_placed else None)
+                                                           AS_PLACED_DEG if name in as_placed else None,
+                                                           name in by_sleeve)
             depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
             if width:  # the photo's width is the drawn sleeve's: the sim's less the model drawn out over it
                 points, turns["slimmed"] = sleeves_slimmed(points, faces, skin, skin_faces, body["weights"],
@@ -1614,7 +1878,8 @@ def fitted(body_path, out, garments_given, hem=HEM_OVER_FLOOR_M, every=False, sl
             depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
             if centre_legs:
                 points, turns["legs"] = legs_centred(points, skin, body["weights"], body["joints"], names)
-            points, turns["hems"] = hems_to_shoes(points, skin, body["weights"], body["joints"], names, hem)
+            points, turns["hems"] = hems_to_shoes(points, skin, body["weights"], body["joints"], names, hem,
+                                                  from_hip=centre_legs)
         points, most, count = cleared(points, faces, skin, skin_faces)
         record[name] = {"sim_points": len(points), "sim_faces": len(faces), "welded": welds if name in weld else 0,
                         "pieces": int(len(np.unique(cloth_mesh.pieces_of(faces, len(points))))),

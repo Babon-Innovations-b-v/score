@@ -415,11 +415,47 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   panels pulled it 25 degrees down) and `--weld` (`slits_welded`). The drawing takes `--arms-in` the body's
   `arms_out_deg`, as step 2i's did. A paint greyer than CHROMA_LEAST is toned by one shift. projected.py fits none
   of these garments (cameras 28 to 40 px off), so each keeps its TRELLIS.2 paint; the scarf's own model made its
-  loop a flat ring, so the scarf is cut out of her full-person model by its labels. Open (2026-12-01, three rounds
-  each): c's coat sleeves hang 10 degrees steeper than her arms and the arm pose search, scoring the arm skin
-  against every coat point, is fooled by the wide side panels (it needs scoring against the sleeve alone); the jeans
-  open at each inner hem though the sim's slit is welded; a crumpled lump at the puffer's side in the walk
-  (TRELLIS.2's fused webbing under the arm, 20k drawn points over 3 cm off the kept sim).
+  loop a flat ring, so the scarf is cut out of her full-person model by its labels (`worn piece`, `piece_of`), its
+  faces painted unlike the piece (PIECE_COLOUR_OFF in CIELAB a, b: the coat's camel on 5600 of them) left out: they
+  drew as orange flakes at the scarf's edge.
+  Round 2 (#223 wdress2): **trouser legs are centred before the sim mesh is read** (`--centre-legs` moves the placed
+  model itself): read 10 cm off her shins, the shins stood through each leg's inner side, `outer_side` took it inside
+  out there and the sim had a 17 to 23 cm slit up each inner hem; welding it closed the sim, but the drawn model,
+  bound half to each lip, still opened. Each leg's inner side stays LEGS_APART_M off the middle (centred on legs
+  20 cm apart her wide legs met, the closed shell joined them and the walk stretched them 22 times). The slit itself
+  was TRELLIS.2's own geometry: its raw jeans fold each inner hem 2.5 to 3 cm in behind the front panel, drawn as a
+  dark slit however the sim was closed, so a centred leg's folds under the knee deeper than LEG_FOLD_M inside its
+  slice's outline are filled out to it (`legs_rounded`, both walls moved together). **A coat's arm pose is read off its sleeve alone** (`--by-sleeve`,
+  `sleeve_alone`: the points reached over the cloth from the cuff within the arm's length; `arm_pose_by_sleeve`: the
+  arm's bones down the sleeve's middle). Scored by the arm skin's distance to every coat point the side panels pulled
+  it 25 degrees down; to the sleeve alone (or within AS_PLACED_DEG) the skin lay on the sleeve's wall at 0 and her
+  forearm came out through it; down the middle it is -10 and -5 degrees. A roll-neck's own sleeves hanging at her sides
+  are no sleeve to read this way (it hit -40): it keeps `arm_pose_of`. **A drawn face across a sleeve's cut is taken
+  off** (`worn draw --separate puffer`, `across_cut`: its points' arm shares on the sim, read unaveraged, differ by
+  over ARM_JUMP): `unposed` cut the puffer's sleeves off the webbing TRELLIS.2 fused under her arms, but the drawn
+  webbing, bound half to the sleeve and half to the side, stretched between them and crumpled at her side and back in
+  the walk. The webbing's drawn points lying over WEB_FAR_M off the cut sim (19000 of them, 3 to 8 cm under the arm)
+  are laid on it (`webbing_laid`): bound to the side panel they still crumpled into a lump at her side and back.
+  Opt-in: the hoodie man's jacket (no sim cut) has 942 such faces and his hoodie 411, where drawn points
+  bind to the sleeve or the side by nearness alone. **A paint's chroma spread is never wider than the photo's**
+  (`narrowing`): her chestnut boots were painted in brown and crimson patches and scaled as one the crimson came out
+  at chroma 60 against the photo's 20 to 25; nor its hue spread, where it is over 1 / HUE_KEPT_LEAST times the
+  photo's (drawn, the boots' hues still ran 14 to 46 degrees against the photo's 33 to 43; a plaid's own hues, the
+  hoodie man's jacket's 0.9 of its photo's, are kept). **The hem is the photo's** (`worn hem`, `photo_hem`: the photo's hem over the floor as a share of
+  the shoes' height there, on the fitted shoes, plus the run's settle, HEM_SETTLE_M or as a round measured it: her
+  run lowered the hem 4 cm onto the boots' shafts): laid 5 cm under her boots' top the slim trousers bunched over
+  them. Centred legs are shortened from the hip (`hems_to_shoes`' `from_hip`): squeezed to 0.66 under the knee alone,
+  the lower leg drew in rolls. A leg losing over HEM_SQUEEZE_M first has its bottom laid flat, up to HEM_PILE_M
+  (`legs_hemmed`): her trousers, 20 cm too long, pile at their own bottom 10 cm, and drawn in, the pile rose up the
+  shin as rolls. **A melton coat wears its tile's fibre heather** (fabrics.py's `melton_maps`, surface.json's
+  `colour_mix`, `blender_worn.fibres_laid`): its smooth paint alone read as clay; its sheen is a wool's (0.8).
+  A garment piece re-placed on the skin takes its span from the chain (`place_body`; the roll-neck to 9 cm under the
+  hips, at 3 cm her waist showed). Previews render on the cluster (one L4 pod, about 8 minutes): this PC's 12 GB cap
+  killed them after the first still. Open (round 2, judged at full size): a's puffer still crumples at her side and
+  back as she walks and in the three-quarter view; laying its far webbing on the sim did not change it, so it is the
+  side and back baffles crushed where the sleeve meets the side as the arm comes down; a thin crease (no opening) stays
+  up each jeans inner hem; c's coat hem swings out behind her in the walk; her boots draw darker than the photo's
+  cognac.
 - **A garment's paint from its own pictures** (`projected.py`; #223 flannel, 2026-12-01): TRELLIS.2 paints the
   jacket's check faint and mottled with baked dirt (lifting specks and dividing out shading only partly helped), so
   the paint is made again from the clean front and back pictures the model was made from: each picture's camera

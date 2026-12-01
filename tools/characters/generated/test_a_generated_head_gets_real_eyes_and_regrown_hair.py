@@ -61,6 +61,16 @@ with `every` ignored: the roll-neck never under the coat); the hold's reach igno
 hit within LAYER_REACH_M: the far point held by the outer cloth); a trouser leg moved whole from the hip
 (`worn.legs_centred` with no ease: 10 cm at 9 cm under the hip); a grey paint scaled and turned (`toned_paint` with
 no CHROMA_LEAST: the speck's chroma 80); slits left open (`slits_welded` merging nothing).
+The women's clothes round 2 (#223 wdress2, 2026-12-01), each break applied once, seen red, reverted: the sleeve read as
+every point (`worn.sleeve_alone` all true: the side panel pulled the pose to -15); no drawn face across a cut
+(`across_cut`'s jump never met); a paint's chroma spread kept whole (`worn.narrowing` 1: the crimson's chroma stayed
+far over the photo's); no settle on a photo's hem (`photo_hem` 0.135); a piece's faces kept whatever their paint
+(`piece_of` with no colour limit: the coat's camel kept); wide legs centred with nothing kept apart (`legs_centred`
+`apart` 0: their inner sides met at the middle); a leg drawn in from the knee whatever `from_hip` says
+(`hems_to_shoes`: the point at the knee kept); a hue spread kept whole (`toned_paint` with HUE_KEPT_LEAST 0: the
+crimson patch stayed 30 degrees off); a leg's folds left (`legs_rounded` with LEG_FOLD_M 1 m: the fold stayed 3 cm
+in); a long leg's pile left (`legs_hemmed` with no pile allowed: its lowest point stayed on the floor); webbing left
+off the sim (`webbing_laid` with WEB_FAR_M 1 m: the point stayed 5 cm out).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
@@ -3463,6 +3473,71 @@ def worn_legs_centred():
             round(float(moved[-12:, 0].mean()), 2) < 0, sorted(found)]
 
 
+def worn_legs_apart():
+    """[wide trouser legs (8 cm round) centred onto body legs 16 cm apart keep their inner sides 1.5 cm off the middle
+    at the hem, so the closed shell never joins them]."""
+    names = ["LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot", "RightToeBase"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.08, 0.9, 0], [0.08, 0.5, 0], [0.08, 0.1, 0], [0.08, 0.0, 0.1],
+                        [-0.08, 0.9, 0], [-0.08, 0.5, 0], [-0.08, 0.1, 0], [-0.08, 0.0, 0.1]]
+    heights = np.linspace(0.05, 0.9, 60)
+    ring = [(np.cos(turn), np.sin(turn)) for turn in np.linspace(0, 2 * np.pi, 12, endpoint=False)]
+    skin = np.array([[side * 0.08 + 0.04 * c, y, 0.04 * z] for side in (1, -1) for y in heights for c, z in ring])
+    weights = np.zeros((len(skin), len(names)))
+    weights[: len(skin) // 2, 1], weights[len(skin) // 2:, 5] = 1.0, 1.0
+    cloth = np.array([[side * 0.2 + 0.08 * c, y, 0.08 * z] for side in (1, -1) for y in heights[:-6]
+                      for c, z in ring])
+    moved, _ = worn.legs_centred(cloth, skin, weights, joints, names)
+    return round(float(moved[:12, 0].min()), 3)
+
+
+def leg_rig():
+    """Two legs 20 cm apart, hips at 0.9 m, knees at 0.5 m: (joints, names)."""
+    names = ["LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot", "RightToeBase"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.1, 0.9, 0], [0.1, 0.5, 0], [0.1, 0.1, 0], [0.1, 0.0, 0.1],
+                        [-0.1, 0.9, 0], [-0.1, 0.5, 0], [-0.1, 0.1, 0], [-0.1, 0.0, 0.1]]
+    return joints, names
+
+
+def worn_legs_rounded():
+    """[a trouser leg (8 cm round) folded 3 cm in at its inner side under the knee is filled out to within the fold's
+    allowance of its outline; its round side, and the leg over the knee, kept]."""
+    joints, names = leg_rig()
+    turns = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+    rings = []
+    for height in np.arange(0.1, 0.7, 0.01):
+        radius = np.where((np.abs(turns - np.pi) < 0.3) & (height < 0.5), 0.05, 0.08)  # the fold at the inner side
+        rings.append(np.c_[0.1 + radius * np.cos(turns), np.full(72, height), radius * np.sin(turns)])
+    leg = np.concatenate(rings)
+    made, _ = worn.legs_rounded(leg, joints, names)
+    fold = (np.abs(np.tile(turns, len(rings)) - np.pi) < 0.2)
+    low, high = leg[:, 1] < 0.45, leg[:, 1] > 0.55
+    return [bool(made[fold & low, 0].min() < 0.1 - 0.08 + worn.LEG_FOLD_M + 0.005),
+            bool(np.allclose(made[~fold & low & (np.cos(np.tile(turns, len(rings))) > 0.5)],
+                             leg[~fold & low & (np.cos(np.tile(turns, len(rings))) > 0.5)], atol=1e-6)),
+            bool(np.allclose(made[high], leg[high]))]
+
+
+def worn_legs_hemmed():
+    """[a trouser leg ending on the floor, to end 20 cm over it: its lowest 8 cm laid flat (the rest left for drawing
+    in); one to end 4 cm over it keeps its bottom]."""
+    joints, names = leg_rig()
+    skin = np.array([[0.1, 0.0, 0.0], [0.1, 0.9, 0.0]])
+    leg = np.array([[0.1, y, 0.08] for y in np.arange(0.0, 0.5, 0.01)])
+    long, found = worn.legs_hemmed(leg, skin, joints, names, 0.20)
+    short, _ = worn.legs_hemmed(leg, skin, joints, names, 0.04)
+    return [found["Left"], round(float(long[:, 1].min()), 3), bool(np.allclose(short, leg))]
+
+
+def worn_webbing_laid():
+    """[a drawn point 5 cm off a flat sim is laid just under it at its nearest place, one 1 cm off stays]."""
+    points, faces = flat_grid(count=11, step=0.02)
+    rest = np.array([[0.1, 0.1, 0.05], [0.1, 0.1, 0.01]])
+    laid, count = worn.webbing_laid(rest, points, faces)
+    return [round(float(laid[0, 2]), 3) if abs(laid[0, 2]) > 0 else 0.0, bool(np.allclose(laid[1], rest[1])), count]
+
+
 def worn_grey_toned():
     """[a grey paint toned onto a cream photo: its median lands on the photo's, a bluish speck in it keeps a chroma
     under 10 (scaled with the paint's 13 times it read as a bright colour)]."""
@@ -3474,6 +3549,119 @@ def worn_grey_toned():
     toned, _ = worn.toned_paint(paint, np.ones(100, bool), photo, most=1.0)
     out = rgb2lab(toned[None])[0]
     return [np.round(np.median(out[:, 1:], axis=0)).tolist(), bool(np.hypot(*out[0, 1:]) < 10.0)]
+
+
+def arm_rig():
+    """A left arm hanging from its shoulder (and a right one), its joints at the bind."""
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0, 1, 0], [0.2, 1.4, 0], [0.3, 1.12, 0], [0.38, 0.88, 0], [-0.2, 1.4, 0], [-0.3, 1.12, 0],
+                        [-0.38, 0.88, 0]]
+    return joints, names
+
+
+def tube_along(path, radius=0.06, around=16):
+    """An open tube round a polyline (points x 3), its rings along the path: (points, faces)."""
+    rings, faces = [], []
+    for index, place in enumerate(path):
+        along = path[min(index + 1, len(path) - 1)] - path[max(index - 1, 0)]
+        along = along / np.linalg.norm(along)
+        side = np.cross(along, [0.0, 0.0, 1.0])
+        side = side / np.linalg.norm(side)
+        up = np.cross(along, side)
+        rings += [place + radius * (np.cos(angle) * side + np.sin(angle) * up)
+                  for angle in np.linspace(0, 2 * np.pi, around, endpoint=False)]
+    for ring in range(len(path) - 1):
+        for step in range(around):
+            a, b = ring * around + step, ring * around + (step + 1) % around
+            faces += [[a, b, a + around], [b, b + around, a + around]]
+    return np.array(rings), np.array(faces)
+
+
+def worn_sleeve_pose():
+    """[a sleeve held 10 degrees lower than the arm, a coat's wide side panel hanging beside it: the arm pose read off
+    the sleeve alone is the sleeve's (-10 degrees), and the sleeve alone holds none of the panel]."""
+    joints, names = arm_rig()
+    posed = worn.arm_posed(joints, names, "Left", -10.0, 0.0)
+    shoulder, elbow, hand = (posed[names.index(bone)][:3, 3] for bone in ("LeftArm", "LeftForeArm", "LeftHand"))
+    beyond = hand + 0.04 * (hand - elbow) / np.linalg.norm(hand - elbow)
+    path = np.r_[np.linspace(shoulder, elbow, 12, endpoint=False), np.linspace(elbow, beyond, 12)]
+    sleeve, sleeve_faces = tube_along(path)
+    panel, panel_faces = flat_grid(count=15, step=0.03)
+    panel = panel[:, [2, 1, 0]] + [0.22, 0.75, -0.2]  # standing in x = 0.22 from the hips up past the hand
+    points, faces = np.r_[sleeve, panel], np.r_[sleeve_faces, panel_faces + len(sleeve)]
+    alone = worn.sleeve_alone(points, faces, joints, names, "Left")
+    found = worn.arm_pose_by_sleeve(points[alone], joints, names, "Left")
+    return [found[1], bool(not alone[len(sleeve):].any())]
+
+
+def worn_across_cut():
+    """[a drawn sheet over a sim cut between a sleeve (its arm share 1) and the trunk (0): only its faces spanning the
+    cut are taken off; over a sim whose weights run smoothly across, none]."""
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    sim, sim_faces = flat_grid(count=11, step=0.01)
+    cut = np.where(sim[:, :1] < 0.05, [[0.0, 1.0, 0, 0, 0, 0, 0]], [[1.0, 0.0, 0, 0, 0, 0, 0]])
+    smooth = np.clip(sim[:, :1] / 0.1, 0.0, 1.0) * [[1.0, -1.0, 0, 0, 0, 0, 0]] + [[0.0, 1.0, 0, 0, 0, 0, 0]]
+    model, model_faces = flat_grid(count=9, step=0.0125)
+    corners, shares = worn.bound_to(sim, sim_faces, model)
+    spans = worn.across_cut(model_faces, corners, shares, cut, names)
+    middles = model[model_faces].mean(axis=1)[:, 0]
+    return [bool(spans.any() and np.all(np.abs(middles[spans] - 0.05) < 0.02)),
+            int(worn.across_cut(model_faces, corners, shares, smooth, names).sum())]
+
+
+def worn_chroma_narrowed():
+    """[a boot's paint in brown and crimson patches (chroma 15 and 45) toned onto a photo's even brown (chroma 20 to
+    24): its crimson ends within 6 of the photo's chroma, its median on it]."""
+    from skimage.color import lab2rgb, rgb2lab
+    hue = np.radians(40.0)
+    lab = np.array([[30.0, chroma * np.cos(hue), chroma * np.sin(hue)] for chroma in [15.0] * 60 + [45.0] * 40])
+    photo = np.array([[25.0, chroma * np.cos(hue), chroma * np.sin(hue)] for chroma in np.linspace(20.0, 24.0, 50)])
+    toned, _ = worn.toned_paint(lab2rgb(lab[None])[0], np.ones(100, bool), lab2rgb(photo[None])[0], most=1.0)
+    chroma = np.hypot(*rgb2lab(toned[None])[0][:, 1:].T)
+    return [bool(abs(chroma[-1] - 22.0) < 6.0), bool(abs(np.median(chroma) - 22.0) < 2.0)]
+
+
+def worn_hue_narrowed():
+    """[a paint in brown (hue 40) and crimson (hue 10) patches toned onto an even brown photo: its crimson turned to
+    within 8 degrees of the photo's hue; a plaid whose two hues the photo shows too keeps them 30 degrees apart]."""
+    from skimage.color import lab2rgb, rgb2lab
+
+    def lab_of(hues, chroma=25.0):
+        return np.array([[30.0, chroma * np.cos(np.radians(hue)), chroma * np.sin(np.radians(hue))] for hue in hues])
+
+    def hues_of(rgb):
+        lab = rgb2lab(rgb[None])[0]
+        return np.degrees(np.arctan2(lab[:, 2], lab[:, 1]))
+
+    paint = lab2rgb(lab_of([40.0] * 60 + [10.0] * 40)[None])[0]
+    toned, _ = worn.toned_paint(paint, np.ones(100, bool), lab2rgb(lab_of(np.linspace(38.0, 42.0, 50))[None])[0], 1.0)
+    plaid = lab2rgb(lab_of([40.0] * 50 + [10.0] * 50)[None])[0]
+    kept, _ = worn.toned_paint(plaid, np.ones(100, bool), plaid, 1.0)
+    return [bool(abs(hues_of(toned)[-1] - 40.0) < 8.0), bool(abs(np.ptp(hues_of(kept)) - 30.0) < 2.0)]
+
+
+def worn_photo_hem():
+    """[a photo's trousers ending 2 rows under a boot's top 20 rows tall: the hem laid at nine tenths of the fitted
+    boot's 15 cm, plus the run's settle]."""
+    trousers, shoes = np.zeros((130, 10), bool), np.zeros((130, 10), bool)
+    trousers[:103], shoes[100:121] = True, True
+    return round(worn.photo_hem(trousers, shoes, 0.15), 3)
+
+
+def worn_piece_painted():
+    """[a scarf's labelled faces cut out of a person, the few painted in the coat's camel under the labels' edge left
+    out, its cream faces kept]."""
+    from PIL import Image
+    points, faces = flat_grid(count=11, step=0.01)
+    picture = Image.fromarray(np.array([[[235, 230, 215], [190, 140, 90]]], np.uint8))
+    uv = np.c_[np.where(points[:, 0] > 0.085, 0.75, 0.25), np.full(len(points), 0.5)]
+    person = trimesh.Trimesh(points, faces, process=False, visual=trimesh.visual.TextureVisuals(
+        uv=uv, material=trimesh.visual.material.PBRMaterial(baseColorTexture=picture)))
+    label = np.where(points[faces].mean(axis=1)[:, 0] < 0.08, 5, 2)
+    label[points[faces].mean(axis=1)[:, 0] > 0.088] = 5  # the coat's paint labelled scarf
+    piece, left = worn.piece_of(person, label, {"scarf": 5, "coat body": 2}, ["scarf"])
+    return [left, len(piece.faces)]
 
 
 def worn_slits_welded():
@@ -3715,6 +3903,21 @@ def worn_hems():
     over = leg[:, 1] >= 0.5
     return [round(float(made[:, 1].min()), 3), bool(np.allclose(made[over], leg[over])),
             bool(np.allclose(made[:, [0, 2]], leg[:, [0, 2]])), found["Left"]]
+
+
+def worn_hems_from_hip():
+    """[the same leg drawn in from the hip: its lowest point 4.5 cm over the floor, its point at the knee moved up
+    with the shin (the shortening spread over the whole leg), its point at the hip kept]."""
+    names = ["LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot", "RightToeBase"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[:, :3, 3] = [[0.1, 0.9, 0], [0.1, 0.5, 0], [0.1, 0.08, 0], [0.1, 0.02, 0.1],
+                        [-0.1, 0.9, 0], [-0.1, 0.5, 0], [-0.1, 0.08, 0], [-0.1, 0.02, 0.1]]
+    skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 46)])
+    weights = np.zeros((len(skin), len(names)))
+    weights[:46, 1], weights[46:, 5] = 1.0, 1.0
+    leg = np.array([[0.1, -0.05, 0.06], [0.1, 0.5, 0.06], [0.1, 0.9, 0.06]])
+    made, _ = worn.hems_to_shoes(leg, skin, weights, joints, names, 0.045, from_hip=True)
+    return [round(float(made[0, 1]), 3), bool(made[1, 1] > 0.51), bool(np.isclose(made[2, 1], 0.9))]
 
 
 def worn_sleeved():
@@ -4162,9 +4365,23 @@ def hands_fielded():
     ("a short sleeve stays as it is, a long one is drawn to the wrist", worn_sleeve_short, [True, "short", 0.76]),
     ("a trouser leg standing out of the body's leg is moved onto it under the knee", worn_legs_centred,
      [0.1, -0.02, True, ["Left", "Right"]]),
+    ("wide trouser legs centred onto close legs keep apart at the middle", worn_legs_apart, 0.015),
+    ("a trouser leg's deep fold under the knee is filled out, its round side kept", worn_legs_rounded,
+     [True, True, True]),
+    ("a trouser leg far too long has its bottom laid flat, one a little long keeps it", worn_legs_hemmed,
+     [0.08, 0.08, True]),
+    ("a separated garment's drawn point far off its sim is laid under it", worn_webbing_laid, [-0.002, True, 1]),
     ("a grey paint is toned by a shift, a speck in it never made a bright colour", worn_grey_toned,
      [[3.0, 9.0], True]),
     ("a slit the sim opened is welded shut, a whole sheet left alone", worn_slits_welded, [True, True, 0]),
+    ("a sleeve's arm pose is read off the sleeve alone, never a side panel beside it", worn_sleeve_pose,
+     [-10.0, True]),
+    ("a drawn face spanning a sleeve's cut in the sim is taken off, none over smooth weights", worn_across_cut,
+     [True, 0]),
+    ("a paint's chroma spread is never wider than the photo's", worn_chroma_narrowed, [True, True]),
+    ("a paint's hue patches the photo lacks are narrowed, a plaid's hues kept", worn_hue_narrowed, [True, True]),
+    ("a trouser hem is laid where the photo shows it on the shoe, plus the run's settle", worn_photo_hem, 0.155),
+    ("a piece cut out by its labels leaves out faces painted as another garment", worn_piece_painted, [20, 160]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",
@@ -4197,6 +4414,8 @@ def hands_fielded():
      [0.015, 0.025, 0.03, True]),
     ("a trouser leg is drawn in under the knee to break over the shoe, its knee and hem's shape kept", worn_hems,
      [0.045, True, True, [-0.05, 0.045]]),
+    ("a trouser leg drawn in from the hip spreads its shortening over the whole leg", worn_hems_from_hip,
+     [0.045, True, True]),
     ("a garment has sleeves only where both arms are in it", worn_sleeved, [True, False, False]),
     ("trousers are held at their waistband, longer down the legs", worn_held_trousers, [0.015, 0.03]),
     ("a shoe model is laid toe ahead, heel back, at its length, its sole at nought", shoes_laid, [0.3, 0.0, True]),

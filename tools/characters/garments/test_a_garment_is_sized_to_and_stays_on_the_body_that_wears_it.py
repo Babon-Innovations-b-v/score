@@ -737,15 +737,17 @@ def fabric_repeats():
 
 
 def fabric_records(folder):
-    """A glossy fabric's roughness range and a relief fabric's paint bump as its surface.json records them, a plain
-    fabric's with neither; and the leather tile's relief within its spec (#223 wdress)."""
+    """A glossy fabric's roughness range, a relief fabric's paint bump and a heathered fabric's colour mix as its
+    surface.json records them, a plain fabric's with none; and the leather tile's relief within its spec (#223
+    wdress, wdress2)."""
     plain = lambda spec: (np.full((8, 8, 3), 0.4), np.zeros((8, 8)), np.full((8, 8), 0.9))  # noqa: E731
     found = []
-    for name, extra in (("glossy", {"roughness_range": [0.1, 0.3], "paint_bump": 0.5}), ("plain", {})):
+    for name, extra in (("glossy", {"roughness_range": [0.1, 0.3], "paint_bump": 0.5, "colour_mix": 1.0}),
+                        ("plain", {})):
         (folder / name).mkdir()
         fabrics.fabric_written(folder / name, name, {"maps": plain, "spec": None, "why": name, **extra})
         record = json.loads((folder / name / "surface.json").read_text())
-        found.append([record.get("roughness_range"), record.get("paint_bump")])
+        found.append([record.get("roughness_range"), record.get("paint_bump"), record.get("colour_mix")])
     height = fabrics.leather_maps(size=256)[1]
     return found, bool(0.0 <= height.min() and height.max() <= fabrics.LEATHER["relief_mm"] + 1e-12)
 
@@ -792,7 +794,8 @@ def fabric_records(folder):
     (1.0, "skins worn where two thighs face", 0.02),
     (1.0, "a waistband laid at the level it is cut for", 25.0),
     (1.0, "fabrics drawn to repeat cleanly", 0.05),
-    (1.0, "fabrics record their own roughness and paint bump", ([[[0.1, 0.3], 0.5], [None, None]], True)),
+    (1.0, "fabrics record their own roughness, paint bump and colour mix",
+     ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
 ])
 def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, failed, tmp_path):
     points, faces, weights, bind, built = toy_body(scale)
