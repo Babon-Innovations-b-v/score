@@ -23,8 +23,8 @@ sewn pattern's, clean by construction, and its shape and look are the model's:
     python -m tools.characters.generated.patterned sims <body.npz> <arrays.npz> <fitted.npz> <out folder>
         <name>=<cloth.json row> ...
 The names innermost first. `bake` reads <fit folder>/<name>_render.glb and <name>_carried.npz (`worn fit`'s) and
-writes <out>/<name>_paint.png, _normal.png, _height.npz, _uv.npz and bake.json; `sims` writes <name>_sim.npz and
-fit.json, the folder `worn job` reads.
+writes <out>/<name>_paint.png, _normal.png, _height.npz, _uv.npz, _model.glb (the carried model) and bake.json;
+`sims` writes <name>_sim.npz and fit.json, the folder `worn job` reads.
 """
 import json
 import pathlib
@@ -250,8 +250,10 @@ def main(given):
         record = {}
         for name, drape, record_path in pairs:
             sheet = sewn_sheet(np.load(drape), np.load(record_path), name)
-            maps, uv, record[name] = baked(sheet, np.asarray(solved[f"{name}_points"], float),
-                                           carried_model(fit, name), inputs["body_points"], inputs["body_faces"], size)
+            model = carried_model(fit, name)
+            model.export(out / f"{name}_model.glb")  # the wall as baked from, for the pictures beside it
+            maps, uv, record[name] = baked(sheet, np.asarray(solved[f"{name}_points"], float), model,
+                                           inputs["body_points"], inputs["body_faces"], size)
             Image.fromarray((np.clip(maps["paint"], 0, 1) * 255 + 0.5).astype(np.uint8)).save(out / f"{name}_paint.png")
             Image.fromarray((np.clip(maps["normal"], 0, 1) * 255 + 0.5).astype(np.uint8)).save(out / f"{name}_normal.png")
             np.savez(out / f"{name}_height.npz", height=maps["height"].astype(np.float32))
