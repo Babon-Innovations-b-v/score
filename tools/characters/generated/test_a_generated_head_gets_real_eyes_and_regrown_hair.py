@@ -357,6 +357,15 @@ washed out with deep wrinkles, 2026-11-28: the 0.5 mm grid's own creases were di
 and dark lines beside each fold). Break (applied once, seen red, reverted, 2026-11-28): the normal read per pixel
 (main's `shading`: the 2 mm crease ripple left in the flattened photo).
 
+The close-up's own light comes off the face in brightness only (`skin.delit`, #223 face, 2026-12-01), a mole,
+freckles and a red cheek kept, and TRELLIS.2's paint lit from one side comes back even, its hair untouched
+(`skin.paint_delit`). Breaks (each applied once, seen red, reverted, 2026-12-01): `delit`'s gain all ones (main's:
+cheeks 1.18, spread and the low patch red); the sides not evened and nothing lifted (`sides_evened` ones,
+`DELIT["floor"]` 1: spread and low patch red); no 9-term fit (`light_fitted` ones: spread red); the lift read at
+1 mm, floored at 0, over every pixel (mole and freckles red); each channel's broad colour taken as light (`shading`
+per channel: the red cheek red); the paint over its mean light (`PAINT_DELIT["lit_percentile"]` 50: the far side
+0.61 of the near); the paint's gain laid on every texel (`triangle_texels` with no empty texel: the hair changed).
+
 The whole person's stills are drawn undenoised at 1024 samples and its walking film denoised at 64 (`person.render_step`'s
 arguments, the order `blender_person.main` sets `use_denoising` in; the denoiser smeared the hair into plastic and the
 skin into wax at every sample count, 2026-11-29). Breaks (each applied once, seen red, reverted, 2026-11-29): SAMPLES
@@ -4358,6 +4367,118 @@ def face_narrowed():
     return [bool(abs(width - 1.0) < 0.03)] + [round(float(shift[part].max()), 2) for part in parts]
 
 
+def delit_face(light_from, albedo):
+    """A toy face's front grid (a dome with a nose ridge, 12 cm), lit by a key `light_from` (unit, x y forward) with
+    the shadow the nose casts marched toward it, and as much again as fill, over `albedo` (H x W x 3, linear); its light
+    taken off by `skin.shading`, `skin.hollows` and `skin.delit`: (the flattened face, the grid, the face's mask)."""
+    grid = skin_flat_grid(lambda x, y: np.ones(x.shape + (3,)) * 0.5, 0.12)
+    grid_x, grid_y = np.meshgrid(grid["xs"], grid["ys"])
+    dome = np.sqrt(np.clip(0.09 ** 2 - grid_x ** 2 - (0.8 * grid_y) ** 2, 0.0, None))
+    depth = dome + 0.018 * np.exp(-0.5 * (grid_x / 0.006) ** 2) * np.exp(-0.5 * ((grid_y + 0.005) / 0.016) ** 2)
+    slope_y, slope_x = np.gradient(depth, skin.STEP_M)
+    facing = 1.0 / np.sqrt(1.0 + slope_x ** 2 + slope_y ** 2)
+    grid.update(depth=depth, facing=facing, normal_x=-slope_x * facing, normal_y=-slope_y * facing)
+    normal = np.stack([grid["normal_x"], grid["normal_y"], facing], axis=-1)
+    across = np.hypot(light_from[0], light_from[1])
+    shadow = np.zeros(depth.shape, bool)
+    if across > 1e-6:
+        step_col, step_row = light_from[0] / across, light_from[1] / across
+        rows, cols = np.indices(depth.shape)
+        for steps in range(1, 80):
+            row = np.clip(np.round(rows + steps * step_row).astype(int), 0, depth.shape[0] - 1)
+            col = np.clip(np.round(cols + steps * step_col).astype(int), 0, depth.shape[1] - 1)
+            shadow |= depth[row, col] > depth + steps * skin.STEP_M * light_from[2] / across
+    lit = albedo * (0.5 + 0.5 * np.clip(normal @ light_from, 0.0, None) * ~shadow)[..., None]
+    face = (np.abs(grid_x) < 0.055) & (np.abs(grid_y) < 0.06)
+    share = face.astype(np.float64)
+    weight = (face & (facing > 0.3)).astype(np.float64)
+    light, fitted = skin.shading(grid, lit, weight)
+    light = light * skin.hollows(grid, lit / light, weight)[..., None]
+    gain, _ = skin.delit(grid, lit / light, weight, np.array([[-0.032, 0.03], [0.032, 0.03]]), share, fitted)
+    return lit / (light * gain[..., None]), grid, face
+
+
+def face_delit():
+    """The close-up's side key, the shadow its nose casts, the key falling off over the face's far half (30%) and a
+    dark band under one cheekbone (25%) taken off the face in brightness (`skin.delit`): its cheeks within 8% of each
+    other (1.18 with `shading` and `hollows` alone), its broad brightness (8 mm) spread under 0.035 stops with no
+    patch past 0.1 stops under the face's middle (0.12 and -0.26 alone); on an evenly lit face a mole keeps its dark,
+    the freckles their spread and a red cheek its redness."""
+    grid = skin_flat_grid(lambda x, y: np.ones(x.shape + (3,)) * 0.5, 0.12)
+    grid_x, grid_y = np.meshgrid(grid["xs"], grid["ys"])
+    skin_colour = np.array([0.5, 0.32, 0.24])
+    plain = np.ones(grid_x.shape + (3,)) * skin_colour
+    key = np.array([-0.75, 0.25, 0.6]) / np.linalg.norm([-0.75, 0.25, 0.6])
+    falling = (1.0 - 0.3 * (1.0 + np.tanh(grid_x / 0.012)) / 2.0) * (
+        1.0 - 0.25 * np.exp(-0.5 * ((grid_x - 0.03) ** 2 + (grid_y + 0.03) ** 2) / 0.008 ** 2))
+    flat, _, face = delit_face(key, plain * falling[..., None])  # the key's fall and the band are light, not skin
+    brightness = eyes.luminance(flat)
+
+    def patch(x, y, radius):
+        return np.hypot(grid_x - x, grid_y - y) < radius
+
+    cheeks = [brightness[patch(side * 0.035, -0.012, 0.008)].mean() for side in (-1, 1)]
+    middle = face & (np.abs(grid_x) < 0.045) & (np.abs(grid_y) < 0.045)
+    broad = np.log2(skin.smoothed_over(brightness, middle.astype(np.float64), 16.0))
+    marked = plain.copy()
+    rng = np.random.default_rng(5)
+    for x, y in zip(rng.uniform(-0.04, 0.04, 60), rng.uniform(-0.04, 0.02, 60)):
+        marked[patch(x, y, 0.0008)] *= 0.8  # freckles
+    marked[patch(0.02, 0.01, 0.002)] *= 0.45  # a mole
+    blush = np.exp(-0.5 * ((grid_x - 0.035) ** 2 + (grid_y + 0.012) ** 2) / 0.012 ** 2)[..., None]
+    marked = marked * (1.0 + blush * np.array([0.15, -0.05, -0.05]))
+    kept, _, _ = delit_face(np.array([0.0, 0.0, 1.0]), marked)
+    kept_light = eyes.luminance(kept)
+    around = patch(0.02, 0.01, 0.006) & ~patch(0.02, 0.01, 0.003)
+    mole = kept_light[patch(0.02, 0.01, 0.0012)].mean() / kept_light[around].mean()
+    freckled = face & (np.abs(grid_x) < 0.04) & (grid_y < 0.02) & (grid_y > -0.04)
+    def fine(values):
+        return (values / skin.smoothed_over(values, np.ones(values.shape), 4.0))[freckled].std()
+
+    spread = fine(kept_light) / fine(eyes.luminance(marked))
+    redness = [kept[patch(side * 0.035, -0.012, 0.004)].mean(axis=0) for side in (1, -1)]
+    return [bool(max(cheeks) / min(cheeks) < 1.08), bool(broad[middle].std() < 0.035),
+            bool(np.percentile(broad[middle] - np.median(broad[middle]), 5) > -0.1),
+            bool(mole < 0.55), bool(spread > 0.9),
+            bool((redness[0][0] / redness[0][1]) / (redness[1][0] / redness[1][1]) > 1.15)]
+
+
+def paint_delit_even():
+    """A head's paint (a ball, its top a hair cap) lit from one side, the side away from the key under half the side
+    toward it, comes back within 10% of it over the skin (`skin.paint_delit`); the hair cap's paint untouched."""
+    columns, rows = 64, 32
+    longitude = np.linspace(0.0, 2.0 * np.pi, columns + 1)
+    latitude = np.linspace(-np.pi / 2.0, np.pi / 2.0, rows + 1)
+    lon, lat = np.meshgrid(longitude, latitude)
+    points = 0.09 * np.stack([np.cos(lat) * np.sin(lon), np.sin(lat), np.cos(lat) * np.cos(lon)], -1).reshape(-1, 3)
+    uv = np.stack([lon / (2.0 * np.pi), (lat + np.pi / 2.0) / np.pi], -1).reshape(-1, 2) * 0.98 + 0.01
+    index = np.arange((rows + 1) * (columns + 1)).reshape(rows + 1, columns + 1)
+    quads = np.stack([index[:-1, :-1], index[:-1, 1:], index[1:, 1:], index[1:, :-1]], -1).reshape(-1, 4)
+    triangles = np.concatenate([quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
+    triangles[: len(quads)] = triangles[: len(quads), ::-1]  # wound either way, as a generated model's are
+    painted = skin.corner_split(points, triangles, uv[triangles])
+    size = 256
+    v_grid, u_grid = np.mgrid[:size, :size]
+    texel_lon = (u_grid / (size - 1) - 0.01) / 0.98 * 2.0 * np.pi
+    texel_lat = ((1.0 - v_grid / (size - 1)) - 0.01) / 0.98 * np.pi - np.pi / 2.0
+    normal = np.stack([np.cos(texel_lat) * np.sin(texel_lon), np.sin(texel_lat),
+                       np.cos(texel_lat) * np.cos(texel_lon)], -1)
+    key = np.array([0.8, 0.0, 0.6])
+    texture = skin.encoded(np.array([0.5, 0.32, 0.24]) * (0.5 + 0.6 * np.clip(normal @ key, 0.0, None))[..., None])
+    hair = texel_lat > 1.05
+    texture[hair] = [0.1, 0.08, 0.07]
+    chosen = painted[0][painted[1]].mean(axis=1)[:, 1] < 0.09 * np.sin(0.85)
+    delit, _ = skin.paint_delit(texture, painted, chosen, np.array([[-0.03, 0.02], [0.03, 0.02]]))
+    brightness = eyes.luminance(skin.linear(delit))
+    band = np.abs(texel_lat) < 0.3
+    toward = band & (np.abs(texel_lon - np.radians(53.0)) < 0.2)
+    away = band & (np.abs(texel_lon - np.radians(233.0)) < 0.2)
+    before = eyes.luminance(skin.linear(texture))
+    return [bool(before[away].mean() / before[toward].mean() < 0.5),
+            bool(brightness[away].mean() / brightness[toward].mean() > 0.9), bool(np.array_equal(delit[hair],
+                                                                                                    texture[hair]))]
+
+
 def face_refused():
     """Whether heads of x over y 0.95, 1.0 and 1.04 are refused, and whether 1.005 needs no more change."""
     return [proportion.refused(0.95), proportion.refused(1.0), proportion.refused(1.04), proportion.settled(1.005)]
@@ -4690,6 +4811,10 @@ def face_refused():
     ("a face 10% too wide comes back within 3% of the photo's, its crown, back and neck unmoved", face_narrowed,
      [True, 0.0, 0.0, 0.0]),
     ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
+    ("the close-up's side key and its nose's shadow come off the face, a mole, freckles and a red cheek kept",
+     face_delit, [True, True, True, True, True, True]),
+    ("a head's paint lit from one side comes back even over its skin, its hair's paint untouched", paint_delit_even,
+     [True, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

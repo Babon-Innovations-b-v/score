@@ -102,6 +102,22 @@ MATTE_DARK = 0.7
 # (down to SHADING_RANGE's floor): the render makes the hollow's shade again (the whole person's round 3, 2026-11-27: the socket band
 # rendered L 44 against the photo's 52, its cheek 74 against 80).
 HOLLOW = {"shut": (0.15, 0.35), "broad_m": 0.012}
+# The close-up's own light left after that (#223 face, 2026-12-01: Nano Banana Pro lights its close-ups from one side
+# whatever the prompt asks; the older woman's cheeks read 1.28 left over right and her under-cheekbones dark in the
+# face texture, the hoodie man's one half of the face 43% dark, and the render shaded both again, the cheeks hollow),
+# taken off in brightness only (every channel by one gain: redness, freckles and moles kept), `delit`:
+# - the light fitted again over the plain skin as the 9-term model of light on a matte surface (the smoothed normal to
+#   second order) and the shadow its key casts (`cast`: the key's direction read off the first-order fit, the front
+#   marched toward it within `reach_m`, a rise past the key's angle over the front by `soft_degrees` fully shut; the
+#   key held between `elevation_degrees` off the front);
+# - the two sides evened: the plain skin's broad brightness (over `sides_m`) halved toward its mirror image's across
+#   the pupils' midplane where both are plain skin (smoothed cover from the first to the second of `cover`);
+# - what is left darker than its surround (`sides_m` against `broad_m`) lifted, down to `floor` (a real dark circle
+#   or a mark keeps the rest of its shade);
+# the last two weighted by how far inside the photo's share they lie (rising over `edge_m`: the trial without it
+# left a light seam at the mask's edge).
+DELIT = {"reach_m": 0.03, "samples": 15, "soft_degrees": 10.0, "elevation_degrees": (15.0, 75.0), "sides_m": 0.008,
+         "cover": (0.15, 0.4), "broad_m": 0.025, "floor": 0.75, "edge_m": 0.01}
 CLOSE_AIM_M = (0.022, 0.012)  # the cheek and nose close-up aimed this far beside and over the nose tip
 BLEND_SIGMA_M = 0.012  # the photo is toned to the paint's broad colour where it fades into the paint
 CHECK_SQUARE = 40  # check.png's board of paint and registered photo, squares this many front pixels
@@ -118,6 +134,18 @@ PAINT_SHADE = {"local_m": 0.0015, "broad_m": 0.01, "gain": 2.0, "chroma": (0.7, 
 # and its spread scaled to the photo's, its detail too (`detail`: never sharper, its baked creases are no pores); the
 # photo skin is the flattened photo where its share is over `share` and it is skin-coloured (`labels.skin_like`).
 PAINT_TONE = {"broad_m": 0.01, "detail": (0.5, 1.0), "share": 0.8, "grow_px": 3}
+# The model's own paint holds the close-up's light too (TRELLIS.2 learns its paint from the same picture: the older
+# woman's temples and jaw sides 0.62 of her face's front, #223 face, 2026-12-01): before it is toned, the same 9-term
+# light is fitted over its skin on the head (`under_pupils_m` under the pupils and up: a skin-coloured collar under
+# the jaw took the fit, round 1), on the head's own normals (oriented out from the head's middle) and the paint's
+# brightness both averaged over `voxel_m` cells of the head smoothed over `sigma_m`, and divided out by triangle
+# over its light at the `lit_percentile` (the lit side kept, the shaded one lifted to it: the toning then moves the
+# whole to the photo's skin; over its mean, SHADING_RANGE's top held the lit side back, round 1), brightness only,
+# clipped to SHADING_RANGE, easing out over `ease_m` under the head; then what is left darker
+# than its surround over `broad_m` lifted, down to DELIT's `floor` (the shade the hair casts on the cheeks' sides is
+# no normal's): a gain read in the head's space, so a UV seam gets one gain both sides.
+PAINT_DELIT = {"voxel_m": 0.003, "sigma_m": 0.01, "broad_m": 0.03, "under_pupils_m": 0.13, "ease_m": 0.03,
+               "lit_percentile": 90}
 TZONE = [  # (centre over the nose tip (x, y) m, radii (x, y) m): the forehead's middle, the nose, the chin
     ((0.0, 0.075), (0.03, 0.022)), ((0.0, 0.022), (0.009, 0.03)), ((0.0, 0.0), (0.012, 0.01)),
     ((0.0, -0.062), (0.018, 0.012))]
@@ -483,17 +511,24 @@ def occlusion(grid):
     """How much of the sky over each front pixel the model's own front hides (0 open to 1 shut): over OCCLUSION's
     `directions` across the front, the highest rise within `reach_m` (the depth `samples` steps out over the distance),
     as the sine of its angle, averaged. Where the photo is dark by this, the render darkens it again."""
-    depth = np.where(grid["seen"], grid["depth"], -np.inf)
-    reach = OCCLUSION["reach_m"] / STEP_M
-    shut = np.zeros(depth.shape)
+    shut = np.zeros(grid["depth"].shape)
     for angle in np.linspace(0.0, 2.0 * np.pi, OCCLUSION["directions"], endpoint=False):
-        rise = np.zeros(depth.shape)
-        for distance in np.linspace(reach / OCCLUSION["samples"], reach, OCCLUSION["samples"]):
-            moved = ndimage.shift(depth, (-distance * np.sin(angle), -distance * np.cos(angle)), order=0,
-                                  mode="constant", cval=-np.inf)
-            rise = np.maximum(rise, (moved - depth) / (distance * STEP_M))
+        rise = rise_toward(grid, angle, OCCLUSION["reach_m"], OCCLUSION["samples"])
         shut += rise / np.sqrt(1.0 + rise ** 2)
     return np.where(grid["seen"], shut / OCCLUSION["directions"], 0.0)
+
+
+def rise_toward(grid, angle, reach_m, samples):
+    """Per front pixel the highest rise of the model's own front (depth over distance, 0 or more) toward `angle`
+    across the front (0 along x, a quarter turn along y), within `reach_m` read `samples` steps out."""
+    depth = np.where(grid["seen"], grid["depth"], -np.inf)
+    reach = reach_m / STEP_M
+    rise = np.zeros(depth.shape)
+    for distance in np.linspace(reach / samples, reach, samples):
+        moved = ndimage.shift(depth, (-distance * np.sin(angle), -distance * np.cos(angle)), order=0,
+                              mode="constant", cval=-np.inf)
+        rise = np.maximum(rise, (moved - depth) / (distance * STEP_M))
+    return rise
 
 
 def shading(grid, photo_linear, skin):
@@ -526,6 +561,101 @@ def hollows(grid, flat, skin):
     broad = smoothed_over(brightness, plain, HOLLOW["broad_m"] / STEP_M)
     shut = smoothed_over(occlusion(grid), skin, SHADING_SIGMA_M / STEP_M)
     return np.clip(local / np.maximum(broad, 1e-4), SHADING_RANGE[0], 1.0) ** ramp(shut, *HOLLOW["shut"])
+
+
+def normal_terms(normal):
+    """The 9-term light model's terms (1, first and second order) of unit normals (... x 3)."""
+    x, y, z = normal[..., 0], normal[..., 1], normal[..., 2]
+    return np.stack([np.ones_like(x), x, y, z, x * y, y * z, x * z, x * x - y * y, 3.0 * z * z - 1.0], axis=-1)
+
+
+def smooth_normal(grid, sigma):
+    """The front's normal (x, y, forward) smoothed over `sigma` pixels and made unit length again."""
+    seen = grid["seen"].astype(np.float64)
+    normal = np.stack([smoothed_over(grid[name], seen, sigma) for name in ("normal_x", "normal_y", "facing")], axis=-1)
+    return normal / np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-6)
+
+
+def key_of(fitted):
+    """The key light's unit direction (x, y, forward) read off `shading`'s first-order fit (its normal terms'
+    brightness), its angle over the front held within DELIT's `elevation_degrees`."""
+    direction = eyes.luminance(np.asarray(fitted)[1:4])
+    across = np.hypot(direction[0], direction[1])
+    if across < 1e-9:
+        return np.array([0.0, 0.0, 1.0])
+    elevation = np.radians(np.clip(np.degrees(np.arctan2(direction[2], across)), *DELIT["elevation_degrees"]))
+    return np.array([direction[0] / across * np.cos(elevation), direction[1] / across * np.cos(elevation),
+                     np.sin(elevation)])
+
+
+def cast(grid, key):
+    """How far each front pixel lies in the shadow the model's own front casts from the `key` (0 lit to 1 shut,
+    DELIT's `reach_m` and `soft_degrees`)."""
+    rise = rise_toward(grid, np.arctan2(key[1], key[0]), DELIT["reach_m"], DELIT["samples"])
+    over = np.degrees(np.arctan(rise)) - np.degrees(np.arcsin(np.clip(key[2], -1.0, 1.0)))
+    return np.where(grid["seen"], np.clip(over / DELIT["soft_degrees"], 0.0, 1.0), 0.0)
+
+
+def light_fitted(grid, brightness, plain, key):
+    """The brightness's broad light over the front (over SHADING_SIGMA_M) fitted over the `plain` skin as the 9-term
+    model in the smoothed normal and the `key`'s `cast` shadow, over its mean there, clipped to SHADING_RANGE; with
+    the fit."""
+    sigma = SHADING_SIGMA_M / STEP_M
+    terms = np.concatenate([normal_terms(smooth_normal(grid, sigma)),
+                            smoothed_over(cast(grid, key), grid["seen"].astype(np.float64), sigma)[..., None]],
+                           axis=-1)
+    held = plain > 0.5
+    fitted, *_ = np.linalg.lstsq(terms[held], smoothed_over(brightness, plain, sigma)[held], rcond=None)
+    light = terms @ fitted
+    return np.clip(light / light[held].mean(), *SHADING_RANGE), fitted
+
+
+def inner_weight(share):
+    """How far inside the photo's share (over a half, its holes filled) a front pixel lies, rising over DELIT's
+    `edge_m`."""
+    inside = ndimage.distance_transform_edt(ndimage.binary_fill_holes(share > 0.5)) * STEP_M
+    return ramp(inside, 0.0, DELIT["edge_m"])
+
+
+def sides_evened(grid, brightness, plain, pupils, weight):
+    """The gain taking the plain skin's broad brightness (log, over DELIT's `sides_m`) halfway to its mirror image's
+    across the midplane of the model's `pupils` (x, y), where both are plain skin, by `weight` (0 to 1)."""
+    sigma = DELIT["sides_m"] / STEP_M
+    broad = np.log2(np.maximum(smoothed_over(brightness, plain, sigma), 1e-6))
+    cover = ndimage.gaussian_filter(plain, sigma)
+    middle, across = eyes.midplane(np.asarray(pupils, np.float64))
+    grid_x, grid_y = np.meshgrid(grid["xs"], grid["ys"])
+    mirror = eyes.reflected(np.column_stack([grid_x.ravel(), grid_y.ravel()]), middle, across)
+    at = [(mirror[:, 1] - grid["ys"][0]) / STEP_M, (mirror[:, 0] - grid["xs"][0]) / STEP_M]
+    broad_mirror = ndimage.map_coordinates(broad, at, order=1, mode="nearest").reshape(broad.shape)
+    cover_mirror = ndimage.map_coordinates(cover, at, order=1, mode="constant", cval=0.0).reshape(broad.shape)
+    both = ramp(np.minimum(cover, cover_mirror), *DELIT["cover"]) * weight
+    half = smoothed_over((broad - broad_mirror) / 2.0, both, sigma) * ndimage.gaussian_filter(both, sigma)
+    return 2.0 ** half
+
+
+def broad_flattened(brightness, plain, weight):
+    """The gain lifting what is darker than its surround (the plain skin's brightness over DELIT's `sides_m` against
+    over its `broad_m`), down to its `floor`, by `weight` (0 to 1); never darkening."""
+    local = smoothed_over(brightness, plain, DELIT["sides_m"] / STEP_M)
+    broad = smoothed_over(brightness, plain, DELIT["broad_m"] / STEP_M)
+    return np.clip(local / np.maximum(broad, 1e-6), DELIT["floor"], 1.0) ** weight
+
+
+def delit(grid, flat, skin, pupils, share, fitted):
+    """The brightness gain taking the close-up's light left in `flat` (the photo over `shading` and `hollows`) off
+    (DELIT): the 9-term light and the key's cast shadow (`light_fitted`, the key from `fitted`, `shading`'s), the two
+    sides evened (`sides_evened`) and the broad dark lifted (`broad_flattened`), the last two by how far inside the
+    photo's `share` (`inner_weight`); with the stats."""
+    brightness = eyes.luminance(flat)
+    plain = plain_skin(brightness, skin, int(GLOSS["matte_m"] / STEP_M)).astype(np.float64)
+    key = key_of(fitted)
+    light, light_fit = light_fitted(grid, brightness, plain, key)
+    weight = inner_weight(share)
+    evened = sides_evened(grid, brightness / light, plain, pupils, weight)
+    flattened = broad_flattened(brightness / (light * evened), plain, weight)
+    return light * evened * flattened, {"key": np.round(key, 3).tolist(),
+                                        "light_fit": np.round(light_fit, 4).tolist()}
 
 
 def gloss_free(colour, matte, chroma):
@@ -670,14 +800,16 @@ def coarse_maps(grid, warp, photo, pupils, marks=None, beard=False):
     shares = hair_share(photo, pixels_per_m, photo_pupils) if beard else np.zeros(photo.shape[:2])
     on_grid = ndimage.map_coordinates(shares, [row, column], order=1, mode="constant") * mask
     skin = mask * (1.0 - on_grid) * grid["seen"] * (grid["facing"] > 0.3)
+    share = grid_share(grid, mask, grid["floor_distance"], beard_facing(grid, model_pupils) if beard else None)
     light, fitted = shading(grid, seen, skin)
     light = light * hollows(grid, seen / light, skin)[..., None]
+    gain, delit_stats = delit(grid, seen / light, skin, model_pupils, share, fitted)
+    light = light * gain[..., None]
     flat = seen / light
     matte, chroma = matte_skin(flat, skin)
     cleaned = beard_kept(flat, gloss_free(flat, matte, chroma)[0], on_grid)
-    share = grid_share(grid, mask, grid["floor_distance"], beard_facing(grid, model_pupils) if beard else None)
     coarse = {"shading": light, "matte": matte, "chroma": chroma, "share": share, "light_fit": fitted, "photo": seen,
-              "cleaned": cleaned, "beard": on_grid}
+              "cleaned": cleaned, "beard": on_grid, "delit": delit_stats}
     coarse.update(fade_toning(grid, coarse))
     return coarse
 
@@ -732,6 +864,73 @@ def texels_per_m(points, triangles, corner_uv, chosen, shape):
     first, second = flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]
     uv_area = np.abs(first[:, 0] * second[:, 1] - first[:, 1] * second[:, 0]).sum()
     return float(np.sqrt(uv_area / max(area, 1e-12)))
+
+
+def triangle_texels(corner_uv, shape):
+    """Which triangle each texel (rows top down) lies in, -1 for none (PIL's 32-bit picture of their UVs)."""
+    picture = Image.new("I", (shape[1], shape[0]), -1)
+    draw = ImageDraw.Draw(picture)
+    corners = corner_uv * [shape[1] - 1, -(shape[0] - 1)] + [0.0, shape[0] - 1]
+    for index, trio in enumerate(corners):
+        draw.polygon([tuple(point) for point in trio], fill=index)
+    return np.asarray(picture)
+
+
+def head_smoothed(centres, values, weight, sigma_m):
+    """Per-triangle `values` (N x C) averaged over the head round each triangle's centre (in PAINT_DELIT's `voxel_m`
+    cells, smoothed over `sigma_m`, where `weight` holds)."""
+    low = centres.min(axis=0)
+    cells = np.floor((centres - low) / PAINT_DELIT["voxel_m"]).astype(int)
+    shape = tuple(cells.max(axis=0) + 1)
+    flat_index = np.ravel_multi_index(cells.T, shape)
+    sigma = sigma_m / PAINT_DELIT["voxel_m"]
+    total = ndimage.gaussian_filter(np.bincount(flat_index, weight, np.prod(shape)).reshape(shape), sigma)
+    averaged = [ndimage.gaussian_filter(np.bincount(flat_index, weight * values[:, column],
+                                                    np.prod(shape)).reshape(shape), sigma).ravel()[flat_index]
+                for column in range(values.shape[1])]
+    return np.stack(averaged, axis=-1) / np.maximum(total.ravel()[flat_index], 1e-12)[:, None]
+
+
+def paint_delit(texture, painted, chosen, pupils):
+    """The model's texture (sRGB 0 to 1) with the light its skin's paint holds taken off (PAINT_DELIT), brightness
+    only, on the texels of the `chosen` triangles of `painted` (points in metres, triangles, uv per point) on the head
+    over its `pupils` (x, y); with the fit."""
+    points, triangles, uv = painted
+    corners = points[triangles]
+    centres = corners.mean(axis=1)
+    head = ramp(centres[:, 1] - (np.asarray(pupils)[:, 1].mean() - PAINT_DELIT["under_pupils_m"]),
+                -PAINT_DELIT["ease_m"], 0.0)
+    chosen = chosen & (head > 0.0)
+    middle = (centres[head >= 1.0].min(axis=0) + centres[head >= 1.0].max(axis=0)) / 2.0
+    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    normal *= np.sign(np.einsum("ij,ij->i", normal, centres - middle))[:, None]
+    texels = triangle_texels(uv[triangles], texture.shape)
+    brightness = eyes.luminance(linear(texture))
+    on = texels >= 0
+    counts = np.bincount(texels[on], minlength=len(triangles)).astype(np.float64)
+    mean = np.bincount(texels[on], brightness[on], minlength=len(triangles)) / np.maximum(counts, 1.0)
+    weight = chosen * (counts > 0) * (head >= 1.0)
+    smooth = head_smoothed(centres, np.column_stack([normal, mean]), weight, PAINT_DELIT["sigma_m"])
+    unit = smooth[:, :3] / np.maximum(np.linalg.norm(smooth[:, :3], axis=1, keepdims=True), 1e-9)
+    terms = normal_terms(unit)
+    held = weight > 0
+    fitted, *_ = np.linalg.lstsq(terms[held] * np.sqrt(counts[held])[:, None],
+                                 smooth[held, 3] * np.sqrt(counts[held]), rcond=None)
+    light = terms @ fitted
+    gain = np.clip(light / np.percentile(light[held], PAINT_DELIT["lit_percentile"]), *SHADING_RANGE)
+    left = smooth[:, 3] / gain
+    surround = head_smoothed(centres, left[:, None], weight, PAINT_DELIT["broad_m"])[:, 0]
+    gain = (gain * np.clip(left / np.maximum(surround, 1e-6), DELIT["floor"], 1.0)) ** head
+    lay = on & chosen[np.where(on, texels, 0)]
+    picture = np.ones(texels.shape)
+    picture[lay] = gain[texels[lay]]
+    nearest = ndimage.distance_transform_edt(~lay, return_distances=False, return_indices=True)
+    grown = ndimage.binary_dilation(lay, iterations=PAINT_TONE["grow_px"]) & ~on  # the islands' gutters
+    picture[grown] = picture[nearest[0][grown], nearest[1][grown]]
+    result = texture.copy()
+    lit = lay | grown
+    result[lit] = encoded(linear(texture[lit]) / picture[lit][:, None])
+    return np.clip(result, 0.0, 1.0), np.round(fitted, 4).tolist()
 
 
 def paint_toned(texture, mask, per_m, photo_lab, photo_held):
@@ -831,7 +1030,7 @@ def written(out, scale, grid, coarse, points, triangles, tip, stats, skin):
     stats.update({"points_with_photo": int((shares > 0.5).sum()), "points": len(points),
                   "shading_range": [round(float(coarse["shading"][coarse["share"] > 0.5].min()), 3),
                                     round(float(coarse["shading"][coarse["share"] > 0.5].max()), 3)],
-                  "light_fit": np.round(coarse["light_fit"], 4).tolist(),
+                  "light_fit": np.round(coarse["light_fit"], 4).tolist(), "delit": coarse["delit"],
                   "texture_mm_per_px": round((grid["box"][1] - grid["box"][0]) / TEXTURE * 1000.0, 4)})
     (out / "stats.json").write_text(json.dumps(stats, indent=1))
     share = np.repeat(coarse["share"][..., None], 3, axis=-1)
@@ -891,7 +1090,8 @@ def repainted_written(mesh, painted, texture, photo, model_pupils, floor, out, s
     stats["skin_triangles"] = int(skin.sum())
     corner_uv = painted[2][painted[1]]
     mask = texture_mask(corner_uv, toned_skin, texture.shape)
-    toned, stats["paint_toned"] = paint_toned(texture, mask, texels_per_m(painted[0], painted[1], corner_uv,
+    delit_paint, stats["paint_delit"] = paint_delit(texture, painted, toned_skin, model_pupils)
+    toned, stats["paint_toned"] = paint_toned(delit_paint, mask, texels_per_m(painted[0], painted[1], corner_uv,
                                                                           toned_skin, texture.shape),
                                               *photo_skin(coarse))
     grid["colour"] = eyes.painted(toned, grid["texel"])

@@ -76,6 +76,7 @@ from scipy.sparse import linalg as splinalg
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import hands, head_swap, person
+from tools.characters.generated.eyes import midplane, reflected
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "still_rig"))
@@ -1386,20 +1387,6 @@ def beard_of(points, hair, thin, eyes_middle, front):
     relative = points - eyes_middle
     face = (relative[:, 1] < -BEARD_UNDER_EYES) & (relative @ front > -BEARD_BEHIND_EYES)
     return np.maximum(hair, thin) * face
-
-
-def midplane(eyes):
-    """The face's midplane: (its point, the middle between the `eyes` (their middles), its unit normal, the line
-    between them)."""
-    middle = (np.asarray(eyes[0], float) + np.asarray(eyes[1], float)) / 2.0
-    across = np.asarray(eyes[1], float) - np.asarray(eyes[0], float)
-    return middle, across / np.linalg.norm(across)
-
-
-def reflected(vectors, middle, across):
-    """`vectors` reflected across the plane through `middle` square to the unit `across` (directions: a zero
-    `middle`)."""
-    return vectors - 2.0 * ((vectors - middle) @ across)[:, None] * across
 
 
 def paint_read(paint, mesh, points, normals, placement):

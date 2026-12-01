@@ -154,6 +154,20 @@ def luminance(colour):
     return colour @ np.array([0.2126, 0.7152, 0.0722])
 
 
+def midplane(eyes):
+    """The face's midplane: (its point, the middle between the `eyes` (their middles), its unit normal, the line
+    between them)."""
+    middle = (np.asarray(eyes[0], float) + np.asarray(eyes[1], float)) / 2.0
+    across = np.asarray(eyes[1], float) - np.asarray(eyes[0], float)
+    return middle, across / np.linalg.norm(across)
+
+
+def reflected(vectors, middle, across):
+    """`vectors` reflected across the plane through `middle` square to the unit `across` (directions: a zero
+    `middle`)."""
+    return vectors - 2.0 * ((vectors - middle) @ across)[:, None] * across
+
+
 def front_view(points, triangles, uv, texture):
     """The face seen from the front round its top (WINDOW_M): {depth, colour, xs, ys} (rows going up)."""
     top = points[:, 1].max()

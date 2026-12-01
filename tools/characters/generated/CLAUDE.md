@@ -28,7 +28,16 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   only on the photo's face (`face_mask`: its skin in one piece, holes filled; the paint's hair is not the photo's).
   The photo's light is flattened, not removed: the broad shading fitted first-order in the front's normal divided out
   (clipped to `SHADING_RANGE`, a crease's shade is the skin's own) and highlights over the matte skin pressed down and
-  recoloured (`gloss_free`), the pixel's own pores scaled, never replaced. The texture's alpha is the photo's share
+  recoloured (`gloss_free`), the pixel's own pores scaled, never replaced. The close-up's own light left after that is
+  taken off in brightness only (`delit`, #223 face, 2026-12-01: Nano Banana Pro side-lights its close-ups whatever
+  the prompt asks, and the render shaded the baked shade again, the cheeks hollow, one half of the face dark): the
+  9-term light (the smoothed normal to second order) and the shadow its key casts (`cast`, the key read off the
+  first-order fit, `rise_toward` the occlusion's own march), the two sides' broad brightness evened across the pupils'
+  midplane (`sides_evened`, `eyes.midplane`/`reflected`, shared with body.py's mirror) and what is left darker than
+  its 25 mm surround lifted to a floor of 0.75 (`broad_flattened`), the last two eased in from the photo's edge
+  (`inner_weight`). TRELLIS.2's own paint is delit the same way before it is toned (`paint_delit`: the 9-term light on
+  the head's normals and paint averaged in head space, so a UV seam gets one gain, over the head only, then the same
+  floored lift). The texture's alpha is the photo's share
   (the photo's face, how squarely the point faces the camera, clear of the eye's opening), and where it fades the
   photo is toned to the paint's broad colour, so there is no seam. `blender_skin.py` mixes it into the model's paint
   in score_lib's `face_skin_light` (its random-walk skin light, oil coat and scanned pore tiles on metric
