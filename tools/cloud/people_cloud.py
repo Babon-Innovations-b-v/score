@@ -8,7 +8,7 @@ the hair step, body.py) as a Python module on a pod, its inputs and outputs thro
 
 A spec:
     {"engine": "blender",                  blender: the blender image's Blender (5.0.1), Cycles on the card with its
-                                           kernel cache; newton: the newton image's Python (newton_env.sh's pins);
+                                           kernel cache; newton: the newton-mj4 image's Python (Newton 1.9);
                                            python: the runner image's Python (this PC's uv.lock) running `module`
      "script": "/abs/render5.py",          the script, sent up with every file of its folder (blender, newton)
      "module": "tools.characters.generated.body",  python: the module run with `-m` in this checkout's code
@@ -58,7 +58,8 @@ KIND = "blender"  # the ledger's kind for the run, as blender_cloud books its cl
 CLASSES = ("gpu-24gb", "gpu-48gb")  # a render or cloth pod: the L4, widened to the L40S when no L4 node comes (#223)
 PYTHON_CLASSES = ("gpu-24gb", "gpu-48gb")  # a python step: numpy alone, but the CPU pools are in stock shortage and parked, so it takes a card node with room (2026-12-01)
 KERNELS = "blender-5.0.1"  # the blender image's compiled card kernels (blender_cloud.CLUSTER_KERNELS)
-ENGINES = {"blender": "blender", "newton": "newton", "python": "runner"}  # engine: its job image (tools/cloud/images)
+ENGINES = {"blender": "blender", "newton": "newton-mj4", "python": "runner"}  # engine: its job image (tools/cloud/images);
+# newton on newton-mj4 (Newton 1.9): the man's walk held all 166 frames with 5% fewer crossings than on 1.7 (2026-12-01)
 PYTHON = "/opt/score/env/bin/python"  # the runner image's environment (uv.lock's, as this PC's .venv)
 PYTHON_POD = {"memory": "16Gi", "cpu": "4"}  # a python step's pod: body.py peaks at 10 to 12 GB (2026-12-01)
 
