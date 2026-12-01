@@ -60,7 +60,6 @@ import subprocess
 import sys
 
 import numpy as np
-from scipy.spatial import ConvexHull, QhullError
 
 from score.stages import place_build
 from score.stages.place_build import plan_fit, ready
@@ -154,22 +153,12 @@ def doubled_doors(laid):
     return found
 
 
-def outline_area(points):
-    """The area of the outline (convex hull) of plan points (x, z); a line of points has none."""
-    if len(points) < 3:
-        return 0.0
-    try:
-        return float(ConvexHull(points).volume)
-    except QhullError:
-        return 0.0
-
-
 def held_share(lowest, held):
     """The share of an object's foot (its lowest points, x z) its held points' outline covers: by area, or along its
     longest side when its foot is a line (a rail's posts)."""
-    foot = outline_area(lowest)
+    foot = ready.outline_area(lowest)
     if foot > 1e-4:
-        return outline_area(held) / foot
+        return ready.outline_area(held) / foot
     spread = np.ptp(lowest, axis=0)
     axis = int(np.argmax(spread))
     return float(np.ptp(held[:, axis])) / float(spread[axis]) if len(held) and spread[axis] > 0 else 1.0

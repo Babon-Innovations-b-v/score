@@ -117,7 +117,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - ready.held_by: holds_up left unread -> the strings the pole holds up stay in its statics; holds_up taken as always
   True -> the rail mounted on nothing leaves them too
 - ready.Place: a ground cropped to no face kept a ground -> the far water 30 m off reads a ground with no triangles
-- ready.library_role: ROOTED_WORDS left out -> the palm trees read props (2099's square: its palms let go to tip)
+- ready.library_role: ROOTED_WORDS left out -> the palm trees read props (2099's square: its palms let go to tip);
+  "pole" left out of them -> the lantern poles read props (the square's, 7 m on a 0.6 m foot, fell 0.5 m let go)
 - ready.fit_faults: `gap > FIT` made `gap > 1.0` -> the small door passes; `past > FIT` the same -> the big one passes
 - ready.fit_faults: the outline's holes left unfilled -> the lattice gate filling its opening reads as not fitting
 - ready.person_faults: `abs(gap) > CONTACT` made `> 1.0` -> the floating person passes (and the floating walker)
@@ -1137,6 +1138,7 @@ def test_every_planted_physics_fault_is_told_by_name(tmp_path, monkeypatch):
                 ("model/door_unmarked_1.walkway@1", "fixed", "door"),
                 ("model/hatch_cover@1", None, "door"), ("model/rock_big@1", "structure", "fixed"),
                 ("model/palm_tree_1.square@1", None, "fixed"),  # a tree stands rooted, never a loose prop
+                ("model/plaza_lantern_poles_trellis.square@1", None, "fixed"),  # a pole is set in its paving
                 ("model/waterfront_palm_trellis.pad@1", "structure", "fixed"),
                 ("model/split_ac_outdoor_unit.street@1", "mount", "mount"),  # no door in outdoor
                 ("model/door_knob_trellis.flat@1", "mount", "mount"),  # a door's fitting

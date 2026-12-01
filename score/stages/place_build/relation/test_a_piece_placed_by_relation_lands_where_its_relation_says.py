@@ -30,6 +30,8 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
   flush on the plinth's top and kept by the caster in its place (as embree keeps one of two faces met at one spot),
   hides the plinth, and the lamp hangs its height over the ground, 1 m low (2099's square, 12-01: its red flags over
   the platform wall's foot read the coast 3.4 m down and were refused, one in three)
+- on, rooted: ready.placed_on resting a rooted piece on its lowest point (rooted_depth left out) -> the palm stands on
+  its root's tip, its trunk's foot 5 cm over the slab (2099's square, 12-01: its big palms on 18% of their foot)
 - against over a band: ready.floor_under reading a band mounted on the wall (support wall:<wall>, a cornice) as the
   floor -> the lamp hangs its height over the band's top, not the ground's (the square's shop sign, 2026-11-30)
 - a pipe between its ends: place_build.pipe's `ends` unread (no score:relation written) -> the cord from the slab to
@@ -95,6 +97,8 @@ BIN = [[-1, 0, -1, 1, 0.05, 1], [-1, 0, -1, -0.95, 1, 1], [0.95, 0, -1, 1, 1, 1]
 # A lamp hung by a knob: a 0.6 x 0.4 x 0.6 m body with a 0.1 m knob on its top's middle (a lantern and its hook).
 HOOK_LAMP = [[-0.3, 0, -0.3, 0.3, 0.4, 0.3], [-0.05, 0.4, -0.05, 0.05, 0.5, 0.05]]
 # A wall 3 m tall with a ledge 0.6 m out from its west face at 1.4 to 1.6 m (a landing slab against a stair core's wall).
+# A palm: a trunk 0.6 m across whose foot stands 5 cm up on a root 0.2 m across (a root flare's tip).
+PALM = [[-0.3, 0.05, -0.3, 0.3, 2.0, 0.3], [-0.1, 0, -0.1, 0.1, 0.05, 0.1]]
 # A lamp whose origin stands 2 m under it (a code-built model kept in its kit step's frame).
 RAISED_LAMP = [[-0.15, 2.0, -0.15, 0.15, 2.3, 0.15]]
 LEDGE_WALL = [[-0.1, 0, -0.5, 0.1, 3, 0.5], [-0.7, 1.4, -0.5, -0.1, 1.6, 0.5]]
@@ -129,6 +133,7 @@ def library(root, files):
     pieces["hollow"] = boxes_usda(HOLLOW)
     pieces["hook_lamp"] = boxes_usda(HOOK_LAMP)
     pieces["raised_lamp"] = boxes_usda(RAISED_LAMP)
+    pieces["palm"] = boxes_usda(PALM)
     pieces["end_panel"] = boxes_usda([[-0.05, 0, -0.8, 0.05, 2.4, 0.8]], {"door": {  # a wall holding a doorway
         "middle": [0.0, 0.0, 0.0], "inward": [1.0, 0.0, 0.0], "wide": 0.9, "sill": 0.0, "head": 2.0}})
     for entry_id, text in pieces.items():
@@ -230,6 +235,11 @@ def in_bin(folder, answers):
 def against_wall(folder, answers):
     low, high, marks = laid(folder, "lamp")
     return near(high[0], 3.0) and near((low[1] + high[1]) / 2, 1.5) and marks["score:role"] == "mount"
+
+
+def rooted_in_slab(folder, answers):
+    low, high, marks = laid(folder, "palm")
+    return near(low[1], 0.95, 0.005) and marks["score:relation"] == "on slab" and marks["score:role"] is None
 
 
 def over_the_plinth(folder, answers):
@@ -381,6 +391,7 @@ CASES = {
     "on off its top": ([place("cup", "cup", "on", "slab", spot=[1.05, 0.0])], refused("cup", "off slab")),
     "in": ([place("cup", "cup", "in", "bin")], in_bin),
     "against": ([place("lamp", "lamp", "against", "wall", side="W")], against_wall),
+    "on, rooted": ([place("palm", "palm", "on", "slab")], rooted_in_slab),
     "against over a flush underside": ([
         {"step": "put", "name": "backing", "address": "kit/wall", "at": [3.1, 0, -4.0]},
         {"step": "put", "name": "plinth", "address": "kit/wall", "at": [2.9, 0.9, -4.0], "turn": [0, 0, 90]},

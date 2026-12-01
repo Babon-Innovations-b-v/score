@@ -90,6 +90,7 @@ import time
 import numpy as np
 import trimesh
 from scipy import ndimage
+from scipy.spatial import ConvexHull, QhullError
 from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics
 
 from score.stages import place_build
@@ -197,8 +198,10 @@ HATCH_REACH = 0.6  # metres either side of a hatch's plane the crouch lasts  # r
 STRUCTURE_WORDS = ("wall", "bulkhead", "partition", "frame", "fence")
 CONNECTOR_WORDS = ("tube", "tunnel", "corridor", "connector")
 BEDDED_WORDS = ("rock", "boulder", "stone")
-ROOTED_WORDS = ("tree", "palm")  # a tree stands rooted in the ground, fixed as a rock lies bedded: never a loose prop
-# let go to tip (2099's square, 2026-12-01: its palms, settled as props, leaned 3 degrees on their trunks' feet)
+ROOTED_WORDS = ("tree", "palm", "pole")  # a tree stands rooted in the ground and a pole is set in its paving, fixed as
+# a rock lies bedded: never a loose prop let go to tip (2099's square, 2026-12-01: its palms, settled as props, leaned 3
+# degrees on their trunks' feet; its lantern poles, 7 m tall on a 0.6 m foot with the strings' lanterns on their arms,
+# fell 0.5 m), and set `on` its support its foot's whole relief down in it (`placed_on`)
 SUPPORTED = ("prop", "fixed", "structure", "door")
 JUDGED_INSIDE = ("prop", "fixed", "structure", "door", "mount")
 HOLLOW = ("shell", "connector")  # walls round a room, laid as open meshes: no piece's middle is told inside them
@@ -2629,10 +2632,40 @@ def placed_on(stage, place, name, support, level=None, height=None, upright=Fals
     gaps, _ = gaps_down(laid, name, lowest_points(mesh) + [0.0, shift, 0.0], only=only)
     if not np.isfinite(gaps).any():
         raise place_build.Refused(f"{support} lies under no part of {name}")
-    spot = [at[0], at[1] + shift - float(gaps[np.isfinite(gaps)].min()), at[2]]
+    spot = [at[0], at[1] + shift - float(gaps[np.isfinite(gaps)].min()) - rooted_depth(prim, mesh), at[2]]
     place_build.posed(prim, spot, turn, scale)
     prim.CreateAttribute("score:support", Sdf.ValueTypeNames.String).Set(support)
     return {"name": name, "on": support, "at": spot}
+
+
+ROOTED_HELD = 0.9  # of its foot's outline a rooted piece is set down into its support until it covers
+
+
+def outline_area(points):
+    """The area of the outline (convex hull) of plan points (x, z); a line of points has none."""
+    if len(points) < 3:
+        return 0.0
+    try:
+        return float(ConvexHull(points).volume)
+    except QhullError:
+        return 0.0
+
+
+def rooted_depth(prim, mesh):
+    """How far a rooted piece (ROOTED_WORDS: a tree, a pole) is set down into what it stands on past resting on its
+    lowest point: the least depth over its lowest point within which its foot's points (lowest_points) cover
+    ROOTED_HELD of its foot's outline, so its foot is in its support as a trunk's root flare is in the soil, never on
+    the tips of its roots (2099's square, 12-01: its palms at 1.5 to 1.7 times their size stood on 18% of their foot,
+    the rest up to 5 cm over the promenade); 0 for anything else."""
+    if not name_words(text_of(prim, "score:library")) & set(ROOTED_WORDS):
+        return 0.0
+    points = lowest_points(mesh)
+    heights = points[:, 1] - points[:, 1].min()
+    whole = outline_area(points[:, [0, 2]])
+    for depth in np.unique(np.round(heights, 3)):
+        if outline_area(points[heights <= depth + 1e-3][:, [0, 2]]) >= ROOTED_HELD * whole:
+            return float(depth)
+    return float(heights.max())
 
 
 def floor_under(laid, name, wall):
