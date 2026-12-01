@@ -8,11 +8,14 @@ as its Jacobian (`_surface`), and its accept-or-refuse loop with Marquardt's dam
 processor (each Warp launch there runs alone), never MOTOR's small dense Cholesky.
 
 The unknowns are the sheets' points x, one joint solve; the rest X is the sheets as given (the run's rest), and the
-solve starts at X. Residuals, each a sum of squares with its weight set once in physical units (never tuned to a
+solve starts at X, or at a sheet's optional `start` (its sheet born apart from the others, generated/worn.py
+`born_apart`: a start that crosses stays crossed, so a crossed sheet is fitted from one that does not). Residuals, each a sum of squares with its weight set once in physical units (never tuned to a
 gate):
 - data: each point's offset off its own model's outer wall times that offset's projector (it slides along the
   surface), Cauchy-weighted at DATA_SCALE_M so a wrong model (fused underarm webbing) lets go, and only where the
-  wall's normal agrees with the sheet's (`outer_wall` keeps the outer wall and winds it outward);
+  wall's normal agrees with the sheet's (`outer_wall` keeps the outer wall and winds it outward) and the caller
+  trusts the wall (a sheet's optional `data`: an inner garment's hidden wall lying through the garment over it is
+  none of its shape, generated/worn.py `wall_trusted`);
 - shape: as rigid as possible against X over each point's neighbours, cotangent weights, each point's turn fitted
   every round (the local step) and held through the step;
 - body: max(0, CLEAR_M + thickness / 2 - signed distance off the skin), the sign from the winding number, BARRIER
@@ -153,6 +156,7 @@ class _Problem:
         bases = np.concatenate([[0], np.cumsum(sizes)])
         self.rest = np.concatenate([np.asarray(sheet["points"], float) for sheet in sheets])
         self.count = len(self.rest)
+        self.start = np.concatenate([np.asarray(sheet.get("start", sheet["points"]), float) for sheet in sheets])
         self.faces = np.concatenate([np.asarray(sheet["faces"], np.int64) + base for sheet, base in zip(sheets, bases)])
         self.sheet_of = np.repeat(np.arange(len(sheets)), sizes)
         self.face_sheet = self.sheet_of[self.faces[:, 0]]
@@ -160,6 +164,8 @@ class _Problem:
         self.over = np.concatenate([np.asarray(sheet.get("over", np.zeros(size, bool)), bool)
                                     for sheet, size in zip(sheets, sizes)])
         self.over_face = self.over[self.faces].any(axis=1)
+        self.trusted = np.concatenate([np.asarray(sheet.get("data", np.ones(size, bool)), bool)
+                                       for sheet, size in zip(sheets, sizes)])
         self.rim_face = _rim_faces(self.faces, self.count)
         self.sheets = len(sheets)
         self.barrier = BARRIER
@@ -227,8 +233,8 @@ def _data_term(problem, points, card):
                                                       device=device),
         walls["verts"], walls["faces"], walls["starts"], walls["rings"], card, WALL_REACH_M, found, offsets,
         projectors, normals])
-    agree = (found.numpy() == 1) & (np.einsum("ij,ij->i", normals.numpy(),
-                                              _vertex_normals(points, problem.faces)) > 0.0)
+    agree = (found.numpy() == 1) & problem.trusted & (np.einsum("ij,ij->i", normals.numpy(),
+                                                                _vertex_normals(points, problem.faces)) > 0.0)
     projector = projectors.numpy() * agree[:, None, None]
     residual = np.einsum("pij,pj->pi", projector, offsets.numpy())
     squared = np.einsum("pi,pi->p", residual, residual)
@@ -467,12 +473,14 @@ def solved(problem, points):
 def fitted(sheets, body, pairs, device="cpu"):
     """The sheets fitted at rest in one solve (module docstring): `sheets` innermost first, each {"points", "faces"
     (wound outward), "thickness_m" (its fabric's, data/physics/cloth.json), "wall_points", "wall_faces"
-    (`outer_wall`'s), "over" (optional, per point)}; `body` {"points", "faces"} at the sheets' pose; `pairs` (inner,
+    (`outer_wall`'s), "over" and "data" (optional, per point: lying over the garment worn over it; its wall trusted)
+    and "start" (optional: where its solve starts, the rest staying "points")};
+    `body` {"points", "faces"} at the sheets' pose; `pairs` (inner,
     outer) sheet numbers kept in order. (points per sheet, record)."""
     began = time.perf_counter()
     warp.init()
     problem = _Problem(sheets, body, pairs, device)
-    points, stages = problem.rest.copy(), []
+    points, stages = problem.start.copy(), []
     for _ in range(BARRIER_RAISES + 1):
         points, stage = solved(problem, points)
         stages.append(stage)

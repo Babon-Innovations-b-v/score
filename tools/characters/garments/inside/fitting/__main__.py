@@ -1,7 +1,8 @@
 """python -m tools.characters.garments.inside.fitting <inputs.npz> <out.npz> <name> ... [--device cpu|cuda:0]
 
 The fit at rest (`fitted`) on saved arrays, in Newton's Python. <inputs.npz> holds `body_points`, `body_faces` and per
-garment <name>_points, <name>_faces (the sheet, wound outward), <name>_over (optional), <name>_thickness_m and its
+garment <name>_points, <name>_faces (the sheet, wound outward), <name>_over, <name>_data and <name>_start (optional: lying over
+the garment worn over it; its wall trusted; where its solve starts, the rest staying <name>_points), <name>_thickness_m and its
 model in the sheets' frame <name>_wall_points, <name>_wall_faces (the whole model: `outer_wall` keeps its outer wall).
 The names innermost first; every inner garment is kept under every one over it. <out.npz> gets <name>_points (the
 fitted sheet), <name>_wall_faces (its outer wall) and `record` (JSON); the record's one summary line is printed."""
@@ -22,7 +23,10 @@ def sheets_of(inputs, names, device):
         sheets.append({"points": inputs[f"{name}_points"], "faces": inputs[f"{name}_faces"],
                        "thickness_m": float(inputs[f"{name}_thickness_m"]), "wall_points": inputs[f"{name}_wall_points"],
                        "wall_faces": wall, "over": inputs[f"{name}_over"] if f"{name}_over" in inputs
-                       else np.zeros(len(inputs[f"{name}_points"]), bool)})
+                       else np.zeros(len(inputs[f"{name}_points"]), bool),
+                       "data": inputs[f"{name}_data"] if f"{name}_data" in inputs
+                       else np.ones(len(inputs[f"{name}_points"]), bool),
+                       "start": inputs.get(f"{name}_start", inputs[f"{name}_points"])})
     return sheets
 
 

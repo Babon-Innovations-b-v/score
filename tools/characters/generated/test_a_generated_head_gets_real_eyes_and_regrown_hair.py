@@ -48,7 +48,7 @@ or `scalp.JAW_OUT` 0: the jaw's directions left out of the scalp); the ear held 
 
 Ready-made garments (worn.py, #223 step 2e, 2026-11-30), each break applied once, seen red, reverted: the moves
 spread with no evenness (`worn.spread` stiffness ~0: neighbours 1 cm apart); no one-sided faces found
-(`worn.unoriented` empty); the inner cloth laid over the outer one (`worn.layered` with the gap reversed); the paint
+(`worn.unoriented` empty); the paint
 left untoned (`worn.toned_paint` passing it through: its median 72 L off the photo's); the arm turned the wrong way
 (`worn.arm_posed` with the turn's sign flipped: -10 degrees); the film read from the first walk on
 (`worn.drawn_frames` with every walk counted after the first: passing at frame 3, four film frames); a sleeve left
@@ -68,16 +68,13 @@ far over the photo's); a piece's faces kept whatever their paint
 (`piece_of` with no colour limit: the coat's camel kept); wide legs centred with nothing kept apart (`legs_centred`
 `apart` 0: their inner sides met at the middle); a hue spread kept whole (`toned_paint` with HUE_KEPT_LEAST 0: the
 crimson patch stayed 30 degrees off); a leg's folds left (`legs_rounded` with LEG_FOLD_M 1 m: the fold stayed 3 cm
-in); webbing left
-off the sim (`webbing_laid` with WEB_FAR_M 1 m: the point stayed 5 cm out).
+in).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
-1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the layers kept
-apart over their sim surfaces alone (`layered_round` given no depths: no further apart); the model left where it lies
+1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the model left where it lies
 (`worn.drawn_out` returning it: moved 0 mm).
 Step 2h (2026-12-01), each break applied once, seen red, reverted: the fit's move left off the drawn model
-(`worn.averaged` zeroing moves: 0 mm for 1 cm); nothing laid under the outer cloth (`worn.first_hits` meeting nothing:
-the point at 3.5 cm stayed); the outer cloth's offset taken however far (`outer_followed` reaching 1 m: 0.94 at 8 cm);
+(`worn.averaged` zeroing moves: 0 mm for 1 cm); the outer cloth's offset taken however far (`outer_followed` reaching 1 m: 0.94 at 8 cm);
 the specks left (`worn.specks_lifted` passing the luminance through: the blotch 0.1); the arms drawn as the run turned
 them (`worn.arms_turned` a no-op: the hand not moved in).
 Step 2i (2026-12-01), each break applied once, seen red, reverted: the skin beside the bare skin hidden too
@@ -444,12 +441,24 @@ The trouser hem (#223 garment foundation step 7): a leg's hem is laid where the 
 sole, scaled by the legs' lengths (`worn.hem_target`), beside the drawn shoes' tops (`worn.shoe_tops`), and its length
 comes out between the hip and HEM_KEPT_OVER_KNEE_M over the knee, the leg under that moved up whole
 (`worn.legs_lengthened`); a hem run into a drawn shoe is laid onto it the shorter way, never down through its sole
-(`worn.off_shoes`), and is never cleared down off the shod skin near the shoes (`worn.cleared`'s `up_under`). Breaks
+(`worn.off_shoes`). Breaks
 (each applied once, seen red, reverted, 2026-12-01): the hem read over the body's floor, not the model's sole (7.5 cm
 became 35); no leg-length scale (5 cm for 7.5); the length taken out down to the knee (the knee's slack squeezed); the
 lower leg left where it was (the hem stayed 5 cm under the floor); the other side's shoe top; the sole allowed as the
-way out (the toe patch went under the shoe); always out through the top (the side patch climbed); `up_under` ignored
-(the patch went down); inside read as outside (nothing moved).
+way out (the toe patch went under the shoe); always out through the top (the side patch climbed); inside read as
+outside (nothing moved).
+The fit at rest (#223 garment foundation step 8): the push passes went (cleared, layered, kept_under, webbing_laid);
+each sheet's standoff is half its fabric's cloth.json thickness, a puffer shell's loft over it (`worn.standoff_of`);
+an inner sheet's wall is not trusted where the sheet lies out through, or within RUN_GAP_M under, the sheet worn over
+it, unless it lies `over` it (`worn.wall_trusted`); the fit's body is the skin and the drawn shoes as one surface and
+each sheet carries its trusted points (`worn.fit_inputs`). Breaks (each applied once, seen red, reverted,
+2026-12-01): the loft left off (the puffer's 0.000015 m); the standoff the whole thickness (twill 0.0007); the height
+read inward (`wall_trusted`'s sign: the point 1 cm under it untrusted); the hood's `over` ignored (the hood
+point untrusted); the reach ignored (the far point untrusted); the shoes left out of the fit's body (its points the
+skin's alone); the trust left out of the inputs (no `_data` key); a given start left out (no `tee_start`). Sheets born apart for the fit (`worn.born_apart`), breaks seen
+red once (2026-12-01): the layers' base never raised (the tilted sheet's lowest start 0.0095 m, under the inner's
+0.0145); the sheet's own height kept whole (`kept` read as 1: 0.0245 and 0.0295 m); the `over` point left in its layer
+(under the outer sheet).
 The drawn shoe is part of the worn run's body (`shoes.in_body`, #223 garment foundation): cut to its faces, each
 point moved by its joint's move from the bind, the right shoe's faces after the left's points. Breaks (each applied
 once, seen red, reverted, 2026-12-01): the joint's world taken for its move (the bind's place added again); the right
@@ -3487,7 +3496,7 @@ def worn_spread():
     points, faces = flat_grid(count=21, step=0.005)
     middle = np.hypot(points[:, 0] - 0.05, points[:, 1] - 0.05) < 0.012
     moves = np.where(middle[:, None], [0.0, 0.0, 0.01], 0.0)
-    made = worn.spread(moves, middle, faces)
+    made = worn.spread(moves, middle, faces, 30.0)
     apart = np.linalg.norm(made[faces] - made[np.roll(faces, 1, axis=1)], axis=2).max()
     return [bool(made[middle, 2].min() > 0.004), bool(abs(made[0, 2]) < 0.002), bool(apart < 0.002)]
 
@@ -3496,21 +3505,6 @@ def worn_one_sided():
     """[two faces on one edge wound the same way are both found, wound against each other none]."""
     return [worn.unoriented(np.array([[0, 1, 2], [0, 1, 3]])).tolist(),
             worn.unoriented(np.array([[0, 1, 2], [1, 0, 3]])).tolist()]
-
-
-def worn_layered():
-    """[an inner cloth laid 2 mm over an outer one 1 cm over the skin ends under it by half the gap or more, and none
-    of its edges passes through the outer cloth; neither comes nearer the skin than the room kept]."""
-    skin = trimesh.creation.box(extents=[0.2, 0.2, 0.2])
-    skin.apply_translation([0.05, 0.05, -0.1])
-    skin = skin.subdivide_to_size(0.005)  # a skin's points some 5 mm apart, as the body's
-    outer, faces = flat_grid(count=11, step=0.01)
-    outer = outer + [0.0, 0.0, 0.01]
-    inner = outer + [0.0, 0.0, 0.002]
-    inner, outer, record, _ = worn.layered(inner, faces, outer, faces, np.asarray(skin.vertices),
-                                        np.asarray(skin.faces), lambda points: np.zeros(len(points), bool))
-    return [bool(np.all(inner[:, 2] < outer[:, 2] - worn.GAP_M / 2)), record[-1]["crossings"],
-            bool(inner[:, 2].min() > worn.CLEAR_M - 1e-4)]
 
 
 def worn_toned():
@@ -3609,17 +3603,6 @@ def worn_drawing():
     model = model + [0.005, 0.03, 0.0]
     rest, skin, _, _ = worn.drawing_of(model, model_faces, points, points + [0.0, 0.0, 0.01], faces, weights)
     return [np.round(rest[:, 2], 4).max().item(), np.round(rest[:, 2], 4).min().item(), np.round(skin[0], 2).tolist()]
-
-
-def worn_kept_under():
-    """[on a flat skin, under an outer sheet 3 cm out: an inner point 2 cm out stays, one 3.5 cm out is laid the gap
-    under the sheet, and one lying over it (a hood) stays over it]."""
-    skin, skin_faces = flat_grid(count=11, step=0.02)
-    outer, outer_faces = flat_grid(count=11, step=0.02)
-    outer = outer + [0.0, 0.0, 0.03]
-    inner = np.array([[0.1, 0.1, 0.02], [0.1, 0.12, 0.035], [0.12, 0.1, 0.035]])
-    moved, count = worn.kept_under(inner, np.array([False, False, True]), outer, outer_faces, skin, skin_faces)
-    return [np.round(moved[:, 2], 3).tolist(), count]
 
 
 def worn_outer_followed():
@@ -3740,14 +3723,6 @@ def worn_legs_rounded():
             bool(np.allclose(made[~fold & low & (np.cos(np.tile(turns, len(rings))) > 0.5)],
                              leg[~fold & low & (np.cos(np.tile(turns, len(rings))) > 0.5)], atol=1e-6)),
             bool(np.allclose(made[high], leg[high]))]
-
-
-def worn_webbing_laid():
-    """[a drawn point 5 cm off a flat sim is laid just under it at its nearest place, one 1 cm off stays]."""
-    points, faces = flat_grid(count=11, step=0.02)
-    rest = np.array([[0.1, 0.1, 0.05], [0.1, 0.1, 0.01]])
-    laid, count = worn.webbing_laid(rest, points, faces)
-    return [round(float(laid[0, 2]), 3) if abs(laid[0, 2]) > 0 else 0.0, bool(np.allclose(laid[1], rest[1])), count]
 
 
 def worn_grey_toned():
@@ -3966,20 +3941,6 @@ def worn_sleeve_slimmed():
     return [width, least, bool(np.abs(made[:24] - sleeve[:24]).max() < 0.005)]
 
 
-def worn_hood_root():
-    """[on a strip of cloth whose top half lies over the outer cloth, the root is the band's points two steps either
-    side of where the two halves meet and no others; a root point under the outer cloth's top rises a gap over it, one
-    with no outer cloth near it across stays]."""
-    points, faces = flat_grid(count=11, step=0.01)
-    lying = points[:, 1] > 0.05
-    root = worn.root_of(lying, faces, np.ones(len(points), bool))
-    rows = sorted(set(np.round(points[root, 1], 3).tolist()))
-    outer = np.array([[0.0, 0.08, 0.0], [0.5, 0.5, 0.0]])
-    inner = np.array([[0.0, 0.05, 0.01], [0.3, 0.05, 0.01]])
-    moves = worn.raised_root(inner, np.array([True, True]), outer, 0.004)
-    return [rows, round(float(moves[0, 1]), 3), float(moves[1, 1])]
-
-
 def worn_drawn_depth():
     """[a sim sheet on a model's outer wall, its inner wall 3 mm under on one half and a lining 8 mm under on the
     other: the drawn depth read 3 and 8 mm (to half a millimetre) away from where they meet; a point past the model's
@@ -4059,27 +4020,6 @@ def worn_collar_turned():
             bool(radius[behind & (height < -0.015)].max() > 0.08), bool(np.allclose(made[front], collar[front]))]
 
 
-def worn_layered_depth():
-    """[an inner cloth whose drawn model stands 3 mm out over it is laid under the outer one 2 mm or more further than
-    one drawn on it; a hood lying out over an outer cloth drawn 8 mm out over it is kept 3 mm or more further out
-    than over one drawn on it (one round of the fit's: its moves fall short of the whole)]."""
-    skin = trimesh.creation.box(extents=[0.2, 0.2, 0.2])
-    skin.apply_translation([0.05, 0.05, -0.1])
-    skin = skin.subdivide_to_size(0.005)
-    outer, faces = flat_grid(count=11, step=0.01)
-    outer = outer + [0.0, 0.0, 0.02]
-    middle = (np.abs(outer[:, 0] - 0.05) < 0.03) & (np.abs(outer[:, 1] - 0.05) < 0.03)
-    apart = []
-    for lift, band, inner_depth, outer_depth in ((0.002, False, 0.0, 0.0), (0.002, False, 0.003, 0.0),
-                                                 (0.006, True, 0.0, 0.0), (0.006, True, 0.0, 0.008)):
-        inner, outer_made, _, _ = worn.layered(
-            outer + [0.0, 0.0, lift], faces, outer, faces, np.asarray(skin.vertices), np.asarray(skin.faces),
-            lambda points, band=band: np.full(len(points), band),
-            depths=(np.full(len(outer), inner_depth), np.full(len(outer), outer_depth)))
-        apart.append(float(np.median(np.abs(outer_made[middle, 2] - inner[middle, 2]))))
-    return [apart[1] - apart[0] > 0.002, apart[3] - apart[2] > 0.003]
-
-
 def worn_main_cloth():
     """[of a 30 cm cloth and a 2 cm flap beside it, the cloth is kept, renumbered, and the flap dropped]."""
     cloth, cloth_faces = flat_grid(count=7, step=0.05)
@@ -4105,21 +4045,55 @@ def worn_hem_target():
 
 def worn_hem_on_shoe():
     """[a hem patch run into a low shoe's toe is laid up on its top, never through its sole; one run into its side wall
-    goes out sideways at its own height; none moves without a drawn shoe; cleared off a shod skin with `up_under` none
-    of it goes down, without it the patch goes out under the sole]."""
+    goes out sideways at its own height; none moves without a drawn shoe]."""
     shoe = trimesh.creation.box(extents=[0.1, 0.04, 0.24])
     shoe.apply_translation([0.0, 0.02, 0.0])
     body = {"shoe/bind": np.asarray(shoe.vertices), "shoe/faces": np.asarray(shoe.faces)}
     grid, faces = flat_grid(count=5, step=0.005)
     toe = np.c_[grid[:, 0] - 0.01, np.full(len(grid), 0.01), grid[:, 1] + 0.05]
     side = np.c_[np.full(len(grid), 0.047), grid[:, 0] + 0.01, grid[:, 1] - 0.01]
-    laid, sideways = worn.off_shoes(toe, faces, body)[0], worn.off_shoes(side, faces, body)[0]
-    skin, skin_faces = trimesh.remesh.subdivide_to_size(shoe.vertices, shoe.faces, 0.005)
-    kept_up = worn.cleared(toe, faces, skin, skin_faces, up_under=0.1)[0]
-    pushed = worn.cleared(toe, faces, np.array(skin), skin_faces)[0]
+    laid, sideways = worn.off_shoes(toe, body)[0], worn.off_shoes(side, body)[0]
     return [bool(laid[:, 1].min() > 0.04), bool(sideways[:, 0].min() > 0.05 and np.allclose(sideways[:, 1], side[:, 1])),
-            worn.off_shoes(toe, faces, {})[1], bool((kept_up[:, 1] >= toe[:, 1] - 1e-9).all()),
-            bool(pushed[:, 1].max() < 0.0)]
+            worn.off_shoes(toe, {})[1]]
+
+
+def worn_born_apart():
+    """[the inner sheet's highest start, the outer sheet's lowest (a sheet tilted through the inner one laid wholly
+    over it), the inner sheet's `over` point laid over the outer sheet, every point kept over its own skin point]."""
+    skin, skin_faces = flat_grid(count=11, step=0.01)
+    sheet, faces = flat_grid(count=5, step=0.01)
+    sheet = sheet + [0.03, 0.03, 0.02]
+    tilted = sheet.copy()
+    tilted[:, 2] = 0.01 + 0.5 * (tilted[:, 0] - 0.03)
+    over = np.zeros(len(sheet), bool)
+    over[12] = True
+    starts = worn.born_apart(skin, skin_faces, [{"points": sheet, "standoff": np.full(len(sheet), 0.0005), "over": over},
+                                                {"points": tilted, "standoff": np.full(len(sheet), 0.0005)}], 0.5)
+    return [round(float(starts[0][~over, 2].max()), 4), round(float(starts[1][:, 2].min()), 4),
+            bool(starts[0][12, 2] > starts[1][:, 2].max()),
+            bool(np.abs(starts[0][:, :2] - sheet[:, :2]).max() < 1e-9 and np.abs(starts[1][:, :2] - tilted[:, :2]).max()
+                 < 1e-9)]
+
+
+def worn_fit_inputs():
+    """[the twill's standoff half its 0.70 mm, the puffer shell's its 0.03 mm and the 2 mm loft; an inner point 2 mm
+    out through the outer sheet untrusted, one 1 cm under it trusted, one 2 mm out but lying over it (a hood) trusted,
+    one 5 cm out past the reach trusted; the fit's body the skin's 3 points and the shoe's 3, the trust passed on, a
+    start passed on where one is given]."""
+    outer, faces = flat_grid(count=11, step=0.01)
+    inner = np.array([[0.05, 0.05, 0.002], [0.05, 0.05, -0.01], [0.04, 0.04, 0.002], [0.05, 0.05, 0.05]])
+    made = [{"name": "tee", "points": inner, "faces": np.array([[0, 1, 2], [1, 2, 3]]),
+             "over": np.array([False, False, True, False])}, {"name": "coat", "points": outer, "faces": faces}]
+    trusted = worn.wall_trusted(made, [(made[0], made[1])])
+    made[0].update(trusted=trusted["tee"], standoff=worn.standoff_of("twill", 4), wall=(inner, made[0]["faces"]))
+    made[1].update(trusted=trusted["coat"], standoff=worn.standoff_of("puffer_shell", len(outer)), wall=(outer, faces))
+    body = {"bind": np.eye(3), "faces": np.array([[0, 1, 2]]), "shoe/bind": np.eye(3) + 1.0,
+            "shoe/faces": np.array([[0, 2, 1]])}
+    made[0]["start"] = inner + [0.0, 0.0, 0.01]
+    inputs = worn.fit_inputs(body, made)
+    return [round(float(made[0]["standoff"][0]), 5), round(float(made[1]["standoff"][0]), 6),
+            trusted["tee"].tolist(), bool(trusted["coat"].all()), len(inputs["body_points"]),
+            inputs["body_faces"].tolist(), inputs["tee_data"].tolist(), sorted(k for k in inputs if k.endswith("_start"))]
 
 
 def worn_legs_lengthened():
@@ -4935,7 +4909,6 @@ def face_refused():
     ("a worn garment's push is carried over its cloth smoothly and fades out round it", worn_spread,
      [True, True, True]),
     ("faces wound against a neighbour are found to be cut", worn_one_sided, [[0, 1], []]),
-    ("an inner garment is laid under the outer one by the gap, crossing it nowhere", worn_layered, [True, 0, True]),
     ("a garment's paint is toned onto the photo's median, its pattern kept", worn_toned, [True, True, 2.0]),
     ("an arm turned out at the shoulder carries its hand round, the other arm kept", worn_arm_turned, [10.0, True]),
     ("the run's keys the drawing reads are the rest, the stride on the last walk and the film after the first",
@@ -4948,7 +4921,6 @@ def face_refused():
     ("wide trouser legs centred onto close legs keep apart at the middle", worn_legs_apart, 0.015),
     ("a trouser leg's deep fold under the knee is filled out, its round side kept", worn_legs_rounded,
      [True, True, True]),
-    ("a separated garment's drawn point far off its sim is laid under it", worn_webbing_laid, [-0.002, True, 1]),
     ("a grey paint is toned by a shift, a speck in it never made a bright colour", worn_grey_toned,
      [[3.0, 9.0], True]),
     ("a slit the sim opened is welded shut, a whole sheet left alone", worn_slits_welded, [True, True, 0]),
@@ -4969,8 +4941,6 @@ def face_refused():
      worn_under_hold, [[0.0, 1.0], [1.0, 0.0], True, [1.0, 0.0]]),
     ("a sleeve wider than the photo's is drawn in round the arm, never nearer it than the layers' room",
      worn_sleeve_slimmed, [0.1, 0.09, True]),
-    ("a hood's root rises over the outer cloth's top where it leaves the neckline", worn_hood_root,
-     [[0.04, 0.05, 0.06, 0.07], 0.034, 0.0]),
     ("a worn garment's drawn depth is read off its model's inner wall, a lining's too", worn_drawn_depth,
      [True, True, True]),
     ("a shortened sleeve's cuff band moves whole with its end", worn_cuff_whole, [0.76, True, True]),
@@ -4979,8 +4949,6 @@ def face_refused():
     ("a garment drawn as its run's sheet keeps the sim's keys alone, a flat photo colour and the run's own pose",
      worn_sheet_drawn, [["outer", "outer_share", "rounds", "sim_faces", "sim_rest", "sim_weights"],
                         [0.184, 0.184, 0.184], True, 12.0, True]),
-    ("an inner garment's drawn point out over the outer cloth is laid under it, a hood's stays over",
-     worn_kept_under, [[0.02, 0.024, 0.035], 1]),
     ("an inner garment's cloth takes the outer one's offset by how near it lies", worn_outer_followed,
      [1.0, 0.5, 0.0]),
     ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),
@@ -4988,7 +4956,6 @@ def face_refused():
      [True, False, False, False]),
     ("the jacket's collar is turned down under a hood lying out over it, in front it stands", worn_collar_turned,
      [True, True, True, True]),
-    ("layers are kept apart over the drawn depth of the model under them", worn_layered_depth, [True, True]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
@@ -4997,7 +4964,13 @@ def face_refused():
     ("a trouser leg's length comes out between the hip and over the knee, the lower leg moved up whole",
      worn_legs_lengthened, [0.03, True, True, True, [-0.05, 0.03]]),
     ("a hem run into a drawn shoe is laid onto it the short way, never down through its sole", worn_hem_on_shoe,
-     [True, True, 0, True, True]),
+     [True, True, 0]),
+    ("sheets born apart for the fit: each laid over the one under it, a hood over them all, over its own skin",
+     worn_born_apart, [0.0145, 0.0245, True, True]),
+    ("a sheet's standoff is half its fabric, a puffer's loft over it; an inner wall through the outer sheet is not "
+     "trusted; the fit's body wears the shoes", worn_fit_inputs,
+     [0.00035, 0.002015, [False, True, True, True], True, 6, [[0, 1, 2], [3, 5, 4]], [False, True, True, True],
+      ["tee_start"]]),
     ("a garment has sleeves only where both arms are in it", worn_sleeved, [True, False, False]),
     ("trousers are held at their waistband, longer down the legs", worn_held_trousers, [0.015, 0.03]),
     ("a shoe model is laid toe ahead, heel back, at its length, its sole at nought", shoes_laid, [0.3, 0.0, True]),

@@ -16,6 +16,8 @@ Breaks (each applied once, seen red, reverted), 2026-12-01:
 - `fitted`'s `refused` made `> 10**9`: a born-crossed pair is not refused ("born crossed").
 - `outer_wall`'s `turned` made all False: faces stay wound inward ("outer wall"); its `covered` test dropped: the
   inner wall is kept ("outer wall").
+- `fitted` starting at `problem.rest` (a sheet's `start` ignored): the pair given a start apart starts crossed
+  ("started apart").
 - `_card_step`'s right side made `gradient` (not its negative): the card's step points the other way ("card step").
 
 Run: .venv/bin/python tools/characters/garments/inside/fitting/test_a_fit_lands_on_its_wall_and_never_adds_a_crossing.py
@@ -183,6 +185,18 @@ def born_crossed():
         [f"start crossings {record['start']['crossings']}, refused {record['refused']}"]
 
 
+def started_apart():
+    """The same crossed pair given a start apart (the turned grid laid flat 5 mm over the other) starts and ends with
+    no crossing and is not refused, its rest still the turned grid as given."""
+    from tools.characters.garments.inside import fitting
+    flat, turned = grid(10, 0.0), grid(10, 0.0, turn_deg=20.0)
+    outer = sheet(turned, turned)
+    outer["start"] = grid(10, 0.005)[0]
+    _, record = fitting.fitted([sheet(flat, flat), outer], {"points": box(-0.5)[0], "faces": box(-0.5)[1]}, [(0, 1)])
+    return [] if record["start"]["crossings"] == 0 and record["end"]["crossings"] == 0 and not record["refused"] else \
+        [f"start crossings {record['start']['crossings']}, end {record['end']['crossings']}, refused {record['refused']}"]
+
+
 def outer_wall_kept():
     """Two spheres 3 mm apart, faces wound at random, round a body: the outer one's faces alone, wound outward."""
     import numpy as np
@@ -214,7 +228,8 @@ def card_step():
     return [] if miss < 1e-4 else [f"the card's step off the factorized one by {miss:.2e} of its largest move"]
 
 
-ROWS = (on_its_wall, off_the_body, under_the_outer, hood_over, never_through, born_crossed, outer_wall_kept,
+ROWS = (on_its_wall, off_the_body, under_the_outer, hood_over, never_through, born_crossed, started_apart,
+        outer_wall_kept,
         card_step)
 
 
