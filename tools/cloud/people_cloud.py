@@ -20,6 +20,7 @@ A spec:
      "pods": 8,                            card pods side by side (default 1)
      "share": "6/10",                      only this share's items, split over the pods (default: every item)
      "minutes": 40,                        about how long one pod's share runs
+     "image": "newton-mj4",                its job image's kind in images.json (default: its engine's, ENGINES)
      "classes": ["gpu-24gb"],              classes in order (default: the L4, then the L40S when no L4 node comes
                                            (CLASSES); a python step a 48-core processor node, PYTHON_CLASSES)
      "memory": "16Gi", "cpu": "4"}         python: what its pod asks for (default PYTHON_POD: body.py peaks near 12 GB)
@@ -135,6 +136,11 @@ def booked_euros(run_name):
     return sum(float(entry.get("euros") or 0.0) for entry in rows) if rows else None
 
 
+def image_of(spec):
+    """The kind of the spec's job image: its own `image`, else its engine's (ENGINES)."""
+    return spec.get("image") or ENGINES[spec["engine"]]
+
+
 def classes_of(spec):
     """The classes the spec's pods may take, in order: its own `classes`, else its engine's default."""
     return list(spec.get("classes") or (PYTHON_CLASSES if spec["engine"] == "python" else CLASSES))
@@ -147,7 +153,7 @@ def run(spec, who):
     jobs = jobs_of(spec)
     run_name = cluster_jobs.run_id(f"people-{spec['engine']}")
     started = time.time()
-    failed = cluster_jobs.run(KIND, jobs, who, classes_of(spec), image=ENGINES[spec["engine"]],
+    failed = cluster_jobs.run(KIND, jobs, who, classes_of(spec), image=image_of(spec),
                               parallel=len(jobs), name=run_name)
     return failed, run_name, (time.time() - started) / 60
 

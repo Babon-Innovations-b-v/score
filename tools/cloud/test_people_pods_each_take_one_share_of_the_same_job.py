@@ -11,7 +11,8 @@ a spec's `share` ignored (a rerun of one timed-out share renders every item agai
 2026-12-01); a python step's repo paths left out of its job (the module not found up there), or its HOME left the
 pod's (SOMA and the face model's caches, sent at this PC's home, not found); a render or cloth pod held to the L4
 alone (no L40S when the L4s are sold out, 2026-12-01), or a python step sent to a card (numpy alone, it held one of the
-quota's cards while the card pools were out of stock).
+quota's cards while the card pools were out of stock); a spec's `image` ignored (a newton run sent to the newton
+image when it names newton-mj4, 2026-12-01).
 """
 import pathlib
 import sys
@@ -80,6 +81,8 @@ def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, 
     assert all(("kernel_cache" in job) == kernels for job in jobs)
     classes = people_cloud.classes_of(spec)
     assert classes == ["gpu-24gb", "gpu-48gb"]
+    assert people_cloud.image_of(spec) == people_cloud.ENGINES[engine]
+    assert people_cloud.image_of({**spec, "image": "newton-mj4"}) == "newton-mj4"
     assert cluster_jobs.one_kind(classes) == classes and people_cloud.classes_of({**spec, "classes": ["x"]}) == ["x"]
     owners = [[share for share in (job["env"]["SCORE_SHARE"] for job in jobs) if people_cloud.in_share(item, share)]
               for item in range(105)]
