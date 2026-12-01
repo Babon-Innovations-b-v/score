@@ -7,6 +7,9 @@ refuses a folder whose suite.json is missing, failing or of another scene (`scen
 Take-in then writes the piece list (`pieces/`, pieces.py: what 2099 loads) from the passed scene, its `rests` from the
 suite's own ready.json, and refuses it unless `rests` is [] (none, or no check of this scene); score-lib takes it in.
 
+- **A place is judged among its whole join chain** (`area joins`, unjudged_joins): every place it or a neighbour it
+  is judged among joins is given with `--among`; a neighbour seated without the place it joins stands elsewhere, and
+  so does every seat taken from it (flat@51/@52: 7.6 m off the game's stairwell, turned).
 - **Nothing is skipped.** Every check of CHECKS runs on every place; a check that cannot run (no plan, no settle
   Python, no SCORE_LIB_ROOT, a join with no neighbour given) is a failure, never a pass. Never add a switch that turns
   one off; `check --no-settle` stays a quick tool, the suite is the gate.

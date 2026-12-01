@@ -15,7 +15,8 @@ row, while a barrel none names and a lamp whose score:plan_row is none of the pl
 `held` standing on the floor beside the stand, not in its frame, and a keg the plan puts on a crate fails it on the
 floor under its top, not on it; of the area's faults (area.area's sentences)
 the stairwell is told those naming it, on its object they name (its core crossing the square's tiers, its doorway's
-join), and none of the square's and street's alone nor of a place whose name only starts with its own; a backdrop
+join), and none of the square's and street's alone nor of a place whose name only starts with its own; a flat
+joined to a stairwell joined to the street fails `area joins` judged among the stairwell alone, not among both; a backdrop
 stand-in standing in a seated neighbour's wall fails `backdrop` (the game draws it), one clear of it does not, and one
 judged among no neighbour fails; a plan doorway leading to the stairwell with no join recorded fails `area joins` on
 it, joined it does not. The whole
@@ -63,6 +64,9 @@ Breaks that turn this red (each applied once, seen red, reverted):
   doorway's `to` unread -> the unjoined opening passes (2099's street@25, joined to nothing at its stairwell opening);
   a `sealed` or `outside` lead taken for a place (LEADS) -> the neighbour's door leading to no place, or the
   balcony door, is told unjoined (2099's stairwell; the flat's balcony doors, 12-01)
+- suite.unjudged_joins: only the place's own joins followed (not its neighbours') -> the flat judged among a
+  stairwell whose street is not given passes (flat@51/@52, 2026-11-30: seated by a stairwell seated without its
+  street, 7.6 m off the game's); a neighbour's join back to the place itself counted -> the whole chain is told
 - suite.take_in_refused: the scene_sha compare left out -> the older suite lets take-in through
 - suite.take_in: pieces_written left out -> the library is asked with no pieces/scene.json (flat@51, 2026-11-30: the
   game's "scene.json is missing"); its `rests != []` test made `rests` truthy -> a place with no ready.json (rests
@@ -189,6 +193,8 @@ SCENES = {
     "area": [],
     "opening unjoined": [],
     "opening joined": [],
+    "joins judged": [],
+    "joins cut": [],
     **{f"backdrop {where}": [("stand_in", (2.0, 1.0, 2.0), (1.0, 0.1, 1.0), "structure", None)]
        for where in ("in a neighbour", "clear of it", "unjudged")},
     **{f"held {where}": [("wash_stand", (0.5, 0.75, 0.5), (1.0, 0.0, 1.0), None, "wash_stand"),
@@ -236,6 +242,21 @@ def backdrop_judged(folder, scene):
     return suite.backdrop_failures(folder, place_build.record_of(folder), neighbours)
 
 
+def joins_judged(folder, scene):
+    """The flat's joins (its front door to the stairwell) judged among the stairwell, which is joined to the street,
+    and the street, joined back to it, or (`joins cut`) among the stairwell alone."""
+    records = {"stairwell": {"core_door3": {"to": "flat"}, "core_street": {"to": "street"}},
+               "street": {"opening-2": {"to": "stairwell"}}}
+    neighbours = {}
+    for name, joins in records.items():
+        neighbours[name] = folder.parent / name
+        neighbours[name].mkdir()
+        place_build.write_record(neighbours[name], {"place": name, "joins": joins})
+    if scene == "joins cut":
+        del neighbours["street"]
+    return suite.unjudged_joins("flat", {"front_door": {"to": "stairwell"}}, neighbours)
+
+
 def told(found, checks):
     return sorted({(item["check"], item["object"]) for item in found if item["check"] in checks}, key=str)
 
@@ -256,6 +277,8 @@ def judged(folder, scene, plan):
     if scene.startswith("opening"):  # the plan's opening to the stairwell, and a shop door leading nowhere
         joins = {"opening-2": {"to": "stairwell"}} if scene == "opening joined" else {}
         return suite.unjoined_openings(OPENINGS_PLAN, joins)
+    if scene.startswith("joins"):
+        return joins_judged(folder, scene)
     if scene.startswith("backdrop"):
         return backdrop_judged(folder, scene)
     if scene.startswith("held"):
@@ -345,6 +368,8 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "door through", "doubl
     ("area", None, [("area joins", "core"), ("area joins", "core_door3")]),
     ("opening unjoined", None, [("area joins", "opening-2")]),
     ("opening joined", None, []),
+    ("joins judged", None, []),
+    ("joins cut", None, [("area joins", None)]),
     ("backdrop in a neighbour", None, [("backdrop", "stand_in")]),
     ("backdrop clear of it", None, []),
     ("backdrop unjudged", None, [("backdrop", None)]),

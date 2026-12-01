@@ -661,10 +661,9 @@ def area_failures(folder, record, neighbours, plans):
     joins = record.get("joins") or {}
     if not joins:
         return []
-    missing = sorted({joined.get("to") for joined in joins.values()} - set(neighbours or {}))
-    if missing:
-        return [failure("area joins", None, f"joined to {', '.join(map(str, missing))}, not judged among it: give "
-                        "--among <place>=<folder> for each")]
+    unjudged = unjudged_joins(record.get("place"), joins, neighbours or {})
+    if unjudged:
+        return unjudged
     seat = record.get("seat") or {}
     if not seat.get("area"):
         return [failure("area joins", None, "not seated in its area (area --seat)")]
@@ -676,6 +675,25 @@ def area_failures(folder, record, neighbours, plans):
     judged = area.area(plans, seat["area"], {place: str(folder), **neighbours},
                        pathlib.Path(folder) / "suite-area.json")
     return area_told(place, judged["faults"])
+
+
+def unjudged_joins(place, joins, neighbours):
+    """An `area joins` failure for each place joined to `place` (its `joins`) or, through them, to a neighbour it is
+    judged among (`neighbours`, {place: folder}, each one's place.json `joins`), that is not among them: a neighbour
+    seated without the place it joins stands where its area seats it alone, and every seat taken from it with it
+    (2099's flat@51/@52, 2026-11-30: seated and judged among a stairwell seated without its street, so the game's
+    stairwell, seated by its street door, stood 7.6 m off the flat's front door, turned)."""
+    found, seen, waiting = [], {place}, [(place, joins)]
+    while waiting:
+        joined_from, its_joins = waiting.pop(0)
+        for to in sorted({joined.get("to") for joined in (its_joins or {}).values()} - seen):
+            seen.add(to)
+            if to not in neighbours:
+                found.append(failure("area joins", None, f"{joined_from} is joined to {to}, not judged among it: "
+                                     f"give --among {to}=<folder> (each place its neighbours join seats them)"))
+                continue
+            waiting.append((to, place_build.record_of(neighbours[to]).get("joins")))
+    return found
 
 
 def unjoined_openings(plan, joins):
