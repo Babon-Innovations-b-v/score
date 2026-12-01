@@ -24,6 +24,9 @@ suite's own ready.json, and refuses it unless `rests` is [] (none, or no check o
 - `plan row` reads `score:plan_row` (the relation step's, and the kit, blocks, pipe and dome steps' `row`); by name
   for a piece laid without one. `relation`
   fails a piece set by hand (`put`) rather than placed by a relation (the plan's own roles, walls and dressings aside).
+- **A holder holds what the plan puts in or on it** (`held`, 2099 playtest 12-01: the flat's bucket "under wash
+  stand" on the floor beside it): the relations come from score/review/holders over the kept plan and reading
+  (`--plans`), never a copy; a place with no reading kept has none, one with a reading and no kept plan fails.
 - **Where no one may go is one definition** (plan_fit.keep_out): `outside the plan` judges by the same boxes the plan's
   take-in (and each `join`) writes as place.json `keep_out`, which the game's suite 2 (`no_go`) reads.
 - Test: `test_a_place_passes_suite_one_only_with_every_check_run_and_clean.py` (one function, a row a check; small

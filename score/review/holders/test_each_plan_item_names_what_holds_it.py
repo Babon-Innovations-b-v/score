@@ -39,6 +39,11 @@ Run: PROPS_HOME=$(mktemp -d) .venv/bin/python -m pytest score/review/holders/tes
     OPENING_ROOM from the next, about the item's middle, and its recess's `pieces` read the same spots.
     Break: score/review/holders/__init__.py: `if length >= pitch * (len(placed) - 1) - 1e-9:` -> `if True:`
 
+[under-floor] A floor row its reading says stands under a row laid on the plan is within that row's nearest item,
+    under it (2099 playtest, 12-01: the flat's bucket "under wash stand" had no relation and stood beside the stand);
+    one its reading puts elsewhere keeps none.
+    Break: score/review/holders/__init__.py: relations' `if under:` -> `if False:` (the bucket left with no relation)
+
 [on-top] The concept shows the monitor's foot over the console's by more than a quarter of the console's box, its top
     above the console's top quarter: on the console's top, its nearest item named.
     Break: score/review/holders/__init__.py: `return under[3] - seen[3] > TOP_SHARE * tall and seen[1] < under[1] +
@@ -721,6 +726,15 @@ for said, how, under in (("under console", "within", True), ("on shelves", "with
                           ("console side", "face", ABSENT), ("left side of console", "top", ABSENT)):
     CASES.append(case(f"on-top-said-{said.replace(' ', '-')}", relate, CONSOLES, [CONSOLE, {**MONITOR, "where": said}],
                       want={"row/monitor/how": how, "row/monitor/under": under}))
+WASH_STAND = {"id": "wash_stand", "noun": "stand", "anchor": "floor", "size": [0.5, 0.5, 0.8]}
+for said, want in (("under wash stand", {"item/BUCKET 1/how": "within", "item/BUCKET 1/holder": "WASH STAND 1",
+                                          "item/BUCKET 1/under": True}),
+                   ("front right corner", {"item/BUCKET 1": ABSENT})):
+    CASES.append(case(f"under-floor-{said.replace(' ', '-')}", relate, plan_of(
+        [["WASH STAND 1", 1.6, 0.7, 0.5, 0.5, "N", "item"], ["BUCKET 1", 2.1, 1.3, 0.48, 0.48, None, "item"]],
+        {"WASH STAND 1": ["wash_stand"], "BUCKET 1": ["bucket"]}),
+        [WASH_STAND, {"id": "bucket", "noun": "bucket", "anchor": "floor", "where": said, "size": [0.3, 0.3, 0.4]}],
+        want=want))
 COUNTER = {"id": "kitchen_counter", "noun": "counter", "anchor": "floor", "size": [3.5, 0.6, 0.9],
            "box": [1692, 603, 1949, 779]}
 for name, size, base, how in (("on-top-flat-stove", [0.6, 0.6, 0.05], 0.9, "top"),

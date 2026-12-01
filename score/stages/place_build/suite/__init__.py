@@ -39,6 +39,13 @@ The checks (`ran`, CHECKS):
   as read by name. The ground, lights, people, scenery, effects and dressings (`score:dress`) are the plan's own.
 - `relation`: a laid piece set by hand (`put`, its score:relation "put" or none) rather than placed by a relation
   (relation/, the batch step `place`); the plan's own roles, walls and dressings excepted.
+- `held`: a holder not holding what the plan puts on or in it: the place's relations (score/review/holders, from its
+  kept plan and scene reading in the home's design, `--plans`) each `top` or `within` its holder row; as many of the
+  row's laid pieces (`score:plan_row`) as the relations name must stand in a laid piece of the holder row (`within`:
+  its box in the holder's, HELD_REACH loose) or on it (`top`: its middle over the holder's foot, its foot over the
+  holder's lowest by more than HELD_REACH). 2099's playtest, 12-01: the flat's bucket, read "under wash stand", stood
+  on the floor beside the stand. A place with no scene reading kept (no inventory) has no relations: nothing to hold;
+  one with a reading but no kept plan fails.
 - `area joins`: a doorway of the plan leading to another place with no join to it recorded fails (`unjoined_openings`:
   the game pairs no door back); a place joined to a neighbour (place.json `joins`) is judged among each joined neighbour, seated
   (`--among`), with area/'s joins check over the kept plans (`--plans`, else {home}/design/plans): a join not judged is
@@ -77,7 +84,7 @@ SUITE = "suite.json"
 PIECES = "pieces"  # the piece list's folder, score-lib take-in's pieces/ (taken in with the version)
 SCRIPT = "script.json"  # the version's build script (place_build build), stored with the version at take-in
 CHECKS = ("plan", "physics", "settle", "doubled door", "footprint", "drop edge", "ridge", "outside the plan",
-          "door through", "plan row", "relation", "area joins", "backdrop", "library", "usd")
+          "door through", "plan row", "relation", "held", "area joins", "backdrop", "library", "usd")
 DROP = 1.0  # metres of fall past which an edge needs a rail (Bouwbesluit 2012, art. 2.16: a floor more than 1 m over
 # what lies beside it is guarded)
 LANDING_OVER = 0.9  # metres over the walked floor a surface beside it may lie and still be what a step off lands on;
@@ -97,6 +104,8 @@ OWNED = 0.1  # metres down from a fault's spot (5 cm over its floor) its floor's
 SHOWN = 6  # spots shown a fault (the rest counted)
 PLAN_OWN = ("ground", "light", "character", "scenery", "effect")  # roles that are the plan's floor, light or cast
 BUILT_FLOOR = ("ground", "structure", "shell", "connector")  # what a ridge is built of (a crate is in the way, no ridge)
+HELD_WORDS = {"within": "in", "hangs": "hung on", "top": "on"}  # how a holder holds, as a failure tells it
+HELD_REACH = 0.05  # metres a piece may stand past its holder's box and still be in it, and over its lowest to be on it
 BACKDROP_CROSSED = 0.01  # cubic metres a backdrop object may stand inside a seated neighbour's solid (a face laid
 # flush on it, counted at a few of area.crossed's points)
 
@@ -585,6 +594,66 @@ def plan_row_failures(stage, place, plan, backdrop):
     return found
 
 
+def plan_relations(place, plans):
+    """The relations of `place`'s kept plan and scene reading (score/review/holders) in the home's design (`plans`, its
+    kept plans' folder; the reading in its sibling inventory/): [] when no reading is kept, None when a reading is kept
+    but no plan."""
+    from score.review import holders
+    plans = pathlib.Path(plans) if plans else None
+    if plans is None or not (plans.parent / "inventory" / f"{place}.json").is_file():
+        return []
+    plan_path = plans / f"{place}.json"
+    if not plan_path.is_file():
+        return None
+    text = plan_path.read_text()
+    inventory = json.loads((plans.parent / "inventory" / f"{place}.json").read_text())
+    return holders.relations(json.loads(text), inventory, holders.plan_sha(text))["relations"]
+
+
+def holds(piece, holder, how):
+    """Whether the laid `holder` ({low, high}) holds `piece`: `within`, its box in the holder's (HELD_REACH loose);
+    `hangs` (within, hung: a cloth on its rack's pole), its middle over the holder's foot and its top at the holder's
+    height; `top`, its middle over the holder's foot and its foot over the holder's lowest by more than HELD_REACH."""
+    if how == "within":
+        return bool(np.all(piece["low"] >= holder["low"] - HELD_REACH) and np.all(piece["high"] <= holder["high"]
+                                                                                   + HELD_REACH))
+    middle = (piece["low"] + piece["high"]) / 2.0
+    over = all(holder["low"][axis] - HELD_REACH <= middle[axis] <= holder["high"][axis] + HELD_REACH for axis in (0, 2))
+    if how == "hangs":
+        return over and holder["low"][1] - HELD_REACH <= piece["high"][1] <= holder["high"][1] + HELD_REACH
+    return over and float(piece["low"][1]) > float(holder["low"][1]) + HELD_REACH
+
+
+def held_failures(stage, place, relations, backdrop):
+    """Each holder row holding fewer of a row's laid pieces than the plan's relations put on or in it (holds): one
+    failure a piece short, told on a piece of the row it does not hold (or the row, none laid)."""
+    if relations is None:
+        return [failure("held", place, "its scene reading is kept but no plan: nothing says what holds what")]
+    laid = plan_fit.laid_objects(stage, place, ready.role_of, backdrop)
+    rows = {}
+    for relation in relations:
+        rows.setdefault(relation["row"], set()).add(relation["item"])
+        if relation.get("holder row"):
+            rows.setdefault(relation["holder row"], set()).add(relation.get("holder"))
+    of_row = {row: [each for each in laid if each["row"] == row or each["row"] in names] for row, names in rows.items()}
+    wanted = {}
+    for relation in relations:
+        if relation.get("how") in ("top", "within") and relation.get("holder row"):
+            key = (relation["row"], relation["holder row"], "hangs" if relation.get("hangs") else relation["how"])
+            wanted[key] = wanted.get(key, []) + [relation]
+    found = []
+    for (row, holder_row, how), named in wanted.items():
+        held = [piece for piece in of_row[row] if any(holds(piece, holder, how) for holder in of_row[holder_row]
+                                                      if holder is not piece)]
+        loose = [piece["name"] for piece in of_row[row] if piece not in held] or [row]
+        for number in range(len(named) - len(held)):
+            words = named[number].get("why") or f"{how} {holder_row}"
+            found.append(failure("held", loose[min(number, len(loose) - 1)], f"its plan puts {named[number]['item']} "
+                                 f"{HELD_WORDS[how]} {holder_row} ({words}), but only {len(held)} of {len(named)} laid "
+                                 f"{row} stand {HELD_WORDS[how]} one"))
+    return found
+
+
 # --- the area, library and USD checks ------------------------------------------------------------------------------
 
 def area_failures(folder, record, neighbours, plans):
@@ -780,6 +849,9 @@ def suite(folder, neighbours=None, plans=None):
         found += [failure(check, None, "no plan: nothing to judge it by")
                   for check in ("drop edge", "ridge", "outside the plan", "door through", "plan row")]
     found += hand_laid_failures(own_stage, own_place, set(record.get("backdrop") or []))
+    found += held_failures(own_stage, own_place, plan_relations(record.get("place") or own_place,
+                                                                plans or default_plans()),
+                           set(record.get("backdrop") or []))
     if plan is not None:
         found += unjoined_openings(plan, record.get("joins"))
     found += area_failures(folder, record, neighbours, plans) + backdrop_failures(folder, record, neighbours)

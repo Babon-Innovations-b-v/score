@@ -2136,6 +2136,20 @@ def floor_room(box, still, plan, others):
     return None
 
 
+def under_holder(item, row, rows, laid, items, tied):
+    """The `within` relation, `under`, of a floor row whose where words say it stands under a row they name laid on
+    the plan (named_holders; placement "under"), to that row's nearest item; None. 2099's playtest, 12-01: the flat's
+    bucket, read "under wash stand", had no relation, so it was laid on the floor beside the stand."""
+    named = [(float(numpy.linalg.norm(middle(items[name]) - middle(item))), name, other)
+             for other in named_holders(row, rows, tied) if placement(row, other) == "under"
+             for name in laid.get(other["id"], ()) if name in items and name != item[0]]
+    if not named:
+        return None
+    _, name, other = min(named, key=lambda found: found[:2])
+    return {"how": "within", "holder": name, "holder row": other["id"], "under": True,
+            "why": f"under {other['id']}: its reading says {row.get('where')!r}"}
+
+
 def beside_holder(item, row, rows, laid, items):
     """(holder row, its plan item) a seat stands before: a seat row (SEAT_WORDS) whose where words say it stands at,
     by, before or around (BESIDE_WORDS) a row its other words name (a word of what that row is, plural or not) laid
@@ -2528,6 +2542,10 @@ def relations(plan, inventory, sha=None, kinds=None):
             if leaning_on_floor(row, plan):
                 row = {**row, "anchor": "wall"}  # against the nearest wall, its foot on the floor
             if (row.get("anchor") or "floor") in plan_checks.FLOOR_ANCHORS:
+                under = under_holder(item, row, rows, laid, items, tied)
+                if under:
+                    found.append({"item": name, "row": row_id, **under, **rests_entry(row)})
+                    continue
                 got = (at_edge(row, plan, inventory, turn) if item[0] == plan_checks.WALLS_ITEM else None) or (
                     {"how": "floor", **spot} if (spot := floor_spot(item, row, plan, inventory, taken_stairs)) else
                     None) or up_to_level(item, row, plan) or stood_on(item, row, rows, plan, items, laid, tied, found)

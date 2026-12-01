@@ -11,7 +11,9 @@ plan's floor is outside the plan, none inside a plan covering it; two door leave
 doubled door, one leaf is not; a frame held on one corner post stands on under FOOTPRINT of its foot, one on four
 corner posts does not; a crate the plan's rows name traces, and so does a keg its score:plan_row ties to the crate
 row, while a barrel none names and a lamp whose score:plan_row is none of the plan's do not; a crate set by hand fails
-`relation`, a keg placed on it by relation and the plan's wall do not; of the area's faults (area.area's sentences)
+`relation`, a keg placed on it by relation and the plan's wall do not; a bucket the plan puts in its wash stand fails
+`held` standing on the floor beside the stand, not in its frame, and a keg the plan puts on a crate fails it on the
+floor under its top, not on it; of the area's faults (area.area's sentences)
 the stairwell is told those naming it, on its object they name (its core crossing the square's tiers, its doorway's
 join), and none of the square's and street's alone nor of a place whose name only starts with its own; a backdrop
 stand-in standing in a seated neighbour's wall fails `backdrop` (the game draws it), one clear of it does not, and one
@@ -44,6 +46,9 @@ Breaks that turn this red (each applied once, seen red, reverted):
 - suite.settle_failures: returning [] -> the suite with no settle run has no `settle` failure
 - suite.hand_laid_failures: score:relation unread -> the keg placed on the crate reads set by hand; the role
   exception left out -> the plan's wall reads set by hand
+- suite.holds: `within` read as `top` -> the bucket in the stand's frame is told; the `top` foot test left out -> the
+  keg on the floor is held; suite.held_failures counting every piece of the row as held -> the bucket beside passes
+  (2099's flat, 12-01: the wash stand's bucket on the floor beside it)
 - suite.area_told: the name test left out -> the square's and street's crossing is told the stairwell; the object
   read as the fault's first `'s` word -> the crossing is told on the square's tiers (an area fault read with
   `.get`, as before, raises on the sentence)
@@ -185,6 +190,11 @@ SCENES = {
     "opening joined": [],
     **{f"backdrop {where}": [("stand_in", (2.0, 1.0, 2.0), (1.0, 0.1, 1.0), "structure", None)]
        for where in ("in a neighbour", "clear of it", "unjudged")},
+    **{f"held {where}": [("wash_stand", (0.5, 0.75, 0.5), (1.0, 0.0, 1.0), None, "wash_stand"),
+                         ("bucket", (0.3, 0.3, 0.3), low, None, "bucket"),
+                         ("crate_1", (0.5, 0.5, 0.5), (3.0, 0.0, 1.0), None, "crate"),
+                         ("keg", (0.3, 0.3, 0.3), keg, None, "keg")]
+       for where, low, keg in (("in", (1.1, 0.0, 1.1), (3.1, 0.5, 1.1)), ("beside", (1.6, 0.0, 1.1), (3.1, 0.0, 1.1)))},
     "placed": [("crate_1", (0.5, 0.5, 0.5), (1.0, 0.0, 1.0), None, None),
                ("keg", (0.3, 0.3, 0.3), (1.1, 0.5, 1.1), None, None),
                ("wall", (0.2, 2.0, 4.0), (5.0, 0.0, -2.0), "structure", None)],
@@ -198,6 +208,9 @@ AREA_FAULTS = ["square's plaza_tiers_left and stairwell's core stand 47.5 m3 ins
                "flat's front_door to stairwell's core_door3: no walker's way through it"]
 OPENINGS_PLAN = {"doorways": [{"name": "door-1", "to": None}, {"name": "opening-2", "to": "stairwell"},
                                {"name": "door-3", "to": "sealed"}]}
+HELD_RELATIONS = [{"item": "BUCKET 1", "row": "bucket", "how": "within", "holder": "WASH STAND 1",
+                   "holder row": "wash_stand", "under": True},
+                  {"item": "KEG 1", "row": "keg", "how": "top", "holder": "CRATE 1", "holder row": "crate"}]
 ROWS_PLAN = {"items": [{"name": "crates", "kind": "item", "rows": ["crate"], "box": [0.5, 0.5, 1.5, 1.5]}],
              "walls": []}
 
@@ -244,6 +257,8 @@ def judged(folder, scene, plan):
         return suite.unjoined_openings(OPENINGS_PLAN, joins)
     if scene.startswith("backdrop"):
         return backdrop_judged(folder, scene)
+    if scene.startswith("held"):
+        return suite.held_failures(stage, place, HELD_RELATIONS, set())
     if scene == "placed":  # the keg placed on the crate by relation, the crate set by hand, the wall the plan's
         stage.GetPrimAtPath(f"/{place}/Objects/keg").CreateAttribute("score:relation", Sdf.ValueTypeNames.String) \
             .Set("on crate_1")
@@ -324,6 +339,8 @@ FLOOR_CHECKS = ("ridge", "drop edge", "outside the plan", "door through", "doubl
     ("frame on four posts", OPEN, []),
     ("rows", ROWS_PLAN, [("plan row", "barrel"), ("plan row", "lamp")]),
     ("placed", None, [("relation", "crate_1")]),
+    ("held in", None, []),
+    ("held beside", None, [("held", "bucket"), ("held", "keg")]),
     ("area", None, [("area joins", "core"), ("area joins", "core_door3")]),
     ("opening unjoined", None, [("area joins", "opening-2")]),
     ("opening joined", None, []),
@@ -352,5 +369,5 @@ def test_a_place_passes_suite_one_only_with_every_check_run_and_clean(tmp_path, 
         assert "no ready.json" in str(refused) and held is True, (refused, held)
         return
     folder = laid_place(tmp_path, SCENES[scene])
-    assert told(judged(folder, scene, plan), FLOOR_CHECKS + ("plan row", "relation", "area joins", "backdrop")) \
+    assert told(judged(folder, scene, plan), FLOOR_CHECKS + ("plan row", "relation", "held", "area joins", "backdrop")) \
         == expected
