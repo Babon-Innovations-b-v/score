@@ -13,9 +13,17 @@ until the photo lies on it with one scale both ways.
    laid on the model through the pupils' similarity, grown by OVAL_GROW_M (the model's outline lies outside the
    photo's where it is too wide) and eased out over OVAL_EASE_M; and in depth, 1 to DEPTH_M[0] behind the nose tip,
    eased out by DEPTH_M[1] (the jaw's corner in, the ears and the back of the head out).
-3. `narrowed`: each point's x about the pupils' middle scaled by 1 + (scale - 1) x its weight; y, z and the UVs as
-   they are (the hair's cut, the neck and the chin stay at their heights).
-Measured again after each change, up to ROUNDS times, until the x over y is within SETTLED of 1; a head whose x over y
+3. `narrowed`: each point's x moved across by (scale - 1) x its weight x its distance outside the pupils (eased in
+   over HOLD_EASE_M from each pupil outward, none between them): the pupils and the nose between them hold their
+   places and the cheeks, temples and jaw narrow, so the face's width over the eyes' distance falls toward the
+   photo's (round 1, 2026-12-01: scaled about the pupils' middle, the older woman's eyes moved from 58 to 52 mm
+   apart); y, z and the UVs as they are (the hair's cut, the neck and the chin stay at their heights).
+4. `next_scale`: the whole scale (always laid on the head as it came) is searched, never compounded round on round:
+   the first step goes NEAR_SHARE of the way the measure asks (the response to a scale is not one: laid whole, the
+   stairwell woman's 1.033 measured 0.952, then 1.041, then 0.961 and was refused), each later one along the line
+   fitted through every scale tried (its slope held within SLOPE_RANGE), STEP_SHARE of the way.
+A head whose first x over y lies within LIMITS is taken untouched. Measured again after each change, up to ROUNDS
+times, until the x over y is within SETTLED of 1; the scale measured nearest 1 is kept, and a head whose best x over y
 stays outside LIMITS is refused.
 """
 import numpy as np
@@ -24,10 +32,14 @@ from scipy import ndimage
 
 from tools.characters.generated import eyes, skin
 
-ROUNDS = 3
+ROUNDS = 4
 SETTLED = 0.01  # the measure stops changing the head once its x over y is this near 1
 LIMITS = (0.97, 1.03)  # a head whose x over y stays outside these is refused
-SCALE_RANGE = (0.8, 1.2)  # one round's scale is never past these (a registration gone wrong is refused, not laid)
+SCALE_RANGE = (0.8, 1.2)  # the whole scale is never past these (a registration gone wrong is refused, not laid)
+NEAR_SHARE = 0.6  # the first step's share of what the measure asks
+STEP_SHARE = 0.8  # each later step's share of the way to 1 along the fitted line
+SLOPE_RANGE = (0.3, 3.0)  # how much the x over y falls for each unit of scale, as fitted, is held within these
+HOLD_EASE_M = 0.01  # the narrowing eases in over this much outward of each pupil
 OVAL_GROW_M = 0.015
 OVAL_EASE_M = 0.025
 DEPTH_M = (0.10, 0.14)
@@ -87,11 +99,41 @@ def face_weight(points, oval, tip_z):
     return oval_weight(points[:, :2], oval) * (1.0 - ramp(tip_z - points[:, 2], *DEPTH_M))
 
 
-def narrowed(points, middle_x, scale, weight):
-    """`points` with each x about `middle_x` scaled by 1 + (scale - 1) x its weight; y and z kept."""
+def held(outside):
+    """How far each point (its distance outward of the pupils, metres; under 0 between them) is moved per unit of
+    scale change: none up to the pupil, easing in over HOLD_EASE_M, then its distance less HOLD_EASE_M / 2."""
+    over = np.clip(outside, 0.0, None)
+    return np.where(over < HOLD_EASE_M, over * over / (2.0 * HOLD_EASE_M), over - HOLD_EASE_M / 2.0)
+
+
+def narrowed(points, pupils_x, scale, weight):
+    """`points` narrowed across by `scale` outward of the pupils (`pupils_x`, the two pupils' x), each point by its
+    weight: the pupils and everything between them kept; y and z kept."""
+    middle = float(np.mean(pupils_x))
+    half = abs(float(pupils_x[1]) - float(pupils_x[0])) / 2.0
+    offset = points[:, 0] - middle
     moved = points.copy()
-    moved[:, 0] = middle_x + (points[:, 0] - middle_x) * (1.0 + (scale - 1.0) * weight)
+    moved[:, 0] = points[:, 0] + (scale - 1.0) * weight * np.sign(offset) * held(np.abs(offset) - half)
     return moved
+
+
+def next_scale(tried):
+    """The next whole scale to lay, from `tried` [(scale, x over y measured at it), ...] beginning with (1, the head's
+    own): NEAR_SHARE of what the first measure asks, then STEP_SHARE of the way to 1 along the line fitted through
+    every pair tried (the first rule again while one scale only was tried), its slope held within SLOPE_RANGE; never past SCALE_RANGE."""
+    scales, measures = np.array(tried, float).T
+    if np.ptp(scales) < 1e-6:
+        step = NEAR_SHARE * (measures[0] - 1.0)
+    else:
+        slope = -np.polyfit(scales, measures, 1)[0]
+        slope = float(np.clip(slope, *SLOPE_RANGE))
+        step = STEP_SHARE * (measures[-1] - 1.0) / slope
+    return float(np.clip(scales[-1] + step, *SCALE_RANGE))
+
+
+def best(tried):
+    """The (scale, x over y) of `tried` measured nearest 1."""
+    return min(tried, key=lambda pair: abs(pair[1] - 1.0))
 
 
 def settled(x_over_y):
@@ -104,32 +146,47 @@ def refused(x_over_y):
     return not LIMITS[0] <= x_over_y <= LIMITS[1]
 
 
+def searched(first, measured_at):
+    """Every (scale, x over y) tried, from the head's own (1, `first`): none more when it lies within LIMITS, else up to
+    ROUNDS scales by `next_scale`, each measured by `measured_at(scale)`, until one is `settled`."""
+    tried = [(1.0, first)]
+    if not refused(first):
+        return tried
+    for _ in range(ROUNDS):
+        scale = next_scale(tried)
+        tried.append((scale, measured_at(scale)))
+        if settled(tried[-1][1]):
+            break
+    return tried
+
+
 def made(points, triangles, uv, texture, photo, marks):
     """The face's proportions laid on the photo's (`points` in metres, `texture` the raw paint, `marks` marks.json
     with its `face_oval`): (the moved points, stats). Raises ValueError for a head left outside LIMITS."""
     if "face_oval" not in marks:
         raise ValueError("marks.json holds no face_oval: read the close-up again with marks.py")
-    measure = anisotropy(points, triangles, uv, texture, photo)
-    first = measure
-    rounds = []
-    for _ in range(ROUNDS):
-        if settled(measure["x_over_y"]):
-            break
-        scale = measure["x_over_y"]
-        if not SCALE_RANGE[0] <= scale <= SCALE_RANGE[1]:
-            raise ValueError(f"the photo's registration asks the face for an x scale of {scale:.3f}: refused")
-        oval = model_xy(measure["similarity"], marks["face_oval"])
-        weight = face_weight(points, oval, measure["tip"][2])
-        moved = narrowed(points, float(measure["pupils"][:, 0].mean()), scale, weight)
-        rounds.append({"scale": round(scale, 4), "points_moved": int((weight > 0.0).sum()),
-                       "most_moved_mm": round(float(np.abs(moved[:, 0] - points[:, 0]).max() * 1000.0), 2)})
-        points = moved
-        measure = anisotropy(points, triangles, uv, texture, photo)
-    stats = {"x_over_y_before": round(first["x_over_y"], 4), "x_over_y_after": round(measure["x_over_y"], 4),
-             "x_vs_pupils": [round(first["x_vs_pupils"], 4), round(measure["x_vs_pupils"], 4)],
-             "y_vs_pupils": [round(first["y_vs_pupils"], 4), round(measure["y_vs_pupils"], 4)],
-             "correlation": [first["correlation"], measure["correlation"]], "rounds": rounds}
-    if refused(measure["x_over_y"]):
-        raise ValueError(f"the face's x over y stays {measure['x_over_y']:.3f} after {len(rounds)} rounds, outside "
-                         f"{LIMITS}: refused ({stats})")
-    return points, stats
+    first = anisotropy(points, triangles, uv, texture, photo)
+    pupils_x = first["pupils"][:, 0]
+    weight = face_weight(points, model_xy(first["similarity"], marks["face_oval"]), first["tip"][2])
+    measures = {1.0: first}
+
+    def measured_at(scale):
+        measures[scale] = anisotropy(narrowed(points, pupils_x, scale, weight), triangles, uv, texture, photo)
+        return measures[scale]["x_over_y"]
+
+    tried = searched(first["x_over_y"], measured_at)
+    scale, _ = best(tried)
+    kept, last = narrowed(points, pupils_x, scale, weight), measures[scale]
+    stats = {"x_over_y_before": round(first["x_over_y"], 4), "x_over_y_after": round(last["x_over_y"], 4),
+             "x_vs_pupils": [round(first["x_vs_pupils"], 4), round(last["x_vs_pupils"], 4)],
+             "y_vs_pupils": [round(first["y_vs_pupils"], 4), round(last["y_vs_pupils"], 4)],
+             "pupils_apart_mm": [round(float(np.ptp(first["pupils"][:, 0])) * 1000.0, 2),
+                                 round(float(np.ptp(last["pupils"][:, 0])) * 1000.0, 2)],
+             "correlation": [first["correlation"], last["correlation"]], "scale": round(scale, 4),
+             "most_moved_mm": round(float(np.abs(kept[:, 0] - points[:, 0]).max() * 1000.0), 2),
+             "points_moved": int((weight > 0.0).sum()),
+             "rounds": [{"scale": round(laid, 4), "x_over_y": round(measured, 4)} for laid, measured in tried[1:]]}
+    if refused(last["x_over_y"]):
+        raise ValueError(f"the face's x over y stays {last['x_over_y']:.3f} at best after {len(tried) - 1} rounds, "
+                         f"outside {LIMITS}: refused ({stats})")
+    return kept, stats

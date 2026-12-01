@@ -189,9 +189,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   face, 2026-12-01). TRELLIS.2 made the close-up heads some 10% too wide for their height (the photo registered on the
   model's front by `skin.registered`: an affine x over y of 0.89 for the hoodie man, 0.92 for the older woman), the
   skin step's displacement hid it in the texture and the body's pull reproduced it, so the man's and the older woman's
-  faces drew wider and fuller than their photos. The face is scaled across (never up or down: the chin, the neck and
-  the hair's cut keep their heights) about the pupils' middle until the photo registers with one scale both ways,
-  measured again each round (ROUNDS); the change is whole on the photo's face oval (marks.json's `face_oval`, read by
+  faces drew wider and fuller than their photos. The face is narrowed across (never up or down: the chin, the neck and
+  the hair's cut keep their heights) outward of the pupils, the pupils and what lies between them held (`narrowed`,
+  `held`; round 2, 2026-12-01: about the pupils' middle the older woman's eyes moved from 58 to 52 mm apart), until
+  the photo registers with one scale both ways. The whole scale is searched on the head as it came (`searched`,
+  `next_scale`): a damped first step, then along the line fitted through every scale tried, the scale measured
+  nearest 1 kept, a head already within LIMITS untouched (round 1 laid each measure whole and compounded: the
+  stairwell woman's head swung 1.033, 0.952, 1.041, 0.961 and was refused). stats.json's `proportion` carries the
+  pupils' distance before and after and each round's scale and measure. The change is whole on the photo's face oval (marks.json's `face_oval`, read by
   `marks.py`) grown by OVAL_GROW_M and down to DEPTH_M[0] behind the nose tip, eased out to nothing over the crown,
   the ears, the back of the head and the neck. A head left outside LIMITS (0.97 to 1.03) is refused; old marks.json
   files without `face_oval` are refused too (read the close-up again). The eyes, lids, skin and hair all read the moved

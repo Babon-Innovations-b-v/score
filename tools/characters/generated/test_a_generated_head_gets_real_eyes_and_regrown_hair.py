@@ -484,7 +484,13 @@ head whose face is 10% too wide comes back within 3% of the photo's width across
 its head and its neck unmoved (`proportion.face_weight`, `proportion.narrowed`), and a head whose x over y stays
 outside 0.97 to 1.03 is refused (`proportion.refused`, `proportion.settled`). Breaks (each applied once, seen red,
 reverted, 2026-12-01): the depth's ease dropped (the back of the head moved); the oval's ease dropped (the neck moved);
-the limits read as 0.9 to 1.1 (a 0.95 head kept).
+the limits read as 0.9 to 1.1 (a 0.95 head kept). Round 2 (#223 face2, 2026-12-01: the stairwell woman's head
+swung 1.033, 0.952, 1.041, 0.961 and was refused; narrowed about the pupils' middle, the older woman's eyes moved
+from 58 to 52 mm apart): the narrowing holds the pupils and what lies between them (`proportion.narrowed`,
+`proportion.held`) and the whole scale is searched with damped steps along the fitted response, a head inside the
+limits untouched (`proportion.searched`, `proportion.next_scale`). Breaks (each applied once, seen red, reverted,
+2026-12-01): narrowed about the middle again (the points between the pupils moved); each step the measure's whole ask
+on a slope of one (the steep response swung on, never settled); a head inside the limits searched anyway.
 """
 import ast
 import functools
@@ -4338,6 +4344,8 @@ def mannequin_worded():
     texts = [mannequin.wording(item, "front") for item in mannequin.ITEMS]
     return [all("mannequin in image 1" in text for text in texts),
             any("A-pose" in text or "same angle" in text for text in texts)]
+
+
 def toy_wide_head():
     """A toy head (metres, facing +z, the eyes' line at y 0): an ellipsoid 10% too wide across with a neck under it,
     the photo's face oval round its front, and its nose tip's depth."""
@@ -4354,17 +4362,31 @@ def toy_wide_head():
     return np.vstack([skull, neck]), len(skull), oval, 0.10
 
 
+TOY_PUPILS_X = (-0.031, 0.031)
+
+
 def face_narrowed():
-    """The toy head narrowed by its 1 / 1.1: whether its width across the cheeks lies within 3% of the photo's, and how
-    far (mm) its crown, the back of its head and its neck moved."""
+    """The toy head narrowed outward of its pupils by 0.84: whether its width across the cheeks lies within 3% of the
+    photo's, and how far (mm) its crown, the back of its head, its neck and its points between the pupils moved."""
     points, skull, oval, tip_z = toy_wide_head()
-    moved = proportion.narrowed(points, 0.0, 1.0 / 1.1, proportion.face_weight(points, oval, tip_z))
+    moved = proportion.narrowed(points, TOY_PUPILS_X, 0.84, proportion.face_weight(points, oval, tip_z))
     on_skull = np.arange(len(points)) < skull
     cheeks = (np.abs(points[:, 1] + 0.02) < 0.01) & (points[:, 2] > 0.0) & on_skull
     width = np.ptp(moved[cheeks, 0]) / (2.0 * 0.075)
     shift = np.abs(moved - points).max(1) * 1000.0
-    parts = (points[:, 1] > 0.12, (points[:, 2] < -0.05) & on_skull, ~on_skull)
+    parts = (points[:, 1] > 0.12, (points[:, 2] < -0.05) & on_skull, ~on_skull,
+             np.abs(points[:, 0]) <= TOY_PUPILS_X[1])
     return [bool(abs(width - 1.0) < 0.03)] + [round(float(shift[part].max()), 2) for part in parts]
+
+
+def face_searched():
+    """The scale search on a straight response from the head's own x over y: whether a head inside the limits is taken
+    untouched (1.02), and whether the stairwell woman's steep one (1.033, falling 2.45 a unit of scale: laid whole it
+    swung 0.952, 1.041, 0.961) and the older woman's shallow one (0.92, rising 0.46) end settled within ROUNDS."""
+    def search(first, slope):
+        return proportion.searched(first, lambda scale: first - slope * (scale - 1.0))
+    return [len(search(1.02, 2.45)) == 1] + [proportion.settled(proportion.best(search(first, slope))[1])
+                                              for first, slope in ((1.033, 2.45), (0.92, 0.46))]
 
 
 def delit_face(light_from, albedo):
@@ -4808,8 +4830,10 @@ def face_refused():
     ("a 45-degree sleeve is read at 45 degrees and its length", mannequin_sleeve_read, [[45, 0.6], [45, 0.6]]),
     ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
     ("the picture's wording is the mannequin's, never the person's A-pose", mannequin_worded, [True, False]),
-    ("a face 10% too wide comes back within 3% of the photo's, its crown, back and neck unmoved", face_narrowed,
-     [True, 0.0, 0.0, 0.0]),
+    ("a face 10% too wide comes back within 3% of the photo's, its crown, back, neck and eyes' distance unmoved",
+     face_narrowed, [True, 0.0, 0.0, 0.0, 0.0]),
+    ("a head inside the limits is untouched, a steep and a shallow response both settle", face_searched,
+     [True, True, True]),
     ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
     ("the close-up's side key and its nose's shadow come off the face, a mole, freckles and a red cheek kept",
      face_delit, [True, True, True, True, True, True]),
