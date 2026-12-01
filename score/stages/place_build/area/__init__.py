@@ -34,6 +34,7 @@ import pathlib
 import types
 
 import numpy as np
+import trimesh
 from pxr import Gf, Sdf, Usd, UsdGeom
 
 from score.stages import place_build
@@ -454,10 +455,18 @@ def crossed(pieces, others):
             if any(not len(axis) for axis in axes):
                 continue
             points = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, 3)
-            inside = piece.contains(points)
+            inside = contained(piece, points)
             if inside.any():
-                total += int(np.count_nonzero(other.contains(points[inside]))) * step ** 3
+                total += int(np.count_nonzero(contained(other, points[inside]))) * step ** 3
     return total
+
+
+def contained(mesh, points):
+    """Which of the points the mesh holds (trimesh's contains), asked of a fresh mesh of its own vertices and faces, so
+    no ray scene is kept with the mesh past the call: a split mesh's pieces each kept their embree scene and the
+    process fell over (segfault) after about a thousand (2099's stairwell, 2026-12-01: its rocket's 11914 pieces in
+    suite 1's backdrop check)."""
+    return trimesh.Trimesh(np.asarray(mesh.vertices), np.asarray(mesh.faces), process=False).contains(points)
 
 
 def shells_crossed(folders, seats):

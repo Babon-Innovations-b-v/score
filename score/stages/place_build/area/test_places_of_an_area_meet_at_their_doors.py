@@ -44,6 +44,9 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - scene_package.environment_of: the Environment's score:exposure unread -> the flat's piece list says 1, not its
   own 2
 - area.area: shells_crossed unread -> the flat's block standing in the stairwell's core passes
+- area.crossed: a split piece asked contains() itself (its embree scene kept with it) -> a backdrop of 3000 loose faces
+  crossed with a block brings the process down (segfault) after about a thousand pieces (2099's stairwell,
+  2026-12-01: its rocket's 11914 pieces in suite 1's backdrop check)
 - area.area: floors_met unread -> the flat's slab on the core's landing passes; area.within: the faces outside the
   two places' common ground kept and those inside it dropped -> the slab passes; area.covered_each: a face's cells
   taken only on its edges (both side tests at once) -> the slab passes
@@ -65,6 +68,7 @@ import math
 
 import numpy as np
 import pytest
+import trimesh
 from PIL import Image
 from pxr import Gf, Sdf, UsdGeom
 
@@ -207,6 +211,11 @@ def test_places_of_an_area_meet_at_their_doors(tmp_path, case, joined, sill, joi
         place_build.light(folders["flat"], "bulb", at=(0.0, 2.5, 0.0), watts=100)
     record = area.area(plans(tmp_path / "plans", sill, apart, outside), outside, folders, tmp_path / "seats.json",
                        seat=True, stands=stands)
+    if case == "they meet":  # a backdrop of 3000 loose faces crossed with a block: measured, the process standing
+        scatter = np.random.default_rng(1)
+        faces = (scatter.random((3000, 3, 3)) * 0.5 + scatter.random((3000, 1, 3)) * 50.0).reshape(-1, 3)
+        loose = trimesh.Trimesh(faces, np.arange(len(faces)).reshape(-1, 3), process=False)
+        assert area.crossed(loose.split(only_watertight=False), [trimesh.creation.box((60.0, 60.0, 60.0)).apply_translation((25.0, 25.0, 25.0))]) == 0.0
     if told == "holder":
         seats = {name: np.asarray(record["seats"][name]["matrix"]).reshape(4, 4) for name in folders}
         assert np.allclose(seats["stairwell"], np.eye(4)) and record["faults"] == [], (seats, record["faults"])
