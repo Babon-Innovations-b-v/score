@@ -2666,9 +2666,15 @@ def past_middle(laid, name, wall, middle, towards, move):
     straight line from it went through an opening in the wall (a hatch's cut, a window) and met only the wall's far
     side, so it would hang inside the wall on its far face, not on the face it was set against (2099's pad, 2026-12-01:
     the rocket's crew hatch slid through the capsule's cavity onto the rocket's far inside wall, 8 m from its plan box).
-    The wall's middle is its cut's at the piece's middle height, so a ledge standing out low on it moves no middle."""
+    The wall's middle is its cut's at the piece's middle height, so a ledge standing out low on it moves no middle. A
+    piece that starts inside the cut's footprint came through no opening from outside: it is set against an inside
+    face of a wall that stands round it (2099's stairwell, 2026-12-01: its lamp in the shaft, against the stair core's
+    left wall, read past the middle of the core's whole cut, its lobby block beside the shaft)."""
     cut = laid.meshes[wall].section(plane_origin=middle, plane_normal=[0.0, 1.0, 0.0])
     if cut is None:
+        return
+    low, high = cut.bounds[0][[0, 2]], cut.bounds[1][[0, 2]]
+    if np.all(middle[[0, 2]] >= low) and np.all(middle[[0, 2]] <= high):
         return
     across = middle[[0, 2]] - cut.bounds.mean(axis=0)[[0, 2]]
     start = float(across @ towards[[0, 2]])

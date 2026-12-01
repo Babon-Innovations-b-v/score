@@ -64,6 +64,9 @@ Each row is one batch on a small scene of boxes (no Blender, no real library). T
 - against through an opening: ready.past_middle left out of ready.mounted -> the lamp set against the hollow's east
   side at its hole slides through the hole and is laid on the hollow's far (west) inside wall (2099's pad, 2026-12-01:
   the rocket's crew hatch through the capsule's cavity onto the rocket's far inside wall)
+- against inside a room: ready.past_middle refusing a piece that starts inside the wall's cut -> the lamp set inside
+  the hollow against its east inner wall, under the hole, is refused (2099's stairwell, 2026-12-01: its lamp in the
+  shaft against the stair core's left wall)
 - a pipe against its wall: place_build.touching left out of pipe -> the riser run up the wall reads as set by hand (no
   score:relation); its gap check left out -> the riser 10 cm off the wall is laid (a pipe off its wall; the pad's
   cable tray 6 cm off the tower's frame, suite 1 2026-11-30)
@@ -342,6 +345,12 @@ def riser(x):
             "against": "wall"}
 
 
+def inside_the_hollow(folder, answers):
+    found = laid(folder, "lamp")
+    return found is not None and near(found[1][0], 0.9) and near(found[0][1], 0.3) \
+        and found[2]["score:relation"] == "against hollow"
+
+
 def riser_against(folder, answers):
     marks = laid(folder, "riser")[2]
     return marks["score:relation"] == "against wall" and marks["score:role"] == "mount"
@@ -431,6 +440,9 @@ CASES = {
     "against through an opening": ([{"step": "put", "name": "hollow", "address": "kit/hollow", "at": [0.0, 0.0, -3.5]},
                                     place("lamp", "lamp", "against", "hollow", side="E", height=1.35)],
                                    refused("lamp", "only through an opening")),
+    "against inside a room": ([{"step": "put", "name": "hollow", "address": "kit/hollow", "at": [0.0, 0.0, -3.5]},
+                               place("lamp", "lamp", "against", "hollow", side="W", spot=[-0.2, -3.5], height=0.3)],
+                              inside_the_hollow),
     "blocks against": ([{"step": "blocks", "name": "label", "boxes": [[2.98, 1.0, -0.2, 3.0, 1.1, 0.2, "plate"]],
                          "role": "mount", "support": "wall:wall", "against": "wall"}], label_against),
     "blocks off their wall": ([{"step": "blocks", "name": "label", "boxes": [[2.93, 1.0, -0.2, 2.95, 1.1, 0.2, "plate"]],
