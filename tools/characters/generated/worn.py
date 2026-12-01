@@ -122,6 +122,8 @@ BARE_KEEP_M = 0.04  # ... and drawn still this near the bare skin (a cuff, hem o
 LAYER_REACH_M = 0.15  # an inner point is under the outer cloth when a ray out from its skin place meets it this near
 LAYER_ROUNDS = 16
 CONTRAST_MOST = 2.0  # the paint's lightness spread is widened toward the photo's at most this many times
+PROJECTED_CONTRAST_MOST = 1.0  # ... a paint laid from the garment's own pictures (projected.py) not widened: it holds
+# their light and dark already, and at 2 their fold shade read as dark smears on the jacket's sleeves (step2i)
 PHOTO_INSET_PX = 25  # the photo garment's mask is read this far in from its edge (the hoodie's took the jacket's edge)
 HOOD_UNDER_M = 0.02  # the hood's band reaches this far under the shoulder joints (15 cm took the hoodie's own back in,
 # and it crossed the jacket all round the band's edge)
@@ -1153,10 +1155,10 @@ def shading_flattened(paint, uv, points, faces, sigma=FLAT_SIGMA_M, voxel=FLAT_V
     return srgb, [round(float(value), 2) for value in np.percentile(face_scale[count > 0], [5, 95])]
 
 
-def toned_paint(paint, used, photo):
+def toned_paint(paint, used, photo, most=CONTRAST_MOST):
     """The paint (sRGB 0..1, texels x 3) with its used texels' median lightness, chroma and hue moved onto the photo
     garment's (`photo`: its pixels, sRGB 0..1), its own light and dark and its pattern kept (step 2b's one CIELAB
-    move), its lightness spread round the median widened toward the photo's (its middle half), at most CONTRAST_MOST
+    move), its lightness spread round the median widened toward the photo's (its middle half), at most `most`
     times (the photo's spread holds its own light's shading too; the jacket's plaid read 22 to 30 L drawn against the
     photo's 12 to 31, a muddy brown): (sRGB, {"photo": L C hue, "paint": L C hue, "contrast"})."""
     from skimage.color import lab2rgb, rgb2lab
@@ -1169,7 +1171,7 @@ def toned_paint(paint, used, photo):
 
     goal, have = medians(target), medians(lab[used])
     spread_of = lambda values: float(np.subtract(*np.percentile(values, [75, 25])))  # noqa: E731
-    contrast = float(np.clip(spread_of(target[:, 0]) / max(spread_of(lab[used, 0]), 1e-6), 1.0, CONTRAST_MOST))
+    contrast = float(np.clip(spread_of(target[:, 0]) / max(spread_of(lab[used, 0]), 1e-6), 1.0, most))
     lab[:, 0] = goal[0] + (lab[:, 0] - have[0]) * contrast
     chroma = np.hypot(lab[:, 1], lab[:, 2]) * goal[1] / max(have[1], 1e-6)
     hue = np.arctan2(lab[:, 2], lab[:, 1]) + goal[2] - have[2]
@@ -1275,6 +1277,14 @@ def job_of(body_path, fit, rows, frames=None):
     return job
 
 
+def contrast_most(model):
+    """How far a model's paint may be widened toward its photo garment's (`toned_paint`): PROJECTED_CONTRAST_MOST for
+    a paint laid from its own pictures (its material named by projected.py), CONTRAST_MOST for any other."""
+    from tools.characters.generated import projected
+    named = getattr(model.visual.material, "name", None)
+    return PROJECTED_CONTRAST_MOST if named == projected.PAINT_NAME else CONTRAST_MOST
+
+
 def look_written(out, name, model, photo, mask, fabric, sheen, flat=False):
     """A drawn model's paint (its broad shading divided out first when `flat`, `shading_flattened`) toned onto its
     photo garment and its fabric copied into blender_worn.py's folder: its worn.json entry (render and drawing to be
@@ -1291,7 +1301,7 @@ def look_written(out, name, model, photo, mask, fabric, sheen, flat=False):
         paint, scales = shading_flattened(paint, uv, np.asarray(model.vertices), np.asarray(model.faces))
     pixels = np.asarray(Image.open(photo).convert("RGB"), float) / 255.0
     chosen = binary_erosion(np.asarray(Image.open(mask).convert("L")) > 127, iterations=PHOTO_INSET_PX)
-    toned, record = toned_paint(paint.reshape(-1, 3), used.ravel(), pixels[chosen])
+    toned, record = toned_paint(paint.reshape(-1, 3), used.ravel(), pixels[chosen], contrast_most(model))
     Image.fromarray((toned.reshape(paint.shape) * 255 + 0.5).astype(np.uint8)).save(out / f"{name}_paint.png")
     shutil.copytree(fabric, out / f"fabric_{name}", dirs_exist_ok=True)
     if scales is not None:

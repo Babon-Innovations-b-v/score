@@ -22,8 +22,9 @@ laid back onto the model from its own view and the texture is built from them:
    nearest seen texel and moved by whole repeats: on the slanted, shaded sleeves it read camouflage blotches, and the
    worn drawing turns the picture pose's sleeve tops to the front.)
 
-The result is written as the model's own base colour (`painted_written`): the worn pipeline then flattens and tones it
-to the photo garment as it does any paint (`worn.look_written`).
+The result is written as the model's own base colour (`painted_written`), its material named PAINT_NAME: the worn
+pipeline then flattens and tones it to the photo garment as it does any paint (`worn.look_written`), its lightness
+spread not widened (`worn.contrast_most`).
 
     python -m tools.characters.generated.projected <model glb> <front picture> <back picture> <out glb>
         [--size 2048]: the model with the new paint, <out>.png (the paint), <out>.json (the cameras, the check's
@@ -42,6 +43,7 @@ FACING_FROM = 0.35  # |cos| to the view under which a picture adds nothing
 FACING_FULL = 0.75  # |cos| over which a picture counts fully
 EDGE_PX = 6  # a pixel this near the silhouette's outline is not read (the backdrop bleeds in)
 WELL_SEEN = 0.5  # total weight over which a texel is a fill's source
+PAINT_NAME = "projected"  # the painted model's material name: worn.look_written tones it at its own contrast
 PATCH_SIDE = 0.4  # the back's plain patch's side, as a share of the silhouette's height (the check's repeat)
 PATCH_DOWN = 0.45  # how far down the garment's height the back's plain patch lies
 TILE_REPEATS = 2  # the check's tile is this many repeats each way of the back's plain patch, averaged
@@ -358,6 +360,7 @@ def painted_written(model_path, pictures, out, size=2048):
     paint, record = pictures_painted(model, [Image.open(path) for path in pictures], size)
     texture = Image.fromarray((np.clip(paint, 0, 1) * 255 + 0.5).astype(np.uint8))
     model.visual.material.baseColorTexture = texture
+    model.visual.material.name = PAINT_NAME
     out = pathlib.Path(out)
     model.export(out)
     texture.save(out.with_suffix(".png"))

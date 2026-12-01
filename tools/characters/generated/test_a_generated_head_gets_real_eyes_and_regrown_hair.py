@@ -400,7 +400,9 @@ A garment's paint from its own pictures (`projected.py`, #223 flannel): a pictur
 silhouette (`camera_fitted`), and the clean check laid on unseen texels takes the phase the seen texels show
 (`phase_fitted`). Breaks (each applied once, seen red, reverted, 2026-12-01): the fit's miss read one way only (the
 silhouette's outline left out: the camera shrank into the garment); the phase scored by the lowest correlation (the
-check laid half a repeat off).
+check laid half a repeat off). A paint laid from the pictures is toned at contrast 1, any other widened toward the
+photo's spread up to 2 (`worn.contrast_most`, step2i: at 2 the pictures' fold shade read as dark smears on the
+sleeves). Break (applied once, seen red, reverted, 2026-12-01): the painted model's material left unnamed (toned at 2).
 The women round 2 (2026-12-01): a woman's shape is Anny's female body less its neutral one turned and scaled as the
 neutral trunk lies on SOMA's mean (`sex_field.field_of`, a bump on a mean turned a quarter and doubled); it keeps its
 surface's shape and leaves each joint's shift to the skeleton (`body.bones_kept`) and stays off the head
@@ -3695,6 +3697,30 @@ def projected_camera_fitted():
             bool(np.abs(np.subtract(found["shift"], camera["shift"])).max() < 2.0)]
 
 
+def projected_toned_flat():
+    """[the contrast a paint laid from its pictures (`projected.painted_written`, its glb read back) is toned at, the
+    contrast a plain model's is, against a photo of a far wider spread]."""
+    import tempfile
+    from PIL import Image
+    model = trimesh.creation.box()
+    model.visual = trimesh.visual.TextureVisuals(uv=np.random.default_rng(0).random((len(model.vertices), 2)),
+                                                 material=trimesh.visual.material.PBRMaterial(
+                                                     baseColorTexture=Image.new("RGB", (8, 8))))
+    narrow = np.array([[0.40, 0.40, 0.40], [0.45, 0.45, 0.45], [0.50, 0.50, 0.50]])
+    photo = np.linspace(0.1, 0.9, 9)[:, None].repeat(3, axis=1)
+    painted = projected.pictures_painted
+    with tempfile.TemporaryDirectory() as folder:
+        model.export(pathlib.Path(folder) / "plain.glb")
+        projected.pictures_painted = lambda model, pictures, size: (np.full((8, 8, 3), 0.5), {})
+        try:
+            projected.painted_written(pathlib.Path(folder) / "plain.glb", [], pathlib.Path(folder) / "laid.glb", 8)
+        finally:
+            projected.pictures_painted = painted
+        laid, plain = (trimesh.load(pathlib.Path(folder) / f"{name}.glb", force="mesh") for name in ("laid", "plain"))
+        return [worn.toned_paint(narrow, np.ones(3, bool), photo, worn.contrast_most(model))[1]["contrast"]
+                for model in (laid, plain)]
+
+
 def projected_phase_found():
     """[the phase a check's seen texels show is found to a step: a tile with one dark column band and one dark row
     band, read at random grain spots at phase (0.5, 0.25), gives (0.5, 0.25) back]."""
@@ -4030,6 +4056,8 @@ def worn_held():
     ("a shoe fitted under the floor is raised onto it, one over it stays", shoes_lifted, [0.01, 0.0, 0.0, 0.01]),
     ("a picture's camera is found from the garment's silhouette", projected_camera_fitted, [True, True]),
     ("the clean check laid on unseen texels takes the phase the seen texels show", projected_phase_found, [0.5, 0.25]),
+    ("a paint laid from the garment's own pictures is toned at contrast 1, any other up to 2", projected_toned_flat,
+     [1.0, 2.0]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case
