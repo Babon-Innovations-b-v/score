@@ -26,7 +26,8 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    garments only (less their EASE), smoothed over TISSUE_SMOOTH rounds, clamped to TISSUE_MOST and never past any
    garment less LEAST_CLEAR; none at the hands, feet and head or under loose cloth.
 5. The head model (head.glb's mended head, its eyeballs and corneas) is laid on the model's head by head_swap's
-   scale-scanned two-way trimmed ICP (`head_laid`); only its piece over the jaw and beard line counts (`head_piece`:
+   scale-scanned two-way trimmed ICP (`head_laid`), its front (the photo's camera axis) laid level in the standing
+   clip's first frame (`pitch_laid`, `standing_lift`); only its piece over the jaw and beard line counts (`head_piece`:
    CUT_UNDER_CHIN under its chin, rising CUT_RISE to the sides and back by `line_rise`, its hood's and collar's
    faces off: its neck is the hood's, torn and two-walled). SOMA's head and neck are refined (`soma_head`: HEAD_ROUNDS
    rounds of red-green splitting, 4.7 mm edges to some 1.2 mm on the face), each new point carrying the mean of its
@@ -94,10 +95,12 @@ BUST_START = 0.7  # the share of sex_field's bust (Anny's largest cup less its a
 # average-cup woman stands 9.4 mm of breast over her sternum, a man's 10.7; at 0.35 the women's fitted breasts stood
 # 12.5 and 5 mm and read flat (women round 2, 2026-12-01); 0.7 is some 30 mm
 BUST_STEP = 0.2
-PITCH_MOST = 3.0  # degrees: the head model's face (its photo looks level into the camera) laid at most this far up or
-# down; the trimmed ICP on an older woman's round bob turned her face 6.4 degrees up, and the walk's own 7.6 degrees
-# on top of it had her look at the sky (women round 1, 2026-12-01; the hoodie man's 2.3 and the stairwell woman's -1.7
-# are inside it)
+STANDING = "standing"  # the clip whose first frame the person stands in (blender_body's standing stills and close-ups)
+# The head model's front (+z) is its close-up photo's camera axis: TRELLIS.2 builds it in the photo's view and its eyes
+# look straight along it, so a head laid with that axis level faces a level camera as the photo did. It is laid level
+# in the standing pose, never where the trimmed ICP turned it (on an older woman's round bob 6.4 degrees up, held at
+# 3; the standing clip lifts the Head joint 4.25 more: her face read 5.9 degrees up of the photo's, the chin's
+# underside showing, and the chin 15 mm over the full model's own, a longer neck; face round 2, 2026-12-01)
 SHAPES = 24  # shape numbers fitted (standard deviations), the first by their eigenvalues
 PRIOR = 0.004  # each shape number's pull to the mean (m of residual per standard deviation)
 SHAPE_MOST = 3.0  # standard deviations
@@ -441,7 +444,7 @@ def nearest_function(points):
     return lambda queries: tree.query(queries)[1]
 
 
-def head_placed(head_points, target, height, scales=np.arange(0.40, 0.58, 0.01), seed=0):
+def head_placed(head_points, target, height, scales=np.arange(0.30, 0.58, 0.01), seed=0):
     """head_swap's placement (`fitted`) on numpy: at each scale the head model stood crown on crown and centred, then a
     rigid two-way trimmed ICP of its part over the chin onto `target` (the model's head, hair and all); the least
     miss's scale fitted once more. (scale, rotation, translation, rms)."""
@@ -470,27 +473,40 @@ def head_placed(head_points, target, height, scales=np.arange(0.40, 0.58, 0.01),
     return fit_at(head_swap.lowest(scales, misses), head_swap.ICP_ROUNDS)
 
 
-def pitch_held(head_points, placement, most=PITCH_MOST):
-    """The placement (scale, rotation, translation, rms) with the head model's front (its +z) turned at most `most`
-    degrees up or down off level, turned about the placed head's middle round the level line across the face."""
+def lift_of(turned, bind):
+    """The degrees a joint posed at `turned` (its world 3x3) turns a front laid level (+z) at its `bind` up."""
+    front = turned @ np.linalg.inv(bind) @ np.array([0.0, 0.0, 1.0])
+    return float(np.degrees(np.arcsin(np.clip(front[1], -1.0, 1.0))))
+
+
+def standing_lift(document, blob, names, parents, bind):
+    """The degrees the STANDING clip's first frame turns the Head joint's level front up from the bind."""
+    animation = next(found for found in document["animations"] if found["name"].startswith(STANDING))
+    worlds = still_rig.clip_worlds(document, blob, animation, names, parents)
+    head = names.index("Head")
+    return lift_of(worlds[0, head, :3, :3], bind[head, :3, :3])
+
+
+def pitch_laid(head_points, placement, up):
+    """The placement (scale, rotation, translation, rms) with the head model's front (its +z) turned to `up` degrees
+    over level, about the placed head's middle round the level line across the face (its way across kept)."""
     scale, rotation, translation, rms = placement
     front = rotation @ np.array([0.0, 0.0, 1.0])
     pitch = np.degrees(np.arcsin(np.clip(front[1], -1.0, 1.0)))
-    if abs(pitch) <= most:
-        return placement
     across = np.cross(front, [0.0, 1.0, 0.0])
     across /= np.linalg.norm(across)
-    turn = trimesh.transformations.rotation_matrix(np.radians(np.sign(pitch) * most - pitch), across)[:3, :3]
+    turn = trimesh.transformations.rotation_matrix(np.radians(up - pitch), across)[:3, :3]
     middle = head_swap.moved(head_points, scale, rotation, translation).mean(0)
     return scale, turn @ rotation, middle + turn @ (translation - middle), rms
 
 
-def head_laid(head_points, reference, height):
-    """The head model placed on the full model's head (`head_placed`, module step 5) and its chin's level there:
-    (placement (scale, rotation, translation, rms), the chin's level, the head's axis (x, z))."""
+def head_laid(head_points, reference, height, up):
+    """The head model placed on the full model's head (`head_placed`, module step 5), its front laid `up` degrees
+    over level (`pitch_laid`), and its chin's level there: (placement (scale, rotation, translation, rms), the chin's
+    level, the head's axis (x, z))."""
     target = reference.points[np.isin(reference.kind, ("skin", "none"))
                               & (reference.points[:, 1] > height * (1 - 2 * head_swap.HEAD_SPAN))]
-    placement = pitch_held(head_points, head_placed(head_points, target, height))
+    placement = pitch_laid(head_points, head_placed(head_points, target, height), up)
     placed = head_swap.moved(head_points, *placement[:3])
     crown = float(placed[:, 1].max())
     axis = np.median(target[target[:, 1] > crown - head_swap.HEAD_SPAN * height][:, [0, 2]], axis=0)
@@ -1726,7 +1742,9 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     tissue, hand_joints, hand_moves = hands.relaxed(tissue, template_points, joint_places, hand_weights)
 
     head = trimesh.load(head_out / "head.glb", process=False).geometry["head"]
-    (scale, rotation, translation, rms), chin, axis = head_laid(np.asarray(head.vertices, float), reference, height)
+    lift = standing_lift(document, blob, names, parents, bind)
+    (scale, rotation, translation, rms), chin, axis = head_laid(np.asarray(head.vertices, float), reference, height,
+                                                                -lift)
     placement = (scale, rotation, translation)
     front = face_frame(rotation)[2]
     laid_head, balls, eye_mesh = head_parts(head, head_out, placement)
@@ -1778,6 +1796,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     record = {"person": name, "model": str(model_path), "dressed": str(dressed), "height_m": height,
               "arm_turns_degrees": arm_turns, **fit_record,
               "head": {"scale": round(float(scale), 4), "rms_m": round(float(rms), 4), "chin_m": round(chin, 4),
+                       "standing_lift_degrees": round(lift, 2),
                        "piece_faces": int(kept.sum()),
                        **pull_record},
               "skin": {"points": int(len(points)), "faces": int(len(faces)),
