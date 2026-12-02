@@ -11,9 +11,10 @@ was made alone on the bare mannequin, so the two take the same room. So:
 
 1. `pictured_pose`: the body as the garment pictures held it, each upper arm mannequin.POSE_DEG out (the arms-out
    TRELLIS.2 models are made on it), so every sleeve has its arm inside it.
-2. `sheet_of`: the innermost garment's closed shell (worn.closed_shell) and its outer side judged against that body
-   alone, made into cloth (worn.side_cloth); no sleeve turn, no slimming, no shortening: the model was made on this
-   body's own arm.
+2. `sheet_of`: the innermost garment's closed shell (worn.closed_shell) round its model and the skin the model lies
+   under (`covered_skin`: the trousers' waist drawn inside the skin), so it starts outside the body as an outer
+   sheet starts outside the one under it, and its outer side judged against that body alone, made into cloth
+   (worn.side_cloth); no sleeve turn, no slimming, no shortening: the model was made on this body's own arm.
 3. `over_sheet`: an outer garment's sheet is the closed shell round its model and every sheet under it together
    (worn.closed_shell's level SHELL_REACH_M off both), its outermost outer side (`outermost`: where the sheet under
    it bulges past the outer model, the bulge's face, never the outer model's under it) with its model under it
@@ -59,6 +60,9 @@ OPENING_M = 0.20  # a rim at least this long is an opening (neck, hem, cuff, fro
 CLOSING_M = worn.EDGE_M  # a gap or crease in a sheet's shell narrower than twice this is filled (`worn.closed_field`):
 # the cloth's edge cannot show it, and the remesh folded at the necks such gaps leave in the kept side (the hoodie's
 # drawstring top, its pocket corner: 5 to 11 crossings however it was thinned)
+COVER_DEPTH_M = 0.05  # skin with its garment's model this far under it, along the skin's inward normal, is covered
+COVER_ALONG = 0.5  # ... where the model's face met lies along the skin (|cos| of the two normals over this): a hem
+# met end-on from the sole under it is not over the foot
 GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
 GIRTH_SLAB_M = 0.006  # a girth is read off the points within this much of the plane across the bone's middle
 GIRTH_REACH_M = 0.25  # and within this far of the bone's middle
@@ -81,14 +85,47 @@ def placed_model(glb, matrix):
 
 
 def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M):
-    """The innermost garment's sheet: its closed shell's outer side judged against the body as pictured alone, and
-    outermost (`outermost`: a wall inside the garment's own, c's coat's back lining 1.5 to 5 cm under its back, faces
-    out too and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
-    worn.side_cloth): (points, faces)."""
-    shell, shell_faces = worn.closed_shell(model, model_faces, closing=closing)
+    """The innermost garment's sheet: the closed shell round its model and the skin its model lies under together
+    (`covered_skin`), as an outer sheet's is round the sheet under it, so it starts outside the body; its outer side
+    judged against the body as pictured alone, and outermost (`outermost`: a wall inside the garment's own, c's coat's
+    back lining 1.5 to 5 cm under its back, faces out too and was kept as a second piece, 2026-12-02), made into cloth
+    (worn.closed_shell, worn.outer_side, worn.side_cloth): (points, faces)."""
+    covered = covered_skin(model, model_faces, skin, skin_faces)
+    shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
     kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs), shell_faces, shell)
-    return worn.side_cloth(shell, shell_faces[kept])
+    return worn.side_cloth(shell, shell_faces[kept & outside(shell, shell_faces, *covered)])
+
+
+def covered_skin(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, along=COVER_ALONG):
+    """The skin the garment's model lies under (each skin face whose inward ray meets the model within `depth`, the
+    model's face there lying along it, `along`), as its own (points, faces). TRELLIS.2 draws a garment on the photo's
+    person, whose flesh it presses in: the man's trousers' waist lay 13 mm (median, to 35 mm) inside the rigid body's
+    skin, out of reach of the run's contact (3 mm margin), so the waistband had nothing under it and fell through the
+    pelvis past the hips to the floor (gf/clean c008, 2026-12-02)."""
+    mesh = trimesh.Trimesh(skin, skin_faces, process=False)
+    centres, normals = mesh.triangles_center, mesh.face_normals
+    samples = np.concatenate([model, model[model_faces].mean(axis=1)])
+    near = np.flatnonzero(cKDTree(samples).query(centres, distance_upper_bound=depth, workers=-1)[0] <= depth)
+    garment = trimesh.Trimesh(model, model_faces, process=False)
+    places, rays, met = garment.ray.intersects_location(centres[near], -normals[near], multiple_hits=False)
+    close = np.linalg.norm(places - centres[near][rays], axis=1) <= depth
+    lying = np.abs(np.einsum("ij,ij->i", garment.face_normals[met], normals[near][rays])) > along
+    covered = skin_faces[near[rays[close & lying]]]
+    used, local = np.unique(covered, return_inverse=True)
+    return skin[used], local.reshape(-1, 3)
+
+
+def outside(points, faces, skin, skin_faces, reach=COVER_DEPTH_M):
+    """Which faces lie outside the skin `skin` (each corner on its outer side at its nearest point, or further than
+    `reach` from it): the closed shell round a model drawn inside the skin and the skin over it ends across the room
+    between the two, and kept, its rim curled back into the body (a waistband drawn 15 mm in, a quarter of the sheet's
+    points inside the skin)."""
+    if not len(skin_faces):
+        return np.ones(len(faces), bool)
+    distance, nearest = cKDTree(skin).query(points, workers=-1)
+    side = np.einsum("ij,ij->i", points - skin[nearest], worn.skin_normals(skin, skin_faces)[nearest])
+    return ((side > 0.0) | (distance > reach))[faces].all(axis=1)
 
 
 def joined(meshes):

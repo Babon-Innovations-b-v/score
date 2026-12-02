@@ -591,7 +591,9 @@ face kept under the bulge of the sheet under it); the outer model under the face
 3 cm past its hems and across its slit), or asked without the body before it (the slit's faces kept by the model's
 far side); the lead-in run backwards (its first frame at the bind,
 20 degrees, not 45); the innermost sheet's outermost faces not asked for (a lining wall 4 cm inside the garment's own
-kept as a second piece, [2, False]).
+kept as a second piece, [2, False]); the innermost shell made round its model alone, not the skin it lies under
+(`layered.covered_skin` ignored: a waistband drawn 15 mm inside the skin started inside it, the man's trousers fell
+through his pelvis to the floor).
 """
 import ast
 import functools
@@ -5198,6 +5200,21 @@ def layered_lining_dropped():
             bool(radii.min() >= 0.12 - worn.SHELL_VOXEL_M)]
 
 
+def layered_waist_outside_skin():
+    """[a waistband drawn 15 mm inside the skin (the man's trousers' waist, TRELLIS.2 drawn on pressed flesh): its
+    sheet one piece, every point outside the skin, half of them at least the shell's reach (less a grid step) out,
+    none past the model's own top and bottom by more than the reach and a grid step]."""
+    import trimesh
+    skin, skin_faces = tube(0.10, 0.0, 0.3)
+    model = tube(0.085, 0.1, 0.2)
+    sheet, faces = layered.sheet_of(*model, skin, skin_faces, np.full(len(skin), "trunk"))
+    radii = np.linalg.norm(sheet[:, [0, 2]], axis=1)
+    past = worn.SHELL_REACH_M + worn.SHELL_VOXEL_M
+    return [len(trimesh.Trimesh(sheet, faces, process=False).split(only_watertight=False)),
+            bool(radii.min() > 0.10 and np.median(radii) >= 0.10 + worn.SHELL_REACH_M - worn.SHELL_VOXEL_M),
+            bool(sheet[:, 1].min() >= 0.1 - past and sheet[:, 1].max() <= 0.2 + past)]
+
+
 def layered_led_in():
     """[the run's body led in from the pictured pose: its first frame the arms at mannequin.POSE_DEG, its last lead
     frame within a lead step of the bind, the clip's own frames and start kept after it]."""
@@ -5613,6 +5630,8 @@ def layered_led_in():
      [True, 0, True, True, 0, True]),
     ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", layered_lining_dropped,
      [1, True]),
+    ("the innermost sheet starts outside the skin where its model is drawn inside it", layered_waist_outside_skin,
+     [1, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
 ])
