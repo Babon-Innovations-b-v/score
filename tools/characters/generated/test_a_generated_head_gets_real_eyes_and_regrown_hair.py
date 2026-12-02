@@ -593,7 +593,8 @@ far side); the lead-in run backwards (its first frame at the bind,
 20 degrees, not 45); the innermost sheet's outermost faces not asked for (a lining wall 4 cm inside the garment's own
 kept as a second piece, [2, False]); the innermost shell made round its model alone, not the skin it lies under
 (`layered.covered_skin` ignored: a waistband drawn 15 mm inside the skin started inside it, the man's trousers fell
-through his pelvis to the floor).
+through his pelvis to the floor); the skin read in its own coarse faces (`layered.skin_near` not splitting them:
+the top rim toothed by a face, 0.72 m against 0.67; the man's waist rim 1.29 m round a 0.93 m waist).
 """
 import ast
 import functools
@@ -5201,18 +5202,29 @@ def layered_lining_dropped():
 
 
 def layered_waist_outside_skin():
-    """[a waistband drawn 15 mm inside the skin (the man's trousers' waist, TRELLIS.2 drawn on pressed flesh): its
-    sheet one piece, every point outside the skin, half of them at least the shell's reach (less a grid step) out,
-    none past the model's own top and bottom by more than the reach and a grid step]."""
+    """[a waistband drawn 30 mm inside a coarse skin (faces 2 cm across, the man's waist's 1.5 cm; his trousers' waist,
+    TRELLIS.2 drawn on pressed flesh), its top slanting 2 cm either way: its sheet one piece, every point outside the
+    skin, half of them at least the shell's reach (less a grid step) out, none past the model's own top and bottom by
+    more than the reach and a grid step, its top rim at most 5% longer than the circle the shell's reach round the
+    skin (its slant adds under 1%)]."""
     import trimesh
-    skin, skin_faces = tube(0.10, 0.0, 0.3)
-    model = tube(0.085, 0.1, 0.2)
+    skin, skin_faces = tube(0.10, 0.0, 0.3, count=32, rows=16)
+    points, model_faces = tube(0.07, 0.1, 0.2)
+    turns = np.arctan2(points[:, 2], points[:, 0])
+    points[:, 1] += 0.2 * (points[:, 1] - 0.1) * np.cos(turns)  # its top slanting 2 cm either way, as a waistband's
+    model = (points, model_faces)
     sheet, faces = layered.sheet_of(*model, skin, skin_faces, np.full(len(skin), "trunk"))
     radii = np.linalg.norm(sheet[:, [0, 2]], axis=1)
     past = worn.SHELL_REACH_M + worn.SHELL_VOXEL_M
+    edges = trimesh.Trimesh(sheet, faces, process=False).edges_sorted
+    unique, counts = np.unique(edges, axis=0, return_counts=True)
+    rim = unique[counts == 1]
+    top = rim[sheet[rim].mean(axis=1)[:, 1] > 0.15]
+    circle = 2.0 * np.pi * (0.10 + worn.SHELL_REACH_M)
     return [len(trimesh.Trimesh(sheet, faces, process=False).split(only_watertight=False)),
             bool(radii.min() > 0.10 and np.median(radii) >= 0.10 + worn.SHELL_REACH_M - worn.SHELL_VOXEL_M),
-            bool(sheet[:, 1].min() >= 0.1 - past and sheet[:, 1].max() <= 0.2 + past)]
+            bool(sheet[:, 1].min() >= 0.1 - past and sheet[:, 1].max() <= 0.22 + past),
+            bool(np.linalg.norm(sheet[top[:, 0]] - sheet[top[:, 1]], axis=1).sum() <= 1.05 * circle)]
 
 
 def layered_led_in():
@@ -5631,7 +5643,7 @@ def layered_led_in():
     ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", layered_lining_dropped,
      [1, True]),
     ("the innermost sheet starts outside the skin where its model is drawn inside it", layered_waist_outside_skin,
-     [1, True, True]),
+     [1, True, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
 ])

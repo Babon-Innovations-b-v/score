@@ -86,15 +86,26 @@ def placed_model(glb, matrix):
 
 def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M):
     """The innermost garment's sheet: the closed shell round its model and the skin its model lies under together
-    (`covered_skin`), as an outer sheet's is round the sheet under it, so it starts outside the body; its outer side
-    judged against the body as pictured alone, and outermost (`outermost`: a wall inside the garment's own, c's coat's
-    back lining 1.5 to 5 cm under its back, faces out too and was kept as a second piece, 2026-12-02), made into cloth
-    (worn.closed_shell, worn.outer_side, worn.side_cloth): (points, faces)."""
-    covered = covered_skin(model, model_faces, skin, skin_faces)
+    (`covered_skin`), as an outer sheet's is round the sheet under it, so it starts outside the body, its faces inside
+    that skin left out (`outside`); its outer side judged against the body as pictured alone, and outermost
+    (`outermost`: a wall inside the garment's own, c's coat's back lining 1.5 to 5 cm under its back, faces out too
+    and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
+    worn.side_cloth): (points, faces)."""
+    covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
     kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs), shell_faces, shell)
-    return worn.side_cloth(shell, shell_faces[kept & outside(shell, shell_faces, *covered)])
+    return worn.side_cloth(shell, shell_faces[kept & outside(shell, shell_faces, skin, skin_faces, covered[0])])
+
+
+def skin_near(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, edge=worn.SHELL_VOXEL_M):
+    """The skin's faces within `depth` of the garment's model, split to `edge` (the shell's grid): the body's faces at
+    the waist are some 1.5 cm across, and read whole the covered skin's edge stepped by a face, the sheet's waist rim
+    toothed 6 cm up and down (1.29 m round a 0.93 m waist, 2026-12-02): (points, faces)."""
+    samples = np.concatenate([model, model[model_faces].mean(axis=1)])
+    centres = skin[skin_faces].mean(axis=1)
+    near = cKDTree(samples).query(centres, distance_upper_bound=depth, workers=-1)[0] <= depth
+    return trimesh.remesh.subdivide_to_size(skin, skin_faces[near], edge)
 
 
 def covered_skin(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, along=COVER_ALONG):
@@ -105,27 +116,26 @@ def covered_skin(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, alon
     pelvis past the hips to the floor (gf/clean c008, 2026-12-02)."""
     mesh = trimesh.Trimesh(skin, skin_faces, process=False)
     centres, normals = mesh.triangles_center, mesh.face_normals
-    samples = np.concatenate([model, model[model_faces].mean(axis=1)])
-    near = np.flatnonzero(cKDTree(samples).query(centres, distance_upper_bound=depth, workers=-1)[0] <= depth)
     garment = trimesh.Trimesh(model, model_faces, process=False)
-    places, rays, met = garment.ray.intersects_location(centres[near], -normals[near], multiple_hits=False)
-    close = np.linalg.norm(places - centres[near][rays], axis=1) <= depth
-    lying = np.abs(np.einsum("ij,ij->i", garment.face_normals[met], normals[near][rays])) > along
-    covered = skin_faces[near[rays[close & lying]]]
-    used, local = np.unique(covered, return_inverse=True)
+    places, rays, met = garment.ray.intersects_location(centres, -normals, multiple_hits=False)
+    close = np.linalg.norm(places - centres[rays], axis=1) <= depth
+    lying = np.abs(np.einsum("ij,ij->i", garment.face_normals[met], normals[rays])) > along
+    used, local = np.unique(skin_faces[rays[close & lying]], return_inverse=True)
     return skin[used], local.reshape(-1, 3)
 
 
-def outside(points, faces, skin, skin_faces, reach=COVER_DEPTH_M):
-    """Which faces lie outside the skin `skin` (each corner on its outer side at its nearest point, or further than
-    `reach` from it): the closed shell round a model drawn inside the skin and the skin over it ends across the room
-    between the two, and kept, its rim curled back into the body (a waistband drawn 15 mm in, a quarter of the sheet's
-    points inside the skin)."""
-    if not len(skin_faces):
+def outside(points, faces, skin, skin_faces, patch, reach=COVER_DEPTH_M):
+    """Which faces lie outside the skin (each corner on the outer side of the whole skin at its nearest point) or
+    further than `reach` from the covered `patch` (its points): the closed shell round a model drawn inside the skin
+    and the room over it ends across that room, and kept, its rim curled back into the body (a waistband drawn 15 mm
+    in, a quarter of the sheet's points inside the skin). Judged against the patch's own edge normals, the shell
+    beside the calves' patches was taken for inside and cut into holes (2026-12-02)."""
+    if not len(patch):
         return np.ones(len(faces), bool)
-    distance, nearest = cKDTree(skin).query(points, workers=-1)
+    nearest = cKDTree(skin).query(points, workers=-1)[1]
     side = np.einsum("ij,ij->i", points - skin[nearest], worn.skin_normals(skin, skin_faces)[nearest])
-    return ((side > 0.0) | (distance > reach))[faces].all(axis=1)
+    far = cKDTree(patch).query(points, distance_upper_bound=reach, workers=-1)[0] > reach
+    return ((side > 0.0) | far)[faces].all(axis=1)
 
 
 def joined(meshes):
