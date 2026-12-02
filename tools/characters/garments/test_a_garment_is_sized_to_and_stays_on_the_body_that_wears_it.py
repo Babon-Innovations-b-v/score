@@ -75,7 +75,8 @@ range (the twill row at Wang 2011's origin, young 609.6: the man's trousers stre
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
-fixcontact)."""
+fixcontact), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
+outside it: c's calf swung back past it through her trousers and coat, seen red 2026-12-03, #223 fixcoat)."""
 import json
 import math
 import pathlib
@@ -868,6 +869,18 @@ def worn_run_self_contact():
             settings["particle_rest_shape_contact_exclusion_radius"], settings["particle_enable_self_contact"])
 
 
+def worn_run_boxes():
+    """A two-triangle skin whose far corner swings 0.5 m back behind the bind over the run, and a one-triangle shoe:
+    each of `laying.collision_boxes`' boxes (lower, upper, rounded)."""
+    bind = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [2.0, 0.0, 0.0],
+                     [3.0, 0.0, 0.0], [2.0, 0.5, 0.0]])
+    frames = np.repeat(bind[None], 3, axis=0)
+    frames[1, 2, 2] = -0.5
+    body = {"bind": bind, "frames": frames}
+    shapes = [np.array([[0, 1, 2], [0, 2, 3]]), np.array([[4, 5, 6]])]
+    return [(low.round(6).tolist(), high.round(6).tolist()) for low, high in laying.collision_boxes(body, shapes)]
+
+
 def worn_run_sleeves():
     """A strip of three faces whose points hang from the trunk, half from the arm, and from the forearm: which faces
     `laying.sleeve_faces` reads as the sleeve's."""
@@ -963,6 +976,8 @@ def worn_run_fastest():
     (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
     (1.0, "a worn run's colliders each closed, the shoes as their hulls", ([(True, True)] * 3, True)),
     (1.0, "a worn run's self contact keeps a point off its neighbours' triangles", (1, 0.003, True)),
+    (1.0, "a worn run's collider boxes round every frame", [([0.0, 0.0, -0.5], [1.0, 1.0, 0.0]),
+                                                          ([2.0, 0.0, 0.0], [3.0, 0.5, 0.0])]),
     (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
     (1.0, "a worn layer's rooms from both garments' standoffs",
      {(True, True): ([0.4], [0.25, 0.25]), (True, False): ([0.4], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
@@ -1042,6 +1057,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # Newton's filter at 1 ring, not its default 2 (a fold sharper than an edge closed through itself unseen),
         # and only the pairs nearer than the contact margin at rest left out
         assert worn_run_self_contact() == pytest.approx(failed)
+        return
+    if wear.startswith("a worn run's collider boxes"):
+        # each shape's box round its own points at the bind and every frame, not the bind's alone
+        assert worn_run_boxes() == failed
         return
     if wear.startswith("a worn run's colliders"):
         # the skin's own faces, and each shoe's outward hull: a two-sided flap left in reads cloth outside as inside

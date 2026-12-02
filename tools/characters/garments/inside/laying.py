@@ -535,6 +535,22 @@ def collision_shapes(body):
     return shapes
 
 
+def collision_boxes(body, shapes):
+    """Each collision shape's box (lower, upper, m) round its own points at the bind and at every frame of the run
+    (`shapes`: `collision_shapes`' faces). Newton culls a particle's contacts against a mesh shape by the box it took at
+    finalize, the bind's, and a skin moved each substep keeps that box: c's right calf, swung back past the bind's
+    rearmost point (z -0.129 m) as the knee bent, met cloth that had no contact with it, and went through her trousers
+    and coat 48 mm while 40 substeps a frame or friction off changed nothing (#223 fixcoat)."""
+    bind, frames = np.asarray(body["bind"]), np.asarray(body["frames"])
+    boxes = []
+    for faces in shapes:
+        own = np.unique(faces)
+        moving = frames[:, own]
+        boxes.append((np.minimum(bind[own].min(axis=0), moving.min(axis=(0, 1))),
+                      np.maximum(bind[own].max(axis=0), moving.max(axis=(0, 1)))))
+    return boxes
+
+
 def components(count, faces):
     """Each of `count` points' connected piece of `faces` (a label per point)."""
     from scipy.sparse import coo_matrix

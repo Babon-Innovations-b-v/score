@@ -128,6 +128,7 @@ class Worn:
                 self.tethers.append(Tether(sim["weights"], sim["tether"], points, first))
         builder.color(include_bending=True)
         self.model = builder.finalize(device=job["device"])
+        self.boxed(laying.collision_boxes(body, laying.collision_shapes(body)))
         self.model.soft_contact_mu, self.model.soft_contact_ke = contact["mu"], contact["ke"]
         self.model.soft_contact_kd = contact["kd"]
         self.meshes = [collider.mesh for collider in self.shapes]
@@ -159,6 +160,16 @@ class Worn:
         if pairs and job.get("sleeves_kept"):
             self.layers += [Layer.apart(garment, job["layer_gap"], reach) for garment in self.garments
                             if garment["sleeves"].any() and not garment["sleeves"].all()]
+
+    def boxed(self, boxes):
+        """Each collider's box set to the one its points fill over the whole run (`laying.collision_boxes`, the
+        colliders the model's first shapes), so Newton's culling never drops a contact the moving skin makes."""
+        lower = self.model.shape_collision_aabb_lower.numpy()
+        upper = self.model.shape_collision_aabb_upper.numpy()
+        for index, (low, high) in enumerate(boxes):
+            lower[index], upper[index] = low, high
+        self.model.shape_collision_aabb_lower.assign(lower)
+        self.model.shape_collision_aabb_upper.assign(upper)
 
     def started(self, job):
         """Each garment whose sim carries `start` begins there, not at its rest (a sheet made clean outside the ones
