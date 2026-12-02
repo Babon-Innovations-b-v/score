@@ -598,7 +598,8 @@ the top rim toothed by a face, 0.72 m against 0.67; the man's waist rim 1.29 m r
 on the model wherever it is (`layered.rest_of` without its lift: rested 3 cm inside the skin, the man's trousers
 squeezed his body and slid to the floor with gravity off, #223 fixrest), or lifted by snapping each point to its
 nearest skin point (8369 of the trousers' triangles with no area, Newton refused them; on the coarse tube 3040
-rest triangles had none, #223 fixrest2).
+rest triangles had none, #223 fixrest2); the waist's hold read off the lowest opening (`layered.top_opening` taking
+the lowest: the hem held, the trousers' waist free, #223 fixband).
 """
 import ast
 import functools
@@ -5253,6 +5254,25 @@ def layered_rest_outside_skin():
             bool((areas(rest.astype(np.float32)) > 0.0).all())]
 
 
+def layered_waist_held():
+    """[a pair of trousers' sheet (a tube, its top opening at 0.25 m, its hem at 0.05 m, resting 1 cm in from its
+    start) on a trunk's skin: a lower garment, an arm's skin under it not; its top opening's points alone held (every
+    one at 0.25 m), each within its start's distance from its rest and the slack, every other point free; its weights
+    its nearest skin points' (rows summing to 1)]."""
+    skin, skin_faces = tube(0.10, 0.0, 0.3, count=32, rows=16)
+    start, faces = tube(0.13, 0.05, 0.25, count=64, rows=21)
+    rest = start * [0.12 / 0.13, 1.0, 0.12 / 0.13]
+    skin_weights = np.zeros((len(skin), 2))
+    skin_weights[:, 0] = 1.0
+    weights, tether = layered.waist_held(start, rest, faces, skin, skin_weights)
+    held = np.isfinite(tether)
+    trunk, arm = np.full(len(skin), "trunk"), np.full(len(skin), "Leftarm")
+    return [layered.lower(start, skin, trunk), layered.lower(start, skin, arm),
+            int(held.sum()), bool(np.allclose(start[held, 1], 0.25)),
+            bool(np.allclose(tether[held], 0.01 + layered.BAND_SLACK_M, atol=1e-6)),
+            bool(np.allclose(weights.sum(axis=1), 1.0))]
+
+
 def layered_led_in():
     """[the run's body led in from the pictured pose: its first frame the arms at mannequin.POSE_DEG, its last lead
     frame within a lead step of the bind, the clip's own frames and start kept after it]."""
@@ -5672,6 +5692,8 @@ def layered_led_in():
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
+    ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
+     [True, False, 64, True, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
 ])

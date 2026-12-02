@@ -24,13 +24,16 @@ was made alone on the bare mannequin, so the two take the same room. So:
    body (`rest_of`: where the model is drawn inside the skin, on the skin plus the cloth's thickness), so the solver
    brings it from the clean start to the model's own size, its contact keeping every layer whole and apart
    (`../garments/inside/worn.py`'s `start`).
+   The innermost lower garment (trousers, a skirt: `lower`) is held at its waist through the run as GarmentCode holds
+   its waistband (`waist_held`: its top opening kept by worn.py's `Tether` near its rest place on the moving skin).
 4. A sheet crossing itself or any sheet under it is refused (`crossings_of`, `refused`), and no run is made of it:
    nothing repairs it.
 5. `led_in`: the body for the run starts in the pictured pose and turns to its bind over LEAD_FRAMES before the
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
 
     python -m tools.characters.generated.layered sheets <body.npz> <out> <name>=<placed glb>=<matrix npz | -> ...
-        [--closing m] (innermost first; CLOSING_M by default): <out>/<name>_sim.npz (points: its rest, start, faces), <out>/led_in.npz (the body
+        [--closing m] (innermost first; CLOSING_M by default): <out>/<name>_sim.npz (points: its rest, start, faces;
+        the innermost lower garment's also weights and tether, its waist's hold), <out>/led_in.npz (the body
         for the run), <out>/sheets.json (each start's self-crossings, its crossings with every start under it, its rims,
         pieces and edge lengths; its rest's distance to its model both ways and girths against the model's; and the
         garments refused: a start crossing itself or one under it).
@@ -64,6 +67,10 @@ CLOSING_M = worn.EDGE_M  # a gap or crease in a sheet's shell narrower than twic
 COVER_DEPTH_M = 0.05  # skin with its garment's model this far under it, along the skin's inward normal, is covered
 COVER_ALONG = 0.5  # ... where the model's face met lies along the skin (|cos| of the two normals over this): a hem
 # met end-on from the sole under it is not over the foot
+BAND_SLACK_M = 0.005  # a lower garment's waist rim may leave its skinned rest place by its start's own distance from
+# it and this much (`waist_held`: never drawn in at once, so its first substep makes no jump)
+LOWER_ARM_SHARE = 0.02  # a garment whose sheet has less than this share of its points nearest an arm's skin is a lower
+# garment (trousers, a skirt), held at its waist (`waist_held`)
 LIFT_ROUNDS = 4  # a rest under the skin is lifted out in so many spread rounds (`rest_of`; the man's trousers: 4886
 # points short after one, 1444 after four, the rest topped up along their own normals)
 GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
@@ -247,6 +254,46 @@ def rims_of(points, faces):
                 faces, len(points))))), "nonmanifold_edges": int((counts > 2).sum())}
 
 
+def top_opening(points, faces):
+    """The sheet's top opening: of its rims at least OPENING_M long (its openings), the one whose points stand highest
+    on average (a pair of trousers' waist, never a hem): its point indices."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    keys, counts = np.unique(edges, axis=0, return_counts=True)
+    single = keys[counts == 1]
+    graph = coo_matrix((np.ones(len(single)), (single[:, 0], single[:, 1])), shape=(len(points),) * 2)
+    label = connected_components(graph, directed=False)[1]
+    lengths = np.bincount(label[single[:, 0]], weights=np.linalg.norm(points[single[:, 0]] - points[single[:, 1]],
+                                                                      axis=1), minlength=len(points))
+    on_rim = np.unique(single)
+    openings = [loop for loop in np.unique(label[on_rim]) if lengths[loop] >= OPENING_M]
+    if not openings:
+        return np.zeros(0, int)
+    top = max(openings, key=lambda loop: points[on_rim[label[on_rim] == loop], 1].mean())
+    return on_rim[label[on_rim] == top]
+
+
+def waist_held(start, rest, faces, skin, skin_weights):
+    """A lower garment's hold, as GarmentCode's own drape holds a pair of trousers' or a skirt's waistband to the
+    body's waist (its `lower_interface` attachment): every point given its nearest skin point's weights (the skin as
+    the sheet was made on), its top opening's points (`top_opening`) each kept within its start's distance from its
+    rest place and BAND_SLACK_M of that place as the body moves (worn.py's `Tether`), every other point free (an
+    endless tether). Unheld, the man's trousers slid off his hips to the floor as they settled (#223 fixrest2:
+    0.952 m to 0.149 m): (weights, tether)."""
+    weights = np.asarray(skin_weights, np.float32)[cKDTree(skin).query(rest, workers=-1)[1]]
+    tether = np.full(len(rest), np.inf, np.float32)
+    band = top_opening(rest, faces)
+    tether[band] = np.linalg.norm(start[band] - rest[band], axis=1) + BAND_SLACK_M
+    return weights, tether
+
+
+def lower(points, skin, limbs):
+    """Whether a sheet is a lower garment's: less than LOWER_ARM_SHARE of its points nearest an arm's skin."""
+    nearest = cKDTree(skin).query(points, workers=-1)[1]
+    return bool(np.char.endswith(limbs[nearest].astype(str), "arm").mean() < LOWER_ARM_SHARE)
+
+
 def apart(points, faces, model, model_faces):
     """The sheet's distance to its model's surface and back (m): each way's 95th centile and most."""
     sheet = np.concatenate([points, points[faces].mean(axis=1)])
@@ -349,14 +396,15 @@ def sheets_made(body, given, closing=CLOSING_M):
     over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own model,
     worn.onto_model: the model's own size, which the solver brings it to), and its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
-    start stands off the rest): ([(name, start, rest, faces)], {name: record})."""
+    start stands off the rest), the innermost lower garment held at its waist (`lower`, `waist_held`; none else):
+    ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
     skin_faces = body["faces"]
     limbs = cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]
     made, records = [], {}
     for name, model, model_faces in given:
-        under = [(start, faces) for _, start, _, faces in made]
+        under = [(start, faces) for _, start, _, faces, _ in made]
         start, faces = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing) if under else \
             sheet_of(model, model_faces, skin, skin_faces, limbs, closing)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
@@ -369,8 +417,14 @@ def sheets_made(body, given, closing=CLOSING_M):
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
                          "faces": int(len(faces))}
+        held = None
+        if not any(hold is not None for *_, hold in made) and lower(start, skin, limbs):
+            held = waist_held(start, rest, faces, skin, body["weights"])
+            band = np.isfinite(held[1])
+            records[name]["waist_held"] = {"points": int(band.sum()), "tether_m": [
+                round(float(held[1][band].min()), 4), round(float(held[1][band].max()), 4)] if band.any() else []}
         print(name, json.dumps(records[name]), flush=True)
-        made.append((name, start, rest, faces))
+        made.append((name, start, rest, faces, held))
     return made, records
 
 
@@ -389,8 +443,9 @@ def sheets(body_path, out, rows, closing=CLOSING_M):
         given.append((name, *placed_model(glb, matrix)))
     made, records = sheets_made(body, given, closing)
     out.mkdir(parents=True, exist_ok=True)
-    for name, start, rest, faces in made:
-        np.savez(out / f"{name}_sim.npz", points=rest, start=start, faces=faces)
+    for name, start, rest, faces, held in made:
+        hold = {} if held is None else {"weights": held[0], "tether": held[1]}
+        np.savez(out / f"{name}_sim.npz", points=rest, start=start, faces=faces, **hold)
     np.savez_compressed(out / "led_in.npz", **led_in(body))
     (out / "sheets.json").write_text(json.dumps({"garments": records, "refused": refused(records)}, indent=1))
 
