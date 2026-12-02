@@ -20,7 +20,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
    it bulges past the outer model, the bulge's face, never the outer model's under it) with its model under it
    (`over_model`: met before the body, so it ends at its own hem, cuffs, neck and front opening): it can only lie
    outside the sheets under it, so the pair starts with no crossing.
-   Each sheet is the run's start; its rest is the start laid onto its own model (worn.onto_model), so the solver
+   Each sheet is the run's start; its rest is the start laid onto its own model (worn.onto_model), never inside the
+   body (`rest_of`: where the model is drawn inside the skin, on the skin plus the cloth's thickness), so the solver
    brings it from the clean start to the model's own size, its contact keeping every layer whole and apart
    (`../garments/inside/worn.py`'s `start`).
 4. A sheet crossing itself or any sheet under it is refused (`crossings_of`, `refused`), and no run is made of it:
@@ -315,6 +316,22 @@ def led_in(body, frames=LEAD_FRAMES):
     return out
 
 
+def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
+    """A sheet's rest: its start laid onto its own model (worn.onto_model: the garment's ease where the model stands
+    off the skin), but never inside the body: a point the model would rest under the skin plus the cloth's
+    `thickness` (garments.THICKNESS_M by default) rests that far out along the skin's normal (worn.signed_off). Rested
+    on a waist TRELLIS.2 drew 1.6 cm inside the skin, the man's trousers squeezed the body and slid to the floor with no
+    gravity at all (#223, fixwaist2: 1826 of the waist's 2136 rest points inside): points."""
+    if thickness is None:
+        from tools.characters import garments
+        thickness = garments.THICKNESS_M
+    rest = worn.onto_model(start, faces, model, model_faces)
+    height, nearest, normals = worn.signed_off(rest, skin, skin_faces)
+    under = height < thickness
+    rest[under] = nearest[under] + normals[under] * thickness
+    return rest
+
+
 def sheets_made(body, given, closing=CLOSING_M):
     """Every garment's sheet (`given`: [(name, points, faces)] of the placed models, innermost first), each outer one
     over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own model,
@@ -331,7 +348,7 @@ def sheets_made(body, given, closing=CLOSING_M):
         start, faces = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing) if under else \
             sheet_of(model, model_faces, skin, skin_faces, limbs, closing)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
-        rest = worn.onto_model(start, faces, model, model_faces)
+        rest = rest_of(start, faces, model, model_faces, skin, skin_faces)
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),

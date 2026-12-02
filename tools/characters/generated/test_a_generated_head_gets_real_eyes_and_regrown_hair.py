@@ -594,7 +594,9 @@ far side); the lead-in run backwards (its first frame at the bind,
 kept as a second piece, [2, False]); the innermost shell made round its model alone, not the skin it lies under
 (`layered.covered_skin` ignored: a waistband drawn 15 mm inside the skin started inside it, the man's trousers fell
 through his pelvis to the floor); the skin read in its own coarse faces (`layered.skin_near` not splitting them:
-the top rim toothed by a face, 0.72 m against 0.67; the man's waist rim 1.29 m round a 0.93 m waist).
+the top rim toothed by a face, 0.72 m against 0.67; the man's waist rim 1.29 m round a 0.93 m waist); the rest laid
+on the model wherever it is (`layered.rest_of` without its lift: rested 3 cm inside the skin, the man's trousers
+squeezed his body and slid to the floor with gravity off, #223 fixrest).
 """
 import ast
 import functools
@@ -5227,6 +5229,21 @@ def layered_waist_outside_skin():
             bool(np.linalg.norm(sheet[top[:, 0]] - sheet[top[:, 1]], axis=1).sum() <= 1.05 * circle)]
 
 
+def layered_rest_outside_skin():
+    """[a sheet's rest on a model drawn 3 cm inside the skin below and 2 cm outside it above (the man's trousers'
+    waist drawn on pressed flesh, their ease over it): below, every rest point at least the cloth's thickness (less a
+    millimetre) off the skin; above, the rest kept on the model (its median within 2 mm of it)]."""
+    from tools.characters import garments
+    skin, skin_faces = tube(0.10, 0.0, 0.3)
+    start, faces = tube(0.13, 0.05, 0.25)
+    model = layered.joined([tube(0.07, 0.05, 0.15), tube(0.12, 0.15, 0.25)])
+    rest = layered.rest_of(start, faces, *model, skin, skin_faces)
+    radii = np.linalg.norm(rest[:, [0, 2]], axis=1)
+    low, high = start[:, 1] < 0.13, start[:, 1] > 0.17
+    return [bool(radii[low].min() >= 0.10 + garments.THICKNESS_M - 0.001),
+            bool(abs(np.median(radii[high]) - 0.12) <= 0.002)]
+
+
 def layered_led_in():
     """[the run's body led in from the pictured pose: its first frame the arms at mannequin.POSE_DEG, its last lead
     frame within a lead step of the bind, the clip's own frames and start kept after it]."""
@@ -5644,6 +5661,8 @@ def layered_led_in():
      [1, True]),
     ("the innermost sheet starts outside the skin where its model is drawn inside it", layered_waist_outside_skin,
      [1, True, True, True]),
+    ("a sheet's rest never lies inside the body, its ease over the skin kept", layered_rest_outside_skin,
+     [True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
 ])
