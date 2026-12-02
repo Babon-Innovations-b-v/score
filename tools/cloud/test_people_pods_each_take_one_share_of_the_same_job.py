@@ -14,7 +14,9 @@ alone (no L40S when the L4s are sold out, 2026-12-01), or a python step sent to 
 quota's cards while the card pools were out of stock); a spec's `image` ignored (a newton run sent to the newton
 image when it names newton-mj4, 2026-12-01), or a newton spec naming none sent to the newton image (Newton 1.7) and
 not newton-mj4; a newton or blender spec's own memory and cpu dropped from its job (the co-drape's card pod held to
-the 20 GiB default and OOMKilled after its lay, 2026-12-02, #223).
+the 20 GiB default and OOMKilled after its lay, 2026-12-02, #223); a pod asking more cores or memory than any node of
+its classes holds let through (`refuse_unplaceable` dropped from `jobs_of`: the python step asking cpu 8 of the L4
+and L40S, 7.8 cores a node, sat Pending for hours, 2026-12-02).
 """
 import pathlib
 import sys
@@ -57,7 +59,8 @@ class FinishedRun:
      ["out/film/000.png"], None, None),
     ("newton", 1, None, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"], None, None),
     ("newton", 1, None, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"], None,
-     {"memory": "96Gi", "cpu": "8"}),
+     {"memory": "80Gi", "cpu": "6"}),
+    ("python", 1, None, "/opt/score/env/bin/python", False, ["out/body.npz"], [], None, {"memory": "16Gi", "cpu": "8"}),
     ("python", 1, None, "/opt/score/env/bin/python", False, ["out/body.npz"], ["out/body.npz"], None, None),
     ("blender", 2, None, "/opt/blender/blender", True, [], [], None, None),
     ("blender", 3, None, "/opt/blender/blender", True, ["out/film/000.png", "out/film/001.png", "out/film/002.png"],
@@ -74,6 +77,10 @@ def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, 
         "script": str(script)}
     spec = {"engine": engine, **named, "args": ["/in/frames.npz", "/out"], "inputs": ["/in/frames.npz"],
             "outputs": ["/out"], "pods": pods, "minutes": 12, **({"share": share} if share else {}), **(pod or {})}
+    if pod and pod["cpu"] == "8":
+        with pytest.raises(SystemExit, match="cpu 8 .* 7.8 cores"):
+            people_cloud.jobs_of(spec)
+        return
     jobs = people_cloud.jobs_of(spec)
     assert len(jobs) == pods
     assert {tuple(job["command"]) for job in jobs} == {tuple(jobs[0]["command"])}

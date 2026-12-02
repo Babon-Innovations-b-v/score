@@ -78,6 +78,21 @@ def card_gb(machine_class):
     return int(found.group(1)) if found else 0
 
 
+def node_room(machine_class):
+    """(cores, GiB) a pod may ask on the largest node of the class: the size of its type (the backend's NODES for a
+    card class, the class's name for a processor class) less the node's system reserve (the backend's NODE_RESERVE);
+    None when the backend gives neither."""
+    reserve = getattr(cloud, "NODE_RESERVE", None)
+    found = CPU.match(machine_class)
+    sizes = ([(int(found.group(1)), int(found.group(2)))] if found else
+             [cloud.NODES[name] for name in getattr(cloud, "CLASSES", {}).get(machine_class, ())
+              if name in getattr(cloud, "NODES", {})])
+    if reserve is None or not sizes:
+        return None
+    cores, memory = max(sizes)
+    return cores - reserve[0], memory * (1 - reserve[1])
+
+
 # SCORE_CLOUD=k8s sends the runners' work to a Kubernetes cluster (tools/cloud/k8s/) instead of renting machines;
 # the cluster's provider, whose backend still gives the registry, the store, prices and secrets, is SCORE_K8S_PROVIDER.
 CLUSTER = "k8s"

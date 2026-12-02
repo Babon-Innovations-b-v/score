@@ -58,6 +58,13 @@ CLASSES = {
     "cpu-16c-128gb": ("POP2-HM-16C-128G",),
     "cpu-4c-32gb": ("POP2-HM-4C-32G",),
 }
+# Each card type's cores and GiB of memory (`scw instance server-type list`, 2026-12-02), and what a Kapsule node
+# keeps of them for its system: 200 millicores and 6.4% of the memory (measured that day, allocatable against the
+# type: the L4-1-24G 7800m and 44.9 GiB of 8 and 48, the conductor's POP2-HM-8C-64G 7800m and 59.7 of 8 and 64).
+# A processor class's own name gives its type's size (provider.node_room).
+NODES = {"L4-1-24G": (8, 48), "L40S-1-48G": (8, 96), "H100-1-80G": (24, 240), "L4-2-24G": (16, 96),
+         "H100-SXM-2-80G": (32, 240), "H100-2-80G": (48, 480)}
+NODE_RESERVE = (0.2, 0.064)
 # How many machines of a class the project may hold at once, where Scaleway granted a quota (2026-10-08: H100-1-80G 20,
 # L4-1-24G 50, L40S-1-48G 10, across fr-par-1, fr-par-2 and pl-waw-2). Stock is still the real limit; a class not
 # listed has the provider's default quota, and a rent past any quota is refused and the next offer taken.

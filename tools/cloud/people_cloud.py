@@ -87,6 +87,7 @@ def jobs_of(spec):
     """One cluster job a pod: the same command, inputs and outputs, its share named in SCORE_SHARE."""
     if spec.get("engine") not in ENGINES:
         raise SystemExit(f"engine {spec.get('engine')!r}: one of {', '.join(ENGINES)}")
+    refuse_unplaceable(spec)
     pods = int(spec.get("pods", 1))
     mine, count = (int(word) for word in spec.get("share", "0/1").split("/"))
     inputs = [*script_folder(spec), *(str(path) for path in spec.get("inputs", ()))]
@@ -109,6 +110,28 @@ def pod_of(spec):
     layer's card default (manifests.REQUESTS) for the others."""
     asked = {key: spec[key] for key in PYTHON_POD if key in spec}
     return {**(PYTHON_POD if spec["engine"] == "python" else {}), **asked}
+
+
+def refuse_unplaceable(spec):
+    """SystemExit when the spec's pod asks more cores or memory than one node of any of its classes holds
+    (provider.node_room), naming the ask and the most a node of them holds; nothing when a class's size is unknown.
+    2026-12-02: specs asking memory 48Gi, then cpu 8, of the L4 alone (7.8 cores, 44.9 GiB a node) sat Pending
+    for hours, the autoscaler saying only "Insufficient cpu"."""
+    import provider
+    import submitter
+
+    asked = pod_of(spec)
+    classes = classes_of(spec)
+    rooms = [provider.node_room(name) for name in classes]
+    if not asked or None in rooms:
+        return
+    cores = submitter.quantity(asked.get("cpu", "0"))
+    memory = submitter.quantity(asked.get("memory", "0")) / 2 ** 30
+    if any(cores <= room_cores and memory <= room_memory for room_cores, room_memory in rooms):
+        return
+    raise SystemExit(f"the spec's pod asks cpu {asked.get('cpu', 'default')} and memory "
+                     f"{asked.get('memory', 'default')}: no node of {', '.join(classes)} holds it (the most one holds: "
+                     f"{max(room[0] for room in rooms):g} cores, {max(room[1] for room in rooms):.1f} GiB)")
 
 
 def script_folder(spec):
