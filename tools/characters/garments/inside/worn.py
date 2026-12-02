@@ -25,7 +25,8 @@ garment kept under every one worn over it, not only the next),
 sleeved garment's sleeves kept `layer_gap` off its own trunk and the trunk off them, `Layer.apart`), "floor" (optional,
 m: the ground plane's height, `laying.floor_of` by default), "solver" (optional: further SolverVBD settings as
 given, such as newton-mj4's soft_contact_damping_bidirectional and enable_fast_math; none on the newton image's 1.7)}. The body npz may carry the drawn shoes
-(`laying.shoes_joined`): they are part of the collision mesh.
+(`laying.shoes_joined`): each collides as its outward hull, a shape of its own beside the skin
+(`laying.collision_shapes`), so every collider is closed.
 
 The cloth rests on a ground plane (the body's contact settings) at the floor the body stands on, so a hem has
 something to break on (none, a hem laid low hung through where the floor is drawn). Garments are kept in their order
@@ -87,8 +88,9 @@ class Worn:
         contact = job["contact"]
         shape = newton.ModelBuilder.ShapeConfig(mu=contact["mu"], ke=contact["ke"], kd=contact["kd"],
                                                margin=contact["margin"])
-        self.body = newton.Mesh(self.bind, self.faces.ravel())
-        builder.add_shape_mesh(body=-1, mesh=self.body, cfg=shape)
+        self.shapes = [newton.Mesh(self.bind, faces.astype(np.int32).ravel()) for faces in laying.collision_shapes(body)]
+        for collider in self.shapes:  # the skin and each drawn shoe's hull, each closed (`laying.collision_shapes`)
+            builder.add_shape_mesh(body=-1, mesh=collider, cfg=shape)
         self.floor = float(job.get("floor", laying.floor_of(self.frames, int(body["clip_start"]))))
         builder.add_ground_plane(height=self.floor, cfg=shape)
         names = [str(name) for name in body.get("names", [])]
@@ -127,7 +129,7 @@ class Worn:
         self.model = builder.finalize(device=job["device"])
         self.model.soft_contact_mu, self.model.soft_contact_ke = contact["mu"], contact["ke"]
         self.model.soft_contact_kd = contact["kd"]
-        self.mesh = self.body.mesh
+        self.meshes = [collider.mesh for collider in self.shapes]
         self.pipeline = newton.CollisionPipeline(self.model, soft_contact_gap=contact["margin"])
         self.contacts = self.pipeline.contacts()
         self.now, self.next = self.model.state(), self.model.state()
@@ -175,10 +177,11 @@ class Worn:
         after = min(frame + 1, len(self.frames) - 1)
         for number in range(self.substeps):
             share = (number + 1) / self.substeps * moving
-            wp.launch(drape.skin_at, dim=len(self.bind), inputs=[self.frames_card, len(self.bind), frame, after,
-                                                                  share, self.rate * moving, self.mesh.points,
-                                                                  self.mesh.velocities])
-            self.mesh.refit()
+            for mesh in self.meshes:
+                wp.launch(drape.skin_at, dim=len(self.bind), inputs=[self.frames_card, len(self.bind), frame, after,
+                                                                      share, self.rate * moving, mesh.points,
+                                                                      mesh.velocities])
+                mesh.refit()
             moves = None
             if self.tethers:  # the skinned places at the substep's end: each joint's move from the bind, eased
                 worlds = self.worlds[frame] * (1.0 - share) + self.worlds[after] * share

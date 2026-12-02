@@ -26,7 +26,7 @@ and hung from it as a flap (#225 round 8; round 6's hems as well). Laid here, ea
 stand over the body's own leg first (`over_legs`).
 """
 import numpy as np
-from scipy.spatial import cKDTree
+from scipy.spatial import ConvexHull, cKDTree
 
 INSIDE = 0.5  # a point's winding number past this is inside the body (1 inside a closed surface, 0 outside)
 OUT_ROUNDS = 20  # steps of `clear` a point still inside is looked along each axis for the way out
@@ -507,6 +507,41 @@ def shoes_joined(body):
     joined["frames"] = np.concatenate([body["frames"], body["shoe/frames"]], axis=1)
     joined["skin_count"] = np.array(count)
     return joined
+
+
+def collision_shapes(body):
+    """The faces of each collision shape of a worn run's body (`shoes_joined`'s), indices into its points: the skin's
+    own faces, and with drawn shoes each shoe's convex hull, oriented outward, as a shape of its own. Joined into the
+    skin as drawn, a shoe's two-sided flaps (141 face pairs wound both ways, 225 edges shared by four or six faces)
+    made the whole body unclosed, so Newton read its contacts' sides off pseudo-normals, which the flaps cancel: 690 of
+    the man's trousers' points outside the shoes read inside them, pulled in, and the legs slid 10 to 20 cm down into
+    them, stretching the cloth (#223 fixcontact). A closed shape is read by its crossings instead; the skin is closed,
+    a hull is, and a hem breaks over the shoe."""
+    faces = np.asarray(body["faces"])
+    if "skin_count" not in body:
+        return [faces]
+    count = int(body["skin_count"])
+    shoe_faces = np.asarray(body["shoe/faces"])
+    shoe_points = np.asarray(body["shoe/bind"], float)
+    labels = components(len(shoe_points), shoe_faces)
+    shapes = [faces[(faces < count).all(axis=1)]]
+    for label in np.unique(labels[shoe_faces[:, 0]]):
+        own = np.flatnonzero(labels == label)
+        hull = own[ConvexHull(shoe_points[own]).simplices]
+        corners = shoe_points[hull]
+        normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        outward = np.einsum("ij,ij->i", normals, corners.mean(axis=1) - shoe_points[own].mean(axis=0)) > 0.0
+        shapes.append(np.where(outward[:, None], hull, hull[:, ::-1]) + count)
+    return shapes
+
+
+def components(count, faces):
+    """Each of `count` points' connected piece of `faces` (a label per point)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    faces = np.asarray(faces)
+    links = coo_matrix((np.ones(faces.size), (faces.ravel(), np.roll(faces, 1, axis=1).ravel())), shape=(count, count))
+    return connected_components(links, directed=False)[1]
 
 
 def sleeve_faces(faces, weights, names):

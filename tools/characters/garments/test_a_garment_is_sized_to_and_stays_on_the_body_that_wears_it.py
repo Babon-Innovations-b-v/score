@@ -71,7 +71,9 @@ thickness_m (each seen red 2026-12-01, #223 step 4), or a woven row's membrane o
 range (the twill row at Wang 2011's origin, young 609.6: the man's trousers stretched like rubber, seen red 2026-12-02,
 #223 fixcloth). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
-four of them, seen red 2026-12-02, #223 fixturn)."""
+four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
+the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
+fixcontact)."""
 import json
 import math
 import pathlib
@@ -833,6 +835,29 @@ def worn_run_shod():
     return joined["faces"].tolist(), joined["frames"].shape, int(joined["skin_count"]), laying.shoes_joined(bare) is bare
 
 
+def worn_run_colliders():
+    """A closed box skin wearing two drawn shoes, each a closed box with a two-sided flap (one triangle wound both
+    ways, as the man's drawn shoes carry 141): each of `laying.collision_shapes`' shapes as (closed, every edge shared
+    by two faces; its volume outward), and a bare body's one shape its own faces."""
+    corners = np.array([[x, y, z] for x in (0.0, 1.0) for y in (0.0, 1.0) for z in (0.0, 1.0)])
+    box = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
+                    [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    shoe = np.concatenate([corners * 0.2, corners * 0.2 + [0.5, 0.0, 0.0], [[0.1, 0.3, 0.1], [0.6, 0.3, 0.1]]])
+    flaps = np.array([[0, 1, 16], [1, 0, 16], [8, 9, 17], [9, 8, 17]])
+    shoe_faces = np.concatenate([box, box + 8, flaps])
+    body = laying.shoes_joined({"bind": corners * 3.0, "faces": box, "frames": (corners * 3.0)[None],
+                                "shoe/bind": shoe, "shoe/faces": shoe_faces, "shoe/frames": shoe[None]})
+
+    def shape(faces):
+        edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+        closed = bool((np.unique(edges, axis=0, return_counts=True)[1] == 2).all())
+        points = body["bind"][faces]
+        volume = np.einsum("ij,ij->i", points[:, 0], np.cross(points[:, 1], points[:, 2])).sum() / 6.0
+        return closed, bool(volume > 0.0)
+    bare = laying.collision_shapes({"bind": corners, "faces": box, "frames": corners[None]})
+    return [shape(faces) for faces in laying.collision_shapes(body)], [faces.tolist() for faces in bare] == [box.tolist()]
+
+
 def worn_run_sleeves():
     """A strip of three faces whose points hang from the trunk, half from the arm, and from the forearm: which faces
     `laying.sleeve_faces` reads as the sleeve's."""
@@ -926,6 +951,7 @@ def worn_run_fastest():
     (1.0, "projections after the solver's step carry their move into the velocity", []),
     (1.0, "a worn run's floor where its planted foot stands", -0.01),
     (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
+    (1.0, "a worn run's colliders each closed, the shoes as their hulls", ([(True, True)] * 3, True)),
     (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
     (1.0, "a worn layer's rooms from both garments' standoffs",
      {(True, True): ([0.4], [0.25, 0.25]), (True, False): ([0.4], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
@@ -1000,6 +1026,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("a worn run's floor"):
         # the planted foot's floor, not the walk's deepest dip through it nor the frames before the clip
         assert worn_run_floor() == pytest.approx(failed, abs=1e-9)
+        return
+    if wear.startswith("a worn run's colliders"):
+        # the skin's own faces, and each shoe's outward hull: a two-sided flap left in reads cloth outside as inside
+        assert worn_run_colliders() == failed
         return
     if wear.startswith("a worn run's body"):
         # the shoe's faces after the skin's points, its frames beside the skin's; a bare body given back as it is

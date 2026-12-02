@@ -39,8 +39,10 @@ runs them (an outfit file per look in `data/people/outfits/`).
   passed as one) and its last two finite states and fastest points (`laying.fastest`: his turn's blow-up at frame 9
   left nothing to read it by).
   The cloth rests on a ground plane at the floor the planted foot stands on (`laying.floor_of`, the body's contact
-  settings), and a shod body's drawn shoes are part of the collision mesh (`laying.shoes_joined`, shoes.py's
-  `shoe/frames`): the skin moved out under the shoe's top stood 3 to 6 cm inside the drawn boot, so a hem rested on
+  settings), and a shod body's drawn shoes are part of the collision (`laying.shoes_joined`, shoes.py's
+  `shoe/frames`), each as its own closed hull (`laying.collision_shapes`: joined as drawn, their two-sided flaps left
+  the body unclosed, Newton read contact sides off pseudo-normals, and the trousers' legs were pulled 10 to 20 cm
+  down into the shoes, #223 fixcontact): the skin moved out under the shoe's top stood 3 to 6 cm inside the drawn boot, so a hem rested on
   nothing (#223 garment foundation). A sim carrying `standoff` (fabric thickness, loft, a hood's depth) sets every
   `Layer` room from both sides' standoffs, the gap kept at 4 to 6 mm (at 9 mm the projection fought the hold and blew
   up, step 2f); `sleeves_kept` keeps a garment's sleeves off its own trunk (`Layer.apart`). A room never puts a point
