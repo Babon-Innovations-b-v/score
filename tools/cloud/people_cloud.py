@@ -23,7 +23,8 @@ A spec:
      "image": "newton-mj4",                its job image's kind in images.json (default: its engine's, ENGINES)
      "classes": ["gpu-24gb"],              classes in order (default: the L4, then the L40S when no L4 node comes
                                            (CLASSES); a python step a 48-core processor node, PYTHON_CLASSES)
-     "memory": "16Gi", "cpu": "4"}         python: what its pod asks for (default PYTHON_POD: body.py peaks near 12 GB)
+     "memory": "16Gi", "cpu": "4"}         what its pod asks for (a python step's default PYTHON_POD: body.py peaks
+                                           near 12 GB; the others' the job layer's card pod, manifests.REQUESTS)
 
 Each pod runs the whole script with SCORE_SHARE="<k>/<n>" set (k from 0): a script that splits renders item i only
 when i % n == k (`in_share`, copied into the script, which runs in Blender's own Python), and every pod's outputs
@@ -98,9 +99,16 @@ def jobs_of(spec):
             job["kernel_cache"] = KERNELS
         if spec["engine"] == "python":
             job["env"]["HOME"] = str(pathlib.Path.home())
-            job.update({key: str(spec.get(key, PYTHON_POD[key])) for key in PYTHON_POD})
+        job.update({key: str(value) for key, value in pod_of(spec).items()})
         jobs.append(job)
     return jobs
+
+
+def pod_of(spec):
+    """The memory and cpu a spec's pod asks for: the spec's own, else PYTHON_POD for a python step and the job
+    layer's card default (manifests.REQUESTS) for the others."""
+    asked = {key: spec[key] for key in PYTHON_POD if key in spec}
+    return {**(PYTHON_POD if spec["engine"] == "python" else {}), **asked}
 
 
 def script_folder(spec):

@@ -13,7 +13,8 @@ pod's (SOMA and the face model's caches, sent at this PC's home, not found); a r
 alone (no L40S when the L4s are sold out, 2026-12-01), or a python step sent to a card (numpy alone, it held one of the
 quota's cards while the card pools were out of stock); a spec's `image` ignored (a newton run sent to the newton
 image when it names newton-mj4, 2026-12-01), or a newton spec naming none sent to the newton image (Newton 1.7) and
-not newton-mj4.
+not newton-mj4; a newton or blender spec's own memory and cpu dropped from its job (the co-drape's card pod held to
+the 20 GiB default and OOMKilled after its lay, 2026-12-02, #223).
 """
 import pathlib
 import sys
@@ -51,26 +52,28 @@ class FinishedRun:
             (pathlib.Path(local) / "film" / f"00{job}.png").write_bytes(b"made")
 
 
-@pytest.mark.parametrize("engine, pods, share, first_word, kernels, expect, made, resumed", [
+@pytest.mark.parametrize("engine, pods, share, first_word, kernels, expect, made, resumed, pod", [
     ("blender", 4, None, "/opt/blender/blender", True, ["out/a.png", "out/film/000.png", "out/film/001.png"],
-     ["out/film/000.png"], None),
-    ("newton", 1, None, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"], None),
-    ("python", 1, None, "/opt/score/env/bin/python", False, ["out/body.npz"], ["out/body.npz"], None),
-    ("blender", 2, None, "/opt/blender/blender", True, [], [], None),
+     ["out/film/000.png"], None, None),
+    ("newton", 1, None, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"], None, None),
+    ("newton", 1, None, "newton-run", False, ["out/cloth.npz"], ["out/cloth.npz"], None,
+     {"memory": "96Gi", "cpu": "8"}),
+    ("python", 1, None, "/opt/score/env/bin/python", False, ["out/body.npz"], ["out/body.npz"], None, None),
+    ("blender", 2, None, "/opt/blender/blender", True, [], [], None, None),
     ("blender", 3, None, "/opt/blender/blender", True, ["out/film/000.png", "out/film/001.png", "out/film/002.png"],
-     [], ["0", "2"]),
+     [], ["0", "2"], None),
     ("blender", 3, "6/10", "/opt/blender/blender", True, ["out/film/006.png", "out/film/016.png"],
-     ["out/film/016.png"], None),
+     ["out/film/016.png"], None, None),
 ])
 def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, engine, pods, share, first_word,
-                                                         kernels, expect, made, resumed):
+                                                         kernels, expect, made, resumed, pod):
     script = tmp_path / "scripts" / "render.py"
     script.parent.mkdir()
     script.write_text("")
     named = {"module": "tools.characters.generated.body", "code": ["tools/characters"]} if engine == "python" else {
         "script": str(script)}
     spec = {"engine": engine, **named, "args": ["/in/frames.npz", "/out"], "inputs": ["/in/frames.npz"],
-            "outputs": ["/out"], "pods": pods, "minutes": 12, **({"share": share} if share else {})}
+            "outputs": ["/out"], "pods": pods, "minutes": 12, **({"share": share} if share else {}), **(pod or {})}
     jobs = people_cloud.jobs_of(spec)
     assert len(jobs) == pods
     assert {tuple(job["command"]) for job in jobs} == {tuple(jobs[0]["command"])}
@@ -80,6 +83,9 @@ def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, 
     assert all(job["code"] == named.get("code", []) and (job["env"].get("HOME") == str(pathlib.Path.home())) == (
         engine == "python") for job in jobs)
     assert all(("kernel_cache" in job) == kernels for job in jobs)
+    asked = pod or (people_cloud.PYTHON_POD if engine == "python" else cluster_jobs.submitter.manifests.REQUESTS["gpu"])
+    assert all(cluster_jobs.submitter.manifests.resources(job, 1)["requests"] == {**asked, "nvidia.com/gpu": "1"}
+               for job in jobs)
     classes = people_cloud.classes_of(spec)
     assert classes == ["gpu-24gb", "gpu-48gb"]
     assert people_cloud.image_of(spec) == people_cloud.ENGINES[engine]
