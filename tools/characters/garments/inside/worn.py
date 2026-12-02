@@ -190,9 +190,9 @@ class Worn:
             if capped:
                 wp.launch(drape.capped, dim=self.model.particle_count, inputs=[self.now.particle_qd, drape.SEW_SPEED])
             for tether in self.tethers:
-                tether.held(moves, self.now.particle_q)
+                tether.held(moves, self.rate * self.substeps, self.now.particle_q, self.now.particle_qd)
             for layer in self.layers:  # last, so the order holds whatever the tether drew back
-                layer.kept(self.now.particle_q)
+                layer.kept(self.rate * self.substeps, self.now.particle_q, self.now.particle_qd)
 
     def points(self, garment):
         return self.now.particle_q.numpy()[garment["first"]:garment["first"] + garment["count"]].copy()
@@ -228,11 +228,12 @@ def copied(positions: wp.array[wp.vec3], first: int, points: wp.array[wp.vec3]):
 
 @wp.kernel
 def kept_out(mesh: wp.uint64, rim: wp.array[wp.int32], particles: wp.array[wp.int32], gap: float, reach: float,
-             side: float, face_depth: wp.array[wp.float32], particle_depth: wp.array[wp.float32],
-             positions: wp.array[wp.vec3]):
+             side: float, face_depth: wp.array[wp.float32], particle_depth: wp.array[wp.float32], rate: float,
+             positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3]):
     """Each particle within `reach` of the mesh standing less than its room on its `side` of it (+1 out along its
     nearest face's normal, the faces wound outward, -1 in under it; the room `gap` plus the nearest face's and the
-    particle's own room, `Layer`) moved to that room; a particle nearest a rim face (an open edge's) is left."""
+    particle's own room, `Layer`) moved to that room, its velocity carrying the move (`drape.projected`); a particle
+    nearest a rim face (an open edge's) is left."""
     index = wp.tid()
     particle = particles[index]
     point = positions[particle]
@@ -244,7 +245,7 @@ def kept_out(mesh: wp.uint64, rim: wp.array[wp.int32], particles: wp.array[wp.in
             height = wp.dot(point - nearest, normal)
             room = gap + face_depth[query.face] + particle_depth[index]
             if height < room:
-                positions[particle] = point + normal * (room - height)
+                drape.projected(positions, velocities, particle, point + normal * (room - height), rate)
 
 
 def rim_faces(faces):
@@ -296,12 +297,12 @@ class Layer:
                                   reach)]
         return layer
 
-    def kept(self, positions):
+    def kept(self, rate, positions, velocities):
         for first, points, mesh, rim, particles, side, face_depth, particle_depth in self.surfaces:
             wp.launch(copied, dim=len(points), inputs=[positions, first, points])
             mesh.refit()
             wp.launch(kept_out, dim=len(particles), inputs=[mesh.id, rim, particles, self.gap, self.reach, side,
-                                                             face_depth, particle_depth, positions])
+                                                             face_depth, particle_depth, rate, positions, velocities])
 
 
 def surface(garment, faces, owner, kept, side, face_room, particle_room, gap, reach):
@@ -321,8 +322,10 @@ def surface(garment, faces, owner, kept, side, face_room, particle_room, gap, re
 
 @wp.kernel
 def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest: wp.array[wp.vec3],
-             moves: wp.array[wp.mat44], first: int, positions: wp.array[wp.vec3]):
-    """Each point drawn back within its tether of its skinned place (its rest point moved by its joints' moves)."""
+             moves: wp.array[wp.mat44], first: int, rate: float, positions: wp.array[wp.vec3],
+             velocities: wp.array[wp.vec3]):
+    """Each point drawn back within its tether of its skinned place (its rest point moved by its joints' moves), its
+    velocity carrying the move (`drape.projected`)."""
     index = wp.tid()
     place = wp.vec3(0.0, 0.0, 0.0)
     for joint in range(moves.shape[0]):
@@ -333,7 +336,7 @@ def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest
     off = positions[particle] - place
     length = wp.length(off)
     if length > tether[index]:
-        positions[particle] = place + off * (tether[index] / length)
+        drape.projected(positions, velocities, particle, place + off * (tether[index] / length), rate)
 
 
 class Tether:
@@ -346,9 +349,9 @@ class Tether:
         self.rest = wp.array(np.asarray(rest, np.float32), dtype=wp.vec3)
         self.first = first
 
-    def held(self, moves, positions):
-        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.rest, moves, self.first,
-                                                        positions])
+    def held(self, moves, rate, positions, velocities):
+        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.rest, moves, self.first, rate,
+                                                        positions, velocities])
 
 
 class Blown(Exception):

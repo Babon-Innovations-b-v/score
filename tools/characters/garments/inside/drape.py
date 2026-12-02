@@ -98,6 +98,17 @@ def capped(velocities: wp.array[wp.vec3], most: float):
         velocities[index] = velocities[index] * (most / speed)
 
 
+@wp.func
+def projected(positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3], particle: int, target: wp.vec3,
+              rate: float):
+    """`particle` moved to `target` after the solver's step, its velocity carrying the move (`rate` the substeps a
+    second): VBD's next inertia target is its position plus its velocity's step, so a move left out of the velocity
+    is undone by the next substep and stretches the cloth back out (Kim 2012, Mueller 2007: a projection's velocity
+    is read off the projected position; #223 fixturn)."""
+    velocities[particle] = velocities[particle] + (target - positions[particle]) * rate
+    positions[particle] = target
+
+
 @wp.kernel
 def signed_distance(mesh: wp.uint64, points: wp.array[wp.vec3], reach: float, found: wp.array[wp.float32]):
     """Each point's distance to the body's surface, negative inside (winding number), `reach` when farther."""
@@ -125,26 +136,26 @@ def body_inside(skin, faces):
 
 @wp.kernel
 def drawn(particles: wp.array[wp.int32], axis: int, levels: wp.array[wp.float32], moved: float, side: float,
-          share: float, positions: wp.array[wp.vec3]):
+          share: float, rate: float, positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3]):
     """Each point past its level (`levels`, moved by `moved`) along `axis` moved `share` of the way back to it, a
     point on its `side` of it left (GarmentCode's attachment: a plane at the level whose normal is `side` along the
-    axis)."""
+    axis), its velocity carrying the move (`projected`)."""
     index = wp.tid()
     particle = particles[index]
     position = positions[particle]
     value = levels[index] + moved
     if side * (position[axis] - value) < 0.0:
         position[axis] = position[axis] + share * (value - position[axis])
-        positions[particle] = position
+        projected(positions, velocities, particle, position, rate)
 
 
 @wp.kernel
 def cinched(mesh: wp.uint64, particles: wp.array[wp.int32], limits: wp.array[wp.float32],
-            least: wp.array[wp.float32], banded: wp.array[wp.int32], reach: float, share: float,
-            positions: wp.array[wp.vec3]):
+            least: wp.array[wp.float32], banded: wp.array[wp.int32], reach: float, share: float, rate: float,
+            positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3]):
     """Each point over the belt's band of skin (`banded` triangles) further off it than its limit moved `share` of
     the way back to the limit along the skin's normal (the belt holding the cloth in), and one nearer it than its
-    `least` moved `share` of the way out to it (cloth over the belt)."""
+    `least` moved `share` of the way out to it (cloth over the belt), its velocity carrying the move (`projected`)."""
     index = wp.tid()
     particle = particles[index]
     query = wp.mesh_query_point_no_sign(mesh, positions[particle], reach)
@@ -154,9 +165,11 @@ def cinched(mesh: wp.uint64, particles: wp.array[wp.int32], limits: wp.array[wp.
             normal = wp.mesh_eval_face_normal(mesh, query.face)
             off = wp.dot(positions[particle] - on, normal)
             if off > limits[index]:
-                positions[particle] = positions[particle] - normal * (off - limits[index]) * share
+                projected(positions, velocities, particle,
+                          positions[particle] - normal * (off - limits[index]) * share, rate)
             elif off < least[index]:
-                positions[particle] = positions[particle] + normal * (least[index] - off) * share
+                projected(positions, velocities, particle,
+                          positions[particle] + normal * (least[index] - off) * share, rate)
 
 
 @wp.kernel
@@ -464,12 +477,14 @@ class Outfit:
         if self.belt is not None and not sewing:
             particles, limits, least, banded = self.belt
             wp.launch(cinched, dim=len(particles), inputs=[self.mesh.id, particles, limits, least, banded, BELT_REACH,
-                                                            BELT_SHARE, self.now.particle_q])
+                                                            BELT_SHARE, self.rate * self.substeps,
+                                                            self.now.particle_q, self.now.particle_qd])
         if holding:
             after = min(frame + 1, len(self.frames) - 1) if share > 0.0 else frame
             for particles, axis, levels, side in self.holds:
                 wp.launch(drawn, dim=len(particles), inputs=[particles, axis, levels, self.moved(after, axis), side,
-                                                             HOLD_SHARE, self.now.particle_q])
+                                                             HOLD_SHARE, self.rate * self.substeps,
+                                                             self.now.particle_q, self.now.particle_qd])
 
     def frame(self, frame, carry=1.0, sewing=False, moving=True, holding=False):
         """Every substep from `frame` to the next (not `moving`: the body held at `frame`)."""

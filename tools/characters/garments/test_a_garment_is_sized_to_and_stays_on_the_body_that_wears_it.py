@@ -69,7 +69,9 @@ __init__.py: a fabric's thickness read off another key than thickness_m, a row w
 figure out of its range (a thickness written in mm) taken; in data/physics/cloth.json, a row left without its sourced
 thickness_m (each seen red 2026-12-01, #223 step 4), or a woven row's membrane outside a real woven swatch's measured
 range (the twill row at Wang 2011's origin, young 609.6: the man's trousers stretched like rubber, seen red 2026-12-02,
-#223 fixcloth)."""
+#223 fixcloth). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
+order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
+four of them, seen red 2026-12-02, #223 fixturn)."""
 import json
 import math
 import pathlib
@@ -793,6 +795,24 @@ def woven_membranes():
     return {name: bool(low <= table[name]["young"] <= high) for name, (low, high) in measured.items()}
 
 
+def projections_unmoved():
+    """The kernels and functions of the Newton runners (inside/drape.py, inside/worn.py) that set a point's position
+    without its velocity: VBD's next inertia target is a point's position plus its velocity's step, so a projection
+    after the solver's step that leaves the velocity stale is undone the next substep (#223 fixturn). Read off their
+    source (Newton and Warp are not in the test's venv)."""
+    import ast
+    found = []
+    for name in ("drape.py", "worn.py"):
+        tree = ast.parse((pathlib.Path(__file__).parent / "inside" / name).read_text())
+        for function in [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]:
+            stores = {target.value.id for node in ast.walk(function) if isinstance(node, ast.Assign)
+                      for target in node.targets
+                      if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)}
+            if "positions" in stores and "velocities" not in stores:
+                found.append(function.name)
+    return sorted(found)
+
+
 def worn_run_floor():
     """A walking body's lowest point 1 cm under the floor at every frame but one, where the foot dips 3 cm through it:
     the floor `laying.floor_of` reads (m)."""
@@ -903,6 +923,7 @@ def worn_run_fastest():
       {"sourced": 0.0007, "unsourced": "refused", "none": "refused", "in mm": "outside"})),
     (1.0, "woven rows' membranes within a real woven swatch's measured range",
      {"twill": True, "flannel": True, "melton": True, "puffer_shell": True}),
+    (1.0, "projections after the solver's step carry their move into the velocity", []),
     (1.0, "a worn run's floor where its planted foot stands", -0.01),
     (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
     (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
@@ -1007,6 +1028,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("woven rows"):
         # every woven row's young within the measured wovens' range (Wang 2011's origin values read 20 times softer)
         assert woven_membranes() == failed
+        return
+    if wear.startswith("projections after"):
+        # the tether, the layers' order, the holds and the belt each set the velocity with the position they move
+        assert projections_unmoved() == failed
         return
     if wear.startswith("fabrics record"):
         assert fabric_records(tmp_path) == failed
