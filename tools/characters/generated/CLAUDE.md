@@ -352,6 +352,13 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   as a slit across both women's mouths): `lip_seam` reads the crease nearest SOMA's mouth down the nose's column (the
   nostrils' and the chin's creases lie a centimetre and more either side) and follows it along the mouth; its middle
   is in the fit and both lips' rim points are pinned to it at their own place across (`seam_pins`).
+  **The neck keeps its own place under the head's fit** (#223 neck, 2026-12-01, owner: the stairwell woman's neck
+  too long, the older woman's near): the fit is an affine on a head model deeper and taller than SOMA's (1.30, 1.14
+  on her), and eased out by height over TURN_BAND it was extrapolated down the neck: her throat stood 6 cm in front of
+  the head model's own, the chin's underside unlaid, her shoulders 2 to 3 cm low. It is eased out over THROAT_BAND
+  under SOMA's own chin (`own_chin`), and the neck from the line down to TURN_BAND takes the smoothest move between
+  the head's pull and the held shoulders (`neck_carried`). Measure the throat's front 3 cm under the chin against the
+  head model's own, and the chin to the shoulder's top in the head's eyes-to-chin.
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'

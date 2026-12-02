@@ -490,6 +490,11 @@ shifted joint's points moved 1 cm); the head's weight ignored (the head moved); 
 degrees up); the pins pulled as the skin (strength 1); the hair share read unsmoothed (the notch stayed skin).
 Face round 2 (2026-12-01): the turn to the asked pitch's sign flipped (21.55, -13.05 and 7.71 for -4.25 each); the
 lift read without its bind (4.33 for 5): each applied once, seen red, reverted.
+The neck (#223 neck, 2026-12-01; owner: the stairwell woman's neck too long, the older woman's near): under the
+jaw and beard line the neck takes the smoothest move between the head's pull and the shoulders held under TURN_BAND
+(`body.neck_carried`), and the head's fit is eased out under SOMA's own chin (`body.own_chin`), never carried down
+the neck by height (it drew her throat 5 cm forward and her shoulders 2 to 3 cm down). Break (applied once, seen red,
+reverted, 2026-12-01): the neck left as laid ([1.0, 1.0, 0.3] for [0.0, 0.15, 0.3]).
 The hair layer (#223 layer 3, 2026-12-01): the head is bared as the hair step left it (`body.bared_head`: the faces
 kept.glb lacks are hair, its points and the scalp and neck tube in the head's units, the tube in the skin's colour; a
 groom from another head refused), the pull matches skin over a hair place onto the bared head and over skin onto the
@@ -3277,6 +3282,26 @@ def head_pitch_laid():
     return [found, bool(kept), round(body.lift_of(posed, bind), 2)]
 
 
+def neck_carried_between():
+    """[the move (forward) of a held row, the neck's middle row and a moved row of a tube whose top rows the head's
+    pull moved 0.3 forward and whose neck rows were laid 1.0 forward (the head's fit carried down by height); SOMA's
+    own chin's level under a fit doubling heights and raising them 0.1, the head's chin at 1.5]."""
+    around, rows = 24, 11
+    angles = np.linspace(0.0, 2.0 * np.pi, around, endpoint=False)
+    points = np.array([[np.cos(angle), row / (rows - 1.0), np.sin(angle)] for row in range(rows) for angle in angles])
+    faces = []
+    for row in range(rows - 1):
+        for step in range(around):
+            here, there = row * around + step, row * around + (step + 1) % around
+            faces += [[here, there, there + around], [here, there + around, here + around]]
+    row_of = np.repeat(np.arange(rows), around)
+    laid = points + np.where((row_of >= 8)[:, None], [0.0, 0.0, 0.3], [0.0, 0.0, 1.0])
+    carried = body.neck_carried(points, laid, np.array(faces), row_of >= 8, row_of <= 2)
+    move = carried[:, 2] - points[:, 2]
+    chin = body.own_chin(np.diag([1.0, 2.0, 1.0]), np.array([0.0, 0.1, 0.0]), np.array([0.0, 1.6, 0.1]), 1.5)
+    return [round(float(move[row_of == row].mean()), 3) for row in (2, 5, 9)] + [round(chin, 3)]
+
+
 def margins_pinned():
     """[a pinned point's target, its pull's strength, a skin point's target and strength]."""
     def matched_of(current):
@@ -5359,6 +5384,9 @@ def patterned_baked():
      head_pitch_laid, [[-4.25, -4.25, -4.25], True, 5.0]),
     ("the head's lip seam is found by SOMA's mouth, followed to the corners, and pins both lips to it",
      lip_seam_followed, [True, True, True, True]),
+    ("the neck under the head's line takes the smoothest move between the head's pull and the held shoulders, never "
+     "the head's fit carried down by height; the fit is eased out under SOMA's own chin", neck_carried_between,
+     [0.0, 0.15, 0.3, 0.7]),
     ("the lid margins are pulled to their pins harder than the skin", margins_pinned,
      [[5.0, 5.0, 5.0], body.PIN_PULL, [1.0, 1.0, 1.0], 1.0]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",

@@ -36,10 +36,11 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    openings' rims (`lid_openings`: where rays from the front meet the eye before the head), point by point at their
    turn round the opening; an affine fit on those, the nose's tip, the head's back and top (`head_box`,
    `affine_fit`: the head model is deeper than SOMA's) and its lip seam (`lip_seam`: the crease between its lips
-   down the nose's column, followed along the mouth) brings the head over, eased out over TURN_BAND under the chin;
-   then rounds of a smooth move (`pulled`: the graph Laplacian's, each round firmer, never exact) draw every skin
-   point over the jaw and beard line to its closest place on the head's piece (`on_head`); SOMA's neck under the line
-   is carried only by the smooth move and held from PULL_BAND under it, so it keeps its own shape with no edge.
+   down the nose's column, followed along the mouth) brings the head over, eased out over THROAT_BAND under SOMA's
+   own chin (`own_chin`), so its throat keeps its place; then rounds of a smooth move (`pulled`: the graph
+   Laplacian's, each round firmer, never exact) draw every skin point over the jaw and beard line to its closest place
+   on the head's piece (`on_head`); SOMA's neck under the line takes the smoothest move between the head's and its
+   shoulders held from TURN_BAND under the chin (`neck_carried`), so it keeps its own shape with no edge.
    SOMA's mouth rim (its lips' inner edge, a mouth-bag point the pull never matches) is pinned to the head's lip seam
    as the lid margins are to the lids (`seam_pins`), both lips to one line: left to the smooth move it stood open
    as a dark slit wherever SOMA's seam missed the head's (face4, 2026-12-01). Each bag is carried whole by its rim's move (`rims_carried`), the faces the pull turned over are
@@ -147,8 +148,12 @@ SKIN_MATCH = 1e-5  # a painted skin triangle's middle (skin.npz's) on a head mod
 HEAD_ROUNDS = 2  # rounds of refinement: SOMA's 4.7 mm face to some 1.2 mm
 FINE_UNDER_CHIN = 0.04  # the second round refines from this under the chin up
 PULL_FULL_UNDER_CHIN = 0.0  # the pull's refinement reaches from PULL_BAND under this under the chin up
-TURN_BAND = 0.15  # the fit bringing SOMA's head onto the model's is eased out over this under the chin (to the
-# shoulders): eased out over the pull's own band, its 4.6 cm move sheared the nape into a 4 cm notch (2026-11-30)
+TURN_BAND = 0.15  # the neck from the jaw and beard line down to this under the chin takes the smoothest move between
+# the head's pull and the shoulders held under it (`neck_carried`): eased over the pull's own band, the fit's 4.6 cm
+# move sheared the nape into a 4 cm notch (2026-11-30); the fit itself carried down by height drew the throat 5 cm
+# forward and the shoulders down (#223 neck, 2026-12-01)
+THROAT_BAND = 0.01  # the fit bringing SOMA's head onto the model's is eased out over this under SOMA's own chin
+# (`own_chin`): the throat under it keeps its place and is laid on the head's chin's underside from there
 PULL_BAND = 0.05  # and not at all this far under that (smoothstep): several cm of neck, never an edge
 MATCH_MOST = 0.045  # a skin point is pulled to its closest place on the head within this,
 MATCH_AGREE = 0.3  # where its normal and the head's face agree this much (either way round)
@@ -1149,8 +1154,8 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
     linear, shift = affine_fit(np.r_[source, np.repeat(soma_mouth[None], MOUTH_HOLD, 0)],
                                np.r_[target, np.repeat(seam_middle[None], MOUTH_HOLD, 0)])
     turned = points @ linear.T + shift
-    carried = share_down(points[:, 1], chin, TURN_BAND)
-    start = points + carried[:, None] * (turned - points)
+    soma_chin = own_chin(linear, shift, head_nose, chin)
+    start = points + share_down(points[:, 1], soma_chin, THROAT_BAND)[:, None] * (turned - points)
     mouth_pins = seam_pins(start[mouth_rim], head_nose, columns, seams, frame)
     fit_mouth_miss = float(np.linalg.norm(mouth_middle(start[mouth_rim], frame) - seam_middle))
     surface = Surface(np.asarray(head_mesh.vertices), np.asarray(head_mesh.faces))
@@ -1162,6 +1167,7 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
         surface = Surface(np.asarray(bared[0].vertices), np.asarray(bared[0].faces))
     whole = pulled(start, faces, share <= 0, pinned_to(matcher, np.r_[margin, mouth_rim], np.r_[pins, mouth_pins]))
     laid = rims_carried(points, start + share[:, None] * (whole - start), faces, bags)
+    laid = neck_carried(points, laid, faces, share >= 1.0, share_down(points[:, 1], chin, TURN_BAND) <= 0.0)
     lips = np.zeros(len(points), bool)
     lips[mouth_rim] = True
     laid = untangled(points, laid, faces, (share > 0) & ~lips)
@@ -1177,7 +1183,7 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
     mouth_interior[mouth_rim] = False
     laid = mouth_drawn_in(laid, mouth_interior, mouth_rim, frame[2])
     _, _, _, distance = surface.closest(laid[skin & (share > 0.99)])
-    record = {"margin_points": int(len(margin)),
+    record = {"margin_points": int(len(margin)), "soma_chin_m": round(soma_chin, 4),
               "turned_over_faces": turned_over(points, laid, faces, (share[faces] > 0).all(1)),
               "nose_moved_m": round(float(np.linalg.norm(soma_nose - head_nose)), 4),
               "fit_stretch": np.round(np.linalg.svd(linear, compute_uv=False), 3).tolist(),
@@ -1187,6 +1193,36 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
               "off_head_median_m": round(float(np.median(distance)), 5),
               "off_head_95_m": round(float(np.percentile(distance, 95)), 5)}
     return laid, record
+
+
+def own_chin(linear, shift, head_nose, chin):
+    """SOMA's own chin's level before the fit (`linear`, `shift`) brings its head over: the place under the head's
+    nose at the head's `chin` level, taken back through the fit. SOMA's face is shallower than the head model's (the
+    stairwell woman's chin 7.5 cm in front of her throat, SOMA's 2 cm): turned with the face, SOMA's throat stood 5 cm
+    in front of the head's own and the chin's underside was never laid (#223 neck, 2026-12-01)."""
+    return float(np.linalg.solve(linear, np.array([head_nose[0], chin, head_nose[2]]) - shift)[1])
+
+
+def neck_carried(points, laid, faces, moved, held):
+    """`laid` with the move of every point neither `moved` (over the jaw and beard line: the head's pull) nor `held`
+    (under TURN_BAND: the shoulders and chest, kept where they are) made the smoothest one between theirs (harmonic
+    over the mesh's graph Laplacian). The head's fit is an affine on the head model, deeper and taller than SOMA's
+    head (stretched to 1.30 on the stairwell woman); carried down the neck by height it was extrapolated there and
+    drew her throat 5 cm forward and down and her shoulders 2 to 3 cm down, the neck long and slanted (#223 neck,
+    2026-12-01)."""
+    laplacian = graph_laplacian(faces, len(points)).tocsr()
+    move = laid - points
+    move[held] = 0.0
+    free = ~moved & ~held
+    known = np.flatnonzero(~free)
+    free = np.flatnonzero(free)
+    solve = splinalg.factorized(laplacian[free][:, free].tocsc())
+    across = laplacian[free][:, known]
+    carried = laid.copy()
+    carried[held] = points[held]
+    for axis in range(3):
+        carried[free, axis] = points[free, axis] + solve(-(across @ move[known, axis]))
+    return carried
 
 
 def split_by_places(faces, places):
