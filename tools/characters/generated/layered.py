@@ -103,12 +103,13 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M):
     that skin left out (`outside`); its outer side judged against the body as pictured alone, and outermost
     (`outermost`: a wall inside the garment's own, c's coat's back lining 1.5 to 5 cm under its back, faces out too
     and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
-    worn.side_cloth), its kept faces opened at the cloth's scale (`kept_opened`): (points, faces)."""
+    worn.side_cloth), its outer side opened at the cloth's scale (`kept_opened`) before the cut against the skin:
+    (points, faces)."""
     covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
     kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs), shell_faces, shell)
-    kept = kept_opened(kept & outside(shell, shell_faces, skin, skin_faces, covered[0]), shell, shell_faces, closing)
+    kept = kept_opened(kept, shell, shell_faces, closing) & outside(shell, shell_faces, skin, skin_faces, covered[0])
     return worn.side_cloth(shell, shell_faces[kept])
 
 
@@ -230,7 +231,10 @@ def kept_opened(kept, points, faces, closing=CLOSING_M):
     alone, is dropped, then a dropped kept face within `closing` and a grid step (worn.SHELL_VOXEL_M) of what is left
     given back, so a kept strip narrower than twice `closing` goes and every wider edge stays where it was. The
     remesh folds such a strip: c's coat's kept side held one 3 to 6 mm wide in the crease where its fronts lap, its
-    faces' rays out escaping under the top front's edge and those beside them meeting it (5 crossings, #223 r9)."""
+    faces' rays out escaping under the top front's edge and those beside them meeting it (5 crossings, #223 r9).
+    Only the outer side's own verdict is opened, never the cut against the skin (`sheet_of`'s `outside`): opened
+    after it, c's trousers lost 1286 faces of their hems round the shoes and the remesh crossed one at a heel (#223
+    r10)."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra
     every = worn.face_adjacency_pairs(faces)
