@@ -67,7 +67,9 @@ repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its 
 and paint bump left out of its surface.json (`fabric_written` without them, seen red 2026-12-01, #223 wdress). In
 __init__.py: a fabric's thickness read off another key than thickness_m, a row with no thickness_source taken, or a
 figure out of its range (a thickness written in mm) taken; in data/physics/cloth.json, a row left without its sourced
-thickness_m (each seen red 2026-12-01, #223 step 4)."""
+thickness_m (each seen red 2026-12-01, #223 step 4), or a woven row's membrane outside a real woven swatch's measured
+range (the twill row at Wang 2011's origin, young 609.6: the man's trousers stretched like rubber, seen red 2026-12-02,
+#223 fixcloth)."""
 import json
 import math
 import pathlib
@@ -781,6 +783,16 @@ def fabric_thicknesses(folder):
     return real, given
 
 
+def woven_membranes():
+    """Each woven cloth.json row's membrane (young, N/m) beside a real woven swatch's measured range (Larionov et al.
+    2022, Table 3: cotton 1840 to 2019, polyester 1028 to 3271, denim 3793 to 20590): whether it lies in it."""
+    from tools.characters import garments
+    table = json.loads(garments.CLOTH_TABLE.read_text())["recipes"]
+    measured = {"twill": (3793.0, 20590.0), "flannel": (1840.0, 3271.0), "melton": (1840.0, 3271.0),
+                "puffer_shell": (1028.0, 3271.0)}
+    return {name: bool(low <= table[name]["young"] <= high) for name, (low, high) in measured.items()}
+
+
 def worn_run_floor():
     """A walking body's lowest point 1 cm under the floor at every frame but one, where the foot dips 3 cm through it:
     the floor `laying.floor_of` reads (m)."""
@@ -889,6 +901,8 @@ def worn_run_fastest():
      ({"cloth": 0.61, "denim": 0.68, "flannel": 0.5, "jersey": 0.786, "twill": 0.7, "puffer_shell": 0.03,
        "melton": 1.45, "cable_knit": 1.8, "rib_knit": 0.688},
       {"sourced": 0.0007, "unsourced": "refused", "none": "refused", "in mm": "outside"})),
+    (1.0, "woven rows' membranes within a real woven swatch's measured range",
+     {"twill": True, "flannel": True, "melton": True, "puffer_shell": True}),
     (1.0, "a worn run's floor where its planted foot stands", -0.01),
     (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
     (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
@@ -989,6 +1003,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("fabric thicknesses"):
         # each row's measured figure as its source gives it; a toy row without a sourced one, or one in mm, refused
         assert fabric_thicknesses(tmp_path) == failed
+        return
+    if wear.startswith("woven rows"):
+        # every woven row's young within the measured wovens' range (Wang 2011's origin values read 20 times softer)
+        assert woven_membranes() == failed
         return
     if wear.startswith("fabrics record"):
         assert fabric_records(tmp_path) == failed
