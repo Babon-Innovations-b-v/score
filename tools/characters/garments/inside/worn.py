@@ -12,12 +12,14 @@ job.json: {"device", "rate" (frames a second), "substeps", "iterations", "gravit
 on, the body still at its bind, before it turns), "still_seconds" (standing at the clip's first frame before it
 plays), "body": <npz as drape.py reads it: `bind`, `faces`, `frames`, `clip_start`>, "dry" (optional: build and step
 this many frames on the still body only, each kept), "frames" (optional: the clip cut to so many frames), "garments": [{"name", "sim": <npz:
-`points` (m, the worn shape on the bind), `faces`, and optionally `weights` (points x joints) and `tether` (m):
+`points` (m, the worn shape on the bind: its rest), `faces`, optionally `start` (m, where it begins, its rest
+`points` the solver brings it to: `Worn.started`), and optionally `weights` (points x joints) and `tether` (m):
 the hold, `Tether`, `thickness` (m, how far its drawn model stands out over it, `Layer`), and `standoff` (m, the
 room each point's cloth takes off the cloth beside it: the fabric's thickness, a puffer's loft, a hood's lying-out depth;
 given, it sets every `Layer` room and `thickness` is not read)>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
 "radius" m}}], innermost first, "contact": {"mu", "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
-(optional, default true)}, "layer_gap" (m, the room each garment keeps off the one under it, `Layer`), "layers" (optional, "every": each
+(optional, default true)}, "layer_gap" (optional, m, the room each garment keeps off the one under it, `Layer`; a job
+without it has no projection, its sheets made apart and kept so by self contact, generated/layered.py), "layers" (optional, "every": each
 garment kept under every one worn over it, not only the next),
 "layer_reach" (optional, m, how far through it a point is put back; LAYER_REACH_M), "sleeves_kept" (optional: each
 sleeved garment's sleeves kept `layer_gap` off its own trunk and the trunk off them, `Layer.apart`), "floor" (optional,
@@ -129,6 +131,7 @@ class Worn:
         self.pipeline = newton.CollisionPipeline(self.model, soft_contact_gap=contact["margin"])
         self.contacts = self.pipeline.contacts()
         self.now, self.next = self.model.state(), self.model.state()
+        self.started(job)
         self.control = self.model.control()
         self.kept = None  # the last two finite states of every point (`finite`)
         self.rate, self.substeps = job["rate"], job["substeps"]
@@ -144,16 +147,27 @@ class Worn:
             particle_external_vertex_contact_filtering_map=points_to,
             particle_external_edge_contact_filtering_map=edges_to, **job.get("solver", {}))
         self.model.set_gravity((0.0, -job["gravity"], 0.0))
-        pairs = list(zip(self.garments[:-1], self.garments[1:]))
-        if job.get("layers") == "every":  # each under every garment worn over it, nearest first (#223 wdress)
+        pairs = list(zip(self.garments[:-1], self.garments[1:])) if "layer_gap" in job else []
+        if pairs and job.get("layers") == "every":  # each under every garment worn over it, nearest first (#223 wdress)
             count = len(self.garments)
             pairs += [(self.garments[low], self.garments[low + step]) for step in range(2, count)
                       for low in range(count - step)]
         reach = job.get("layer_reach", LAYER_REACH_M)
         self.layers = [Layer(under, over, job["layer_gap"], reach) for under, over in pairs]
-        if job.get("sleeves_kept"):
+        if pairs and job.get("sleeves_kept"):
             self.layers += [Layer.apart(garment, job["layer_gap"], reach) for garment in self.garments
                             if garment["sleeves"].any() and not garment["sleeves"].all()]
+
+    def started(self, job):
+        """Each garment whose sim carries `start` begins there, not at its rest (a sheet made clean outside the ones
+        under it, its rest its model's own size: generated/layered.py); the solver's contact brings it to rest."""
+        placed = self.now.particle_q.numpy()
+        for spec, garment in zip(job["garments"], self.garments):
+            sim = np.load(spec["sim"])
+            if "start" in sim.files:
+                placed[garment["first"]:garment["first"] + garment["count"]] = sim["start"]
+        self.now.particle_q.assign(placed)
+        self.next.particle_q.assign(placed)
 
     def frame(self, frame, moving=True, capped=False):
         """Every substep from `frame` to the next (not `moving`: the body held at `frame`; `capped`: the cloth's

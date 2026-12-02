@@ -578,12 +578,19 @@ wound into the skin is wound out (`wound_out`); the panels lie in one atlas at o
 reach seen nowhere (`baked`). Breaks (each applied once, seen red, reverted, 2026-12-02): no panel taken for the hood
 (the hood not `over`); the winding never turned (the inward panel kept); the panels laid at their own corners (two
 boxes meeting); the height read as the ray's travel from the cage (0.02 for 0.01); the cage's reach unbounded (the
-model 7 cm in seen everywhere). A sewn sheet crossing itself is moved apart (`untangled`), breaks seen red once
-(2026-12-02): the lower side moved out (42 crossings left, the upper patch under); the skin's floor dropped (points
-under the skin); no rings read round a crossing (the patch's rim left under the other). A garment is dressed outside the one under it and
+model 7 cm in seen everywhere). A garment is dressed outside the one under it and
 that one's hood outside it (`dressed`, `laid_outside`), breaks seen red once (2026-12-02): the hood's faces kept
 under the outer garment, or its points read as under it (the outer one lifted over the hood); the hoods never laid
 (the hood under the outer one); no gap kept (the outer one at the trunk's own height).
+
+The clean sheets (`layered.py`, #223 clean step): an outer garment's shell is made round its model and the sheet under
+it together, kept only where its model is (`outer_kept`), and the run's body is led in from the pose the garments were
+pictured on (`led_in`). Breaks (each applied once, seen red, reverted, 2026-12-02): the shell made round the outer model
+alone (it lay inside the sheet under it, 1271 crossings); the outermost faces not asked for (the outer model's own
+face kept under the bulge of the sheet under it); the outer model under the face not asked for (the sheet kept
+3 cm past its hems and across its slit), or asked without the body before it (the slit's faces kept by the model's
+far side); the lead-in run backwards (its first frame at the bind,
+20 degrees, not 45).
 """
 import ast
 import functools
@@ -597,7 +604,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
-                                        fibre, flow, hands, head, head_swap, labels, lids, mannequin, over_cloth, painted, person, scalp,
+                                        fibre, flow, hands, head, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
                                         patterned, projected, proportion, sex_field, shoes, skin, strands, volume,
                                         worn)
 from tools.characters.accessories import shoe_model
@@ -4045,37 +4052,6 @@ def worn_under_hold():
             bool(np.allclose(weights.sum(axis=1), 1.0)), near[under].round(3).tolist()]
 
 
-def worn_sleeve_slimmed():
-    """[a sleeve 16 cm across round a straight 6 cm arm is drawn in to the photo's 10 cm, and with a goal under the
-    arm it stops the layers' room off the skin (9 cm: 7 mm a layer, two layers); the armhole moves under 5 mm]."""
-    names = ["LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
-    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
-    joints[:, :3, 3] = [[0.2, 1.4, 0], [0.5, 1.4, 0], [0.75, 1.4, 0], [-0.2, 1.4, 0], [-0.5, 1.4, 0], [-0.75, 1.4, 0]]
-    arm = trimesh.creation.cylinder(radius=0.03, segment=[[0.15, 1.4, 0.0], [0.8, 1.4, 0.0]], sections=24)
-    arm = arm.subdivide_to_size(0.01)
-    skin, skin_faces = np.asarray(arm.vertices), np.asarray(arm.faces)
-    weights = np.zeros((len(skin), len(names)))
-    weights[:, 1] = 1.0
-    turns = np.linspace(0.0, 2.0 * np.pi, 24, endpoint=False)
-    along = np.linspace(0.2, 0.75, 56)
-    ring = np.c_[np.zeros(24), np.cos(turns), np.sin(turns)]
-    sleeve = np.concatenate([[x, 1.4, 0.0] + 0.08 * ring for x in along])
-    rows = range(len(along) - 1)
-    faces = np.array([[row * 24 + turn, row * 24 + (turn + 1) % 24, (row + 1) * 24 + turn]
-                      for row in rows for turn in range(24)]
-                     + [[row * 24 + (turn + 1) % 24, (row + 1) * 24 + (turn + 1) % 24, (row + 1) * 24 + turn]
-                        for row in rows for turn in range(24)])
-
-    def slimmed(goal):
-        made, _ = worn.sleeves_slimmed(sleeve, faces, skin, skin_faces, weights, joints, names, goal, 2)
-        middle = np.abs(made[:, 0] - 0.5) < 0.005
-        return round(float(np.ptp(made[middle, 1])), 2), made
-
-    width, made = slimmed(0.10)
-    least, _ = slimmed(0.02)
-    return [width, least, bool(np.abs(made[:24] - sleeve[:24]).max() < 0.005)]
-
-
 def worn_drawn_depth():
     """[a sim sheet on a model's outer wall, its inner wall 3 mm under on one half and a lining 8 mm under on the
     other: the drawn depth read 3 and 8 mm (to half a millimetre) away from where they meet; a point past the model's
@@ -5089,23 +5065,6 @@ def patterned_atlas():
     return [bool(uv.min() >= 0 and uv.max() <= 1), apart, bool(np.allclose(scale[same], span))]
 
 
-def patterned_untangled():
-    """[a sheet whose upper patch dips through its lower one comes out with no crossing, the upper patch wholly over
-    the lower one, nothing moved under the skin]."""
-    skin, skin_faces = flat_grid(count=11, step=0.02)
-    lower, faces = flat_grid(count=9, step=0.005)
-    lower = lower + [0.06, 0.06, 0.02]
-    upper = lower + [0.002, 0.002, 0.008]
-    middle = np.linalg.norm(upper[:, :2] - [0.08, 0.08], axis=1) < 0.008
-    upper[middle, 2] = 0.012
-    points = np.concatenate([lower, upper])
-    both = np.concatenate([faces, faces + len(lower)])
-    before = len(patterned.self_crossings(points, both)[0])
-    after, left = patterned.untangled(points, both, skin, skin_faces)
-    return [before > 0, left[-1], bool(after[len(lower):, 2].min() > after[:len(lower), 2].max()),
-            bool(after[:, 2].min() >= 0.0)]
-
-
 def patterned_dressed():
     """[no crossing left between an outer sheet sewn through the inner one and the inner one, the outer one over the
     inner's trunk by the gap and both half thicknesses but never lifted over the inner's hood lying on the trunk, the
@@ -5161,6 +5120,92 @@ def patterned_baked():
     return [bool(red[0] > 0.9 and red[2] < 0.1), bool(blue[2] > 0.9 and blue[0] < 0.1),
             round(float(np.median(maps["height"])), 4), bool(np.allclose(maps["normal"], [0.5, 0.5, 1.0], atol=0.01)),
             far["seen"]]
+
+
+def tube(radius, low, high, count=128, rows=60):
+    """An open tube round the y axis from height `low` to `high`, wound outward: (points, faces)."""
+    turns = np.linspace(0.0, 2.0 * np.pi, count, endpoint=False)
+    heights = np.linspace(low, high, rows)
+    points = np.array([[radius * np.cos(turn), height, radius * np.sin(turn)] for height in heights for turn in turns])
+    faces = []
+    for row in range(rows - 1):
+        for turn in range(count):
+            a, b = row * count + turn, row * count + (turn + 1) % count
+            faces += [[a, b + count, b], [a, a + count, b + count]]
+    return points, np.array(faces)
+
+
+def shell_closed_at_scale():
+    """[two cubes 25 mm apart: their shells two outer pieces apart unclosed, one outer piece (the gap bridged) closed at
+    8 mm; closed or not the shell keeps the cubes' outer size within a grid step]."""
+    import trimesh
+    first = trimesh.creation.box((0.1, 0.1, 0.1))
+    second = first.copy()
+    second.apply_translation((0.125, 0.0, 0.0))
+    both = trimesh.util.concatenate([first, second])
+    points, faces = trimesh.remesh.subdivide_to_size(np.asarray(both.vertices), np.asarray(both.faces), 0.01)
+    found = []
+    for closing in (0.0, 0.008):
+        shell, shell_faces = worn.closed_shell(points, faces, closing=closing)
+        pieces = trimesh.Trimesh(shell, shell_faces).split(only_watertight=False)
+        outer = [piece for piece in pieces if piece.volume > 0]
+        found += [len(outer), bool(abs(shell[:, 1].max() - 0.05 - worn.SHELL_REACH_M) < worn.SHELL_VOXEL_M)]
+    return found
+
+
+def layered_walked():
+    """[a walk of a tube over another: clear, then pressed flat through it on one side, then grown 10% all round; the
+    outer's crossings with the inner per frame, its own (none), its stretch's 99th centile per frame]."""
+    inner, outer = tube(0.10, 0.0, 0.3), tube(0.12, 0.0, 0.3)
+    run = {"inner": np.repeat(inner[0][None], 3, axis=0), "inner/faces": inner[1], "inner/rest": inner[0],
+           "outer": np.stack([outer[0], outer[0] * [0.8, 1.0, 1.0], outer[0] * 1.1]), "outer/faces": outer[1],
+           "outer/rest": outer[0]}
+    found = layered.walked(run, ["inner", "outer"])["outer"]
+    return [[bool(count) for count in found["with inner"]], max(found["self"]), found["stretch_p99"]]
+
+
+def layered_outer_over_inner():
+    """[an outer model lying 2 cm inside the sheet under it (the inner garment bulging past it), open down its front
+    (a 60 degree slit): its kept shell faces the outermost, all at least the shell's reach (less a grid step) off that
+    sheet, crossing it nowhere, kept only where the outer model lies under them (none 3 cm past its hems, none across
+    its slit), and the tubes' own crossings counted]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.3)
+    inner = tube(0.10, 0.0, 0.3)
+    points, faces = tube(0.08, 0.1, 0.2)
+    turns = np.arctan2(points[faces].mean(axis=1)[:, 2], points[faces].mean(axis=1)[:, 0])
+    model = (points, faces[np.abs(turns) > np.radians(30.0)])
+    shell, kept = layered.outer_kept(*model, [inner], skin, skin_faces, np.full(len(skin), "trunk"))
+    middles = shell[kept].mean(axis=1)
+    off = np.linalg.norm(middles[:, [0, 2]], axis=1) - 0.10
+    return [bool(off.min() >= worn.SHELL_REACH_M - worn.SHELL_VOXEL_M),
+            layered.crossings_of((shell, kept), [inner])[1][0],
+            bool(middles[:, 1].min() > 0.07 and middles[:, 1].max() < 0.23),
+            bool(np.abs(np.arctan2(middles[:, 2], middles[:, 0])).min() > np.radians(15.0)),
+            layered.crossings_of(tube(0.12, 0.0, 0.3), [inner])[1][0],
+            bool(layered.crossings_of((inner[0] * [1.3, 1.0, 0.8], inner[1]), [inner])[1][0] > 0)]
+
+
+def layered_led_in():
+    """[the run's body led in from the pictured pose: its first frame the arms at mannequin.POSE_DEG, its last lead
+    frame within a lead step of the bind, the clip's own frames and start kept after it]."""
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    for side, sign in (("Left", 1.0), ("Right", -1.0)):
+        shoulder = np.array([sign * 0.18, 1.42, 0.0])
+        down = np.array([sign * np.sin(np.radians(20.0)), -np.cos(np.radians(20.0)), 0.0])
+        for share, bone in zip((0.0, 0.3, 0.55), ("Arm", "ForeArm", "Hand")):
+            joints[names.index(side + bone)][:3, 3] = shoulder + share * down
+    bind = np.array([joints[index][:3, 3] for index in range(len(names))]) + [0.0, 0.0, 0.01]
+    weights = np.eye(len(names))
+    path = pathlib.Path("/tmp") / "layered_body.npz"
+    np.savez(path, bind=bind, faces=np.zeros((0, 3), int), weights=weights, names=np.array(names), joints=joints,
+             frames=np.repeat(bind[None], 3, axis=0), worlds=np.repeat(joints[None], 3, axis=0),
+             clip_start=np.array(1))
+    led = layered.led_in(np.load(path), frames=10)
+    first = [round(mannequin.upper_arm_deg(led["worlds"][0], names, side), 1) for side in ("Left", "Right")]
+    last = [round(mannequin.upper_arm_deg(led["worlds"][9], names, side), 1) for side in ("Left", "Right")]
+    return [first, last, int(led["clip_start"]), bool(np.allclose(led["frames"][10:], bind)),
+            bool(np.allclose(led["frames"][0], layered.pictured_pose(np.load(path))[0]))]
 
 
 @pytest.mark.parametrize("case, made_value, wanted", [
@@ -5448,8 +5493,6 @@ def patterned_baked():
      [1, 1]),
     ("an inner garment covered by the outer one is held by the outer one's weights, past it by its own",
      worn_under_hold, [[0.0, 1.0], [1.0, 0.0], True, [1.0, 0.0]]),
-    ("a sleeve wider than the photo's is drawn in round the arm, never nearer it than the layers' room",
-     worn_sleeve_slimmed, [0.1, 0.09, True]),
     ("a worn garment's drawn depth is read off its model's inner wall, a lining's too", worn_drawn_depth,
      [True, True, True]),
     ("a shortened sleeve's cuff band moves whole with its end", worn_cuff_whole, [0.76, True, True]),
@@ -5545,11 +5588,18 @@ def patterned_baked():
      patterned_sewn, [True, 0.08, True]),
     ("a panel wound into the skin is wound out, one wound out kept", patterned_wound, [True, True]),
     ("the panels lie in one atlas at one scale, none meeting another", patterned_atlas, [True, True, True]),
-    ("a sheet crossing itself is moved apart, its outer side out", patterned_untangled, [True, 0, True, True]),
     ("a garment is laid outside the one under it, that one's hood outside it, the trunk unmoved", patterned_dressed,
      [0, True, True, True, True]),
     ("the model's paint, height and normal are baked onto the sheet's atlas, a model past the cage seen nowhere",
      patterned_baked, [True, True, 0.01, True, 0.0]),
+    ("a sheet's shell is closed at the cloth's scale: a gap narrower than twice it is bridged", shell_closed_at_scale,
+     [2, True, 1, True]),
+    ("the walk's gate reads each frame's crossings between garments and its stretch", layered_walked,
+     [[False, True, False], 0, [1.0, 1.0, 1.1]]),
+    ("an outer garment's sheet is made outside the sheet under it, only where it is", layered_outer_over_inner,
+     [True, 0, True, True, 0, True]),
+    ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
+     [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

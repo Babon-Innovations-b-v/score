@@ -1,0 +1,402 @@
+"""A generated person's garment sheets, clean as made (#223 clean step, 2026-12-02; owner: "dont starting layering
+patches on patches"): each garment one single-layer cloth sheet on the body in the pose its model was made on, no
+self-crossing, open only at its real openings, each outer sheet made outside the sheets under it, so the solver's own
+contact keeps them apart from a clean start and nothing is pushed, turned, slimmed or untangled after it is made.
+
+Measured on the worn route (gf/clean/causes.txt): the closed shell is clean on every garment; the crossings came from
+the outer-side split judged against a body whose arms are not in the sleeves (the arms-out hoodie's sleeves slit
+lengthwise, two 1.2 to 1.4 m rims each), the sleeve turn's skinning with no collision (400 crossings on every arms-out
+model) and the slimming (288 to 3,945). And laid over the hoodie, the jacket started some 4,300 crossings: each model
+was made alone on the bare mannequin, so the two take the same room. So:
+
+1. `pictured_pose`: the body as the garment pictures held it, each upper arm mannequin.POSE_DEG out (the arms-out
+   TRELLIS.2 models are made on it), so every sleeve has its arm inside it.
+2. `sheet_of`: the innermost garment's closed shell (worn.closed_shell) and its outer side judged against that body
+   alone, made into cloth (worn.side_cloth); no sleeve turn, no slimming, no shortening: the model was made on this
+   body's own arm.
+3. `over_sheet`: an outer garment's sheet is the closed shell round its model and every sheet under it together
+   (worn.closed_shell's level SHELL_REACH_M off both), its outermost outer side (`outermost`: where the sheet under
+   it bulges past the outer model, the bulge's face, never the outer model's under it) with its model under it
+   (`over_model`: met before the body, so it ends at its own hem, cuffs, neck and front opening): it can only lie
+   outside the sheets under it, so the pair starts with no crossing.
+   Each sheet is the run's start; its rest is the start laid onto its own model (worn.onto_model), so the solver
+   brings it from the clean start to the model's own size, its contact keeping every layer whole and apart
+   (`../garments/inside/worn.py`'s `start`).
+4. A sheet crossing itself or any sheet under it is refused (`crossings_of`, `refused`), and no run is made of it:
+   nothing repairs it.
+5. `led_in`: the body for the run starts in the pictured pose and turns to its bind over LEAD_FRAMES before the
+   clip's own turn, so the solver's contact lowers the sleeves with the arms.
+
+    python -m tools.characters.generated.layered sheets <body.npz> <out> <name>=<placed glb>=<matrix npz | -> ...
+        [--closing m] (innermost first; CLOSING_M by default): <out>/<name>_sim.npz (points: its rest, start, faces), <out>/led_in.npz (the body
+        for the run), <out>/sheets.json (each start's self-crossings, its crossings with every start under it, its rims,
+        pieces and edge lengths; its rest's distance to its model both ways and girths against the model's; and the
+        garments refused: a start crossing itself or one under it).
+    python -m tools.characters.generated.layered job <out> <job.json> <name>=<cloth.json row> ... [--frames n]: the
+        Newton job (`../garments/inside/worn.py`) with self contact on and no layer projection; refused when
+        sheets.json refused a garment.
+    python -m tools.characters.generated.layered rest <run.npz> <out.json> <name> ...: each garment's crossings with
+        itself and each one under it at the run's standing rest and settled frames.
+    python -m tools.characters.generated.layered walk <run.npz> <out.json> <name> ... (innermost first): each
+        garment's self-crossings, crossings with each one under it and stretch over its rest at every clip frame.
+"""
+import json
+import pathlib
+import sys
+
+import numpy as np
+import trimesh
+from scipy.spatial import ConvexHull, cKDTree
+
+from tools.characters.generated import cloth_mesh, mannequin, worn
+from tools.characters.maker import pokes
+
+LEAD_FRAMES = 30  # the frames the run's body takes from the pictured pose to its bind (1 s at 30 frames a second)
+OUTERMOST_REACH_M = 0.05  # a shell face with the shell over it within this (along its normal) is under a layer
+OUTERMOST_START_M = 0.002  # read from this far off the face (its own neighbours never counted)
+OPENING_M = 0.20  # a rim at least this long is an opening (neck, hem, cuff, front); a shorter one is a hole
+CLOSING_M = worn.EDGE_M  # a gap or crease in a sheet's shell narrower than twice this is filled (`worn.closed_field`):
+# the cloth's edge cannot show it, and the remesh folded at the necks such gaps leave in the kept side (the hoodie's
+# drawstring top, its pocket corner: 5 to 11 crossings however it was thinned)
+GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
+GIRTH_SLAB_M = 0.006  # a girth is read off the points within this much of the plane across the bone's middle
+GIRTH_REACH_M = 0.25  # and within this far of the bone's middle
+
+
+def pictured_pose(body):
+    """The body's skin with each upper arm turned to mannequin.POSE_DEG (the pose the garment's model was made on):
+    (points, posed joints)."""
+    names = [str(name) for name in body["names"]]
+    posed = mannequin.posed_joints(body["joints"], names)
+    return worn.skinned(body["bind"], body["weights"], body["joints"], posed), posed
+
+
+def placed_model(glb, matrix):
+    """The garment's model carried into the body's frame by its matrix npz (`-`: placed in it already), welded:
+    (points, faces)."""
+    render = worn.carried(trimesh.load(glb), np.eye(4) if matrix == "-" else np.load(matrix)["matrix"])
+    welded = trimesh.Trimesh(render.vertices, render.faces, process=True)
+    return np.asarray(welded.vertices), np.asarray(welded.faces)
+
+
+def sheet_of(model, model_faces, skin, skin_faces, closing=CLOSING_M):
+    """The innermost garment's sheet: its closed shell's outer side judged against the body as pictured alone, made
+    into cloth (worn.closed_shell, worn.outer_side, worn.side_cloth): (points, faces)."""
+    shell, shell_faces = worn.closed_shell(model, model_faces, closing=closing)
+    outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
+    return worn.side_cloth(shell, shell_faces[outer])
+
+
+def joined(meshes):
+    """Meshes as one (points, faces), numbered one after the other."""
+    points, faces, count = [], [], 0
+    for mesh_points, mesh_faces in meshes:
+        points.append(mesh_points)
+        faces.append(mesh_faces + count)
+        count += len(mesh_points)
+    return np.concatenate(points), np.concatenate(faces)
+
+
+def over_model(shell, shell_faces, model, model_faces, skin, skin_faces):
+    """Which shell faces the outer garment's model lies under: a ray in toward the body (against the skin's normal at
+    the skin point nearest the face) meets the model before the body (the shell round its own wall, or round a sheet
+    under it bulging past it; past its hem, cuffs and neck, across its front opening and round a cord hanging in it,
+    the ray meets only the sheets under it and the body)."""
+    centres = trimesh.Trimesh(shell, shell_faces, process=False).triangles_center
+    inward = -worn.skin_normals(skin, skin_faces)[cKDTree(skin).query(centres, workers=-1)[1]]
+    first = []
+    for points, faces in ((model, model_faces), (skin, skin_faces)):
+        places, rays, _ = trimesh.Trimesh(points, faces, process=False).ray.intersects_location(
+            centres, inward, multiple_hits=False)
+        found = np.full(len(shell_faces), np.inf)
+        found[rays] = np.linalg.norm(places - centres[rays], axis=1)
+        first.append(found)
+    return first[0] < first[1]
+
+
+def outermost(shell, shell_faces, skin, skin_limbs, reach=OUTERMOST_REACH_M, start=OUTERMOST_START_M):
+    """Which shell faces nothing of the shell lies over: a ray out along each face's normal from `start` off it meets
+    no face over the same limb (`skin_limbs` of its nearest skin point) within `reach` (the shell round an outer
+    garment and the sheet bulging past it has a face on the outer model under the bulge; a sleeve over the trunk's
+    side is no layer over it)."""
+    mesh = trimesh.Trimesh(shell, shell_faces, process=False)
+    centres, normals = mesh.triangles_center, mesh.face_normals
+    limbs = skin_limbs[cKDTree(skin).query(centres, workers=-1)[1]]
+    under = np.zeros(len(shell_faces), bool)
+    for limb in np.unique(limbs):
+        mine = np.flatnonzero(limbs == limb)
+        part = trimesh.Trimesh(shell, shell_faces[mine], process=False)
+        origins = centres[mine] + start * normals[mine]
+        places, rays, _ = part.ray.intersects_location(origins, normals[mine], multiple_hits=False)
+        near = np.linalg.norm(places - origins[rays], axis=1) <= reach - start
+        under[mine[rays[near]]] = True
+    return ~under
+
+
+def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M):
+    """The closed shell round an outer garment's model and every sheet `under` it together (a list of (points,
+    faces)), and its faces kept: its outer side against the body as pictured, outermost (`outermost`: where the sheet
+    under it bulges past the outer model, never the outer model's face under the bulge), with the outer model under
+    it (`over_model`; the rest is the shell round the sheets under it alone, past the outer garment's hem, cuffs and
+    neck and across its front opening), small patches given to their surroundings (worn.sides_settled): (shell
+    points, kept faces)."""
+    shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under]), closing=closing)
+    outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
+    kept = outer & over_model(shell, shell_faces, model, model_faces, skin, skin_faces) \
+        & outermost(shell, shell_faces, skin, limbs)
+    kept = worn.sides_settled(kept, shell_faces, shell)
+    return shell, shell_faces[kept]
+
+
+def over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M):
+    """An outer garment's sheet over the sheets `under` it: `outer_kept` made into cloth (`worn.side_cloth`):
+    (points, faces)."""
+    return worn.side_cloth(*outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing))
+
+
+def crossings_of(sheet, under):
+    """A sheet's crossings with itself, and with each sheet under it (edges of either through the other's
+    triangles): (self, [with each])."""
+    own = pokes.self_crossings(*sheet)
+    between = []
+    for lower in under:
+        both = pokes.self_crossings(*joined([sheet, lower]))
+        between.append(both - own - pokes.self_crossings(*lower))
+    return own, between
+
+
+def rims_of(points, faces):
+    """The sheet's rims: their lengths at least OPENING_M (its openings, longest first), the shorter ones' count (its
+    holes) and its pieces."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    keys, counts = np.unique(edges, axis=0, return_counts=True)
+    single = keys[counts == 1]
+    graph = coo_matrix((np.ones(len(single)), (single[:, 0], single[:, 1])), shape=(len(points),) * 2)
+    label = connected_components(graph, directed=False)[1][single[:, 0]]
+    lengths = np.bincount(label, weights=np.linalg.norm(points[single[:, 0]] - points[single[:, 1]], axis=1))
+    lengths = lengths[np.unique(label)]
+    return {"openings_m": sorted(np.round(lengths[lengths >= OPENING_M], 2).tolist(), reverse=True),
+            "holes": int((lengths < OPENING_M).sum()), "pieces": int(len(np.unique(cloth_mesh.pieces_of(
+                faces, len(points))))), "nonmanifold_edges": int((counts > 2).sum())}
+
+
+def apart(points, faces, model, model_faces):
+    """The sheet's distance to its model's surface and back (m): each way's 95th centile and most."""
+    sheet = np.concatenate([points, points[faces].mean(axis=1)])
+    made = np.concatenate([model, model[model_faces].mean(axis=1)])
+    to_model = cKDTree(made).query(sheet, workers=-1)[0]
+    to_sheet = cKDTree(sheet).query(made, workers=-1)[0]
+    return {way: [round(float(np.quantile(found, 0.95)), 4), round(float(found.max()), 4)]
+            for way, found in (("sheet_to_model_m", to_model), ("model_to_sheet_m", to_sheet))}
+
+
+def girth(points, start, end):
+    """The girth round a bone's middle (m): the convex outline of the points within GIRTH_SLAB_M of the plane across
+    it and GIRTH_REACH_M of its middle, 0 when too few lie there."""
+    axis = (end - start) / np.linalg.norm(end - start)
+    middle = 0.5 * (start + end)
+    offset = points - middle
+    near = (np.abs(offset @ axis) < GIRTH_SLAB_M) & (np.linalg.norm(offset, axis=1) < GIRTH_REACH_M)
+    if near.sum() < 8:
+        return 0.0
+    across = np.cross(axis, [0.0, 0.0, 1.0] if abs(axis[2]) < 0.9 else [1.0, 0.0, 0.0])
+    across /= np.linalg.norm(across)
+    flat = np.column_stack([offset[near] @ across, offset[near] @ np.cross(axis, across)])
+    return float(ConvexHull(flat).area)
+
+
+def girths(points, model, posed, names, parents):
+    """Each GIRTH_BONES bone's girth on the sheet and on its model (m), where the model has one."""
+    found = {}
+    for bone in GIRTH_BONES:
+        index = names.index(bone)
+        child = int(np.flatnonzero(parents == index)[0])
+        start, end = posed[index][:3, 3], posed[child][:3, 3]
+        made = girth(model, start, end)
+        if made:
+            found[bone] = {"sheet": round(girth(points, start, end), 3), "model": round(made, 3)}
+    return found
+
+
+def edge_lengths(points, faces):
+    """The sheet's edge lengths' 5th, 50th and 95th centiles (m)."""
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    lengths = np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1)
+    return [round(float(np.quantile(lengths, share)), 4) for share in (0.05, 0.5, 0.95)]
+
+
+def arms_at(joints, names, share):
+    """The bind's joints with each upper arm turned `share` of the way from mannequin.POSE_DEG back to its own."""
+    turned = joints
+    for side in mannequin.SIDES:
+        own = mannequin.upper_arm_deg(joints, names, side)
+        turned = worn.arm_posed(turned, names, side, (1.0 - share) * (mannequin.POSE_DEG - own), 0.0)
+    return turned
+
+
+def led_in(body, frames=LEAD_FRAMES):
+    """The body for the run with `frames` frames before its own, each arm turning from the pictured pose to the bind
+    by equal steps, its clip start moved on as many (the shoes stand still)."""
+    names = [str(name) for name in body["names"]]
+    steps = np.array([arms_at(body["joints"], names, share)
+                      for share in np.linspace(0.0, 1.0, frames, endpoint=False)])
+    lead = np.array([worn.skinned(body["bind"], body["weights"], body["joints"], step) for step in steps])
+    out = {key: body[key] for key in body.files}
+    out["frames"] = np.concatenate([lead, body["frames"]]).astype(np.float32)  # the run reads them as float32
+    out["worlds"] = np.concatenate([steps, body["worlds"]])
+    out["clip_start"] = np.array(int(body["clip_start"]) + frames)
+    if "shoe/frames" in body.files:
+        shoe = body["shoe/frames"]
+        out["shoe/frames"] = np.concatenate([np.repeat(shoe[:1], frames, axis=0), shoe])
+    return out
+
+
+def sheets_made(body, given, closing=CLOSING_M):
+    """Every garment's sheet (`given`: [(name, points, faces)] of the placed models, innermost first), each outer one
+    over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own model,
+    worn.onto_model: the model's own size, which the solver brings it to), and its record (the start's
+    `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
+    start stands off the rest): ([(name, start, rest, faces)], {name: record})."""
+    names = [str(name) for name in body["names"]]
+    skin, posed = pictured_pose(body)
+    skin_faces = body["faces"]
+    limbs = cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]
+    made, records = [], {}
+    for name, model, model_faces in given:
+        under = [(start, faces) for _, start, _, faces in made]
+        start, faces = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing) if under else \
+            sheet_of(model, model_faces, skin, skin_faces, closing)
+        faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
+        rest = worn.onto_model(start, faces, model, model_faces)
+        own, between = crossings_of((start, faces), under)
+        off = np.linalg.norm(start - rest, axis=1)
+        records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),
+                         **rims_of(start, faces), "edge_m": edge_lengths(start, faces),
+                         "rest": {**apart(rest, faces, model, model_faces), "edge_m": edge_lengths(rest, faces),
+                                  "girths_m": girths(rest, model, posed, names, body["parents"])},
+                         "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
+                         "faces": int(len(faces))}
+        print(name, json.dumps(records[name]), flush=True)
+        made.append((name, start, rest, faces))
+    return made, records
+
+
+def refused(records):
+    """The garments whose sheet crosses itself or a sheet under it."""
+    return [name for name, record in records.items()
+            if record["self_crossings"] or any(record["crossings_with_under"].values())]
+
+
+def sheets(body_path, out, rows, closing=CLOSING_M):
+    """`sheets` (module docstring): writes each sheet, the led-in body and sheets.json; exits refused on a crossing."""
+    body = np.load(body_path)
+    given = []
+    for row in rows:
+        name, glb, matrix = row.split("=")
+        given.append((name, *placed_model(glb, matrix)))
+    made, records = sheets_made(body, given, closing)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, start, rest, faces in made:
+        np.savez(out / f"{name}_sim.npz", points=rest, start=start, faces=faces)
+    np.savez_compressed(out / "led_in.npz", **led_in(body))
+    (out / "sheets.json").write_text(json.dumps({"garments": records, "refused": refused(records)}, indent=1))
+
+
+def job(out, job_path, rows, frames=None):
+    """`job` (module docstring): worn.job_of's job on the led-in body with self contact on and no layer projection
+    (the sheets start apart; the solver's contact keeps them so)."""
+    from tools.characters import garments
+    bad = json.loads((out / "sheets.json").read_text())["refused"]
+    if bad:
+        raise SystemExit(f"refused: the sheets of {', '.join(bad)} cross")
+    (out / "fit.json").write_text(json.dumps({}))
+    made = worn.job_of(out / "led_in.npz", out, [row.split("=") for row in rows], frames)
+    made["self"] = {**garments.DRAPE["self"], "on": True}
+    made.pop("layer_gap")
+    job_path.write_text(json.dumps(made, indent=1))
+
+
+def rest(run_path, out_path, names):
+    """`rest` (module docstring): each garment's crossings with itself and with each garment before it, at the
+    settled frame and the standing rest (the clip's first frame)."""
+    run = np.load(run_path)
+    found = {}
+    for stage, key in (("settled", "{}/settled"), ("rest", "{}")):
+        sheets_now = []
+        for name in names:
+            points = run[key.format(name)]
+            points = points[0] if points.ndim == 3 else points
+            sheet = (np.asarray(points, float), run[f"{name}/faces"].astype(np.int64))
+            own, between = crossings_of(sheet, [low for _, low in sheets_now])
+            found[f"{stage}/{name}"] = {"self_crossings": own, "crossings_with_under": dict(zip(
+                [low for low, _ in sheets_now], between)), "finite": bool(np.isfinite(sheet[0]).all())}
+            sheets_now.append((name, sheet))
+    found["blown_at"] = int(run["blown_at"])
+    pathlib.Path(out_path).write_text(json.dumps(found, indent=1))
+    print(json.dumps(found), flush=True)
+
+
+def stretch(points, rest_points, faces):
+    """The sheet's edges' lengths over their rest lengths: 99th centile and most."""
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    ratio = np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1) / np.maximum(
+        np.linalg.norm(rest_points[edges[:, 0]] - rest_points[edges[:, 1]], axis=1), 1e-9)
+    return [round(float(np.quantile(ratio, 0.99)), 3), round(float(ratio.max()), 3)]
+
+
+def walked(run, names):
+    """Each garment's self-crossings, its crossings with every garment under it and its `stretch` at every clip frame
+    of the run (its frames after the standing still): {name: {"self", "with <under>": per frame, "stretch_p99": per
+    frame, "stretch_most"}}."""
+    found = {name: {"self": [], **{f"with {low}": [] for low in names[:names.index(name)]}, "stretch_p99": [],
+                    "stretch_most": 0.0} for name in names}
+    for frame in range(len(run[names[0]])):
+        sheets_now = []
+        for name in names:
+            sheet = (np.asarray(run[name][frame], float), run[f"{name}/faces"].astype(np.int64))
+            own, between = crossings_of(sheet, [low for _, low in sheets_now])
+            record = found[name]
+            record["self"].append(own)
+            for (low, _), count in zip(sheets_now, between):
+                record[f"with {low}"].append(count)
+            p99, most = stretch(sheet[0], np.asarray(run[f"{name}/rest"], float), sheet[1])
+            record["stretch_p99"].append(p99)
+            record["stretch_most"] = max(record["stretch_most"], most)
+            sheets_now.append((name, sheet))
+    return found
+
+
+def walk(run_path, out_path, names):
+    """`walk` (module docstring): `walked` written to `out_path`, with the run's blow-up frame."""
+    run = np.load(run_path)
+    found = {"garments": walked(run, names), "blown_at": int(run["blown_at"])}
+    pathlib.Path(out_path).write_text(json.dumps(found))
+    print(json.dumps({name: {key: (max(value) if isinstance(value, list) else value) for key, value in record.items()}
+                      for name, record in found["garments"].items()}), flush=True)
+
+
+def main():
+    given = sys.argv[1:]
+    if len(given) >= 4 and given[0] == "sheets":
+        closing = CLOSING_M
+        if "--closing" in given:
+            at = given.index("--closing")
+            closing, given = float(given[at + 1]), given[:at] + given[at + 2:]
+        return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], closing)
+    if len(given) >= 4 and given[0] == "job":
+        frames = None
+        if "--frames" in given:
+            at = given.index("--frames")
+            frames, given = int(given[at + 1]), given[:at] + given[at + 2:]
+        return job(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], frames)
+    if len(given) >= 4 and given[0] == "rest":
+        return rest(given[1], given[2], given[3:])
+    if len(given) >= 4 and given[0] == "walk":
+        return walk(given[1], given[2], given[3:])
+    raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

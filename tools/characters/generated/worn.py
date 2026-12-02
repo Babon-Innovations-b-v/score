@@ -19,8 +19,8 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
    arms lower than the person's) is carried onto the arm as skinning carries it: the arm's turn at the shoulder that
    sets the body's arm inside the sleeve is found, the garment takes the posed body's weights and is moved back to
    the bind, and where TRELLIS.2 fused a sleeve to the trunk's side the faces that move stretches are cut.
-   `sleeves_slimmed` (given the photo's sleeve width): each sleeve set round its arm's middle and drawn in to the
-   photo's width, never nearer the skin than the layers under it need. `sleeves_to_wrists`: each sleeve shortened
+   (`sleeves_slimmed`, the photo's sleeve width set round the arm, went: it put 288 to 3,945 crossings into every
+   sheet it touched, #223 clean step, 2026-12-02; a sleeve's width is its model's, `layered.py`.) `sleeves_to_wrists`: each sleeve shortened
    along its arm to end SLEEVE_PAST_M past the wrist (the body's SOMA arm is some 11 cm shorter than the full-person
    model's: the jacket's cuffs covered half the hand), an under-garment's UNDER_PAST_M, inside the outer cuff.
 4. The labels: a hood lying out over the garment worn over it (`lying_over`, its `over` points) and that garment's
@@ -37,8 +37,7 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
    drawing moves each of its points by its own skinning plus the run's cloth offset off its skinned place, smoothed
    (`blender_worn.py`), so the fit and the run carry its full detail and paint with no surface deform.
 
-    python -m tools.characters.generated.worn fit <body.npz> <out folder> <name>=<placed glb>=<matrix npz>[=<photo's
-        sleeve width m>] ... --fabrics <name>=<cloth.json row>,... [--person <full-person glb>=<its matrix npz>: the model the trousers' hem is read off,
+    python -m tools.characters.generated.worn fit <body.npz> <out folder> <name>=<placed glb>=<matrix npz> ... --fabrics <name>=<cloth.json row>,... [--person <full-person glb>=<its matrix npz>: the model the trousers' hem is read off,
         `hem_target`; needed when a garment has no sleeves] [--every: each
         garment kept under every one worn over it] [--sleeved <name,...>: garments with sleeves whatever covers_arms
         reads] [--hold-reach <m>: an inner garment held by the outer one only where it lies this near, `under_hold`]
@@ -135,8 +134,6 @@ UNDER_PAST_M = -0.06  # an under-garment's sleeve ends this far past the wrist j
 SHORT_SLEEVE_SHARE = 0.75  # a sleeve ending short of this share of the shoulder to wrist is a short sleeve (a tee's)
 # and is never drawn to the wrist (#223 wdress: drawn in along the arm by a negative share it would be stretched there)
 CUFF_M = 0.07  # a sleeve's last this much along the arm is its cuff: shortening moves it whole
-SLEEVE_SLICE_M = 0.01  # a sleeve's width is read in slices this thick along the arm
-SLEEVE_ROOM_M = 0.007  # a slimmed sleeve keeps this much room off the arm skin for each garment under it and itself
 UNDER_HOLD_ROUNDS = 4  # rounds the share of an inner point's hold taken from the outer cloth is eased over its cloth
 ARMHOLE_M = 0.08  # a sleeve is shortened only from this far down the arm from the shoulder joint
 CLEAR_M = 0.004  # the cloth's least room off the skin
@@ -337,23 +334,41 @@ def remeshed(points, faces, edge=EDGE_M):
     return cloth_mesh.slivers_collapsed(np.concatenate(made_points), np.concatenate(made_faces))
 
 
-def closed_shell(points, faces, voxel=SHELL_VOXEL_M, reach=SHELL_REACH_M):
+def closed_shell(points, faces, voxel=SHELL_VOXEL_M, reach=SHELL_REACH_M, closing=0.0):
     """One watertight surface round the model's shell: the level `reach` off its surface (its points and faces'
-    middles) on a `voxel` grid, by marching cubes, wound outward. TRELLIS.2's shell is torn by slits and its two walls
-    run into each other, so a layer taken off it straight was full of slits and its strips drifted apart in the run
-    (2026-11-30); the closed surface has none: (points, faces)."""
+    middles) on a `voxel` grid, by marching cubes, wound outward, with every gap and crease narrower than twice
+    `closing` filled (`closed_field`). TRELLIS.2's shell is torn by slits and its two walls run into each other, so a
+    layer taken off it straight was full of slits and its strips drifted apart in the run (2026-11-30); the closed
+    surface has none: (points, faces)."""
     from skimage.measure import marching_cubes
     samples = np.concatenate([points, points[faces].mean(axis=1)])
-    low = samples.min(axis=0) - reach - 3 * voxel
-    shape = np.ceil((samples.max(axis=0) + reach + 3 * voxel - low) / voxel).astype(int) + 1
+    margin = reach + closing + 3 * voxel
+    low = samples.min(axis=0) - margin
+    shape = np.ceil((samples.max(axis=0) + margin - low) / voxel).astype(int) + 1
     grid = np.stack(np.meshgrid(*[np.arange(count) for count in shape], indexing="ij"), axis=-1).reshape(-1, 3)
-    distance = cKDTree(samples).query(low + grid * voxel, distance_upper_bound=3 * reach, workers=-1)[0]
-    field = np.minimum(distance, 3 * reach).reshape(*shape)
+    cap = 3 * reach + closing
+    distance = cKDTree(samples).query(low + grid * voxel, distance_upper_bound=cap, workers=-1)[0]
+    field = np.minimum(distance, cap).reshape(*shape)
+    if closing:
+        field = closed_field(field, reach, closing, voxel)
     made, made_faces, _, _ = marching_cubes(field, level=reach, spacing=(voxel,) * 3)
     mesh = trimesh.Trimesh(made + low, made_faces, process=True)
     if mesh.volume < 0:
         mesh.invert()
     return np.asarray(mesh.vertices), np.asarray(mesh.faces)
+
+
+def closed_field(field, level, closing, voxel):
+    """The solid under `field`'s `level` closed by a ball of `closing` (grown by it, then shrunk by it: a gap, slot or
+    crease narrower than twice `closing` filled, a bump kept), as a field whose `level` is the closed surface: inside
+    the grown solid `level + closing` less the distance to its outside, outside it more, smoothed over one voxel (#223
+    clean step: the cloth's remesh folded at the necks a drawstring's gap or a pocket's corner left in the kept side,
+    narrower than the cloth's own edge can show)."""
+    from scipy.ndimage import distance_transform_edt, gaussian_filter
+    grown = field <= level + closing
+    inward = distance_transform_edt(grown) * voxel
+    outward = distance_transform_edt(~grown) * voxel
+    return gaussian_filter(np.where(grown, level + closing - inward, level + closing + outward), 1.0)
 
 
 def sides_settled(outer, faces, points, least=SIDE_LEAST_M2, rounds=3):
@@ -413,17 +428,21 @@ def outer_side(points, faces, skins, skin_faces):
     return min(found, key=lambda item: item[0])[1], {"openings_m": [round(length, 2) for length, _ in found]}
 
 
+def side_cloth(shell, side_faces, edge=EDGE_M):
+    """One side of a closed shell (its faces `side_faces`) made into even cloth: small holes closed, its main pieces,
+    thinned, slivers collapsed and remeshed at `edge`: (points, faces)."""
+    points, faces = main_cloth(*cloth_mesh.holes_closed(*cloth_mesh.tidy(shell, side_faces)))
+    points, faces = orientable(*thinned(points, faces))
+    points, faces = cloth_mesh.slivers_collapsed(points, faces, shortest=SLIVER_EDGE_M, rounds=10)
+    return remeshed(*orientable(points, faces), edge)
+
+
 def sim_mesh(points, faces, skins, skin_faces, edge=EDGE_M):
     """One layer of cloth over the model's shell (module docstring step 2), its sides judged against `skins` (the
     body at its bind and as the garment holds it, `outer_side`): (points, faces)."""
     shell, shell_faces = closed_shell(points, faces)
     outer, _ = outer_side(shell, shell_faces, skins, skin_faces)
-    kept_points, kept_faces = main_cloth(*cloth_mesh.holes_closed(*cloth_mesh.tidy(shell, shell_faces[outer])))
-    kept_points, kept_faces = orientable(*thinned(kept_points, kept_faces))
-    kept_points, kept_faces = cloth_mesh.slivers_collapsed(kept_points, kept_faces, shortest=SLIVER_EDGE_M,
-                                                           rounds=10)
-    kept_points, kept_faces = orientable(kept_points, kept_faces)
-    remeshed_points, remeshed_faces = remeshed(kept_points, kept_faces, edge)
+    remeshed_points, remeshed_faces = side_cloth(shell, shell_faces[outer], edge)
     remeshed_points = onto_model(remeshed_points, remeshed_faces, points, faces)
     return remeshed_points, outward(remeshed_points, remeshed_faces, skins[0], skin_normals(skins[0], skin_faces))
 
@@ -1061,75 +1080,6 @@ def sleeves_to_wrists(points, skin, skin_faces, weights, joints, names, past=SLE
             * np.clip(2.0 * arm - 0.5, 0.0, 1.0)
         moved -= drawn[:, None] * axis
         found[side] = [round(length - goal + past, 3), past]
-    return moved, found
-
-
-def sleeves_slimmed(points, faces, skin, skin_faces, weights, joints, names, goal, layers, armhole=ARMHOLE_M):
-    """Each sleeve drawn in round its arm's line to `goal` metres across as the front sees it (his photo's sleeve; the
-    TRELLIS.2 jacket's stood 13.5 cm at the elbow against the photo's some 10, 2026-11-30), never nearer the arm skin
-    than SLEEVE_ROOM_M for each of `layers` (the garments under it and itself; its height off the skin along the
-    skin's normal, or as near as it stood): each slice's width across the arm in
-    the body's front plane read, the slice moved so its middle is the arm's (the model's jacket sleeve hung 5 cm off
-    the forearm) and its points' offsets from it scaled by goal over width (never out), eased in by the arm's share of
-    the cloth as in `sleeves_to_wrists`: (points, {side: [widest before, after, m]})."""
-    tree, _ = skin_lookup(skin, skin_faces)
-    places = joints[:, :3, 3]
-    neighbours = adjacency(faces, len(points))
-    moved, found = points.copy(), {}
-    for side, bones in ARM_BONES.items():
-        shoulder, wrist = places[names.index(bones[0])], places[names.index(bones[2])]
-        axis = (wrist - shoulder) / np.linalg.norm(wrist - shoulder)
-        across = np.cross([0.0, 0.0, 1.0], axis)
-        across /= np.linalg.norm(across)
-        arm = weights[tree.query(points)[1]][:, [names.index(bone) for bone in bones]].sum(axis=1)
-        for _ in range(WEIGHT_ROUNDS):
-            arm = neighbours @ arm
-        offset = points - shoulder
-        along = offset @ axis
-        radial = offset - along[:, None] * axis
-        sleeve = (arm > 0.5) & (along > armhole)
-        if not sleeve.any():
-            continue
-        slice_of = np.floor(along / SLEEVE_SLICE_M).astype(int)
-        scale, middle, centre = np.ones(len(points)), np.zeros_like(points), np.zeros_like(points)
-        skin_offset = skin - shoulder
-        skin_along = skin_offset @ axis
-        on_arm = weights[:, [names.index(bone) for bone in bones]].sum(axis=1) > 0.5
-        widths = []
-        for number in np.unique(slice_of[sleeve]):
-            mine = sleeve & (slice_of == number)
-            if mine.sum() < 6:
-                continue
-            width = float(np.ptp(radial[mine] @ across))
-            widths.append(width)
-            scale[slice_of == number] = min(1.0, goal / width)
-            middle[slice_of == number] = radial[mine].mean(axis=0)
-            arm_here = on_arm & (np.floor(skin_along / SLEEVE_SLICE_M).astype(int) == number)
-            if arm_here.sum() >= 6:  # the slice set round the arm's own middle: the jacket's forearm hung 5 cm off it
-                arm_radial = skin_offset[arm_here] - skin_along[arm_here, None] * axis
-                centre[slice_of == number] = arm_radial.mean(axis=0)
-            else:
-                centre[slice_of == number] = middle[slice_of == number]
-        share = np.clip(2.0 * arm - 0.5, 0.0, 1.0) * (along > armhole)
-        for _ in range(WEIGHT_ROUNDS):  # slice by slice the reads step: each averaged over the cloth's neighbours
-            share, scale = neighbours @ share, neighbours @ scale
-            middle, centre = neighbours @ middle, neighbours @ centre
-        scale = 1.0 - share * (1.0 - scale)
-        move = share[:, None] * (centre - middle) + (middle + (radial - middle) * scale[:, None]) - radial
-        least = np.minimum(signed_off(moved, skin, skin_faces)[0], SLEEVE_ROOM_M * layers)
-        moved = moved + move
-        for _ in range(CLEAR_ROUNDS):  # never nearer the skin than the layers need, set point by point: spread over
-            off, _, normal = signed_off(moved, skin, skin_faces)  # the cloth, a ring's outward pushes cancelled out
-            short = off < least - CLEAR_SLACK_M
-            if not short.any():
-                break
-            moved[short] += normal[short] * (least - off)[short][:, None]
-        after = moved[sleeve] - shoulder
-        after_radial = after - (after @ axis)[:, None] * axis
-        found[side] = [round(max(widths), 3) if widths else None,
-                       round(float(max(np.ptp(after_radial[slice_of[sleeve] == number] @ across)
-                                       for number in np.unique(slice_of[sleeve])
-                                       if (slice_of[sleeve] == number).sum() >= 6)), 3)]
     return moved, found
 
 
@@ -1962,8 +1912,8 @@ def layer_pairs(made, every=False):
 
 def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sleeved=(), hold_reach=LAYER_REACH_M,
            centre_legs=False, as_placed=(), weld=(), by_sleeve=(), inputs_only=False):
-    """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz[=sleeve width m]`, innermost
-    first (the width: the photo's sleeve as the front sees it, `sleeves_slimmed`), each of its fabric's cloth.json row
+    """The fit (module docstring steps 1 to 6) of each `name=placed glb=matrix npz`, innermost
+    first, each of its fabric's cloth.json row
     in `fabrics` {name: row} (its standoff, `standoff_of`); with `every`, each garment kept
     under every one worn over it (`layer_pairs`); a garment named in `sleeved` has sleeves whatever `covers_arms`
     reads (#223 wdress: a puffer's fat sleeves, held lower than the body's arms, lie past ARM_COVER_M of 70% of them);
@@ -1990,7 +1940,7 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
     names = [str(name) for name in body["names"]]
     record, made = {}, []
     for layer, given in enumerate(garments_given):
-        name, placed, matrix, *width = given.split("=")
+        name, placed, matrix = given.split("=")
         if (out / f"{name}_sim0.npz").exists():  # made before in this folder: the sim mesh as carried is reused
             made_before = np.load(out / f"{name}_sim0.npz")
             points, faces = made_before["points"], made_before["faces"]
@@ -2023,10 +1973,6 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
                                                            AS_PLACED_DEG if name in as_placed else None,
                                                            name in by_sleeve)
             depth = drawn_depth(carried_points, faces, np.asarray(drawn.vertices), np.asarray(drawn.faces))
-            if width:  # the photo's width is the drawn sleeve's: the sim's less the model drawn out over it
-                points, turns["slimmed"] = sleeves_slimmed(points, faces, skin, skin_faces, body["weights"],
-                                                           body["joints"], names,
-                                                           float(width[0]) - 2.0 * float(np.median(depth)), layer + 1)
             outermost = layer == len(garments_given) - 1
             past = SLEEVE_PAST_M if outermost else UNDER_PAST_M  # under-sleeves in the cuffs
             points, turns["sleeves"] = sleeves_to_wrists(points, skin, skin_faces, body["weights"], body["joints"],

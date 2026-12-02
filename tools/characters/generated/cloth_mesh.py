@@ -60,6 +60,7 @@ REMESH = ["uv", "run", "--no-project", "-p", "3.12", "--with", "gpytoolbox==0.3.
 REMESH_ROUNDS = 10  # remesh_botsch's rounds of split, collapse, flip and smooth
 REMESH_SECONDS = 300  # a garment remeshes in seconds; past this it has gone wrong
 REMESH_BYTES = 4 << 30  # and never takes more memory than this (a bad mesh grew it until the kernel killed it)
+REMESH_THREADS = 4  # and its maths library this many threads (`memory_capped`)
 
 
 def limbs_of(names):
@@ -366,8 +367,13 @@ def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * E
 
 
 def memory_capped():
-    """The remesh's process held to REMESH_BYTES (it fails with MemoryError instead of the PC running out)."""
+    """The remesh's process held to REMESH_BYTES (it fails with MemoryError instead of the PC running out), its maths
+    library to REMESH_THREADS threads: OpenBLAS reserves a buffer per core, so on a 48-core node the address-space cap
+    alone failed every remesh with MemoryError (#223 clean step, 2026-12-02)."""
+    import os
     import resource
+    for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ[name] = str(REMESH_THREADS)
     resource.setrlimit(resource.RLIMIT_AS, (REMESH_BYTES, REMESH_BYTES))
 
 

@@ -615,6 +615,23 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   all its pixels, 3.8 lit). Seen and still failing at t5: the tee's right sleeve at 39 degrees, the roll-neck's hem
   8.6 cm over its old (that old hem came from `place_body`'s 9 cm under the hips, not the photo), the scarf's ends
   35 cm under its old (its ends hang free in the photo, seen).
+- **Garment sheets clean as made** (`layered.py`; #223 clean step, 2026-12-02, owner: "dont starting layering
+  patches on patches"): every solver needs garments that start clean, and the worn route's did not (gf/clean/causes.txt:
+  the closed shell is clean on every garment; the outer side judged against a body whose arm is not in the sleeve slit
+  the arms-out hoodie's sleeves lengthwise, the sleeve turn added some 400 crossings on every arms-out model, the
+  slimming 288 to 3,945, and laid over the hoodie the jacket started some 4,300). So each sheet is made on the body in
+  the pose its model was pictured on (`pictured_pose`, mannequin.POSE_DEG), its shell's outer side kept (no turn, no
+  slimming, no shortening); an outer garment's sheet is the closed shell round its model and the sheets under it
+  together, its outermost faces (`outermost`) with its own model under them (`over_model`: not past its hem, cuffs
+  and neck, nor across its front opening), so it can only start outside them. The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
+  `Layer` projection) brings it from the clean start to the model's size; the run's body is led in from the pictured
+  pose (`led_in`), so contact lowers the sleeves with the arms. A start crossing itself or one under it is refused and
+  never run. Every sheet's shell is closed at the cloth's scale (`worn.closed_field`, `layered.CLOSING_M`: grown then
+  shrunk by a ball, so a gap or crease under twice it is filled): the remesh folded the hoodie's kept side at the
+  necks its drawstring's gap and pocket corner left (5 to 11 self-crossings however it was thinned); a pass after the
+  remesh is a patch. The gate's numbers over the walk come from `layered walk` (each frame's self-crossings, crossings
+  with every garment under it, stretch over the rest). Run: `python -m tools.characters.generated.layered sheets|job|rest|walk ...` (its docstring), the sheets and
+  rest steps as python pods, the job as a newton pod (`tools/cloud/people_cloud.py`).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives
