@@ -600,7 +600,9 @@ squeezed his body and slid to the floor with gravity off, #223 fixrest), or lift
 nearest skin point (8369 of the trousers' triangles with no area, Newton refused them; on the coarse tube 3040
 rest triangles had none, #223 fixrest2); the waist's hold read off the lowest opening (`layered.top_opening` taking
 the lowest: the hem held, the trousers' waist free, #223 fixband); the rest laid with the shell's own spread
-(`layered.REST_STIFFNESS` 1: the toy's folds left edges twice shorter than its start's, #223 fixcloth2).
+(`layered.REST_STIFFNESS` 1: the toy's folds left edges twice shorter than its start's, #223 fixcloth2); the kept
+faces not opened (`layered.kept_opened` returning them as given: a 5 mm strip of a plane's kept faces stayed, as c's
+coat's 3 to 6 mm strip in the crease of its lapped fronts stayed and the remesh folded it, #223 r9).
 """
 import ast
 import functools
@@ -5163,6 +5165,28 @@ def shell_closed_at_scale():
     return found
 
 
+def layered_kept_opened():
+    """[a plane's kept faces: a 10 cm panel with a 5 mm strip and a 3 cm strip running 5 cm off it: the 5 mm strip's
+    faces past the panel's edge and the opening's reach kept, the 3 cm strip's share kept, the panel's share kept, any
+    face kept that was not]."""
+    grid = np.stack(np.meshgrid(np.arange(0.0, 0.2005, 0.002), np.arange(0.0, 0.2005, 0.002), indexing="ij"), -1)
+    side = grid.shape[0]
+    points = np.column_stack([grid.reshape(-1, 2), np.zeros(side * side)])
+    corner = (np.arange(side - 1)[:, None] * side + np.arange(side - 1)[None]).ravel()
+    faces = np.concatenate([np.column_stack([corner, corner + side, corner + 1]),
+                            np.column_stack([corner + 1, corner + side, corner + side + 1])])
+    middles = points[faces].mean(axis=1)
+    panel = middles[:, 0] < 0.1
+    narrow = (middles[:, 0] >= 0.1) & (middles[:, 0] < 0.15) & (middles[:, 1] > 0.1) & (middles[:, 1] < 0.105)
+    wide = (middles[:, 0] >= 0.1) & (middles[:, 0] < 0.15) & (middles[:, 1] > 0.13) & (middles[:, 1] < 0.16)
+    kept = panel | narrow | wide
+    opened = layered.kept_opened(kept, points, faces)
+    past = narrow & (middles[:, 0] > 0.1 + layered.CLOSING_M + worn.SHELL_VOXEL_M)
+    inside = wide & (middles[:, 0] < 0.15 - layered.CLOSING_M - worn.SHELL_VOXEL_M)
+    return [int(opened[past].sum()), bool(opened[inside].all()), round(float(opened[panel].mean()), 2),
+            bool((opened & ~kept).any())]
+
+
 def layered_walked():
     """[a walk of a tube over another: clear, then pressed flat through it on one side, then grown 10% all round; the
     outer's crossings with the inner per frame, its own (none), its stretch's 99th centile per frame]."""
@@ -5702,6 +5726,8 @@ def layered_led_in():
      patterned_baked, [True, True, 0.01, True, 0.0]),
     ("a sheet's shell is closed at the cloth's scale: a gap narrower than twice it is bridged", shell_closed_at_scale,
      [2, True, 1, True]),
+    ("a sheet's kept faces are opened at the cloth's scale: a strip narrower than twice it goes", layered_kept_opened,
+     [0, True, 1.0, False]),
     ("the walk's gate reads each frame's crossings between garments and its stretch", layered_walked,
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
     ("an outer garment's sheet is made outside the sheet under it, only where it is", layered_outer_over_inner,

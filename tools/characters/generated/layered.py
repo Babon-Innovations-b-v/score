@@ -103,12 +103,13 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M):
     that skin left out (`outside`); its outer side judged against the body as pictured alone, and outermost
     (`outermost`: a wall inside the garment's own, c's coat's back lining 1.5 to 5 cm under its back, faces out too
     and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
-    worn.side_cloth): (points, faces)."""
+    worn.side_cloth), its kept faces opened at the cloth's scale (`kept_opened`): (points, faces)."""
     covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
     kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs), shell_faces, shell)
-    return worn.side_cloth(shell, shell_faces[kept & outside(shell, shell_faces, skin, skin_faces, covered[0])])
+    kept = kept_opened(kept & outside(shell, shell_faces, skin, skin_faces, covered[0]), shell, shell_faces, closing)
+    return worn.side_cloth(shell, shell_faces[kept])
 
 
 def skin_near(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, edge=worn.SHELL_VOXEL_M):
@@ -213,14 +214,42 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     faces)), and its faces kept: its outer side against the body as pictured, outermost (`outermost`: where the sheet
     under it bulges past the outer model, never the outer model's face under the bulge), with the outer model under
     it (`over_model`; the rest is the shell round the sheets under it alone, past the outer garment's hem, cuffs and
-    neck and across its front opening), small patches given to their surroundings (worn.sides_settled): (shell
-    points, kept faces)."""
+    neck and across its front opening), small patches given to their surroundings (worn.sides_settled), opened at
+    the cloth's scale (`kept_opened`): (shell points, kept faces)."""
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under]), closing=closing)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
     kept = outer & over_model(shell, shell_faces, model, model_faces, skin, skin_faces) \
         & outermost(shell, shell_faces, skin, skin_faces, limbs)
-    kept = worn.sides_settled(kept, shell_faces, shell)
+    kept = kept_opened(worn.sides_settled(kept, shell_faces, shell), shell, shell_faces, closing)
     return shell, shell_faces[kept]
+
+
+def kept_opened(kept, points, faces, closing=CLOSING_M):
+    """The kept faces (`kept`, per face of the closed shell) opened by `closing` along the shell (as worn.closed_field
+    closes the shell, at the cloth's scale): a kept face within `closing` of a dropped one, walked over the kept faces
+    alone, is dropped, then a dropped kept face within `closing` and a grid step (worn.SHELL_VOXEL_M) of what is left
+    given back, so a kept strip narrower than twice `closing` goes and every wider edge stays where it was. The
+    remesh folds such a strip: c's coat's kept side held one 3 to 6 mm wide in the crease where its fronts lap, its
+    faces' rays out escaping under the top front's edge and those beside them meeting it (5 crossings, #223 r9)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    every = worn.face_adjacency_pairs(faces)
+    pairs = every[kept[every[:, 0]] & kept[every[:, 1]]]
+    centres = points[faces].mean(axis=1)
+    lengths = np.linalg.norm(centres[pairs[:, 0]] - centres[pairs[:, 1]], axis=1)
+    graph = coo_matrix((lengths, (pairs[:, 0], pairs[:, 1])), shape=(len(faces),) * 2).tocsr()
+    rim = np.zeros(len(faces), bool)
+    rim[every[kept[every[:, 0]] & ~kept[every[:, 1]], 0]] = True
+    rim[every[kept[every[:, 1]] & ~kept[every[:, 0]], 1]] = True
+    if not rim.any():
+        return kept
+    core = kept & (dijkstra(graph, directed=False, indices=np.flatnonzero(rim), limit=closing, min_only=True)
+                   >= closing)
+    if not core.any():
+        return core
+    reach = closing + worn.SHELL_VOXEL_M
+    return kept & (dijkstra(graph, directed=False, indices=np.flatnonzero(core), limit=reach, min_only=True)
+                   <= reach)
 
 
 def over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M):
