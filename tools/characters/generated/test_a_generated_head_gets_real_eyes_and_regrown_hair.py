@@ -539,6 +539,10 @@ Round 4 (#223 gate, 2026-12-02): a hem or sleeve the photo hides under a garment
 and not gated, a seen hem off by 8.6 cm still fails (`unseen_parts`, `picture_gates`: the unseen list ignored turns it
 red; OVER_REACH 0 turns it red; every part called unseen when one is turns it red); a dark garment's colour is read
 on its lit pixels (`lit_median`: LIT_SHARE 1, every pixel, turns it red). Each break applied once, seen red, reverted.
+Round 5 (#223 t6, 2026-12-02): a top's seen hem is gated against the photo's own, read in her body's metres from her
+cut-out laid on the photo (`person_in_photo`, `photo_hem_m`): c's roll-neck's old model was placed to a span set by
+eye, 14 cm under its photo's hem. Break (applied once, seen red, reverted): the cut-out read where it lies in its own
+crop, not laid on the photo (both rows red).
 The face's proportions (#223 face, 2026-12-01: TRELLIS.2's close-up heads some 10% too wide for their height): a toy
 head whose face is 10% too wide comes back within 3% of the photo's width across the cheeks, its crown, the back of
 its head and its neck unmoved (`proportion.face_weight`, `proportion.narrowed`), and a head whose x over y stays
@@ -4635,6 +4639,31 @@ def mannequin_unseen():
     return found
 
 
+def mannequin_photo_hem(item):
+    """A toy photo (400 x 300 px, its ground brightening toward the floor) of a person 320 px tall standing 40 px
+    down, her cut-out a crop of it from 20 px down and 30 across; her body's bind 0 to 1.6 m (0.005 m a pixel). The
+    roll-neck's seen hem ends 80 px over her soles (0.40 m), its old model placed to a span set by eye at 0.60 m, its
+    picture at 0.41 m; the scarf's ends 160 px over (0.80 m), its old model at 0.82 m, its picture at 0.50 m: (the
+    photo's hem, the hem gate on the picture against it)."""
+    import tempfile
+    from PIL import Image
+    shade = np.random.default_rng(3).integers(20, 230, (400, 300, 3))
+    photo = np.broadcast_to(np.linspace(180, 210, 400)[:, None, None], (400, 300, 3)).astype(np.uint8).copy()
+    photo[40:360, 110:190] = shade[40:360, 110:190]
+    cutout = np.zeros((360, 220, 4), np.uint8)
+    cutout[..., :3], cutout[20:340, 80:160, 3] = photo[20:380, 30:250], 255
+    cloth = np.zeros((400, 300), bool)
+    bottom, old_hem, drawn = {"rollneck": (280, 0.60, 0.41), "scarf": (200, 0.82, 0.50)}[item]
+    cloth[100:bottom, 130:170] = True
+    with tempfile.TemporaryDirectory() as folder:
+        Image.fromarray(photo).save(f"{folder}/photo.png"), Image.fromarray(cutout).save(f"{folder}/cut.png")
+        hem = mannequin.photo_hem_m(cloth, mannequin.person_in_photo(f"{folder}/cut.png", f"{folder}/photo.png"),
+                                    0.0, 1.6)
+    old = {"hem_m": hem, "model_hem_m": old_hem, "floor_m": 0.0}
+    new = {"hem_m": drawn, "laid_overlap": 1.0}
+    return [round(hem, 3), mannequin.picture_gates(new, old, 1.0, "scarf")["fit_hem_m"]]
+
+
 def mannequin_lit_colour():
     """A navy photo garment 60% in near-black shade (on the masked photo's grey ground) against a navy picture and a
     dark green one: (each within COLOUR_DE)."""
@@ -5457,6 +5486,10 @@ def patterned_baked():
      mannequin_unseen, [["hem_m", "Left_sleeve_m", "Right_sleeve_m"], ["Left_sleeve_m", "Right_sleeve_m"], [], True,
                         False]),
     ("a dark garment's colour is read on its lit pixels, a wrong hue still fails", mannequin_lit_colour, [True, False]),
+    ("a roll-neck's seen hem is gated against the photo's, not its old model's placed by eye",
+     lambda: mannequin_photo_hem("rollneck"), [0.4, True]),
+    ("a scarf's ends are gated against the photo's, a picture's 30 cm lower fails",
+     lambda: mannequin_photo_hem("scarf"), [0.8, False]),
     ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
     ("a model laid on the mannequin by its matrix lands as laid, its trunk's depth on the mannequin's",
      mannequin_placed, [True, 0.05]),

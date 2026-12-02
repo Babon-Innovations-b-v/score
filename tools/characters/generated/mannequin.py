@@ -23,7 +23,8 @@ left (the lumps). So:
    (`picture_gates`): the gap between sleeve and side opens
    no more than GAP_OPEN_M below the mannequin's armpit and is at least GAP_WIDE_M wide GAP_LOW_M below the armpit;
    the sleeve stands within ANGLE_DEG of POSE_DEG; the hem and the sleeve's end lie within FIT_M of the old on-person
-   model's, measured from the same body's joints (`old_measures`: the placed model in the bind), unless the photo hides
+   model's, measured from the same body's joints (`old_measures`: the placed model in the bind), a top's hem the
+   photo's own given the person's cut-out (`photo_hem_m`, `person_in_photo`), unless the photo hides
    that part under a garment worn over it (`unseen_parts`: then its old model only guessed it and it is reported
    unseen, not gated); the lit pixels' median colour is within COLOUR_DE of the photo garment's lit pixels'. The
    picture is then looked at full size beside the photo (lining, closed front) before TRELLIS.2 is paid. A picture that fails is drawn again once; a second failure is a gap on #223.
@@ -40,7 +41,7 @@ models on the mannequin are read the same way.
     python -m tools.characters.generated.mannequin cut <picture png>=<cut-out png> ...
     python -m tools.characters.generated.mannequin gate <frame folder> <item> <cut-out png> <photo masked png>
         <body.npz> <placed glb> <matrix npz> [--out <json>] [--key <ask's _key.png>]
-        [--over <masked photo png of a garment worn over it> ...]
+        [--over <masked photo png of a garment worn over it> ...] [--person <person cut-out png> <photo png>]
     python -m tools.characters.generated.mannequin model <frame folder> <item> <cut-out png> <model glb>
         <body.npz> <placed glb> <matrix npz> [--out <json>] [--key <ask's _key.png>]
     python -m tools.characters.generated.mannequin place <frame folder> <item> <cut-out png> <model glb>
@@ -82,6 +83,7 @@ LIT_SHARE = 0.5          # the colour is read on this brightest share of each on
                          # garment's chroma: the navy roll-neck's darkest quarter at L 2 read a*b* 1, -2, its lit 6, -13)
 OVER_REACH = 0.01        # a photo garment's edge within this share of the photo's longer side of one worn over it ...
 UNSEEN_SHARE = 0.5       # ... along more than this share of a part's edge hides that part (its measure is not gated)
+PERSON_HELD = 250        # a person cut-out's pixel this opaque is laid on its photo (`person_in_photo`)
 HEM_BAND = 0.1           # the hem's edge: each column's lowest cloth within this share of the garment's height of the
                          # lowest
 MODEL_FUSED_M = 0.03     # the model's sleeve split off the side within this below the armpit
@@ -161,7 +163,9 @@ ITEMS = {
             "sleeves covering only the top third of the upper arm, a regular length with its straight hem at the top of the hips, well above the crotch, a close but easy fit; nothing "
             "added, no print, no logo, no label. ",
             "each short sleeve standing out along the mannequin's upper arm 45 degrees out from the body, NOT "
-            "hanging down beside the body, a separate tube with the background showing under it,", None),
+            "hanging down beside the body, a separate tube with the background showing under it, the left and the "
+            "right sleeve at exactly the same 45 degrees, mirror images of each other, each sleeve's middle line "
+            "lying straight along its upper arm's middle line, neither drooping lower than its arm,", None),
     "jeans": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the light-blue wide-leg jeans in image "
               "2. Keep them identical: the same light-to-mid blue washed denim with its fading and whiskers, the high "
               "waist with belt loops, a button and zip fly, the five pockets, the wide straight legs falling full "
@@ -174,15 +178,17 @@ ITEMS = {
     "scarf": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the cream chunky cable-knit wool scarf "
               "in image 2. Keep it identical: the same warm cream colour, the thick wool yarn with its raised cables "
               "running along its length and the knit between them, its width, its two ends hanging side by side "
-              "straight down the front to the waist from a loop round the neck, the ends' straight edges; nothing "
-              "added, no fringe, no label. ",
+              "straight down the front from a loop round the neck, the ends' straight edges; a SHORT scarf: each "
+              "end stops at the top of the hips, a palm's length (14 cm) ABOVE the crotch, never "
+              "reaching the crotch or the thighs; nothing added, no fringe, no label. ",
               "the scarf wrapped once round the mannequin's neck, the loop standing round the neck and lying on the "
-              "shoulders, its two ends hanging down the front of the chest to the waist, full and round as worn, "
-              "never laid out flat,",
+              "shoulders, its two ends hanging down the front of the chest and stopping at the top of the hips, a "
+              "palm's length above the crotch, full and round as worn, never laid out flat,",
               None),
     "rollneck": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the navy roll-neck sweater in image "
                  "2. Keep it identical: the same very deep navy, almost black, the fine wool knit, the folded-over roll neck standing "
-                 "round the neck, the fitted sleeves with ribbed cuffs ending at the wrist, the ribbed hem ending at the hip bones, a close fit; "
+                 "round the neck, the fitted sleeves with ribbed cuffs ending at the wrist, a LONG length: its ribbed hem band ends "
+                 "low on the hips, just 5 cm above the crotch, well below the hip bones, a close fit; "
                  "nothing added, no logo, no label. ", SLEEVES, None),
     "trousers": ("A real studio photograph of the magenta mannequin in image 1 wearing ONE garment: EXACTLY the dark navy trousers in image 2. "
                  "Keep them identical: the same very dark navy, the smooth woven twill, the waistband, the front "
@@ -694,6 +700,36 @@ def unseen_parts(cloth, over, item):
             if near[edge_rows, edge_columns].mean() > UNSEEN_SHARE]
 
 
+def person_in_photo(cutout, photo):
+    """The person's crown and sole rows and middle column in the photo's frame: the person's cut-out (an unscaled crop
+    of the photo, its ground cleared) laid on the photo where the grey of its PERSON_HELD pixels differs least (the
+    masked squared difference, by FFT). The photo's ground is no colour to cut on: c's studio grey brightens 20 levels
+    toward the floor and her boots' shadow reads as person."""
+    from scipy.signal import fftconvolve
+    alpha = np.asarray(Image.open(cutout).convert("RGBA"))[..., 3]
+    shade = np.asarray(Image.open(cutout).convert("RGB").convert("L"), float)
+    grey = np.asarray(Image.open(photo).convert("L"), float)
+    held = (alpha >= PERSON_HELD).astype(float)
+    misfit = fftconvolve(grey ** 2, held[::-1, ::-1], mode="valid") - \
+        2.0 * fftconvolve(grey, (held * shade)[::-1, ::-1], mode="valid")
+    row, column = np.unravel_index(int(np.argmin(misfit)), misfit.shape)
+    rows, columns = np.nonzero(alpha > 127)
+    return int(rows.min() + row), int(rows.max() + row), float(columns.mean() + column)
+
+
+def photo_hem_m(cloth, person, floor_m, crown_m):
+    """The photo garment's hem in the body's own metres: its lowest cloth (bool, the photo's frame) within
+    TRUNK_BAND_M of the person's middle (`person_in_photo`), up from her soles as her body's bind (`floor_m` to
+    `crown_m`) is from its own. The target a seen hem is gated against: c's roll-neck was placed on her skin to a span
+    set by eye (9 cm under the hip joint, then read 0.99 m), its photo's ribbed hem shows at 0.85 m."""
+    crown, sole, middle = person
+    metres_px = (crown_m - floor_m) / (sole - crown + 1)
+    reach = int(round(TRUNK_BAND_M / metres_px))
+    band = cloth[:, max(int(round(middle)) - reach, 0):int(round(middle)) + reach + 1]
+    rows = np.flatnonzero(band.any(axis=1))
+    return None if len(rows) == 0 else float(floor_m + (sole - rows[-1]) * metres_px)
+
+
 def colour_off(cutout, photo):
     """The cut-out garment's median colour against the masked photo garment's: (the distance in CIELAB's a*b* plane,
     the lightness difference). The photos are shot darker than a studio picture (the old accepted pictures read 7 to 9
@@ -953,6 +989,11 @@ def gate_command(arguments):
     for path in arguments.over or ():
         over |= photo_cloth(path)
     unseen = unseen_parts(photo_cloth(arguments.photo), over, arguments.item)
+    if arguments.person and kind_of(arguments.item) != "lower":
+        seen = photo_hem_m(photo_cloth(arguments.photo), person_in_photo(*arguments.person),
+                           float(body["bind"][:, 1].min()), float(body["bind"][:, 1].max()))
+        if seen is not None:
+            old["model_hem_m"], old["hem_m"] = old["hem_m"], seen
     gates = picture_gates(new, old, colour, arguments.item, unseen)
     new["lightness_off"] = round(lightness, 1)
     said(arguments, {"item": arguments.item, "passed": all(gates.values()), "gates": gates, "new": new, "old": old,
@@ -1019,6 +1060,8 @@ def main():
         one.add_argument("--out", help="also write the json line here")
         one.add_argument("--key", help="the picture's keyed mannequin (`ask`'s <stem>_key.png)")
     commands.choices["gate"].add_argument("--over", nargs="+", help="the masked photos of the garments worn over it")
+    commands.choices["gate"].add_argument("--person", nargs=2, metavar=("CUTOUT", "PHOTO"),
+                                          help="the person's cut-out and its photo: a top's hem target read off it")
     place = commands.add_parser("place")
     for field in ("frame", "item", "cutout", "model", "body", "out"):
         place.add_argument(field)
