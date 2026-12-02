@@ -14,7 +14,8 @@ The capsule's body, each a closed piece over its cone (Cone: `radius`, `slope`, 
 inside wall is cabin_shell's):
 - `hull`: the smooth pressure hull, its round `holes` [[theta, y, r]] (portholes, hatch) open for their sleeves and
   the cut-away (`cut` [theta, half theta, y, half y, power]) its "main" body's gap and its "plug" (`which`).
-- `nose` (the cone carried on to a narrow rimmed top), `lip` (the cut-away's rounded rim), `through_wall` (a
+- `nose` (the cone carried on to a narrow rimmed top: Apollo's), `headlight` (Soyuz-like: the cone carried on into a
+  sphere's cap tangent to it, up to a rimmed docking tunnel), `lip` (the cut-away's rounded rim), `through_wall` (a
   porthole's or the hatch's sleeve, flanges hugging the lining and the hull, bolts, glass), `tread` (the hatch's
   step), `gantry` (the railed walkway).
 - `panel`: a plate with rounded corners, a raised bezel, a label strip with its word in modelled letters, and its
@@ -40,7 +41,7 @@ PLATE = 0.012  # a panel plate's thickness
 BEZEL = 0.010  # how far a panel's bezel stands over its plate
 LETTER_ROWS = 7  # the lettering's dot rows (a 5 x 7 face)
 LINE = 0.0025  # a screen graphic's line width
-FLAT_KINDS = ("hull", "nose", "lip", "through_wall", "tread", "gantry", "cables", "ribs")
+FLAT_KINDS = ("hull", "nose", "headlight", "lip", "through_wall", "tread", "gantry", "cables", "ribs")
 
 FONT = {
     "A": (" ### ", "#   #", "#   #", "#####", "#   #", "#   #", "#   #"),
@@ -1182,6 +1183,29 @@ def nose(base=2.15, high=0.55, **sizes):
     return upright(found)
 
 
+def headlight(base=2.15, mouth=0.36, tunnel=0.12, steps=24, **sizes):
+    """The Soyuz-like top over the hull's top (`base`; 2099 #265, the Soyuz descent module's "headlight"): the hull's
+    cone carried on into a sphere's cap that meets it tangent (its centre on the axis where the cone's outer normal at
+    `base` crosses it), closed up to the docking tunnel's `mouth` (its radius), the tunnel standing `tunnel` metres
+    over the cap and a raised rim round its top (part band): one closed solid turned round the axis, as `nose` is."""
+    cone = Cone(**sizes)
+    edge = float(cone.rho(base, -cone.sizes["hull"]))
+    centre = base - cone.slope * edge
+    radius = edge / cone.cos
+    start, end = math.atan(cone.slope), math.acos(min(1.0, mouth / radius))
+    arc = [(radius * math.cos(angle), centre + radius * math.sin(angle))
+           for angle in np.linspace(start, end, steps + 1)]
+    top = arc[-1][1] + tunnel
+    arc[0] = (edge, base + 0.0005)
+    found = turned("hull", [(0.0, base + 0.0005), arc[0]], segments=96)
+    found += turned("hull", arc, segments=96, smooth=True)
+    found += turned("hull", [arc[-1], (mouth, top), (0.0, top)], segments=96)
+    found += turned("band", [(mouth - 0.06, top + 0.0005), (mouth + 0.03, top + 0.0005), (mouth + 0.03, top + 0.05),
+                             (mouth + 0.01, top + 0.065), (mouth - 0.06, top + 0.065),
+                             (mouth - 0.06, top + 0.0005)], segments=96)
+    return upright(found)
+
+
 def swept(part, path, normals, deep, wide, segments=20):
     """A closed band of an oval section (`deep` along `normals`, `wide` across them) swept round the closed `path`
     (n x 3, its first point not repeated): the cut-away's rounded lip."""
@@ -1581,7 +1605,7 @@ def ribs(cut=None, holes=(), flats=(), sector=(0.0, 360.0), bottom=0.06, top=1.7
 
 
 KINDS = {"hull": hull, "nose": nose, "lip": lip, "through_wall": through_wall, "tread": tread, "gantry": gantry,
-         "panel": panel, "console": console, "switch_box": switch_box, "mount": mount, "lamp_fixture": lamp_fixture,
+         "headlight": headlight, "panel": panel, "console": console, "switch_box": switch_box, "mount": mount, "lamp_fixture": lamp_fixture,
          "handrail": handrail, "cables": cables, "ribs": ribs, **ITEMS}
 
 

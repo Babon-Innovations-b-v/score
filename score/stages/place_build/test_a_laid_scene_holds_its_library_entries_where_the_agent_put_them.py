@@ -142,6 +142,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   too
 - place_build.kit: a part with no look left in its placeholder -> the toggle laid with no look for its lever is not
   refused
+- cockpit_kit.headlight: its cap's centre set at the hull's top, not where the cone's outer normal meets the axis -> the
+  Soyuz-like top meets the hull's cone with a kink, not tangent
 - cockpit_kit.wheel: the rim's ends laid on one face again -> the valve handwheel is no closed solid
 - cockpit_kit.vent: a louvre laid as one face, not a slat -> the closed panel's vent grille is no closed solid
 - cabin_shell.bar: its frame turned left-handed again -> a frame or rib of the cabin wall faces inward (negative
@@ -1423,7 +1425,15 @@ def kitted(tmp_path):
                for part in ("plate", "bezel"))
     assert stage.GetPrimAtPath("/pod/Objects/plate").GetAttribute("score:support").Get() is None
     assert stage.GetPrimAtPath("/pod/Objects/plate").GetAttribute("score:plan_row").Get() == "panel_row"
-    for kind in ("wheel", "guarded_button", "ball", "breakers", "handrail", "annunciator", "talk_key", "cover", "vent"):
+    crown = np.vstack([points for _, points, *_ in cockpit_kit.headlight()])
+    across = np.hypot(crown[:, 0], crown[:, 2])
+    above = crown[:, 1] > 2.151
+    nearest = np.argmin(np.where(above, crown[:, 1], np.inf))
+    lean = (across[nearest] - float(cone.rho(2.15, -cone.sizes["hull"]))) / (crown[nearest, 1] - 2.1505)
+    assert np.isclose(across[crown[:, 1] < 2.151].max(), float(cone.rho(2.15, -cone.sizes["hull"])), atol=1e-4) \
+        and abs(lean + cone.slope) < 0.06, f"the Soyuz-like headlight top meets the hull's cone with a kink ({lean})"
+    for kind in ("wheel", "guarded_button", "ball", "breakers", "handrail", "annunciator", "talk_key", "cover", "vent",
+                 "headlight"):
         built = cockpit_kit.KINDS[kind]()
         points, triangles = cockpit_kit.welded(np.vstack([found[1] for found in built]), np.vstack(
             [found[2] + sum(len(earlier[1]) for earlier in built[:number]) for number, found in enumerate(built)]))

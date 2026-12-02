@@ -159,7 +159,7 @@ one command at a time and reads `compare.png` and the measures to choose the nex
   a shop's room as a structure (`score:role`). A window, sign or air conditioner flush on a wall is `put` with
   `role` "mount" and `support` "wall:<building>", so the check (ready/) judges it against that wall.
 - **Code-built pieces** (`kit`, batch only): cockpit_kit.py (laid as `algorithm/place_build`: the capsule's hull,
-  nose, lip, sleeves, panels and their hardware, consoles, mounts, cables), cabin_shell.py (`algorithm/cabin_shell`:
+  nose (Apollo's) or headlight (Soyuz-like, 2099 #265), lip, sleeves, panels and their hardware, consoles, mounts, cables), cabin_shell.py (`algorithm/cabin_shell`:
   the cabin's flat-panelled wall, deck, ceiling and instrument plates, 2099 #246: a real Apollo/Soyuz-like cabin, no
   quilted padding), launch_kit.py (`algorithm/place_build`: the launch ring, railing, flood head, water, coast, door
   wall, switchback stair) and ground_field.py (`algorithm/ground_field`: a shaped outside ground by height and slope).
