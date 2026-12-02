@@ -596,7 +596,9 @@ kept as a second piece, [2, False]); the innermost shell made round its model al
 through his pelvis to the floor); the skin read in its own coarse faces (`layered.skin_near` not splitting them:
 the top rim toothed by a face, 0.72 m against 0.67; the man's waist rim 1.29 m round a 0.93 m waist); the rest laid
 on the model wherever it is (`layered.rest_of` without its lift: rested 3 cm inside the skin, the man's trousers
-squeezed his body and slid to the floor with gravity off, #223 fixrest).
+squeezed his body and slid to the floor with gravity off, #223 fixrest), or lifted by snapping each point to its
+nearest skin point (8369 of the trousers' triangles with no area, Newton refused them; on the coarse tube 3040
+rest triangles had none, #223 fixrest2).
 """
 import ast
 import functools
@@ -5232,16 +5234,23 @@ def layered_waist_outside_skin():
 def layered_rest_outside_skin():
     """[a sheet's rest on a model drawn 3 cm inside the skin below and 2 cm outside it above (the man's trousers'
     waist drawn on pressed flesh, their ease over it): below, every rest point at least the cloth's thickness (less a
-    millimetre) off the skin; above, the rest kept on the model (its median within 2 mm of it)]."""
+    millimetre) off the skin; above, the rest kept on the model (its median within 2 mm of it); no rest triangle
+    collapsed on a coarse skin (each with an area, Newton's own test as worn.py's builder meets it: snapped to their
+    nearest skin points, the man's trousers' 4818 points fell on 539 places and Newton refused the sheet)]."""
     from tools.characters import garments
-    skin, skin_faces = tube(0.10, 0.0, 0.3)
+    skin, skin_faces = tube(0.10, 0.0, 0.3, count=32, rows=16)
     start, faces = tube(0.13, 0.05, 0.25)
     model = layered.joined([tube(0.07, 0.05, 0.15), tube(0.12, 0.15, 0.25)])
     rest = layered.rest_of(start, faces, *model, skin, skin_faces)
     radii = np.linalg.norm(rest[:, [0, 2]], axis=1)
     low, high = start[:, 1] < 0.13, start[:, 1] > 0.17
+
+    def areas(points):
+        corners = points[faces]
+        return 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
     return [bool(radii[low].min() >= 0.10 + garments.THICKNESS_M - 0.001),
-            bool(abs(np.median(radii[high]) - 0.12) <= 0.002)]
+            bool(abs(np.median(radii[high]) - 0.12) <= 0.002),
+            bool((areas(rest.astype(np.float32)) > 0.0).all())]
 
 
 def layered_led_in():
@@ -5661,8 +5670,8 @@ def layered_led_in():
      [1, True]),
     ("the innermost sheet starts outside the skin where its model is drawn inside it", layered_waist_outside_skin,
      [1, True, True, True]),
-    ("a sheet's rest never lies inside the body, its ease over the skin kept", layered_rest_outside_skin,
-     [True, True]),
+    ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
+     layered_rest_outside_skin, [True, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
 ])

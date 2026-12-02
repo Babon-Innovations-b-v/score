@@ -64,6 +64,8 @@ CLOSING_M = worn.EDGE_M  # a gap or crease in a sheet's shell narrower than twic
 COVER_DEPTH_M = 0.05  # skin with its garment's model this far under it, along the skin's inward normal, is covered
 COVER_ALONG = 0.5  # ... where the model's face met lies along the skin (|cos| of the two normals over this): a hem
 # met end-on from the sole under it is not over the foot
+LIFT_ROUNDS = 4  # a rest under the skin is lifted out in so many spread rounds (`rest_of`; the man's trousers: 4886
+# points short after one, 1444 after four, the rest topped up along their own normals)
 GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
 GIRTH_SLAB_M = 0.006  # a girth is read off the points within this much of the plane across the bone's middle
 GIRTH_REACH_M = 0.25  # and within this far of the bone's middle
@@ -319,16 +321,26 @@ def led_in(body, frames=LEAD_FRAMES):
 def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
     """A sheet's rest: its start laid onto its own model (worn.onto_model: the garment's ease where the model stands
     off the skin), but never inside the body: a point the model would rest under the skin plus the cloth's
-    `thickness` (garments.THICKNESS_M by default) rests that far out along the skin's normal (worn.signed_off). Rested
-    on a waist TRELLIS.2 drew 1.6 cm inside the skin, the man's trousers squeezed the body and slid to the floor with no
-    gravity at all (#223, fixwaist2: 1826 of the waist's 2136 rest points inside): points."""
+    `thickness` (garments.THICKNESS_M by default) is lifted out along the skin's normal (worn.signed_off) to it, the
+    lifts spread over the cloth (worn.spread, LIFT_ROUNDS times) and any point still short topped up along its own
+    normal. Rested on a
+    waist TRELLIS.2 drew 1.6 cm inside the skin, the man's trousers squeezed the body and slid to the floor with no
+    gravity at all (#223, fixwaist2: 1826 of the waist's 2136 rest points inside); snapped to their nearest skin
+    point instead of lifted, 4818 points fell on 539 places and 8369 triangles had no area (#223 fixrest): points."""
     if thickness is None:
         from tools.characters import garments
         thickness = garments.THICKNESS_M
     rest = worn.onto_model(start, faces, model, model_faces)
-    height, nearest, normals = worn.signed_off(rest, skin, skin_faces)
-    under = height < thickness
-    rest[under] = nearest[under] + normals[under] * thickness
+    for _ in range(LIFT_ROUNDS):
+        height, _, normals = worn.signed_off(rest, skin, skin_faces)
+        under = height < thickness
+        if not under.any():
+            return rest
+        moves = np.where(under[:, None], normals * (thickness - height)[:, None], 0.0)
+        rest = rest + worn.spread(moves, under, faces, stiffness=1.0)
+    height, _, normals = worn.signed_off(rest, skin, skin_faces)
+    short = height < thickness
+    rest[short] += normals[short] * (thickness - height[short])[:, None]
     return rest
 
 
