@@ -54,6 +54,7 @@ from tools.characters.maker import pokes
 LEAD_FRAMES = 30  # the frames the run's body takes from the pictured pose to its bind (1 s at 30 frames a second)
 OUTERMOST_REACH_M = 0.05  # a shell face with the shell over it within this (along its normal) is under a layer
 OUTERMOST_START_M = 0.002  # read from this far off the face (its own neighbours never counted)
+SHEET_RAY_M = 0.10  # a shell face covers the limb its inward ray meets within this (`covered_limbs`)
 OPENING_M = 0.20  # a rim at least this long is an opening (neck, hem, cuff, front); a shorter one is a hole
 CLOSING_M = worn.EDGE_M  # a gap or crease in a sheet's shell narrower than twice this is filled (`worn.closed_field`):
 # the cloth's edge cannot show it, and the remesh folded at the necks such gaps leave in the kept side (the hoodie's
@@ -79,12 +80,15 @@ def placed_model(glb, matrix):
     return np.asarray(welded.vertices), np.asarray(welded.faces)
 
 
-def sheet_of(model, model_faces, skin, skin_faces, closing=CLOSING_M):
-    """The innermost garment's sheet: its closed shell's outer side judged against the body as pictured alone, made
-    into cloth (worn.closed_shell, worn.outer_side, worn.side_cloth): (points, faces)."""
+def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M):
+    """The innermost garment's sheet: its closed shell's outer side judged against the body as pictured alone, and
+    outermost (`outermost`: a wall inside the garment's own, c's coat's back lining 1.5 to 5 cm under its back, faces
+    out too and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
+    worn.side_cloth): (points, faces)."""
     shell, shell_faces = worn.closed_shell(model, model_faces, closing=closing)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
-    return worn.side_cloth(shell, shell_faces[outer])
+    kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs), shell_faces, shell)
+    return worn.side_cloth(shell, shell_faces[kept])
 
 
 def joined(meshes):
@@ -114,14 +118,25 @@ def over_model(shell, shell_faces, model, model_faces, skin, skin_faces):
     return first[0] < first[1]
 
 
-def outermost(shell, shell_faces, skin, skin_limbs, reach=OUTERMOST_REACH_M, start=OUTERMOST_START_M):
+def covered_limbs(centres, inward, skin, skin_faces, skin_limbs, reach=SHEET_RAY_M):
+    """The limb each face covers: the limb of the skin its inward ray (`inward`) meets within `reach`, its nearest
+    skin point's where it meets none. A sleeve's underside beside the trunk is nearer the trunk than its own arm."""
+    limbs = skin_limbs[cKDTree(skin).query(centres, workers=-1)[1]]
+    places, rays, triangles = trimesh.Trimesh(skin, skin_faces, process=False).ray.intersects_location(
+        centres, inward, multiple_hits=False)
+    near = np.linalg.norm(places - centres[rays], axis=1) <= reach
+    limbs[rays[near]] = skin_limbs[skin_faces[triangles[near], 0]]
+    return limbs
+
+
+def outermost(shell, shell_faces, skin, skin_faces, skin_limbs, reach=OUTERMOST_REACH_M, start=OUTERMOST_START_M):
     """Which shell faces nothing of the shell lies over: a ray out along each face's normal from `start` off it meets
-    no face over the same limb (`skin_limbs` of its nearest skin point) within `reach` (the shell round an outer
-    garment and the sheet bulging past it has a face on the outer model under the bulge; a sleeve over the trunk's
-    side is no layer over it)."""
+    no face over the same limb (`covered_limbs`) within `reach` (the shell round an outer garment and the sheet
+    bulging past it has a face on the outer model under the bulge; a sleeve over the trunk's side is no layer over
+    it)."""
     mesh = trimesh.Trimesh(shell, shell_faces, process=False)
     centres, normals = mesh.triangles_center, mesh.face_normals
-    limbs = skin_limbs[cKDTree(skin).query(centres, workers=-1)[1]]
+    limbs = covered_limbs(centres, -normals, skin, skin_faces, skin_limbs)
     under = np.zeros(len(shell_faces), bool)
     for limb in np.unique(limbs):
         mine = np.flatnonzero(limbs == limb)
@@ -143,7 +158,7 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under]), closing=closing)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
     kept = outer & over_model(shell, shell_faces, model, model_faces, skin, skin_faces) \
-        & outermost(shell, shell_faces, skin, limbs)
+        & outermost(shell, shell_faces, skin, skin_faces, limbs)
     kept = worn.sides_settled(kept, shell_faces, shell)
     return shell, shell_faces[kept]
 
@@ -267,7 +282,7 @@ def sheets_made(body, given, closing=CLOSING_M):
     for name, model, model_faces in given:
         under = [(start, faces) for _, start, _, faces in made]
         start, faces = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing) if under else \
-            sheet_of(model, model_faces, skin, skin_faces, closing)
+            sheet_of(model, model_faces, skin, skin_faces, limbs, closing)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
         rest = worn.onto_model(start, faces, model, model_faces)
         own, between = crossings_of((start, faces), under)

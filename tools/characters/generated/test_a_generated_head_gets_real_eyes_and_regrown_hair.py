@@ -590,7 +590,8 @@ alone (it lay inside the sheet under it, 1271 crossings); the outermost faces no
 face kept under the bulge of the sheet under it); the outer model under the face not asked for (the sheet kept
 3 cm past its hems and across its slit), or asked without the body before it (the slit's faces kept by the model's
 far side); the lead-in run backwards (its first frame at the bind,
-20 degrees, not 45).
+20 degrees, not 45); the innermost sheet's outermost faces not asked for (a lining wall 4 cm inside the garment's own
+kept as a second piece, [2, False]).
 """
 import ast
 import functools
@@ -5185,6 +5186,18 @@ def layered_outer_over_inner():
             bool(layered.crossings_of((inner[0] * [1.3, 1.0, 0.8], inner[1]), [inner])[1][0] > 0)]
 
 
+def layered_lining_dropped():
+    """[a garment with a lining wall 4 cm inside its own (c's coat's back lining): its sheet one piece, every point at
+    least the shell's reach (less a grid step) off the body's axis past the lining, none on the lining]."""
+    import trimesh
+    skin, skin_faces = tube(0.06, 0.0, 0.3)
+    model = layered.joined([tube(0.12, 0.05, 0.25), tube(0.08, 0.08, 0.22)])
+    sheet, faces = layered.sheet_of(*model, skin, skin_faces, np.full(len(skin), "trunk"))
+    radii = np.linalg.norm(sheet[:, [0, 2]], axis=1)
+    return [len(trimesh.Trimesh(sheet, faces, process=False).split(only_watertight=False)),
+            bool(radii.min() >= 0.12 - worn.SHELL_VOXEL_M)]
+
+
 def layered_led_in():
     """[the run's body led in from the pictured pose: its first frame the arms at mannequin.POSE_DEG, its last lead
     frame within a lead step of the bind, the clip's own frames and start kept after it]."""
@@ -5598,6 +5611,8 @@ def layered_led_in():
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
     ("an outer garment's sheet is made outside the sheet under it, only where it is", layered_outer_over_inner,
      [True, 0, True, True, 0, True]),
+    ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", layered_lining_dropped,
+     [1, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
 ])
