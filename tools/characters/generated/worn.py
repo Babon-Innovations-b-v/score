@@ -395,14 +395,15 @@ def face_adjacency_pairs(faces):
     return trimesh.Trimesh(np.zeros((faces.max() + 1, 3)), faces, process=False).face_adjacency
 
 
-def onto_model(points, faces, model, model_faces, reach=SHELL_REACH_M):
+def onto_model(points, faces, model, model_faces, reach=SHELL_REACH_M, stiffness=1.0):
     """The outer side laid back onto the model's own surface (the closed shell stands `reach` off it): each point's
     move to the model's nearest surface point (its points and faces' middles), the moves spread over the cloth so a
-    slit the shell closed is bridged smoothly, never folded: points."""
+    slit the shell closed is bridged smoothly, never folded (`stiffness`: spread's, higher keeps the cloth's own edge
+    lengths over the model's folds): points."""
     samples = np.concatenate([model, model[model_faces].mean(axis=1)])
     nearest = cKDTree(samples).query(points, workers=-1)[1]
     moves = samples[nearest] - points
-    return points + spread(moves, np.ones(len(points), bool), faces, stiffness=1.0)
+    return points + spread(moves, np.ones(len(points), bool), faces, stiffness=stiffness)
 
 
 def sides_between(outer, faces, points):

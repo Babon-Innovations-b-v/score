@@ -599,7 +599,8 @@ on the model wherever it is (`layered.rest_of` without its lift: rested 3 cm ins
 squeezed his body and slid to the floor with gravity off, #223 fixrest), or lifted by snapping each point to its
 nearest skin point (8369 of the trousers' triangles with no area, Newton refused them; on the coarse tube 3040
 rest triangles had none, #223 fixrest2); the waist's hold read off the lowest opening (`layered.top_opening` taking
-the lowest: the hem held, the trousers' waist free, #223 fixband).
+the lowest: the hem held, the trousers' waist free, #223 fixband); the rest laid with the shell's own spread
+(`layered.REST_STIFFNESS` 1: the toy's folds left edges twice shorter than its start's, #223 fixcloth2).
 """
 import ast
 import functools
@@ -5235,9 +5236,10 @@ def layered_waist_outside_skin():
 def layered_rest_outside_skin():
     """[a sheet's rest on a model drawn 3 cm inside the skin below and 2 cm outside it above (the man's trousers'
     waist drawn on pressed flesh, their ease over it): below, every rest point at least the cloth's thickness (less a
-    millimetre) off the skin; above, the rest kept on the model (its median within 2 mm of it); no rest triangle
-    collapsed on a coarse skin (each with an area, Newton's own test as worn.py's builder meets it: snapped to their
-    nearest skin points, the man's trousers' 4818 points fell on 539 places and Newton refused the sheet)]."""
+    millimetre) off the skin; above, the rest nearer the model than the start (its median more than half the 1 cm
+    ease in: laid stiffly over the model's folds, `layered_rest_keeps_edges`, it stops some 3 mm short); no rest
+    triangle collapsed on a coarse skin (each with an area, Newton's own test as worn.py's builder meets it: snapped
+    to their nearest skin points, the man's trousers' 4818 points fell on 539 places and Newton refused the sheet)]."""
     from tools.characters import garments
     skin, skin_faces = tube(0.10, 0.0, 0.3, count=32, rows=16)
     start, faces = tube(0.13, 0.05, 0.25)
@@ -5250,8 +5252,26 @@ def layered_rest_outside_skin():
         corners = points[faces]
         return 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
     return [bool(radii[low].min() >= 0.10 + garments.THICKNESS_M - 0.001),
-            bool(abs(np.median(radii[high]) - 0.12) <= 0.002),
+            bool(np.median(radii[high]) < 0.125),
             bool((areas(rest.astype(np.float32)) > 0.0).all())]
+
+
+def layered_rest_keeps_edges():
+    """[a sheet's rest on a model drawn with folds (a tube 12 cm round, rippled 12 mm in and out 24 times round it,
+    under a smooth start 13 cm round): its edges' start over rest at its 99th centile and most, each under 1.1 (laid
+    with the shell's own spread, the folds left edges twice shorter than the start's, read as stretch the cloth never
+    undoes)]."""
+    skin, skin_faces = tube(0.08, 0.0, 0.3, count=32, rows=16)
+    start, faces = tube(0.13, 0.05, 0.25, count=128, rows=30)
+    points, model_faces = tube(0.12, 0.04, 0.26, count=512, rows=60)
+    turns = np.arctan2(points[:, 2], points[:, 0])
+    radii = 0.12 + 0.012 * np.sin(24.0 * turns)
+    model = (np.c_[radii * np.cos(turns), points[:, 1], radii * np.sin(turns)], model_faces)
+    rest = layered.rest_of(start, faces, *model, skin, skin_faces)
+    edges = np.unique(np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1), axis=0)
+    ratio = (np.linalg.norm(start[edges[:, 0]] - start[edges[:, 1]], axis=1)
+             / np.linalg.norm(rest[edges[:, 0]] - rest[edges[:, 1]], axis=1))
+    return [bool(np.quantile(ratio, 0.99) < 1.1), bool(ratio.max() < 1.1)]
 
 
 def layered_waist_held():
@@ -5692,6 +5712,8 @@ def layered_led_in():
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
+    ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
+     [True, True]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
