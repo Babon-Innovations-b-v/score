@@ -60,7 +60,9 @@ faces not moved past the skin's points or a bare body changed, a sleeve read off
 face's mean, or a layer's room read off the drawn depth where both garments carry a standoff, or kept on a side not
 asked for; a layer's room left past its reach (a hood point put where the next look cannot see it) or cut on the
 points without the widest face's room taken off, a room within the reach cut; a blown run's fastest points read off
-their places rather than their moves, or slowest first. In inside/pattern.py: a waistband laid where
+their places rather than their moves, or slowest first. A worn run's self contact left at Newton's default 2-ring filter (a
+fold sharper than an edge closes through itself unseen, #223 fixself) or leaving out pairs farther at rest than its
+margin. In inside/pattern.py: a waistband laid where
 GarmentCode lays it rather than at the level it is cut for, moved up rather than down, its flat copies left behind its
 points, or a garment with no worn top moved. In fabrics.py: a strip mark's pattern not a whole number of times in its
 repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its tile, or a fabric's roughness range
@@ -858,6 +860,14 @@ def worn_run_colliders():
     return [shape(faces) for faces in laying.collision_shapes(body)], [faces.tolist() for faces in bare] == [box.tolist()]
 
 
+def worn_run_self_contact():
+    """A worn run's self contact for 3 mm margin and gap (`laying.self_contact`): the ring distance under which Newton
+    leaves a pair out, the rest distance under which it does, and whether it is on."""
+    settings = laying.self_contact({"margin": 0.003, "gap": 0.003})
+    return (settings["particle_topological_contact_filter_threshold"],
+            settings["particle_rest_shape_contact_exclusion_radius"], settings["particle_enable_self_contact"])
+
+
 def worn_run_sleeves():
     """A strip of three faces whose points hang from the trunk, half from the arm, and from the forearm: which faces
     `laying.sleeve_faces` reads as the sleeve's."""
@@ -952,6 +962,7 @@ def worn_run_fastest():
     (1.0, "a worn run's floor where its planted foot stands", -0.01),
     (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
     (1.0, "a worn run's colliders each closed, the shoes as their hulls", ([(True, True)] * 3, True)),
+    (1.0, "a worn run's self contact keeps a point off its neighbours' triangles", (1, 0.003, True)),
     (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
     (1.0, "a worn layer's rooms from both garments' standoffs",
      {(True, True): ([0.4], [0.25, 0.25]), (True, False): ([0.4], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
@@ -1026,6 +1037,11 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("a worn run's floor"):
         # the planted foot's floor, not the walk's deepest dip through it nor the frames before the clip
         assert worn_run_floor() == pytest.approx(failed, abs=1e-9)
+        return
+    if wear.startswith("a worn run's self contact"):
+        # Newton's filter at 1 ring, not its default 2 (a fold sharper than an edge closed through itself unseen),
+        # and only the pairs nearer than the contact margin at rest left out
+        assert worn_run_self_contact() == pytest.approx(failed)
         return
     if wear.startswith("a worn run's colliders"):
         # the skin's own faces, and each shoe's outward hull: a two-sided flap left in reads cloth outside as inside

@@ -33,7 +33,8 @@ something to break on (none, a hem laid low hung through where the floor is draw
 by `Layer` (each substep, the outer one's points kept `layer_gap` out from the inner
 one's surface, a hood lying out over the outer one kept out from its drawn model: its surface and its `thickness`); VBD's self contact is off unless the job's
 `self.on` says (it threw the jacket's own layers apart and him out of it, 2026-11-30), and when on, the pairs already
-crossing as laid are left out of it (`laying.crossing_filters`: self contact holds a crossed pair crossed). The body's mesh points and
+crossing as laid are left out of it (`laying.crossing_filters`: self contact holds a crossed pair crossed). A point is kept
+off its neighbours' triangles too (`laying.self_contact`). The body's mesh points and
 velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed.
 
 out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end, the first the standing rest),
@@ -144,8 +145,7 @@ class Worn:
             points_to, edges_to = laying.crossing_filters(self.now.particle_q.numpy(), triangles, edges)
             print(f"self contact: {len(points_to)} points of cloth crossing cloth as worn left out of it", flush=True)
         self.solver = newton.solvers.SolverVBD(
-            self.model, iterations=job["iterations"], particle_enable_self_contact=job["self"].get("on", True),
-            particle_self_contact_margin=job["self"]["margin"], particle_self_contact_gap=job["self"]["gap"],
+            self.model, iterations=job["iterations"], **laying.self_contact(job["self"]),
             particle_external_vertex_contact_filtering_map=points_to,
             particle_external_edge_contact_filtering_map=edges_to, **job.get("solver", {}))
         self.model.set_gravity((0.0, -job["gravity"], 0.0))

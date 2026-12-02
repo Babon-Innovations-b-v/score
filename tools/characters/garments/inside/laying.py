@@ -582,3 +582,16 @@ def fastest(before, last, count=FASTEST_POINTS):
     #223 garment foundation)."""
     moved = np.linalg.norm(np.asarray(last, float) - np.asarray(before, float), axis=1)
     return np.argsort(-moved, kind="stable")[:count]
+
+
+def self_contact(settings):
+    """SolverVBD's self contact for a worn run's `self` settings ({"margin", "gap" (m), "on"}): a point kept off every
+    cloth triangle but its own, its neighbours' included (Newton's topological filter at 1 ring), save the pairs that
+    stand nearer than the contact margin at rest. Newton's default (2 rings) leaves a point free of every triangle at
+    its neighbours, so a fold sharper than an edge closes through itself unseen: the man's trousers crossed themselves
+    at 29 edges by the walk's end, every one an edge through a triangle one ring from it, at the hem bunched on the
+    shoe and the shin and knee folds, their pairs 4.4 to 13.8 mm apart at rest (#223 fixself)."""
+    return {"particle_enable_self_contact": settings.get("on", True),
+            "particle_self_contact_margin": settings["margin"], "particle_self_contact_gap": settings["gap"],
+            "particle_topological_contact_filter_threshold": 1,
+            "particle_rest_shape_contact_exclusion_radius": settings["margin"]}
