@@ -652,7 +652,16 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   its thickness** (owner on a's jeans, 2026-12-03: "way to thin", "not jean material"): laid onto one floor her walls
   lay 0.35 mm apart and drew as one sheet cut at the hem, so the outer wall is laid onto CLEAR_M + CLOTH_M and the
   inner wall CLOTH_M under it (`walls_apart`: the model's own rims close the edges; drawn p10/50/90 0.6, 1.1, 1.5 mm),
-  a trouser leg's outer wall turned up HEM_TURN_M over its lowest edge one more cloth out (`hem_turned`); the paint
+  and where it is folded and sewn it stands its layers thick (round 4, owner: "still way to thin"): the hem and the
+  waistband STACK_M (3.5 mm), the seams SEAM_STACK_M (each leg's inseam and side seam, the rise; `stack_lift`). **A
+  trousers' crotch drawn inside the body** (round 4, owner: "holes at the crotch"; rays from front, back and below,
+  standing and mid-stride: the skin seen through 705 to 1947 crotch pixels, every ray through faces filled, not bound):
+  TRELLIS.2 drew a's crotch inside her body (99.6% of its 9965 crotch points, 5 to 24 mm in), so `layered.over_model`
+  met the body first and her sheet was open from fly to seat (a 1.9 m opening, there before the legs were parted), and
+  those points, far off any sheet, were filled and stayed in the body. A pair of trousers' shell is now made round the
+  skin its model lies inside too (`outer_kept`'s `covered`, kept `outside` it; not other garments: round a's puffer
+  it closed a cuff and its front's top), and the way off the sheet is counted outside the body only (`far_of`); the
+  paint
   keeps only its broad light and dark (`broad_shade`, `<name>_shade.png`) under the library denim toned to the photo's
   jeans (`sheet_bound denim`), laid in metres on the bind. Run: `python -m tools.characters.generated.sheet_bound draw
   <run.npz> <name> <placed glb> <led_in.npz> <out>` (a python pod: some 3 minutes, under 3 GB for a's jeans).

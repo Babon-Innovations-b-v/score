@@ -69,6 +69,7 @@ CLOSING_M = worn.EDGE_M  # a gap or crease in a sheet's shell narrower than twic
 # the cloth's edge cannot show it, and the remesh folded at the necks such gaps leave in the kept side (the hoodie's
 # drawstring top, its pocket corner: 5 to 11 crossings however it was thinned)
 COVER_DEPTH_M = 0.05  # skin with its garment's model this far under it, along the skin's inward normal, is covered
+COVER_TIE_M = 1e-6  # a ray meeting the covered skin this little past the body met it where the body is (`over_model`)
 COVER_ALONG = 0.5  # ... where the model's face met lies along the skin (|cos| of the two normals over this): a hem
 # met end-on from the sole under it is not over the foot
 BAND_SLACK_M = 0.005  # a lower garment's waist rim may leave its skinned rest place by its start's own distance from
@@ -220,21 +221,28 @@ def joined(meshes):
     return np.concatenate(points), np.concatenate(faces)
 
 
-def over_model(shell, shell_faces, model, model_faces, skin, skin_faces):
+def over_model(shell, shell_faces, model, model_faces, skin, skin_faces, covered=None):
     """Which shell faces the outer garment's model lies under: a ray in toward the body (against the skin's normal at
     the skin point nearest the face) meets the model before the body (the shell round its own wall, or round a sheet
     under it bulging past it; past its hem, cuffs and neck, across its front opening and round a cord hanging in it,
-    the ray meets only the sheets under it and the body)."""
+    the ray meets only the sheets under it and the body), or meets the `covered` skin (points, faces: the skin the
+    model is drawn inside, `covered_skin`) as soon as the body: TRELLIS.2 drew a's jeans' crotch inside her body
+    (99.6% of its 9965 crotch points, 5 to 24 mm in), every ray there met the body first, and the sheet was left open
+    across the crotch (a 1.9 m opening from the fly to the seat; #223 bind round 4)."""
     centres = trimesh.Trimesh(shell, shell_faces, process=False).triangles_center
     inward = -worn.skin_normals(skin, skin_faces)[cKDTree(skin).query(centres, workers=-1)[1]]
     first = []
-    for points, faces in ((model, model_faces), (skin, skin_faces)):
+    meshes = [(model, model_faces), (skin, skin_faces)] + ([covered] if covered is not None and len(covered[0]) else [])
+    for points, faces in meshes:
         places, rays, _ = trimesh.Trimesh(points, faces, process=False).ray.intersects_location(
             centres, inward, multiple_hits=False)
         found = np.full(len(shell_faces), np.inf)
         found[rays] = np.linalg.norm(places - centres[rays], axis=1)
         first.append(found)
-    return first[0] < first[1]
+    over = first[0] < first[1]
+    if len(first) > 2:  # the covered skin is the body's own surface split finer: met where the body is
+        over |= np.isfinite(first[2]) & (first[2] <= first[1] + COVER_TIE_M)
+    return over
 
 
 def covered_limbs(centres, inward, skin, skin_faces, skin_limbs, reach=SHEET_RAY_M):
@@ -278,14 +286,21 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     faces)), and its faces kept: its outer side against the body as pictured, outermost (`outermost`: where the sheet
     under it bulges past the outer model, never the outer model's face under the bulge), with the outer model under
     it (`over_model`; the rest is the shell round the sheets under it alone, past the outer garment's hem, cuffs and
-    neck and across its front opening) or closing it behind the `neck` (its axis's two ends, `behind_neck`), small
-    patches given to their surroundings (worn.sides_settled), opened at the cloth's scale (`kept_opened`): (shell
+    neck and across its front opening; a pair of trousers' shell (`legs_parted`) made round the skin its model is
+    drawn inside too, `covered_skin`, and kept there outside it, `outside`, as the innermost sheet is: a's jeans'
+    crotch, drawn inside her body, was left open; made so round a's puffer, the skin its cuff and collar are drawn
+    inside closed its left cuff and the top of its front) or closing it behind the `neck` (its axis's two ends,
+    `behind_neck`), small patches given to their surroundings (worn.sides_settled), opened at the cloth's scale (`kept_opened`): (shell
     points, kept faces, the faces closing it behind the neck)."""
     parted = legs_parted(model, skin, skin_faces, limbs)
-    shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under]), closing=closing, parted=parted)
+    covered = (np.zeros((0, 3)), np.zeros((0, 3), np.int64)) if parted is None else covered_skin(
+        model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
+    shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under, covered]), closing=closing,
+                                           parted=parted)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
     side = outer & outermost(shell, shell_faces, skin, skin_faces, limbs, None if parted is None else outer)
-    kept = side & over_model(shell, shell_faces, model, model_faces, skin, skin_faces)
+    kept = side & over_model(shell, shell_faces, model, model_faces, skin, skin_faces, covered) & outside(
+        shell, shell_faces, skin, skin_faces, covered[0])
     band = np.zeros(len(shell_faces), bool) if neck is None else behind_neck(kept, side, shell, shell_faces, model,
                                                                               *neck)
     kept = kept_opened(worn.sides_settled(kept | band, shell_faces, shell), shell, shell_faces, closing)

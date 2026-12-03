@@ -637,6 +637,13 @@ The cloth has its thickness (#223 bind, owner on a's jeans: "way to thin"; laid 
 round: [..., [1.0, 1.0, 0.0], ...]); the hem's lowest edge read per turn, unsmoothed and stepped (`hem_places`: a
 slanted edge read up to 2 mm over it, [..., False]). The parting (`layered.legs_parted` returning None: the legs one
 tube, [1, 1, True, True, True]) seen red again on this branch, 2026-12-03.
+A trousers' crotch drawn inside the body gets its sheet (#223 bind round 4: a's crotch drawn 5 to 24 mm in her body,
+her sheet open from fly to seat, the skin seen through). Breaks (each applied once, seen red, reverted, 2026-12-03):
+`over_model` not given the covered skin ([0, False]); the shell made without it ([1, True]); `far_of` counting the
+way inside the flesh ([True, True]). The folded and sewn places stand their layers thick (owner: "still way to
+thin"). Breaks (each applied once, seen red, reverted, 2026-12-03): the seams left out of `stack_lift` ([nan, nan,
+0.0, 0.0]); the hem one cloth out ([1.0, 1.0, 2.0, 0.0]); the seam lines turned to the leg's front and back ([94.2,
+94.2, 0.0]).
 """
 import ast
 import functools
@@ -5331,6 +5338,28 @@ def layered_legs_apart():
             layered.legs_parted(skin, skin, skin_faces, np.full(len(skin), "trunk")) is None]
 
 
+def layered_crotch_in_flesh():
+    """[a pair of trousers over a top (two legs and a trunk, as `layered_legs_apart`), its model drawn 1 cm inside the
+    trunk's skin from 0.30 to 0.36 m (a's jeans' crotch, TRELLIS.2 drawn on pressed flesh): its sheet's kept faces hold
+    that band all round (every 30 degree turn), and every kept point there lies outside the skin]."""
+    legs = [tube(0.06, 0.0, 0.3) for _ in range(2)]
+    models = [tube(0.072, 0.05, 0.27) for _ in range(2)]
+    for side, (leg, model) in zip((1.0, -1.0), zip(legs, models)):
+        for points in (leg[0], model[0]):
+            points[:, 0] += side * (0.0735 + 0.3 * np.maximum(0.25 - points[:, 1], 0.0))
+    skin, skin_faces = layered.joined([*legs, tube(0.135, 0.27, 0.45)])
+    limbs = np.repeat(["Leftleg", "Rightleg", "trunk"], len(legs[0][0]))
+    trunk = tube(0.15, 0.25, 0.4)
+    trunk[0][:, [0, 2]] *= np.where((trunk[0][:, 1] > 0.29) & (trunk[0][:, 1] < 0.37), 0.125 / 0.15, 1.0)[:, None]
+    top = tube(0.15, 0.38, 0.45)
+    shell, kept, _ = layered.outer_kept(*layered.joined([*models, trunk]), [top], skin, skin_faces, limbs)
+    middles = shell[kept].mean(axis=1)
+    band = (middles[:, 1] > 0.31) & (middles[:, 1] < 0.35)
+    turns = np.floor((np.degrees(np.arctan2(middles[band, 2], middles[band, 0])) + 180.0) / 30.0).astype(int)
+    radii = np.linalg.norm(shell[np.unique(kept[band])][:, [0, 2]], axis=1)
+    return [len(np.unique(turns)), bool(len(radii) and radii.min() > 0.135)]
+
+
 def layered_cuff_over_sleeve():
     """[a sleeve round an arm with a cuff turned back 5.5 cm out over its lower third (the man's hoodie's cuff, its
     shell's inner side 4 cm over the sleeve's, its outer side past OUTERMOST_REACH_M): no point of the sheet on the
@@ -5594,6 +5623,35 @@ def sheet_bound_cloth_thick():
             round(float(gap.max()) * 1000, 2), bool(heights.min() >= sheet_bound.CLEAR_M - 1e-12),
             [round(float(value) * 1000, 2) for value in sheet_bound.hem_turn(np.array([0.0, 0.01, 0.03]))],
             bool(np.abs(over[lowest]).max() < 0.002)]
+
+
+def sheet_bound_far_in_flesh():
+    """[a point 3 cm under its flat sheet drawn 2 cm inside the body (the skin 1 cm under the sheet): far; the same
+    point with the skin 5 cm under the sheet (the point in the garment's room, not the body's): far]."""
+    ticks = np.linspace(-0.1, 0.1, 21)
+    grid_x, grid_z = np.meshgrid(ticks, ticks, indexing="ij")
+    rows = np.arange(20)[:, None] * 21 + np.arange(20)[None, :]
+    faces = np.concatenate([np.stack([rows, rows + 1, rows + 22], -1).reshape(-1, 3),
+                            np.stack([rows, rows + 22, rows + 21], -1).reshape(-1, 3)])
+    def plane(height):
+        return np.stack([grid_x.ravel(), np.full(grid_x.size, height), grid_z.ravel()], axis=1)
+    model = np.array([[0.0, -0.03, 0.0]])
+    binding = sheet_bound.bound(model, np.zeros(1, int), plane(0.0), faces, np.zeros(len(plane(0.0)), int))
+    return [bool(sheet_bound.far_of(binding, model, plane(depth), faces)[0]) for depth in (-0.01, -0.05)]
+
+
+def sheet_bound_stacks():
+    """[the outer wall's lift in mm at a hem 1 cm over its leg's lowest edge, a waistband 2 cm under the top edge, a
+    point 2 mm across a seam, and a point clear of all three; across to a seam in mm, on two tube legs, of a point on
+    the left leg's inner side, its outer side and its front]."""
+    lifts = sheet_bound.stack_lift(np.array([0.01, np.inf, np.inf, 0.5]), np.array([np.inf, 0.02, np.inf, 0.5]),
+                                   np.array([np.inf, np.inf, 0.002, 0.05]))
+    points, _, regions = two_legs()
+    left = (regions == 0) & (np.abs(points[:, 1] - 0.8 * 11 / 23) < 1e-9)
+    across = sheet_bound.seam_places(points, regions)[left]
+    angles = np.arctan2(points[left, 2], points[left, 0] - 0.1)
+    pick = [np.argmin(np.abs(np.angle(np.exp(1j * (angles - turn))))) for turn in (np.pi, 0.0, np.pi / 2)]
+    return [[round(float(value) * 1000, 2) for value in lifts], [round(float(across[at]) * 1000, 1) for at in pick]]
 
 
 def sheet_bound_labelled():
@@ -6028,7 +6086,13 @@ def sheet_bound_labelled():
     ("a point far off its sheet moves as its own mesh's bound points round it", sheet_bound_far_filled, [True, [4]]),
     ("a point bound under its sheet never lies under it once the sheet folds", sheet_bound_kept_out, [True, True]),
     ("a garment's two walls are drawn a cloth's thickness apart and its leg's hem turned up one more",
-     sheet_bound_cloth_thick, [True, 1.0, 1.0, True, [0.0, 1.0, 0.0], True]),
+     sheet_bound_cloth_thick, [True, 1.0, 1.0, True, [0.0, 2.5, 0.0], True]),
+    ("a trousers' crotch drawn inside the body still gets its sheet, outside the skin", layered_crotch_in_flesh,
+     [12, True]),
+    ("a point drawn inside the body is never far off its sheet by the flesh's depth", sheet_bound_far_in_flesh,
+     [False, True]),
+    ("a hem, a waistband and a seam stand their layers thick", sheet_bound_stacks,
+     [[2.5, 2.5, 2.0, 0.0], [0.0, 0.0, 94.2]]),
     ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
      ["left_leg", "right_leg", "pelvis"]),
 ])

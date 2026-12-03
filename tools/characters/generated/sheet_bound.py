@@ -12,8 +12,9 @@ selection sets):
    past its nearest: the closest point's barycentric place on each and the offset in that triangle's own frame (its
    interpolated normal, its first edge across it), weighted by a smooth fall off over SPAN_M.
 3. `drawn`: each frame, the model's points rebuilt from the run's sheet; a point farther than FAR_M off the sheet
-   (the model's inside at the waist and crotch, which no sheet covers) takes the smoothest move of its own mesh between
-   the bound points round it (`fill_of`, `filled`), never a far triangle's turn.
+   (the model's inside at the waist, which no sheet covers; the way counted only outside the body, `far_of`: a point
+   drawn inside the skin is the garment's outside pressed into the flesh) takes the smoothest move of its own mesh
+   between the bound points round it (`fill_of`, `filled`), never a far triangle's turn.
 4. `laid_out`: no point is carried under the sheet. The sheet is the cloth's outside and the run keeps it off the
    body, never the model under it: a's jeans lay wholly under their sheet (225303 bound points, 99.96% under it,
    median 6.2 mm, the inner wall to 13 mm), and as the sheet came within a few mm of the legs in the walk 15% of the
@@ -25,10 +26,14 @@ selection sets):
 5. The cloth has its thickness (#223 bind, owner on a's jeans: "way to thin", "not jean material"): laid onto one
    floor, the two walls lay 0.35 mm apart (median) and drew as one sheet cut at the hem. The outer wall (`outer_wall`:
    within WALL_GAP_M under the highest point round it) is laid onto CLEAR_M + CLOTH_M and the inner wall CLOTH_M under
-   the lowest of its nearest outer points (`walls_apart`), so the model's own rims close the cloth's edges; a trouser
-   leg's outer wall within HEM_TURN_M of its lowest edge stands one more cloth out (`hem_places`, `hem_turned`: the
-   turned-up hem, its fold a quarter round). The paint keeps only its broad light and dark (`broad_shade`); the cloth
-   is the library denim toned to the photo's jeans (`denim`), laid in metres on the bind.
+   the lowest of its nearest outer points (`walls_apart`), so the model's own rims close the cloth's edges. Where the
+   cloth is folded and sewn it stands its layers thick (owner on round 3: "still way to thin"; drawn one more cloth
+   out, the hem read as a single sheet's cut edge): the outer wall within HEM_TURN_M of a trouser leg's lowest edge
+   and WAIST_BAND_M under the garment's top edge lies STACK_M off the inner wall, its fold a quarter round
+   (`hem_places`, `waist_places`, `hem_turn`), and within SEAM_HALF_M of a seam line SEAM_STACK_M (`seam_places`:
+   each leg's inseam and side seam, the pelvis's side seams and rise; `seam_rise`, `stack_lift`, `stacked`). The
+   paint keeps only its broad light and dark (`broad_shade`); the cloth is the library denim toned to the photo's
+   jeans (`denim`), laid in metres on the bind.
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
@@ -53,7 +58,7 @@ from scipy.sparse import csgraph
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import cloth_tether, layered
+from tools.characters.generated import cloth_tether, layered, worn
 
 REGIONS = ("left_leg", "right_leg", "pelvis", "torso", "left_sleeve", "right_sleeve")
 BONE_REGION = {"Root": "pelvis", "Hips": "pelvis", "Spine1": "pelvis", "Spine2": "torso", "Chest": "torso",
@@ -82,7 +87,15 @@ CLOTH_M = 0.001  # the cloth's thickness the two walls are drawn apart by (a 12 
 WALL_GAP_M = 0.0025  # a point this far or less under the highest bound point round it is the outer wall's (the
 # walls lie 3 to 13 mm apart under the sheet)
 WALL_UNDER = 8  # an inner wall point lies CLOTH_M under the lowest of this many nearest outer wall points
-HEM_TURN_M = 0.02  # a trouser leg's hem is turned up this far over its lowest edge, one more cloth's thickness out
+HEM_TURN_M = 0.02  # a trouser leg's hem is turned up this far over its lowest edge
+STACK_M = 0.0035  # a double-folded edge's drawn thickness, its hem and waistband (owner on a's jeans, round 3: "way to
+# thin"; a jeans hem turned twice is three layers of 0.7 to 1 mm denim and its fold, 3 to 4 mm; drawn one more cloth
+# out, 2 mm, it read as a single sheet's cut edge)
+SEAM_STACK_M = 0.003  # a seam's drawn thickness (the inseam's flat-felled seam is four layers, the side seam's pressed
+# allowance three)
+SEAM_HALF_M = 0.004  # a seam's raised band this far either side of its line (a flat-felled seam some 8 mm wide)
+SEAM_BIN_M = 0.02  # a region's middle read in slices this tall, up its height
+WAIST_BAND_M = 0.038  # a waistband this tall under the garment's top edge (1.5 inches)
 HEM_ROUND_M = 0.0015  # the turn's fold rounded over this much from the edge (a quarter round)
 HEM_EDGE_M = 0.002  # the turned layer's top edge eased out over this
 HEM_BINS = 36  # each leg's lowest edge read in this many turns round its axis
@@ -273,48 +286,109 @@ def laid_out(binding, points, far, cloth=CLOTH_M):
     return {**binding, "offsets": offsets}, outer
 
 
+def edge_over(place, top=False):
+    """Each point's height over the lowest edge of `place` (under the highest with `top`) at its turn round its axis
+    (read in HEM_BINS turns, each the median of it and its neighbours, interpolated between their middles; the axis
+    the middle of the points within HEM_AXIS_M of that edge): (heights, turns, offsets from the axis across)."""
+    level = -place[:, 1] if top else place[:, 1]
+    axis = place[level < level.min() + HEM_AXIS_M][:, [0, 2]].mean(axis=0)
+    off = place[:, [0, 2]] - axis
+    turn = np.arctan2(off[:, 1], off[:, 0])
+    bins = np.minimum(((turn + np.pi) / (2 * np.pi) * HEM_BINS).astype(int), HEM_BINS - 1)
+    lowest = np.full(HEM_BINS, np.inf)
+    np.minimum.at(lowest, bins, level)
+    lowest = np.where(np.isfinite(lowest), lowest, level.min())
+    lowest = np.median(np.stack([np.roll(lowest, step) for step in (-1, 0, 1)]), axis=0)  # one bin's outlier
+    middles = (np.arange(HEM_BINS) + 0.5) / HEM_BINS * 2 * np.pi - np.pi
+    return level - np.interp(turn, middles, lowest, period=2 * np.pi), turn, off  # no step between turns
+
+
 def hem_places(points, regions):
-    """Each point's height over its trouser leg's lowest edge at its turn round the leg's axis (read in HEM_BINS turns,
-    each the median of it and its neighbours, interpolated between their middles; the axis the middle of the leg's
-    points within HEM_AXIS_M of its lowest) and its way round the leg (m of arc at the
+    """Each point's height over its trouser leg's lowest edge (`edge_over`) and its way round the leg (m of arc at the
     hem's mean radius): (heights, arcs), inf and 0 off the legs."""
     over, arc = np.full(len(points), np.inf), np.zeros(len(points))
     for leg in ("left_leg", "right_leg"):
         mine = np.flatnonzero(regions == REGIONS.index(leg))
         if not len(mine):
             continue
-        place = points[mine]
-        axis = place[place[:, 1] < place[:, 1].min() + HEM_AXIS_M][:, [0, 2]].mean(axis=0)
-        off = place[:, [0, 2]] - axis
-        turn = np.arctan2(off[:, 1], off[:, 0])
-        bins = np.minimum(((turn + np.pi) / (2 * np.pi) * HEM_BINS).astype(int), HEM_BINS - 1)
-        lowest = np.full(HEM_BINS, np.inf)
-        np.minimum.at(lowest, bins, place[:, 1])
-        lowest = np.where(np.isfinite(lowest), lowest, place[:, 1].min())
-        lowest = np.median(np.stack([np.roll(lowest, step) for step in (-1, 0, 1)]), axis=0)  # one bin's outlier
-        middles = (np.arange(HEM_BINS) + 0.5) / HEM_BINS * 2 * np.pi - np.pi
-        over[mine] = place[:, 1] - np.interp(turn, middles, lowest, period=2 * np.pi)  # no step between turns
+        over[mine], turn, off = edge_over(points[mine])
         radius = np.median(np.linalg.norm(off[over[mine] < HEM_TURN_M], axis=1)) if (over[mine] < HEM_TURN_M).any() \
             else np.median(np.linalg.norm(off, axis=1))
         arc[mine] = (turn + np.pi) * radius
     return over, arc
 
 
-def hem_turn(over, cloth=CLOTH_M, turn=HEM_TURN_M, rounded=HEM_ROUND_M, edge=HEM_EDGE_M):
-    """How far out a point `over` its leg's lowest edge is lifted by the turned-up hem: `cloth` over the turn, rounded
-    as a quarter round within `rounded` of the edge, eased out (smoothstep) over `edge` past the turn's top."""
+def waist_places(points, regions):
+    """Each pelvis point's depth under the garment's top edge (`edge_over` from the top), inf elsewhere."""
+    under = np.full(len(points), np.inf)
+    mine = np.flatnonzero(regions == REGIONS.index("pelvis"))
+    if len(mine):
+        under[mine] = edge_over(points[mine], top=True)[0]
+    return under
+
+
+def seam_places(points, regions):
+    """Each point's way across to its nearest seam line (m of arc round its region's middle, read slice by slice up
+    its height, SEAM_BIN_M): a trouser leg's inseam facing the middle between the two legs and its side seam facing
+    away, the pelvis's side seams (+x, -x) and its rise down its front and back (+z, -z); inf off the legs and
+    pelvis."""
+    across = np.full(len(points), np.inf)
+    legs = [np.flatnonzero(regions == REGIONS.index(leg)) for leg in ("left_leg", "right_leg")]
+    middle = np.mean([np.median(points[leg, 0]) for leg in legs if len(leg)]) if any(len(leg) for leg in legs) else 0.0
+    for name in ("left_leg", "right_leg", "pelvis"):
+        mine = np.flatnonzero(regions == REGIONS.index(name))
+        if not len(mine):
+            continue
+        place = points[mine]
+        slices = np.floor((place[:, 1] - place[:, 1].min()) / SEAM_BIN_M).astype(int)
+        held = np.unique(slices)
+        centres = np.array([np.median(place[slices == level][:, [0, 2]], axis=0) for level in held])
+        heights = np.array([np.median(place[slices == level, 1]) for level in held])
+        centre = np.stack([np.interp(place[:, 1], heights, centres[:, axis]) for axis in (0, 1)], axis=1)
+        off = place[:, [0, 2]] - centre
+        turn, radius = np.arctan2(off[:, 1], off[:, 0]), np.linalg.norm(off, axis=1)
+        if name == "pelvis":
+            lines = np.radians([0.0, 90.0, 180.0, -90.0])
+        else:
+            inward = np.where(centre[:, 0] < middle, 0.0, np.pi)
+            lines = np.stack([inward, inward + np.pi], axis=1)
+        apart = np.abs(np.angle(np.exp(1j * (turn[:, None] - (lines if lines.ndim == 2 else lines[None, :])))))
+        across[mine] = apart.min(axis=1) * radius
+    return across
+
+
+def hem_turn(over, lift=STACK_M - CLOTH_M, turn=HEM_TURN_M, rounded=HEM_ROUND_M, edge=HEM_EDGE_M):
+    """How far out a point `over` an edge (a leg's lowest, a waistband's top) is lifted by the folded layers over it:
+    `lift` over the turn, rounded as a quarter round within `rounded` of the edge, eased out (smoothstep) over `edge`
+    past the turn's top."""
     share = np.clip(over / rounded, 0.0, 1.0)
     round_share = np.sqrt(np.clip(1.0 - (1.0 - share) ** 2, 0.0, 1.0))
     fade = np.clip((over - turn) / edge, 0.0, 1.0)
-    return cloth * round_share * (1.0 - fade * fade * (3.0 - 2.0 * fade))
+    return lift * round_share * (1.0 - fade * fade * (3.0 - 2.0 * fade))
 
 
-def hem_turned(binding, over, outer, cloth=CLOTH_M):
-    """The binding with the outer wall's points over a trouser leg's hem lifted out by `hem_turn` (the turned-up layer
-    over it; the inner wall stays, so the hem's edge stands two cloths thick, rounded)."""
-    lift = np.where(outer & np.isfinite(over), hem_turn(np.where(np.isfinite(over), over, 1.0), cloth), 0.0)
+def seam_rise(across, lift=SEAM_STACK_M - CLOTH_M, half=SEAM_HALF_M, edge=HEM_EDGE_M):
+    """How far out a point `across` from a seam line is lifted by the seam's allowances under it: `lift` within
+    `half` of the line, eased out (smoothstep) over `edge` past it."""
+    fade = np.clip((across - half) / edge, 0.0, 1.0)
+    return lift * (1.0 - fade * fade * (3.0 - 2.0 * fade))
+
+
+def stack_lift(over, under, across):
+    """Each point's lift out of the cloth by the stacked layers under it: the turned-up hem (`over` its leg's lowest
+    edge), the waistband (`under` the top edge) and the seams (`across` from a seam line), the most of the three."""
+    def safe(values):
+        return np.where(np.isfinite(values), values, 1.0)
+    return np.max([np.where(np.isfinite(over), hem_turn(safe(over)), 0.0),
+                   np.where(np.isfinite(under), hem_turn(safe(under), turn=WAIST_BAND_M), 0.0),
+                   np.where(np.isfinite(across), seam_rise(safe(across)), 0.0)], axis=0)
+
+
+def stacked(binding, lift, outer):
+    """The binding with the outer wall's points lifted out by `lift` (`stack_lift`: the inner wall stays, so a hem,
+    waistband or seam stands its layers thick, rounded at the edge)."""
     offsets = binding["offsets"].copy()
-    offsets[..., 2] += lift[:, None]
+    offsets[..., 2] += np.where(outer, lift, 0.0)[:, None]
     return {**binding, "offsets": offsets}
 
 
@@ -335,6 +409,16 @@ def drawn_thickness(points, faces, outer, count=5000, seed=0):
     near = near[near < 0.02]
     return {"mm": [round(float(value) * 1000, 3) for value in np.quantile(near, [0.1, 0.5, 0.9])] if len(near) else [],
             "share_met": round(len(near) / max(len(mine), 1), 3)}
+
+
+def far_of(binding, points, skin, skin_faces, far=FAR_M):
+    """Which points lie farther than `far` off their sheet, counting only what of that way lies outside the body: a
+    point drawn inside the skin is the garment's outside pressed into the flesh (TRELLIS.2 drew a's jeans' crotch 5 to
+    24 mm inside her), never its inside, and once her sheet covered the crotch 7510 of its points still lay 15 to 41 mm
+    under it, filled from the bound points round them and left in the body (the skin showed through from below and
+    behind, 705 and 924 pixels of the crotch's 25,000; #223 bind round 4)."""
+    height = worn.signed_off(points, skin, skin_faces)[0]
+    return np.linalg.norm(binding["offsets"][:, 0], axis=1) - np.maximum(-height, 0.0) > far
 
 
 def legs_joined(sheet_faces, sheet_regions):
@@ -420,11 +504,13 @@ def draw(run_path, name, glb, body_path, out):
     rest_regions = labelled(rest, skin, body["weights"], names)
     sheet_regions = labelled(sheet, skin, body["weights"], names)
     binding = bound(rest, rest_regions, sheet, sheet_faces, sheet_regions)
-    far = np.linalg.norm(binding["offsets"][:, 0], axis=1) > FAR_M
+    far = far_of(binding, rest, skin, body["faces"])
     under = heights_of(binding)[~far] < 0.0
     binding, outer = laid_out(binding, rest, far)
     over, arc = hem_places(rest, rest_regions)
-    binding = hem_turned(binding, over, outer)
+    waist, seams = waist_places(rest, rest_regions), seam_places(rest, rest_regions)
+    lift = stack_lift(over, waist, seams)
+    binding = stacked(binding, lift, outer)
     fill = fill_of(faces, len(rest), far)
     laid = filled(drawn(binding, sheet, sheet_faces), rest, fill)
     frames = np.stack([filled(drawn(binding, np.asarray(frame, float), sheet_faces), rest, fill)
@@ -447,7 +533,11 @@ def draw(run_path, name, glb, body_path, out):
              "laid_out_most_m": float(np.linalg.norm(laid - rest, axis=1).max()),
              "outer_wall_share": round(float(outer[~far].mean()), 3),
              "drawn_thickness": drawn_thickness(laid, faces, outer & ~far),
-             "hem_turned_points": int((outer & (over < HEM_TURN_M)).sum()),
+             "stacks": {zone: {"points": int((outer & zone_of).sum()),
+                               "drawn_mm": drawn_thickness(laid, faces, outer & ~far & zone_of)["mm"]}
+                        for zone, zone_of in (("hem", over < HEM_TURN_M - HEM_ROUND_M),
+                                              ("waistband", (waist > HEM_ROUND_M) & (waist < WAIST_BAND_M)),
+                                              ("seams", seams < SEAM_HALF_M))},
              "sheet_faces_joining_legs": legs_joined(sheet_faces, sheet_regions),
              "drawn_stretch_p999_most": max(stretch[0] for stretch in stretches),
              "drawn_stretch_most": max(stretch[1] for stretch in stretches),
