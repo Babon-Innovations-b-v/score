@@ -449,10 +449,12 @@ def led_in(body, frames=LEAD_FRAMES):
 def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
     """A sheet's rest: its start laid onto its own model (worn.onto_model: the garment's ease where the model stands
     off the skin), the moves spread at REST_STIFFNESS so its edges keep the start's lengths over the model's drawn
-    folds, but never inside the body: a point the model would rest under the skin plus the cloth's
-    `thickness` (garments.THICKNESS_M by default) is lifted out along the skin's normal (worn.signed_off) to it, the
-    lifts spread over the cloth (worn.spread, LIFT_ROUNDS times) and any point still short topped up along its own
-    normal. Rested on a
+    folds, but never inside the body: a point whose model point lies under the skin plus the cloth's `thickness`
+    (garments.THICKNESS_M by default) is never laid there, only carried by the cloth round it, and a point still under
+    it is lifted out along the skin's normal (worn.signed_off) to it, the lifts spread over the cloth (worn.spread,
+    LIFT_ROUNDS times) and any point still short topped up along its own normal. Laid onto the model everywhere first,
+    c's trouser hems, drawn up to 6 cm inside her feet, were lifted out along normals that turn half round from one
+    point to the next there and crossed themselves 9 times at rest (the start 0; #223 rest223). Rested on a
     waist TRELLIS.2 drew 1.6 cm inside the skin, the man's trousers squeezed the body and slid to the floor with no
     gravity at all (#223, fixwaist2: 1826 of the waist's 2136 rest points inside); snapped to their nearest skin
     point instead of lifted, 4818 points fell on 539 places and 8369 triangles had no area (#223 fixrest); laid with
@@ -461,7 +463,8 @@ def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
     if thickness is None:
         from tools.characters import garments
         thickness = garments.THICKNESS_M
-    rest = worn.onto_model(start, faces, model, model_faces, stiffness=REST_STIFFNESS)
+    rest = worn.onto_model(start, faces, model, model_faces, stiffness=REST_STIFFNESS, skin=(skin, skin_faces),
+                           clear=thickness)
     for _ in range(LIFT_ROUNDS):
         height, _, normals = worn.signed_off(rest, skin, skin_faces)
         under = height < thickness

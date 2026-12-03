@@ -609,6 +609,11 @@ each garment stays on (`layered.drops`, against the skin's own bob). Breaks (eac
 2026-12-03): the gap never read (`behind_neck` returning none: the scarf's back open, [False, False, ...]); the
 garment's own faces behind the neck never asked for (`behind_neck` without its gap: the coat, whole there, given 3253
 faces); the drops read on heights alone (the bob counted as a slide, the top's drops [0.0, 0.02, 0.05]).
+A sheet's rest is never laid through the body (`worn.onto_model` given the skin, #223 rest223: c's trouser hems laid
+onto their model up to 6 cm inside her feet, lifted out along normals turning half round between neighbours, crossed
+themselves 9 times at rest). Breaks (each applied once, seen red, reverted, 2026-12-03): `rest_of` laying onto the
+model everywhere (no skin given: [False, False]); only the model point read, not the way to it (the model on the
+foot's far side: [True, False]).
 """
 import ast
 import functools
@@ -5347,6 +5352,27 @@ def layered_rest_keeps_edges():
     return [bool(np.quantile(ratio, 0.99) < 1.1), bool(ratio.max() < 1.1)]
 
 
+def layered_rest_not_through_body():
+    """[a sheet's rest over a box foot, its model drawn inside the foot, then under its sole: every rest point stays
+    over the foot's top by the cloth's thickness (less a millimetre), never laid into or through it]."""
+    from tools.characters import garments
+    foot = trimesh.creation.box(extents=(0.12, 0.06, 0.12))
+    foot.apply_translation([0.0, 0.03, 0.0])
+    foot = foot.subdivide().subdivide().subdivide()
+    across = np.linspace(-0.05, 0.05, 15)
+    grid = np.array([[x, z] for x in across for z in across])
+    faces = np.array([[row * 15 + col, row * 15 + col + 1, (row + 1) * 15 + col] for row in range(14)
+                      for col in range(14)] + [[row * 15 + col + 1, (row + 1) * 15 + col + 1, (row + 1) * 15 + col]
+                                               for row in range(14) for col in range(14)])
+    start = np.c_[grid[:, 0], np.full(len(grid), 0.08), grid[:, 1]]
+    found = []
+    for height in (0.02, -0.02):
+        model = np.c_[grid[:, 0], np.full(len(grid), height), grid[:, 1]]
+        rest = layered.rest_of(start, faces, model, faces, foot.vertices, foot.faces)
+        found.append(bool(rest[:, 1].min() >= 0.06 + garments.THICKNESS_M - 0.001))
+    return found
+
+
 def layered_waist_held():
     """[a pair of trousers' sheet (a tube, its top opening at 0.25 m, its hem at 0.05 m, resting 1 cm in from its
     start) on a trunk's skin: a lower garment, an arm's skin under it not; its top opening's points alone held (every
@@ -5792,6 +5818,8 @@ def layered_led_in():
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
+     [True, True]),
+    ("a sheet's rest is never laid into or through the body, wherever its model is drawn", layered_rest_not_through_body,
      [True, True]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),

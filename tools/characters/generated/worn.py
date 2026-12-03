@@ -167,6 +167,7 @@ FOLD_BAND_M = 0.01  # the turning line is read off the collar within this much o
 FOLD_OUT_M = 0.003  # a turned collar lies this far out over the cloth it comes down on (2 cm stood it out as a shelf)
 SPREAD_NEED = 10.0  # a point's pull toward its own move (`spread`)
 SPREAD_ANCHOR = 1.0  # every point's pull toward not moving
+ONTO_STEPS = 4  # a point's way to its model read at so many even steps for the skin under it (`onto_model`)
 FIT_ROUNDS = 4  # rounds the fit's move carried onto the drawn model is averaged over its welded neighbours
 WEIGHT_DRAWN_ROUNDS = 10  # and its carried skin weights
 FOLLOW_ROUNDS = 20  # rounds the drawing averages the cloth's offset off its skinned place over the sim mesh (some 5
@@ -395,15 +396,20 @@ def face_adjacency_pairs(faces):
     return trimesh.Trimesh(np.zeros((faces.max() + 1, 3)), faces, process=False).face_adjacency
 
 
-def onto_model(points, faces, model, model_faces, reach=SHELL_REACH_M, stiffness=1.0):
+def onto_model(points, faces, model, model_faces, reach=SHELL_REACH_M, stiffness=1.0, skin=None, clear=0.0):
     """The outer side laid back onto the model's own surface (the closed shell stands `reach` off it): each point's
     move to the model's nearest surface point (its points and faces' middles), the moves spread over the cloth so a
     slit the shell closed is bridged smoothly, never folded (`stiffness`: spread's, higher keeps the cloth's own edge
-    lengths over the model's folds): points."""
+    lengths over the model's folds). With the body's `skin` (points, faces), a point whose way to its nearest model
+    point passes less than `clear` off it (`signed_off` at ONTO_STEPS steps along it: the model drawn inside the body,
+    or round the far side of a foot) is not moved there but carried by the cloth round it: points."""
     samples = np.concatenate([model, model[model_faces].mean(axis=1)])
     nearest = cKDTree(samples).query(points, workers=-1)[1]
     moves = samples[nearest] - points
-    return points + spread(moves, np.ones(len(points), bool), faces, stiffness=stiffness)
+    need = np.ones(len(points), bool)
+    for share in np.linspace(0.0, 1.0, ONTO_STEPS + 1)[1:] if skin is not None else ():
+        need &= signed_off(points + share * moves, *skin)[0] >= clear
+    return points + spread(moves, need, faces, stiffness=stiffness)
 
 
 def sides_between(outer, faces, points):
