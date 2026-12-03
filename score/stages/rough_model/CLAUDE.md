@@ -25,6 +25,9 @@ the output and the gates. Bible: `architecture/components`.
   with the lab's pinned Python built there, the raw take, its camera folder, `tools/props` and the lab's copy sent up
   at their own paths. A raw take already in WORK/pixal is only finished, never made again (the batch refuses to
   overwrite one); a finished one is only copied.
+- **An inside place's rough room** (`room/`, its own overlay; 2099 #270): the same rough model measured from a view
+  set of the locked concept by DA3METRIC-LARGE on this PC's card, fused by the views' recorded turns and scaled by a
+  known size: the shell in metres the plan is drawn to, free, never shipped.
 - Gaps: a place whose `rough-model@<place>` does not stand accepted has the route gap `place:rough-model` with that
   node (`score/stages/complete/gaps`: `fill.py`, `route.py`).
 - Run: `python -m score run <world> --stage rough-model --detach` (it spends). Test: `test_a_rough_model_is_bought_once_from_its_concept.py` (a stand-in
