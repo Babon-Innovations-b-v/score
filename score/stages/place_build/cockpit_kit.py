@@ -923,9 +923,14 @@ def panel_screws(wide, high, inset=0.0075, most=0.12):
 
 # --- the capsule: its cone's hull, lining, ceiling and floor, built in the capsule's own frame -----------------------
 
-CONE = {"radius": 1.40, "slope": 0.22, "hull": 0.05, "gap": 0.003, "lining": 0.05, "bolster": 0.04,
+CONE = {"radius": 1.24, "slope": 0.06, "hull": 0.05, "gap": 0.003, "lining": 0.05, "bolster": 0.04,
         "bolster_high": 0.32, "puff": 0.09, "ceiling": 2.05, "shoulder": 1.80, "inset": 0.30, "panels": 0,
         "panel_from": 0.0, "panel_puff": 0.02, "quilted": (0,)}
+# `radius` and `slope`: the capsule's rough room (rough_model/room, 2099 #270, 2026-12-03: the locked concept's view
+# set measured by DA3METRIC-LARGE, scaled by the seat's 0.5 m, the hatch's 0.52 m checking 1.02): its wall stands
+# near upright, about 1.1 m round the eye from the seat to over the head; the hull's inner face at the hatch's middle
+# (1.0 m up, 1.18 m out) kept, so the hatch and the pad's join stand. The cabin's height stays cabin_shell's CEILING:
+# the rough room's floor is its least sure measure (0.75 to 1.13 m under the eye, view to view)
 # `panels` 0: the concept's stuffed pillows; else the lining is a real cabin's wall: `panels` padded panels round
 # every course, their joints lined up course over course from `panel_from` degrees (so a wall of the lining, its
 # `sector`, can hold whole panels), each a flat face of `panel_puff` rolled off at its edge into a dark joint, the
