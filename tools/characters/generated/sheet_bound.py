@@ -37,7 +37,9 @@ selection sets):
 6. Denim, not clay (round 5, owner on round 4: "closer, and cleaner, but still feels more like clay then denim"): the
    model's own soft bumps a few cm across are taken off the outer wall's offset from its sheet (`band_cut` between
    RELIEF_BAND_M's scales) and off the sheet itself at every frame (`sheet_banded`: laid on the model, the sheet
-   carries most of them); the run's folds and the stacks' relief stay, the denim's normal carries the fine scale;
+   carries most of them), and the model's own points are smoothed over MODEL_SMOOTH_M before they are bound (its
+   surface folded over itself under a few mm drew dark specks); the run's folds and the stacks' relief stay, the
+   denim's normal carries the fine scale;
    the drawn surface's mean curvature reported before and after (`curvature_measure`), and each point carries where a
    worn pair fades (`worn_of`: a fold's top lighter, a crease darker, cloth rubbing the skin lighter), read off the
    drawn rest, for the render to tone in place of TRELLIS.2's paint shade.
@@ -108,15 +110,18 @@ HEM_ROUND_M = 0.0015  # the turn's fold rounded over this much from the edge (a 
 HEM_EDGE_M = 0.002  # the turned layer's top edge eased out over this
 HEM_BINS = 36  # each leg's lowest edge read in this many turns round its axis
 HEM_AXIS_M = 0.1  # a leg's axis is the middle of its points this far over its lowest
-RELIEF_BAND_M = (0.003, 0.05)  # the model's own relief between these scales is taken off the outer wall's offset from
+RELIEF_BAND_M = (0.0, 0.05)  # the model's own relief between these scales is taken off the outer wall's offset from
 # its sheet (`band_cut`): TRELLIS.2's soft bumps a few cm across read as kneaded clay (#223 bind round 4, owner: "more
 # like clay then denim"); finer is the denim's normal's, coarser the run's folds
 SHEET_BAND_M = 0.02  # the sheet's own bumps finer than this are taken off along its normal at every frame
 # (`sheet_banded`): the sheet is laid on the model at rest and carries its bumps (a's jeans' drawn rest |H| p50 at 1
 # cm 5.77 /m, the sheet's own 5.74; cut off the offset alone, 5.65), and the run adds more (frame 0's sheet 7.41);
 # over 2 cm the sheet's frame 0 went to 5.35 at 1 cm and kept its folds (4 cm 3.60 to 3.79), moving p99 3 mm
+MODEL_SMOOTH_M = 0.003  # the model's own points smoothed over this before they are bound: TRELLIS.2 folds its surface
+# over itself under a few mm (a's jeans: 3759 face pairs past 90 degrees at the knees, drawn as dark specks and lines)
 EDGE_LEAST_M = 0.0005  # an edge counts at least this long in the surface Laplacian (the welded model's slivers)
-WORN_SCALE_M = (0.012, 0.05)  # a fold's top or crease read as the curvature smoothed over the first less the second
+WORN_SCALE_M = (0.03, 0.12)  # a fold's top or crease read as the curvature smoothed over the first less the second
+# (a wear pattern a hand wide: at 1.2 and 5 cm it followed the few-cm bumps left and drew blotches, round 5 preview)
 RUB_M = (0.004, 0.025)  # cloth this near the skin is rubbed fully, this far not at all (a thigh's front, a knee)
 CURVE_SCALE_M = (0.01, 0.04)  # the drawn surface's mean curvature reported smoothed over each of these
 SHADE_SIGMA_PX = 4.0  # the paint's light and dark kept blurred over this many texels (of its 2048)
@@ -601,6 +606,7 @@ def draw(run_path, name, glb, body_path, out):
     run, body = np.load(run_path), np.load(body_path)
     points, model_faces, uv, paint = model_of(glb)
     rest, faces, _ = welded(points, model_faces)
+    rest = smoothed(rest, surface_laplacian(rest, faces), MODEL_SMOOTH_M)
     sheet, sheet_faces = np.asarray(run[f"{name}/rest"], float), run[f"{name}/faces"].astype(np.int64)
     skin = layered.pictured_pose(body)[0]
     names = [str(bone) for bone in body["names"]]

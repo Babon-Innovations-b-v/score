@@ -10,7 +10,8 @@ construction at its real thread counts:
 - denim: a 3/1 right-hand warp-faced twill, 25.6 ends and 18 picks a centimetre (a 12 oz jeans denim's 66 by 44 to 46 a
   inch, 26 ends and 17 to 18 picks a cm: at 26 picks the twill line lay at 45 degrees, flatter than denim's; #223 bind
   round 5), each yarn float its own roughness (the white weft's a little rougher), an indigo warp ring-dyed (each end
-  its own depth of shade, slubs along it, ridge tops worn lighter) over a weft that
+  its own depth of shade, slubs along it, a heather of streaks a few mm long: at 50 cm the photo's jeans read as a
+  salt and pepper the plain tile lacked, round 5; ridge tops worn lighter) over a weft that
   shows as the grey-blue an ecru weft takes from the indigo beside it after washing;
 - flannel: a brushed cotton 2/2 twill, 24 ends and 22 picks a centimetre, its weave softened by the nap and a fibre
   fuzz over it; grey, laid under a garment whose woven check is its own paint;
@@ -59,7 +60,7 @@ STRIP_PERIOD_MM = 12.0  # four 3 mm stitches
 MARK_PX_PER_MM = 20.0  # strip marks
 PATCH_PX_PER_MM = 8.0  # patch marks
 
-DENIM = {"ends": 256, "picks": 180, "warp": (0.021, 0.042, 0.115), "worn": (0.115, 0.188, 0.352),
+DENIM = {"ends": 256, "picks": 180, "heather": 0.2, "warp": (0.021, 0.042, 0.115), "worn": (0.115, 0.188, 0.352),
          "weft": (0.30, 0.30, 0.33), "relief_mm": 0.18, "roughness": 0.82}
 # A brushed cotton flannel (an overshirt's, about 200 to 270 g/m2): a 2/2 twill of 24 ends and 22 picks a cm, both
 # sides napped, so the weave's relief is low and soft under a fibre fuzz; its colour is its piece's own (a woven
@@ -121,6 +122,14 @@ def encoded(linear):
     return np.where(linear <= 0.0031308, linear * 12.92, 1.055 * np.power(linear, 1.0 / 2.4) - 0.055)
 
 
+def heather(size, cycles=60.0, run_px=100, seed=15):
+    """A ring-dyed warp's heather: a fine random field (features size / cycles across) run along the warp over `run_px`
+    pixels (each yarn's dye depth changes along it in streaks a few mm long), sd 1."""
+    field = periodic_noise(size, cycles, seed)
+    streaks = np.mean([np.roll(field, step, axis=0) for step in range(run_px)], axis=0)
+    return (streaks - streaks.mean()) / (streaks.std() + 1e-12)
+
+
 def denim_maps(spec=DENIM, size=TILE_PX):
     """Denim's colour (linear), height (mm) and roughness: the twill's cells, each end's shade and slubs, worn
     ridges, streaks along the warp."""
@@ -139,7 +148,8 @@ def denim_maps(spec=DENIM, size=TILE_PX):
     # no wear mottle across the tile: 3 cm clouds repeating every 10 cm read as an acid wash painted on (#225 round
     # 9); a jeans' fading follows the body, not the tile
     worn = np.clip(0.25 + 0.15 * streak + 0.1 * slubs * (np.abs(slubs) > 1.2), 0.0, 1.0)
-    warp_colour = np.asarray(spec["warp"]) * (1.0 + end_shade + 0.08 * slubs)[..., None]
+    shade = 1.0 + end_shade + 0.08 * slubs + spec.get("heather", 0.0) * heather(size)
+    warp_colour = np.asarray(spec["warp"]) * shade[..., None]
     warp_colour = warp_colour + (np.asarray(spec["worn"]) - np.asarray(spec["warp"])) * (worn * height)[..., None]
     weft_colour = np.asarray(spec["weft"]) * (0.92 + 0.08 * periodic_noise(size, 60.0, 14))[..., None]
     colour = np.where(warp_up[..., None], warp_colour, weft_colour) * (0.75 + 0.25 * height)[..., None]
