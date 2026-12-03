@@ -663,7 +663,12 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   it closed a cuff and its front's top), and the way off the sheet is counted outside the body only (`far_of`); the
   paint
   keeps only its broad light and dark (`broad_shade`, `<name>_shade.png`) under the library denim toned to the photo's
-  jeans (`sheet_bound denim`), laid in metres on the bind. Run: `python -m tools.characters.generated.sheet_bound draw
+  jeans (`sheet_bound denim`), laid in metres on the bind. **Denim, not clay** (round 5, owner: "still feels more
+  like clay then denim"): the model's few-cm bumps are mostly the sheet's own (laid on the model, then the run's:
+  a's drawn rest |H| p50 at 1 cm 5.77 /m, its sheet 5.74, frame 0's sheet 7.41), so cut off the offset alone
+  (`band_cut`) they barely moved (5.65); each sheet frame is band-stopped too (`sheet_banded`, SHEET_BAND_M: frame 0
+  7.45 to 5.71 at 1 cm, 4 cm kept), and `worn_of` writes where a worn pair fades (folds' tops and rubbed places
+  lighter, creases darker) for the render to tone in place of TRELLIS.2's paint shade. Run: `python -m tools.characters.generated.sheet_bound draw
   <run.npz> <name> <placed glb> <led_in.npz> <out>` (a python pod: some 3 minutes, under 3 GB for a's jeans).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode

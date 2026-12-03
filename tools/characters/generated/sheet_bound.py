@@ -34,13 +34,21 @@ selection sets):
    each leg's inseam and side seam, the pelvis's side seams and rise; `seam_rise`, `stack_lift`, `stacked`). The
    paint keeps only its broad light and dark (`broad_shade`); the cloth is the library denim toned to the photo's
    jeans (`denim`), laid in metres on the bind.
+6. Denim, not clay (round 5, owner on round 4: "closer, and cleaner, but still feels more like clay then denim"): the
+   model's own soft bumps a few cm across are taken off the outer wall's offset from its sheet (`band_cut` between
+   RELIEF_BAND_M's scales) and off the sheet itself at every frame (`sheet_banded`: laid on the model, the sheet
+   carries most of them); the run's folds and the stacks' relief stay, the denim's normal carries the fine scale;
+   the drawn surface's mean curvature reported before and after (`curvature_measure`), and each point carries where a
+   worn pair fades (`worn_of`: a fold's top lighter, a crease darker, cloth rubbing the skin lighter), read off the
+   drawn rest, for the render to tone in place of TRELLIS.2's paint shade.
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <placed glb> <body npz> <out>: the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
         (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
-        corner_uv, hem: each point's way round its leg and height over its hem, m), <out>/<name>_paint.png
+        corner_uv, hem: each point's way round its leg and height over its hem, m; worn: raised and rubbed, `worn_of`),
+        <out>/<name>_paint.png
         (the model's own paint), <out>/<name>_shade.png (its broad light and dark, half the factor) and
         <out>/<name>_bound.json (points per region, points bound across regions, the drawn mesh's stretch over the walk
         against its rest and the sheet's beside it, the drawn thickness, the sheet faces joining the two legs).
@@ -100,6 +108,17 @@ HEM_ROUND_M = 0.0015  # the turn's fold rounded over this much from the edge (a 
 HEM_EDGE_M = 0.002  # the turned layer's top edge eased out over this
 HEM_BINS = 36  # each leg's lowest edge read in this many turns round its axis
 HEM_AXIS_M = 0.1  # a leg's axis is the middle of its points this far over its lowest
+RELIEF_BAND_M = (0.003, 0.05)  # the model's own relief between these scales is taken off the outer wall's offset from
+# its sheet (`band_cut`): TRELLIS.2's soft bumps a few cm across read as kneaded clay (#223 bind round 4, owner: "more
+# like clay then denim"); finer is the denim's normal's, coarser the run's folds
+SHEET_BAND_M = 0.02  # the sheet's own bumps finer than this are taken off along its normal at every frame
+# (`sheet_banded`): the sheet is laid on the model at rest and carries its bumps (a's jeans' drawn rest |H| p50 at 1
+# cm 5.77 /m, the sheet's own 5.74; cut off the offset alone, 5.65), and the run adds more (frame 0's sheet 7.41);
+# over 2 cm the sheet's frame 0 went to 5.35 at 1 cm and kept its folds (4 cm 3.60 to 3.79), moving p99 3 mm
+EDGE_LEAST_M = 0.0005  # an edge counts at least this long in the surface Laplacian (the welded model's slivers)
+WORN_SCALE_M = (0.012, 0.05)  # a fold's top or crease read as the curvature smoothed over the first less the second
+RUB_M = (0.004, 0.025)  # cloth this near the skin is rubbed fully, this far not at all (a thigh's front, a knee)
+CURVE_SCALE_M = (0.01, 0.04)  # the drawn surface's mean curvature reported smoothed over each of these
 SHADE_SIGMA_PX = 4.0  # the paint's light and dark kept blurred over this many texels (of its 2048)
 SHADE_RANGE = (0.4, 1.8)  # ... and at most this far from its median
 
@@ -268,11 +287,90 @@ def walls_apart(points, laid, outer, inner, cloth=CLOTH_M):
     return np.maximum(laid[held][index].min(axis=1) - cloth, CLEAR_M)
 
 
-def laid_out(binding, points, far, cloth=CLOTH_M):
+def surface_laplacian(points, faces, kept=None):
+    """The surface's Laplacian on its points (sparse, 1/m2): each point's differences to its neighbours over their
+    edges' lengths squared (at least EDGE_LEAST_M), times 4 over its neighbour count (a flat ring's Laplace-Beltrami);
+    with `kept`, only edges between kept points."""
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    if kept is not None:
+        edges = edges[kept[edges].all(axis=1)]
+    weight = 1.0 / np.maximum(np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1), EDGE_LEAST_M) ** 2
+    count = len(points)
+    rows, columns = np.r_[edges[:, 0], edges[:, 1]], np.r_[edges[:, 1], edges[:, 0]]
+    joined = sparse.coo_matrix((np.r_[weight, weight], (rows, columns)), shape=(count, count)).tocsr()
+    neighbours = np.bincount(edges.reshape(-1), minlength=count)
+    degree = sparse.diags(np.asarray(joined.sum(axis=1)).ravel())
+    return sparse.diags(4.0 / np.maximum(neighbours, 1)) @ (joined - degree)
+
+
+def smoothed(values, laplacian, sigma):
+    """`values` (points or points x n) smoothed over about `sigma` (m): one implicit step of the heat flow to time
+    sigma^2 / 2."""
+    return splu((sparse.identity(laplacian.shape[0]) - 0.5 * sigma * sigma * laplacian).tocsc()).solve(values)
+
+
+def band_cut(heights, laplacian, band=RELIEF_BAND_M):
+    """`heights` with what lies between the `band`'s two scales taken off (smoothed over the first less smoothed
+    over the second): what is finer and what is coarser stay."""
+    return heights - (smoothed(heights, laplacian, band[0]) - smoothed(heights, laplacian, band[1]))
+
+
+def sheet_banded(frames, rest, faces, sigma=SHEET_BAND_M):
+    """Each of the sheet's `frames` with its relief finer than `sigma` taken off along its normal: the frame less
+    itself smoothed over `sigma` (`smoothed` on the rest's Laplacian), less what that smoothing shrinks a curved
+    surface by (read as a second smoothing's move, so a leg's round stays), taken along the smoothed frame's normals
+    (a hem's edge is not drawn in along the cloth)."""
+    solve = splu((sparse.identity(len(rest)) - 0.5 * sigma * sigma * surface_laplacian(rest, faces)).tocsc()).solve
+    banded = []
+    for frame in frames:
+        frame = np.asarray(frame, float)
+        smooth = solve(frame)
+        fine = frame - 2.0 * smooth + solve(smooth)
+        normals = cloth_tether.vertex_normals(smooth, faces)
+        banded.append(frame - np.sum(fine * normals, axis=1, keepdims=True) * normals)
+    return banded
+
+
+def mean_curvature(points, laplacian, normals, sigma):
+    """Each point's mean curvature (1/m, positive where the surface bulges along `normals`) on the surface smoothed
+    over `sigma`."""
+    return -0.5 * np.sum((laplacian @ smoothed(points, laplacian, sigma)) * normals, axis=1)
+
+
+def curvature_measure(points, faces, kept):
+    """The drawn surface's mean curvature over the `kept` points smoothed over each CURVE_SCALE_M: {"<cm>": its |H|
+    p50 and p90, 1/m}."""
+    laplacian = surface_laplacian(points, faces, kept)
+    normals = cloth_tether.vertex_normals(points, faces)
+    return {f"{sigma * 100:g}cm": [round(float(value), 2) for value in np.quantile(
+        np.abs(mean_curvature(points, laplacian, normals, sigma)[kept]), [0.5, 0.9])] for sigma in CURVE_SCALE_M}
+
+
+def worn_of(points, laplacian, outward, skin_height, scale=WORN_SCALE_M, rub=RUB_M):
+    """Where a worn pair fades: (raised, rubbed) per point. Raised, -1 to 1: a fold's top over a crease, the mean
+    curvature along `outward` smoothed over the first `scale` less over the second (the leg's own round taken off),
+    over its 80th centile's size, through tanh. Rubbed, 0 to 1: the cloth's `skin_height` from `rub`'s far end (none)
+    down to its near end (all), smoothstep."""
+    fold = (mean_curvature(points, laplacian, outward, scale[0]) - mean_curvature(points, laplacian, outward, scale[1]))
+    raised = np.tanh(fold / max(float(np.quantile(np.abs(fold), 0.8)), 1e-9))
+    share = np.clip((rub[1] - skin_height) / (rub[1] - rub[0]), 0.0, 1.0)
+    return raised, share * share * (3.0 - 2.0 * share)
+
+
+def outward_of(binding, sheet, faces):
+    """Each bound point's outward way: its triangles' interpolated sheet normals, weighted."""
+    normals = cloth_tether.vertex_normals(sheet, faces)
+    normal = frames_at(sheet, faces, normals, binding["triangles"], binding["bary"])[3]
+    way = np.einsum("pk,pkd->pd", binding["weights"], normal)
+    return way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-12)
+
+
+def laid_out(binding, points, far, cloth=CLOTH_M, faces=None, band=RELIEF_BAND_M):
     """The binding with every point's offset along each triangle's normal set so no point is carried under the sheet
     and the two walls lie a `cloth` apart (module docstring 4): the outer wall (`outer_wall`) lifted by `outer_lift`
-    and eased by `kept_out` onto CLEAR_M + `cloth`, the inner wall laid `cloth` under it (`walls_apart`), both read off
-    the points not `far`: (binding, which points are the outer wall's)."""
+    and eased by `kept_out` onto CLEAR_M + `cloth`, with the model's `faces` its relief between the `band`'s scales
+    taken off (`band_cut`, never under that floor), the inner wall laid `cloth` under it (`walls_apart`), both read
+    off the points not `far`: (binding, which points are the outer wall's)."""
     heights = heights_of(binding)
     floor = CLEAR_M + cloth
     ball = wall_ball(points, ~far)
@@ -280,6 +378,11 @@ def laid_out(binding, points, far, cloth=CLOTH_M):
     offsets = binding["offsets"].copy()
     offsets[..., 2] = kept_out(offsets[..., 2] + outer_lift(heights, ball, floor)[:, None], floor)
     laid = np.einsum("pk,pk->p", binding["weights"], offsets[..., 2])
+    if faces is not None:
+        wall = outer & ~far
+        cut = np.where(wall, band_cut(laid, surface_laplacian(points, faces, wall), band) - laid, 0.0)
+        offsets[..., 2] = np.maximum(offsets[..., 2] + cut[:, None], floor)
+        laid = np.einsum("pk,pk->p", binding["weights"], offsets[..., 2])
     inner = ~outer
     if inner.any() and (outer & ~far).any():
         offsets[inner, :, 2] = walls_apart(points, laid, outer & ~far, inner, cloth)[:, None]
@@ -506,21 +609,33 @@ def draw(run_path, name, glb, body_path, out):
     binding = bound(rest, rest_regions, sheet, sheet_faces, sheet_regions)
     far = far_of(binding, rest, skin, body["faces"])
     under = heights_of(binding)[~far] < 0.0
-    binding, outer = laid_out(binding, rest, far)
     over, arc = hem_places(rest, rest_regions)
     waist, seams = waist_places(rest, rest_regions), seam_places(rest, rest_regions)
     lift = stack_lift(over, waist, seams)
-    binding = stacked(binding, lift, outer)
     fill = fill_of(faces, len(rest), far)
-    laid = filled(drawn(binding, sheet, sheet_faces), rest, fill)
-    frames = np.stack([filled(drawn(binding, np.asarray(frame, float), sheet_faces), rest, fill)
-                       for frame in run[name]]).astype(np.float32)
+    unbanded, outer = laid_out(binding, rest, far)
+    unbanded = stacked(unbanded, lift, outer)
+    plain = {"rest": filled(drawn(unbanded, sheet, sheet_faces), rest, fill),
+             "frame0": filled(drawn(unbanded, np.asarray(run[name][0], float), sheet_faces), rest, fill)}
+    binding, outer = laid_out(binding, rest, far, faces=faces)
+    binding = stacked(binding, lift, outer)
+    sheet_rest, *sheet_frames = sheet_banded([sheet, *run[name]], sheet, sheet_faces)
+    laid = filled(drawn(binding, sheet_rest, sheet_faces), rest, fill)
+    raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward_of(binding, sheet_rest, sheet_faces),
+                             worn.signed_off(laid, skin, body["faces"])[0])
+    frames = np.stack([filled(drawn(binding, frame, sheet_faces), rest, fill) for frame in sheet_frames]).astype(
+        np.float32)
+    wall = outer & ~far
+    curvature = {"before": {key: curvature_measure(points, faces, wall) for key, points in plain.items()},
+                 "after": {"rest": curvature_measure(laid, faces, wall),
+                           "frame0": curvature_measure(frames[0].astype(float), faces, wall)}}
     across, other = across_regions(binding, rest_regions, sheet_faces, sheet_regions)
     stretches = [edge_stretch(frame, laid, faces) for frame in frames]
     sheet_stretches = [layered.stretch(np.asarray(frame, float), sheet, sheet_faces) for frame in run[name]]
     np.savez(out / f"{name}_bound.npz", frames=frames, rest=laid.astype(np.float32), faces=faces.astype(np.int32),
              corner_uv=uv[model_faces].astype(np.float32),
-             hem=np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1).astype(np.float32))
+             hem=np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1).astype(np.float32),
+             worn=np.stack([raised, rubbed], axis=1).astype(np.float32))
     paint.save(out / f"{name}_paint.png")
     saved_shade(broad_shade(np.asarray(paint.convert("RGB"), float) / 255.0), out / f"{name}_shade.png")
     found = {"points": int(len(rest)), "faces": int(len(faces)),
@@ -539,6 +654,9 @@ def draw(run_path, name, glb, body_path, out):
                                               ("waistband", (waist > HEM_ROUND_M) & (waist < WAIST_BAND_M)),
                                               ("seams", seams < SEAM_HALF_M))},
              "sheet_faces_joining_legs": legs_joined(sheet_faces, sheet_regions),
+             "mean_curvature_p50_p90": curvature,
+             "worn": {"raised_p10_p50_p90": [round(float(value), 3) for value in np.quantile(raised, [0.1, 0.5, 0.9])],
+                      "rubbed_share": round(float((rubbed > 0.5).mean()), 3)},
              "drawn_stretch_p999_most": max(stretch[0] for stretch in stretches),
              "drawn_stretch_most": max(stretch[1] for stretch in stretches),
              "drawn_stretch_most_frame": int(np.argmax([stretch[1] for stretch in stretches])),

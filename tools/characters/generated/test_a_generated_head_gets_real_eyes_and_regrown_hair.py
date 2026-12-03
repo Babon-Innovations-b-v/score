@@ -644,6 +644,11 @@ way inside the flesh ([True, True]). The folded and sewn places stand their laye
 thin"). Breaks (each applied once, seen red, reverted, 2026-12-03): the seams left out of `stack_lift` ([nan, nan,
 0.0, 0.0]); the hem one cloth out ([1.0, 1.0, 2.0, 0.0]); the seam lines turned to the leg's front and back ([94.2,
 94.2, 0.0]).
+Denim, not clay (#223 bind round 5, owner on round 4: "still feels more like clay then denim"). Breaks (each applied
+once, seen red, reverted, 2026-12-03): `band_cut` returning the heights ([False, True, ...]); `sheet_banded` without
+its shrink's return (the tube 2 mm in, [..., -2.0, ...]); `sheet_banded` returning the frames ([..., 1.0]);
+`mean_curvature` without its minus (the sphere -1.0, the fold's top sunk: [-1.0, False, ...]); `worn_of`'s rub
+running the wrong way ([..., [0.0, 1.0]]).
 """
 import ast
 import functools
@@ -5654,6 +5659,52 @@ def sheet_bound_stacks():
     return [[round(float(value) * 1000, 2) for value in lifts], [round(float(across[at]) * 1000, 1) for at in pick]]
 
 
+def sheet_bound_relief_banded():
+    """[a 3 mm bump (sd 1.5 cm) left on an offset over a 40 cm wave, under 0.35; the wave kept, over 0.7; a 10 cm
+    tube's radius moved by the sheet's band, mm; a 2 mm lump (sd 1.2 cm) left on the tube, share: SHEET_BAND_M's soft
+    band takes off some 40% of it]."""
+    flat = np.linspace(-0.2, 0.2, 81)
+    points, faces = grid_mesh(flat, flat, lambda x, y: 0.0 * x)
+    wave = 0.005 * np.cos(2 * np.pi * points[:, 0] / 0.4)
+    bump = 0.003 * np.exp(-np.sum(points[:, :2] ** 2, axis=1) / (2 * 0.015 ** 2))
+    laplacian = sheet_bound.surface_laplacian(points, faces)
+    cut, wave_cut = sheet_bound.band_cut(wave + bump, laplacian), sheet_bound.band_cut(wave, laplacian)
+    middle = np.argmin(np.sum(points[:, :2] ** 2, axis=1))
+    edge = np.argmin(np.sum((points[:, :2] - [0.2, 0.0]) ** 2, axis=1))
+    turns, heights = np.meshgrid(np.linspace(0, 2 * np.pi, 126, endpoint=False), np.linspace(0, 0.3, 61), indexing="ij")
+    ring = np.arange(126 * 61).reshape(126, 61)
+    corners = ring[:, :-1].ravel(), np.roll(ring, -1, axis=0)[:, :-1].ravel(), np.roll(ring, -1, axis=0)[:, 1:].ravel(), \
+        ring[:, 1:].ravel()
+    tube_faces = np.concatenate([np.stack(corners[:3], 1), np.stack([corners[0], corners[2], corners[3]], 1)])
+    lumps = 0.002 * np.exp(-((turns - np.pi) ** 2 * 0.01 + (heights - 0.15) ** 2) / (2 * 0.012 ** 2))
+    radius = (0.1 + lumps).ravel()
+    tube = np.stack([radius * np.cos(turns.ravel()), heights.ravel(), radius * np.sin(turns.ravel())], axis=1)
+    banded = sheet_bound.sheet_banded([tube], tube, tube_faces)[0]
+    radii = np.hypot(banded[:, 0], banded[:, 2]).reshape(126, 61)
+    return [float(cut[middle] - wave_cut[middle]) / 0.003 < 0.35,
+            float(wave_cut[middle] - wave_cut[edge]) / float(wave[middle] - wave[edge]) > 0.7,
+            round(float(np.median(radii[:, 20:40][lumps[:, 20:40] < 1e-5]) - 0.1) * 1000, 1),
+            round(float((radii[63, 30] - np.median(radii[:, 30][lumps[:, 30] < 1e-5])) / 0.002), 1)]
+
+
+def sheet_bound_worn():
+    """[a sphere's mean curvature over its radius's inverse, along its outward normals; a fold's top raised, its
+    crease sunk; the cloth on the skin rubbed, 3 cm off it not]."""
+    sphere = trimesh.creation.icosphere(subdivisions=4, radius=0.1)
+    points, faces = np.asarray(sphere.vertices), np.asarray(sphere.faces)
+    curvature = sheet_bound.mean_curvature(points, sheet_bound.surface_laplacian(points, faces),
+                                           points / 0.1, 0.005)
+    flat = np.linspace(-0.2, 0.2, 81)
+    grid, grid_faces = grid_mesh(flat, flat, lambda x, y: 0.004 * np.cos(2 * np.pi * x / 0.04))
+    top, crease = np.argmin(np.sum(grid[:, :2] ** 2, axis=1)), np.argmin(np.sum((grid[:, :2] - [0.02, 0.0]) ** 2,
+                                                                                 axis=1))
+    height = np.where(np.arange(len(grid)) == top, 0.002, 0.03)
+    raised, rubbed = sheet_bound.worn_of(grid, sheet_bound.surface_laplacian(grid, grid_faces),
+                                         np.tile([0.0, 0.0, 1.0], (len(grid), 1)), height)
+    return [round(float(np.median(curvature)) * 0.1, 1), bool(raised[top] > 0.5 and raised[crease] < -0.5),
+            [round(float(rubbed[top]), 1), round(float(rubbed[crease]), 1)]]
+
+
 def sheet_bound_labelled():
     """The regions read off the skin's dominant bones: a point by the left thigh, by the right, by the hips."""
     names = ["Hips", "LeftLeg", "RightLeg"]
@@ -6093,6 +6144,10 @@ def sheet_bound_labelled():
      [False, True]),
     ("a hem, a waistband and a seam stand their layers thick", sheet_bound_stacks,
      [[2.5, 2.5, 2.0, 0.0], [0.0, 0.0, 94.2]]),
+    ("a garment's soft bumps are taken off its offset and its sheet, its folds and a leg's round kept",
+     sheet_bound_relief_banded, [True, True, 0.0, 0.6]),
+    ("a worn pair fades on its folds' tops and where it rubs, darker in its creases", sheet_bound_worn,
+     [1.0, True, [1.0, 0.0]]),
     ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
      ["left_leg", "right_leg", "pelvis"]),
 ])

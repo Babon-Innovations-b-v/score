@@ -7,8 +7,10 @@ knit: its cottons are NVIDIA's flat woven props' cloth.
 Fabrics, each a tile of TILE_M square (its st over the garment's flat panels, cache.TEXTURE_METRES a unit, so the
 material repeats it TEXTURE_METRES / TILE_M times a unit), with its colour, normal and ORM maps drawn from its
 construction at its real thread counts:
-- denim: a 3/1 right-hand warp-faced twill, 26 ends and 26 picks a centimetre (a 12 oz jeans denim's 25 to 30 ends), an
-  indigo warp ring-dyed (each end its own depth of shade, slubs along it, ridge tops worn lighter) over a weft that
+- denim: a 3/1 right-hand warp-faced twill, 25.6 ends and 18 picks a centimetre (a 12 oz jeans denim's 66 by 44 to 46 a
+  inch, 26 ends and 17 to 18 picks a cm: at 26 picks the twill line lay at 45 degrees, flatter than denim's; #223 bind
+  round 5), each yarn float its own roughness (the white weft's a little rougher), an indigo warp ring-dyed (each end
+  its own depth of shade, slubs along it, ridge tops worn lighter) over a weft that
   shows as the grey-blue an ecru weft takes from the indigo beside it after washing;
 - flannel: a brushed cotton 2/2 twill, 24 ends and 22 picks a centimetre, its weave softened by the nap and a fibre
   fuzz over it; grey, laid under a garment whose woven check is its own paint;
@@ -57,7 +59,7 @@ STRIP_PERIOD_MM = 12.0  # four 3 mm stitches
 MARK_PX_PER_MM = 20.0  # strip marks
 PATCH_PX_PER_MM = 8.0  # patch marks
 
-DENIM = {"ends": 256, "picks": 256, "warp": (0.021, 0.042, 0.115), "worn": (0.115, 0.188, 0.352),
+DENIM = {"ends": 256, "picks": 180, "warp": (0.021, 0.042, 0.115), "worn": (0.115, 0.188, 0.352),
          "weft": (0.30, 0.30, 0.33), "relief_mm": 0.18, "roughness": 0.82}
 # A brushed cotton flannel (an overshirt's, about 200 to 270 g/m2): a 2/2 twill of 24 ends and 22 picks a cm, both
 # sides napped, so the weave's relief is low and soft under a fibre fuzz; its colour is its piece's own (a woven
@@ -88,6 +90,10 @@ GREY_THREAD = (0.24, 0.24, 0.235)  # a heather grey tee's tonal thread, a shade 
 COPPER = (0.80, 0.42, 0.25)  # a copper rivet's base colour (metallic)
 BRASS = (0.62, 0.45, 0.20)  # a jeans tack button's antique brass (metallic)
 FADED = (0.30, 0.42, 0.62)  # indigo worn down to its ring-dyed core's lighter blue where it creases and rubs
+
+
+FLOAT_ROUGH_SD = 0.04  # each yarn float's own roughness spread (denim_maps): a cloth's sheen breaks up thread by thread
+WEFT_ROUGHER = 0.04  # the weft's fuzzier cotton over the warp's
 
 
 def periodic_noise(size, cycles, seed):
@@ -137,7 +143,9 @@ def denim_maps(spec=DENIM, size=TILE_PX):
     warp_colour = warp_colour + (np.asarray(spec["worn"]) - np.asarray(spec["warp"])) * (worn * height)[..., None]
     weft_colour = np.asarray(spec["weft"]) * (0.92 + 0.08 * periodic_noise(size, 60.0, 14))[..., None]
     colour = np.where(warp_up[..., None], warp_colour, weft_colour) * (0.75 + 0.25 * height)[..., None]
-    roughness = spec["roughness"] + 0.03 * slubs
+    floats = rng.normal(0.0, FLOAT_ROUGH_SD, (spec["picks"], spec["ends"]))
+    float_rough = floats[pick % spec["picks"], end % spec["ends"]]
+    roughness = spec["roughness"] + 0.03 * slubs + float_rough + np.where(warp_up, 0.0, WEFT_ROUGHER)
     return colour, height * spec["relief_mm"], roughness
 
 
@@ -578,7 +586,7 @@ def honeycomb_mark():
 
 FABRICS = {
     "denim_indigo_twill": {"title": "Denim, mid indigo 3/1 twill", "maps": denim_maps, "spec": DENIM,
-                           "why": "a 12 oz jeans denim: 3/1 right-hand twill, 26 ends and picks a cm, ring-dyed "
+                           "why": "a 12 oz jeans denim: 3/1 right-hand twill, 26 ends and 18 picks a cm, ring-dyed "
                                   "indigo warp (each end its own shade, slubs, worn ridges) over a washed ecru weft"},
     "flannel_cotton_twill": {"title": "Cotton flannel, brushed 2/2 twill", "maps": flannel_maps, "spec": FLANNEL,
                              "why": "an overshirt's brushed cotton flannel: 2/2 twill, 24 ends and 22 picks a cm, "
