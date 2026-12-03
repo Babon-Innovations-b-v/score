@@ -195,6 +195,7 @@ def main():
     parser.add_argument("--minutes", type=float, required=True, help="stop level 1 after this many minutes")
     parser.add_argument("--every", type=int, default=3)
     parser.add_argument("--processes", type=int, help="bodies' card processes side by side (level1.py --processes)")
+    parser.add_argument("--python", help="a MOTOR run's Python already holding MOTOR's pins (the cluster image's)")
     given = parser.parse_args()
     run, seeds = given.run.resolve(), given.seeds.resolve()
     ends = time.time() + given.minutes * 60
@@ -208,7 +209,7 @@ def main():
                                           sys.exit("stopped by signal; its process group stopped first")))
     python = sys.executable
     if is_motor(run):
-        python = motor_python(run)
+        python = given.python or motor_python(run)
         environment["PYTHONPATH"] = str(run / "src")
     if not seeded(run, seeds):
         seeds.mkdir(parents=True, exist_ok=True)

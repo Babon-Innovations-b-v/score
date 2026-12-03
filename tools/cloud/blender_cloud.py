@@ -578,12 +578,13 @@ ENV_IMAGES = {"score/stages/physics/inside/newton_env.sh": ("newton", "newton-ru
 
 
 def cluster_image(job):
-    """The image a job runs in on the cluster: Blender's, or the one holding its `env` script's Python."""
+    """The image a job runs in on the cluster: Blender's, the one the job names (a run wrapper like its env image's), or
+    the one holding its `env` script's Python."""
     if not job.get("env"):
         return "blender"
     if job["env"] not in ENV_IMAGES:
         raise SystemExit(f"no job image holds the Python of {job['env']}; it runs on machines only")
-    return ENV_IMAGES[job["env"]][0]
+    return job.get("image") or ENV_IMAGES[job["env"]][0]
 
 
 def cluster_line(job):

@@ -24,6 +24,8 @@ Breaks, each seen red once (2026-11-02):
 - (2026-12-03, MOTOR #23) on_machine's `command` entry always SCORE's level1.py -> a MOTOR run is started as SCORE's;
   `seed_command`'s script always SEED_SCRIPT -> its seeds made by SCORE's code; BROUGHT without result_shifts.json ->
   the tuned segment end shifts never come back.
+- (2026-12-03) `job`'s `"image": MOTOR_IMAGE` dropped, or `cluster_image`'s `job.get("image") or` -> a MOTOR run on
+  the cluster lands in the newton image (Newton 1.7) and builds MOTOR's env there, which fails on a pod without git.
 - (2026-11-03) `job`'s outputs without the slice (run/home) -> what the machine kept never comes back; on_machine's
   SCORE_LEVEL1_STORE dropped -> the machine keeps its pieces outside the slice; `sliced`'s `exported` dropped -> the
   machine is given none of the seeds' marks and makes them again; `brought_back`'s merge dropped -> the pieces the
@@ -208,3 +210,10 @@ def test_a_rented_batch_carries_the_run_stops_in_time_and_resumes_from_its_check
     assert on_machine.seed_command(motor_run, seeds, "/motor/bin/python")[:4] == [
         "/motor/bin/python", "-B", "-c", on_machine.MOTOR_SEED_SCRIPT]
     assert cloud.processes(motor_run) == 2 and "result_shifts.json" in cloud.BROUGHT
+    for cluster, image in ((True, "newton-mj4"), (False, "newton")):  # the pod has no git: MOTOR's pins, built nowhere
+        monkeypatch.setattr(cloud.blender_cloud.provider, "on_cluster", lambda kind, cluster=cluster: cluster)
+        (run / "src" / cloud.MOTOR_LEVEL1).parent.mkdir(parents=True, exist_ok=True)
+        (run / "src" / cloud.MOTOR_LEVEL1).write_text("")  # the toy run, frozen from MOTOR
+        motor_job = cloud.job(run, seeds, 230, 3, 20)
+        assert cloud.blender_cloud.cluster_image(motor_job) == image, motor_job
+        assert ("/opt/newton/bin/python" in motor_job["args"]) == cluster, motor_job["args"]

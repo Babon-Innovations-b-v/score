@@ -51,6 +51,10 @@ ENV = blender_cloud.REPO / "score/stages/physics/inside/newton_env.sh"
 LAUNCHER = HERE / "on_machine.py"
 LEVEL1 = "score/stages/sim_body/inside/evaluation/level1.py"
 MOTOR_LEVEL1 = "motor/level1/__main__.py"  # a run frozen from MOTOR (MOTOR #23): on_machine.py runs it in MOTOR's Python
+# On the cluster a MOTOR run's job runs in the newton-mj4 image, whose /opt/newton holds MOTOR's pins (Newton 4430544f,
+# MuJoCo 4.0.1, its MuJoCo Warp): the pod has no git to build MOTOR's own env from its lock (2026-12-03).
+MOTOR_IMAGE = "newton-mj4"
+MOTOR_IMAGE_PYTHON = "/opt/newton/bin/python"
 STORED = blender_cloud.REPO / "score/stages/sim_body/inside/evaluation/stored/__init__.py"
 SLICE = "home"  # <run>/home/store: the machine's SCORE_LEVEL1_STORE (on_machine.py)
 # The owner's 4 h a batch less blender_cloud's SETUP_MINUTES and a little; level 1 stops STOP_EARLY minutes before
@@ -96,10 +100,12 @@ def job(run, seeds, minutes, every, bring_every):
     """The batch's one job for blender_cloud.py: on_machine.py in the Newton env, its outputs brought back as it runs."""
     arguments = [run, "--seeds", seeds, "--minutes", minutes - STOP_EARLY, "--every", every]
     wide = processes(run)
-    found = blender_cloud.job_of(LAUNCHER, [*arguments, *(["--processes", wide] if wide else [])],
+    imaged = (run / "src" / MOTOR_LEVEL1).is_file() and blender_cloud.provider.on_cluster(KIND)
+    found = blender_cloud.job_of(LAUNCHER, [*arguments, *(["--processes", wide] if wide else []),
+                                            *(["--python", MOTOR_IMAGE_PYTHON] if imaged else [])],
                                  carried(run, seeds), [*(run / name for name in BROUGHT), run / SLICE, seeds], minutes,
                                  env=ENV)
-    return {**found, "bring_every": bring_every}
+    return {**found, "bring_every": bring_every, **({"image": MOTOR_IMAGE} if imaged else {})}
 
 
 def lines(path):
