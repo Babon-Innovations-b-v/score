@@ -335,12 +335,13 @@ def remeshed(points, faces, edge=EDGE_M):
     return cloth_mesh.slivers_collapsed(np.concatenate(made_points), np.concatenate(made_faces))
 
 
-def closed_shell(points, faces, voxel=SHELL_VOXEL_M, reach=SHELL_REACH_M, closing=0.0):
+def closed_shell(points, faces, voxel=SHELL_VOXEL_M, reach=SHELL_REACH_M, closing=0.0, parted=None):
     """One watertight surface round the model's shell: the level `reach` off its surface (its points and faces'
     middles) on a `voxel` grid, by marching cubes, wound outward, with every gap and crease narrower than twice
-    `closing` filled (`closed_field`). TRELLIS.2's shell is torn by slits and its two walls run into each other, so a
-    layer taken off it straight was full of slits and its strips drifted apart in the run (2026-11-30); the closed
-    surface has none: (points, faces)."""
+    `closing` filled (`closed_field`), and left open wherever `parted` (places -> bool, or None) says, closing or not
+    (layered.legs_parted: the room between a pair of trousers' legs). TRELLIS.2's shell is torn by slits and its two
+    walls run into each other, so a layer taken off it straight was full of slits and its strips drifted apart in the
+    run (2026-11-30); the closed surface has none: (points, faces)."""
     from skimage.measure import marching_cubes
     samples = np.concatenate([points, points[faces].mean(axis=1)])
     margin = reach + closing + 3 * voxel
@@ -352,6 +353,8 @@ def closed_shell(points, faces, voxel=SHELL_VOXEL_M, reach=SHELL_REACH_M, closin
     field = np.minimum(distance, cap).reshape(*shape)
     if closing:
         field = closed_field(field, reach, closing, voxel)
+    if parted is not None:
+        field = np.where(parted(low + grid * voxel).reshape(*shape), cap, field)
     made, made_faces, _, _ = marching_cubes(field, level=reach, spacing=(voxel,) * 3)
     mesh = trimesh.Trimesh(made + low, made_faces, process=True)
     if mesh.volume < 0:

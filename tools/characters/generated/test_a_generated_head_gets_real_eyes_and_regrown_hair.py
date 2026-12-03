@@ -602,7 +602,11 @@ rest triangles had none, #223 fixrest2); the waist's hold read off the lowest op
 the lowest: the hem held, the trousers' waist free, #223 fixband); the rest laid with the shell's own spread
 (`layered.REST_STIFFNESS` 1: the toy's folds left edges twice shorter than its start's, #223 fixcloth2); the kept
 faces not opened (`layered.kept_opened` returning them as given: a 5 mm strip of a plane's kept faces stayed, as c's
-coat's 3 to 6 mm strip in the crease of its lapped fronts stayed and the remesh folded it, #223 r9).
+coat's 3 to 6 mm strip in the crease of its lapped fronts stayed and the remesh folded it, #223 r9); the shell not
+parted between the legs (`layered.legs_parted` returning None: two trouser legs 2.7 cm apart closed into one tube,
+as the man's were from 16 cm under his crotch, #223 rise); a shell without legs read against its outer side alone
+(`layered.outermost` given `outer` for a sleeve: the inner side of its turned-back cuff no layer, the sleeve under the
+cuff kept as a second wall, as the man's hoodie's cuff was and its sheet crossed itself, #223 legs).
 A garment round the neck is closed behind it (`layered.behind_neck`, #223 scarf: TRELLIS.2 left c's scarf open behind
 her neck, its sheet hung from the collar's top and slid off her whole in every walk) and the walk's gate reads whether
 each garment stays on (`layered.drops`, against the skin's own bob). Breaks (each applied once, seen red, reverted,
@@ -5298,6 +5302,40 @@ def layered_lining_dropped():
             bool(radii.min() >= 0.12 - worn.SHELL_VOXEL_M)]
 
 
+def layered_legs_apart():
+    """[a pair of trousers round two legs 2.7 cm apart at the top (the man's thighs at 0.7 m) and a trunk over them,
+    the legs' inner walls 3 mm apart there, splaying to their hems: the sheet one piece, two loops round the legs 3 cm
+    under the legs' top, every point outside the legs' skin; a skirt's hem crossing between the legs, or one trunk:
+    no parting]."""
+    import trimesh
+    legs = [tube(0.06, 0.0, 0.3) for _ in range(2)]
+    models = [tube(0.072, 0.05, 0.27) for _ in range(2)]
+    for side, (leg, model) in zip((1.0, -1.0), zip(legs, models)):
+        for points in (leg[0], model[0]):
+            points[:, 0] += side * (0.0735 + 0.3 * np.maximum(0.25 - points[:, 1], 0.0))
+    skin, skin_faces = layered.joined([*legs, tube(0.135, 0.27, 0.45)])
+    limbs = np.repeat(["Leftleg", "Rightleg", "trunk"], len(legs[0][0]))
+    sheet, faces = layered.sheet_of(*layered.joined([*models, tube(0.15, 0.25, 0.4)]), skin, skin_faces, limbs)
+    section = trimesh.Trimesh(sheet, faces, process=False).section(plane_origin=[0, 0.22, 0], plane_normal=[0, 1, 0])
+    axes = [side * (0.0735 + 0.3 * np.maximum(0.25 - sheet[:, 1], 0.0)) for side in (1.0, -1.0)]
+    inside = [(np.hypot(sheet[:, 0] - axis, sheet[:, 2]) < 0.06) & (sheet[:, 1] < 0.27) for axis in axes]
+    skirt = tube(0.2, 0.0, 0.25)[0]
+    return [len(trimesh.Trimesh(sheet, faces, process=False).split(only_watertight=False)), len(section.discrete),
+            bool(not (inside[0] | inside[1]).any()), layered.legs_parted(skirt, skin, skin_faces, limbs) is None,
+            layered.legs_parted(skin, skin, skin_faces, np.full(len(skin), "trunk")) is None]
+
+
+def layered_cuff_over_sleeve():
+    """[a sleeve round an arm with a cuff turned back 5.5 cm out over its lower third (the man's hoodie's cuff, its
+    shell's inner side 4 cm over the sleeve's, its outer side past OUTERMOST_REACH_M): no point of the sheet on the
+    sleeve under the cuff]."""
+    skin, skin_faces = tube(0.06, 0.0, 0.3)
+    model = layered.joined([tube(0.08, 0.05, 0.25), tube(0.135, 0.05, 0.12)])
+    sheet, _ = layered.sheet_of(*model, skin, skin_faces, np.full(len(skin), "Leftarm"))
+    under = (sheet[:, 1] > 0.06) & (sheet[:, 1] < 0.11) & (np.linalg.norm(sheet[:, [0, 2]], axis=1) < 0.11)
+    return [int(under.sum())]
+
+
 def layered_waist_outside_skin():
     """[a waistband drawn 30 mm inside a coarse skin (faces 2 cm across, the man's waist's 1.5 cm; his trousers' waist,
     TRELLIS.2 drawn on pressed flesh), its top slanting 2 cm either way: its sheet one piece, every point outside the
@@ -5932,6 +5970,10 @@ def sheet_bound_labelled():
      [True, 0, True, True, 0, True]),
     ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", layered_lining_dropped,
      [1, True]),
+    ("a pair of trousers' legs stay apart between the legs, never one tube round both", layered_legs_apart,
+     [1, 2, True, True, True]),
+    ("a sleeve's cuff turned back over it is the one layer there, never the sleeve kept under it",
+     layered_cuff_over_sleeve, [0]),
     ("the innermost sheet starts outside the skin where its model is drawn inside it", layered_waist_outside_skin,
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",

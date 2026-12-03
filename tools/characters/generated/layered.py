@@ -86,6 +86,15 @@ NECK_REACH_M = 0.15  # a shell face this near the neck's axis, across it, is rou
 NECK_STEP_DEG = 10.0  # a garment's kept faces behind the neck read in steps of this round it: a step with none is open
 PART_SHARE = 0.10  # a garment's top and lowest parts: this share of its rest points, highest and lowest (`drops`)
 TOP_DROP_M = 0.03  # a garment whose top part sinks more than this under where it stood at the clip's start slid off
+LEGS_PARTED_M = 0.006  # a pair of trousers' closed shell is left open this far either side of the middle between
+# the two legs' skins (`legs_parted`): closed across the 2.7 cm between the man's thighs, his trousers' two legs were one
+# tube from 0.63 m up, 16 cm under his crotch (0.79 m; the model's legs part at 0.77), a web the stride stretched
+# front to back: the walk's stretch p99 1.15, its edges over 1.15 between the legs; parted, they part at 0.71, where
+# his thighs begin to touch (#223 rise)
+HEM_BAND_M = 0.05  # a garment's hems are its model's points this far over its lowest (`legs_parted`)
+HEMS_APART_M = 0.008  # ... a pair of trousers' hems lie this far or more off the middle between the legs (a skirt's
+# hem crosses it, 0.5 mm off; a's jeans' hems lie 1.2 cm off it over her shoes, so at 2 cm her jeans were read as no
+# pair of trousers and never parted, #223 legs)
 GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
 GIRTH_SLAB_M = 0.006  # a girth is read off the points within this much of the plane across the bone's middle
 GIRTH_REACH_M = 0.25  # and within this far of the bone's middle
@@ -116,11 +125,49 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M):
     worn.side_cloth), its outer side opened at the cloth's scale (`kept_opened`) before the cut against the skin:
     (points, faces)."""
     covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
-    shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing)
+    parted = legs_parted(model, skin, skin_faces, limbs)
+    shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing, parted=parted)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
-    kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs), shell_faces, shell)
+    layer = None if parted is None else outer
+    kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs, layer), shell_faces,
+                              shell)
     kept = kept_opened(kept, shell, shell_faces, closing) & outside(shell, shell_faces, skin, skin_faces, covered[0])
     return worn.side_cloth(shell, shell_faces[kept])
+
+
+def legs_parted(model, skin, skin_faces, limbs, half=LEGS_PARTED_M, edge=worn.SHELL_VOXEL_M):
+    """Which places lie between the legs of a pair of trousers (places -> bool, for worn.closed_shell's `parted`):
+    within `half` of the middle between the two legs' skins, where the nearest skin of all is a leg's, under the
+    lowest place the legs come nearer each other than twice `half` and `edge` (where the thighs touch, the man's from
+    10 cm under his crotch: parted there, the walls lay inside the skin, were cut off with it (`outside`) and opened
+    the crotch's front and back); None on a body without two legs or a model that is no pair of trousers (its hems,
+    HEM_BAND_M over its lowest point, within HEMS_APART_M of that middle: a skirt's or a coat's hem crosses it). The
+    skin is read split to `edge` (the thighs' faces are some 1.5 cm across, the gap between them 2.7 cm). A pair of
+    trousers' legs lie side by side between the thighs, each round its own leg; the shell's closing joins any two
+    walls nearer than twice its reach and closing, and so joined them."""
+    places, _ = trimesh.remesh.subdivide_to_size(skin, skin_faces, edge)
+    kinds = limbs[cKDTree(skin).query(places, workers=-1)[1]]
+    legs = [places[kinds == f"{side}leg"] for side in ("Left", "Right")]
+    if not all(len(leg) for leg in legs):
+        return None
+    trees, whole = [cKDTree(leg) for leg in legs], cKDTree(places)
+
+    def apart(at):
+        """Each place's distance to the middle between the legs, twice over (its two legs' distances' difference),
+        and its nearer leg's distance."""
+        to_left, to_right = (tree.query(at, workers=-1)[0] for tree in trees)
+        return np.abs(to_left - to_right), np.minimum(to_left, to_right)
+
+    hems = model[model[:, 1] < model[:, 1].min() + HEM_BAND_M]
+    if apart(hems)[0].min() < 2 * HEMS_APART_M:
+        return None
+    touching = trees[1].query(legs[0], distance_upper_bound=2 * (half + edge), workers=-1)[0] < np.inf
+    crotch = legs[0][touching, 1].min() if touching.any() else np.inf
+
+    def parted(at):
+        off, leg = apart(at)
+        return (off < 2 * half) & (at[:, 1] < crotch) & (leg <= whole.query(at, workers=-1)[0] + 1e-9)
+    return parted
 
 
 def skin_near(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, edge=worn.SHELL_VOXEL_M):
@@ -201,18 +248,24 @@ def covered_limbs(centres, inward, skin, skin_faces, skin_limbs, reach=SHEET_RAY
     return limbs
 
 
-def outermost(shell, shell_faces, skin, skin_faces, skin_limbs, reach=OUTERMOST_REACH_M, start=OUTERMOST_START_M):
+def outermost(shell, shell_faces, skin, skin_faces, skin_limbs, layer=None, reach=OUTERMOST_REACH_M,
+              start=OUTERMOST_START_M):
     """Which shell faces nothing of the shell lies over: a ray out along each face's normal from `start` off it meets
-    no face over the same limb (`covered_limbs`) within `reach` (the shell round an outer garment and the sheet
-    bulging past it has a face on the outer model under the bulge; a sleeve over the trunk's side is no layer over
-    it)."""
+    no face of the `layer` faces (every face when None) over the same limb (`covered_limbs`) within `reach` (the shell
+    round an outer garment and the sheet bulging past it has a face on the outer model under the bulge; a sleeve over
+    the trunk's side is no layer over it). A shell parted between the legs (`legs_parted`) gives its outer side
+    (worn.outer_side) alone as `layer`: inside the other leg its inner side faces the thigh, its inward ray crosses
+    the legs' gap and reads the leg it faces as its limb, so a pair of trousers' inner walls were each read as under
+    the other leg's skin (#223 rise). Every other shell gives none: read against its outer side alone, the inner side
+    of the man's hoodie's cuff was no layer over the sleeve under it, 2102 more faces were kept there and his hoodie's
+    sheet crossed itself twice with a hole (#223 legs)."""
     mesh = trimesh.Trimesh(shell, shell_faces, process=False)
     centres, normals = mesh.triangles_center, mesh.face_normals
     limbs = covered_limbs(centres, -normals, skin, skin_faces, skin_limbs)
     under = np.zeros(len(shell_faces), bool)
     for limb in np.unique(limbs):
         mine = np.flatnonzero(limbs == limb)
-        part = trimesh.Trimesh(shell, shell_faces[mine], process=False)
+        part = trimesh.Trimesh(shell, shell_faces[mine if layer is None else mine[layer[mine]]], process=False)
         origins = centres[mine] + start * normals[mine]
         places, rays, _ = part.ray.intersects_location(origins, normals[mine], multiple_hits=False)
         near = np.linalg.norm(places - origins[rays], axis=1) <= reach - start
@@ -228,9 +281,10 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     neck and across its front opening) or closing it behind the `neck` (its axis's two ends, `behind_neck`), small
     patches given to their surroundings (worn.sides_settled), opened at the cloth's scale (`kept_opened`): (shell
     points, kept faces, the faces closing it behind the neck)."""
-    shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under]), closing=closing)
+    parted = legs_parted(model, skin, skin_faces, limbs)
+    shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under]), closing=closing, parted=parted)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
-    side = outer & outermost(shell, shell_faces, skin, skin_faces, limbs)
+    side = outer & outermost(shell, shell_faces, skin, skin_faces, limbs, None if parted is None else outer)
     kept = side & over_model(shell, shell_faces, model, model_faces, skin, skin_faces)
     band = np.zeros(len(shell_faces), bool) if neck is None else behind_neck(kept, side, shell, shell_faces, model,
                                                                               *neck)

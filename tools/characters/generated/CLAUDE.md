@@ -626,7 +626,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   and neck, nor across its front opening), so it can only start outside them. The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
   `Layer` projection) brings it from the clean start to the model's size; the run's body is led in from the pictured
   pose (`led_in`), so contact lowers the sleeves with the arms. A start crossing itself or one under it is refused and
-  never run. Every sheet's shell is closed at the cloth's scale (`worn.closed_field`, `layered.CLOSING_M`: grown then
+  never run. A pair of trousers' shell is parted between the legs up to where the thighs touch (`legs_parted`):
+  closed across the gap, the man's two legs were one tube from 16 cm under his crotch, a web his stride stretched to
+  p99 1.15 (#223 rise); that parted shell's inner side is no layer over anything (`outermost`), every other
+  shell's still is (read without it, the man's hoodie's cuff kept the sleeve under it and crossed itself, #223 legs). Every sheet's shell is closed at the cloth's scale (`worn.closed_field`, `layered.CLOSING_M`: grown then
   shrunk by a ball, so a gap or crease under twice it is filled): the remesh folded the hoodie's kept side at the
   necks its drawstring's gap and pocket corner left (5 to 11 self-crossings however it was thinned); a pass after the
   remesh is a patch. The gate's numbers over the walk come from `layered walk` (each frame's self-crossings, crossings
