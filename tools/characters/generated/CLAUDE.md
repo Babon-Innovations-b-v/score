@@ -640,7 +640,12 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   the sleeves), facing as its nearest one, the barycentric place plus the offset in each triangle's own frame,
   weighted by a smooth fall off cut smoothly at K. A point farther than FAR_M off the sheet (the jeans' inside at the
   waist and crotch, which no sheet covers) takes the smoothest move of its own mesh between the bound points (a
-  graph-Laplacian fill), never a far triangle's turn. Run: `python -m tools.characters.generated.sheet_bound draw
+  graph-Laplacian fill), never a far triangle's turn. **No point is carried under the sheet** (`laid_out`): a's jeans
+  lay wholly under their sheet (99.96% of bound points, median 6 mm, to 13 mm) and in the walk 15% of them went inside
+  the legs while the sheet stayed out (0.2%): the skin showed through in pale patches. Each point is lifted by one
+  smooth field that sets its outer wall's top just outside the sheet (`outer_lift`), what lies under that eased onto
+  CLEAR_M (`kept_out`), so the walls keep their order and the outer wall its relief. Smoothed sheet normals made the
+  crotch's worst edge worse (11.7 to 13.6 and 18.2 times rest), so the sheet's own normals stay. Run: `python -m tools.characters.generated.sheet_bound draw
   <run.npz> <name> <placed glb> <led_in.npz> <out>` (a python pod: some 3 minutes, under 3 GB for a's jeans).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode

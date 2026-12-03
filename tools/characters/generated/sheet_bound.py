@@ -14,12 +14,21 @@ selection sets):
 3. `drawn`: each frame, the model's points rebuilt from the run's sheet; a point farther than FAR_M off the sheet
    (the model's inside at the waist and crotch, which no sheet covers) takes the smoothest move of its own mesh between
    the bound points round it (`fill_of`, `filled`), never a far triangle's turn.
+4. `laid_out`: no point is carried under the sheet. The sheet is the cloth's outside and the run keeps it off the
+   body, never the model under it: a's jeans lay wholly under their sheet (225303 bound points, 99.96% under it,
+   median 6.2 mm, the inner wall to 13 mm), and as the sheet came within a few mm of the legs in the walk 15% of the
+   drawn points went inside the skin (the sheet's own 0.2%) and the skin showed through in pale patches. Each point is
+   lifted by the smooth field that brings its outer wall's top to RELIEF_M + CLEAR_M off the sheet (`outer_lift`: the
+   highest bound point within WALL_REACH_M, averaged over the same ball, so both walls take one lift and keep their
+   order), and what still lies under that is eased onto CLEAR_M (`kept_out`: identity over it, an exponential under
+   it), so the outer wall's relief stays and nothing is under the sheet.
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <placed glb> <body npz> <out>: the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
-        (frames: the drawn model's welded points at every run frame, rest, faces, corner_uv), <out>/<name>_paint.png
+        (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
+        corner_uv), <out>/<name>_paint.png
         (the model's own paint) and <out>/<name>_bound.json (points per region, points bound across regions, the
         drawn mesh's stretch over the walk against its rest and the sheet's beside it).
 """
@@ -53,6 +62,10 @@ CHUNK = 20000  # points bound at once
 FAR_M = 0.015  # a model point farther than this off its sheet follows its own mesh's neighbours (`fill_of`): a's
 # jeans hold 10303 points 3 to 12 cm off the sheet inside the waist and crotch, and bound there their edges stretched
 # up to 341 times; filled from 1.5 cm 25, from 2 cm 35, from 3 cm 53
+CLEAR_M = 0.0005  # the least a drawn point lies outward of its sheet
+RELIEF_M = 0.001  # the outer wall's top lies this much over CLEAR_M; under it the relief eases onto CLEAR_M
+WALL_REACH_M = 0.015  # the outer wall is read within this of a point (a's jeans: both walls 3 to 13 mm under the sheet)
+WALL_NEIGHBOURS = 128  # points read within WALL_REACH_M
 
 
 def region_of_bone(name):
@@ -165,6 +178,42 @@ def drawn(binding, sheet, faces):
     return np.einsum("pk,pkd->pd", binding["weights"], placed)
 
 
+def heights_of(binding):
+    """Each point's bound offset along its sheet's normal (outward positive), weighted over its triangles."""
+    return np.einsum("pk,pk->p", binding["weights"], binding["offsets"][..., 2])
+
+
+def outer_lift(points, heights, near):
+    """The lift each point takes along the sheet's normal so its outer wall's top lies RELIEF_M + CLEAR_M off the
+    sheet: the highest `near` point's height within WALL_REACH_M, averaged over the same ball (none where it lies
+    higher already)."""
+    held = np.flatnonzero(near)
+    count = min(WALL_NEIGHBOURS, len(held))
+    distance, index = cKDTree(points[held]).query(points, k=count, distance_upper_bound=WALL_REACH_M)
+    inside = np.isfinite(distance).reshape(len(points), count)
+    index = np.where(inside, index.reshape(len(points), count), len(held))
+    top = np.r_[heights[held], -np.inf][index].max(axis=1)
+    tops = np.r_[top[held], 0.0][index]
+    smooth = np.where(inside, tops, 0.0).sum(axis=1) / np.maximum(inside.sum(axis=1), 1)
+    return np.where(inside.any(axis=1), np.maximum(RELIEF_M + CLEAR_M - smooth, 0.0), 0.0)
+
+
+def kept_out(heights):
+    """Heights eased onto CLEAR_M: unchanged from RELIEF_M + CLEAR_M up, under it CLEAR_M plus RELIEF_M times the
+    exponential of how far under it they lie (smooth, in order, never under CLEAR_M)."""
+    under = heights - (RELIEF_M + CLEAR_M)
+    return np.where(under >= 0.0, heights, CLEAR_M + RELIEF_M * np.exp(np.minimum(under, 0.0) / RELIEF_M))
+
+
+def laid_out(binding, points, far):
+    """The binding with every point's offset along each triangle's normal lifted by `outer_lift` (read off the
+    points not `far`) and eased by `kept_out`, so no point is carried under the sheet (module docstring 4)."""
+    lift = outer_lift(points, heights_of(binding), ~far)
+    offsets = binding["offsets"].copy()
+    offsets[..., 2] = kept_out(offsets[..., 2] + lift[:, None])
+    return {**binding, "offsets": offsets}
+
+
 def fill_of(faces, count, far):
     """The fill for the `far` points (bool, count): the far points of every piece of the mesh holding a near one,
     the near points, the far block of the mesh's graph Laplacian factored and its coupling to the near points."""
@@ -241,13 +290,17 @@ def draw(run_path, name, glb, body_path, out):
     rest_regions = labelled(rest, skin, body["weights"], names)
     sheet_regions = labelled(sheet, skin, body["weights"], names)
     binding = bound(rest, rest_regions, sheet, sheet_faces, sheet_regions)
-    fill = fill_of(faces, len(rest), np.linalg.norm(binding["offsets"][:, 0], axis=1) > FAR_M)
+    far = np.linalg.norm(binding["offsets"][:, 0], axis=1) > FAR_M
+    under = heights_of(binding)[~far] < 0.0
+    binding = laid_out(binding, rest, far)
+    fill = fill_of(faces, len(rest), far)
+    laid = filled(drawn(binding, sheet, sheet_faces), rest, fill)
     frames = np.stack([filled(drawn(binding, np.asarray(frame, float), sheet_faces), rest, fill)
                        for frame in run[name]]).astype(np.float32)
     across, other = across_regions(binding, rest_regions, sheet_faces, sheet_regions)
-    stretches = [edge_stretch(frame, rest, faces) for frame in frames]
+    stretches = [edge_stretch(frame, laid, faces) for frame in frames]
     sheet_stretches = [layered.stretch(np.asarray(frame, float), sheet, sheet_faces) for frame in run[name]]
-    np.savez(out / f"{name}_bound.npz", frames=frames, rest=rest.astype(np.float32), faces=faces.astype(np.int32),
+    np.savez(out / f"{name}_bound.npz", frames=frames, rest=laid.astype(np.float32), faces=faces.astype(np.int32),
              corner_uv=uv[model_faces].astype(np.float32))
     paint.save(out / f"{name}_paint.png")
     found = {"points": int(len(rest)), "faces": int(len(faces)),
@@ -256,7 +309,8 @@ def draw(run_path, name, glb, body_path, out):
              "sheet_points_per_region": {REGIONS[region]: int((sheet_regions == region).sum())
                                          for region in np.unique(sheet_regions)},
              "filled_far": int(len(fill["far"])), "bound_across_regions": across, "bound_to_other_side": other,
-             "rest_rebuilt_most_m": float(np.linalg.norm(drawn(binding, sheet, sheet_faces) - rest, axis=1).max()),
+             "bound_under_sheet_share": float(under.mean()),
+             "laid_out_most_m": float(np.linalg.norm(laid - rest, axis=1).max()),
              "drawn_stretch_p999_most": max(stretch[0] for stretch in stretches),
              "drawn_stretch_most": max(stretch[1] for stretch in stretches),
              "drawn_stretch_most_frame": int(np.argmax([stretch[1] for stretch in stretches])),

@@ -625,7 +625,8 @@ reverted, 2026-12-03): the regions ignored (`bound` given every triangle: the le
 with the right leg's sheet, [True, False, 1, 1]); the offset kept in the world, not the triangle's frame (`drawn`
 adding it unturned: a turned sheet left the points behind, [True, False]); the label read off the skin point's first
 bone, not its dominant one (every point the pelvis's); a far point left bound (`fill_of` given no far points: the
-axis point bound 6.5 cm off the tube, [True, []]).
+axis point bound 6.5 cm off the tube, [True, []]); the bound points left under the sheet (`laid_out` returning the
+binding unchanged: [False, True]).
 """
 import ast
 import functools
@@ -5499,6 +5500,30 @@ def sheet_bound_left_leg():
             *sheet_bound.across_regions(binding, model_regions, faces, regions)]
 
 
+def sheet_bound_kept_out():
+    """[no point bound under a flat sheet (two walls 4 and 10 mm under it) lies under it once the sheet folds 60
+    degrees down along its middle; a point 3 mm over the sheet, beyond the walls' reach, keeps its place]."""
+    ticks = np.linspace(-0.1, 0.1, 41)
+    grid_x, grid_z = np.meshgrid(ticks, ticks, indexing="ij")
+    sheet = np.stack([grid_x.ravel(), np.zeros(grid_x.size), grid_z.ravel()], axis=1)
+    rows = np.arange(40)[:, None] * 41 + np.arange(40)[None, :]
+    faces = np.concatenate([np.stack([rows, rows + 1, rows + 42], -1).reshape(-1, 3),
+                            np.stack([rows, rows + 42, rows + 41], -1).reshape(-1, 3)])
+    spots = np.stack(np.meshgrid(np.linspace(-0.03, 0.03, 13), np.linspace(-0.03, 0.03, 13), indexing="ij"),
+                     -1).reshape(-1, 2)
+    model = np.concatenate([np.c_[spots[:, 0], np.full(len(spots), depth), spots[:, 1]] for depth in (-0.004, -0.01)]
+                           + [[[-0.08, 0.003, 0.0]]])
+    binding = sheet_bound.bound(model, np.zeros(len(model), int), sheet, faces, np.zeros(len(sheet), int))
+    binding = sheet_bound.laid_out(binding, model, np.zeros(len(model), bool))
+    turn = trimesh.transformations.rotation_matrix(np.radians(-60.0), [0.0, 0.0, 1.0])[:3, :3]
+    folded = np.where(sheet[:, :1] > 0.0, sheet @ turn.T, sheet)
+    drawn = sheet_bound.drawn(binding, folded, faces)
+    mesh = trimesh.Trimesh(folded, faces, process=False)
+    closest, _, triangle = trimesh.proximity.closest_point(mesh, drawn)
+    heights = np.sum((drawn - closest) * mesh.face_normals[triangle], axis=1)
+    return [bool(heights.min() > 0.0), bool(np.allclose(drawn[-1], model[-1]))]
+
+
 def sheet_bound_labelled():
     """The regions read off the skin's dominant bones: a point by the left thigh, by the right, by the hips."""
     names = ["Hips", "LeftLeg", "RightLeg"]
@@ -5925,6 +5950,7 @@ def sheet_bound_labelled():
      [True, True]),
     ("a point on the left leg never moves with the right leg's sheet", sheet_bound_left_leg, [True, True, 0, 0]),
     ("a point far off its sheet moves as its own mesh's bound points round it", sheet_bound_far_filled, [True, [4]]),
+    ("a point bound under its sheet never lies under it once the sheet folds", sheet_bound_kept_out, [True, True]),
     ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
      ["left_leg", "right_leg", "pelvis"]),
 ])
