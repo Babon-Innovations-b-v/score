@@ -50,6 +50,7 @@ CLASSES = ("gpu-80gb-x2-48c", "gpu-80gb-x2", "gpu-80gb")
 ENV = blender_cloud.REPO / "score/stages/physics/inside/newton_env.sh"
 LAUNCHER = HERE / "on_machine.py"
 LEVEL1 = "score/stages/sim_body/inside/evaluation/level1.py"
+MOTOR_LEVEL1 = "motor/level1/__main__.py"  # a run frozen from MOTOR (MOTOR #23): on_machine.py runs it in MOTOR's Python
 STORED = blender_cloud.REPO / "score/stages/sim_body/inside/evaluation/stored/__init__.py"
 SLICE = "home"  # <run>/home/store: the machine's SCORE_LEVEL1_STORE (on_machine.py)
 # The owner's 4 h a batch less blender_cloud's SETUP_MINUTES and a little; level 1 stops STOP_EARLY minutes before
@@ -59,7 +60,7 @@ STOP_EARLY = 15
 BRING_EVERY = 20
 LEFT_HERE = ("evals", "start.pid", "cloud")  # cloud/: the batches' job files here
 BROUGHT = ("checkpoint.jsonl", "check.jsonl", "steps.jsonl", "level1.log", "result_table.json", "result_weights.json",
-           "held_out.json")
+           "result_shifts.json", "held_out.json")
 KEEP_EVALS = 2
 
 
@@ -86,8 +87,8 @@ def carried(run, seeds):
 
 
 def processes(run):
-    """Every tuning body at once, when the run's own level1.py takes --processes; None for a run frozen before."""
-    takes = "--processes" in (run / "src" / LEVEL1).read_text()
+    """Every tuning body at once, when the run's own level 1 takes --processes; None for a run frozen before."""
+    takes = (run / "src" / MOTOR_LEVEL1).is_file() or "--processes" in (run / "src" / LEVEL1).read_text()
     return len(json.loads((run / "split.json").read_text())["tuning"]) if takes else None
 
 
@@ -186,8 +187,9 @@ def main():
     run = options.run.resolve()
     if options.detach:
         detached.relaunch(sys.argv, "level1-cloud", [run / name for name in BROUGHT])
-    if not (run / "src" / LEVEL1).is_file():
-        raise SystemExit(f"{run} holds no frozen code at src/{LEVEL1}: a level 1 run runs its own src")
+    if not any((run / "src" / entry).is_file() for entry in (LEVEL1, MOTOR_LEVEL1)):
+        raise SystemExit(f"{run} holds no frozen code at src/{LEVEL1} or src/{MOTOR_LEVEL1}: a level 1 run runs its "
+                         "own src")
     print(chain(run, options.seeds.resolve(), options), flush=True)
 
 

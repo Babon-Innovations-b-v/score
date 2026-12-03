@@ -21,6 +21,9 @@ Breaks, each seen red once (2026-11-02):
 - on_machine's `if not seeded(run, seeds):` made `if False:` -> level 1 starts on an empty seeds root.
 - on_machine's seed failure check `code != 0 or` dropped -> a seed step that failed (its angles written or not) starts level 1 anyway.
 - `chain`'s `if lines(...) <= before` check dropped -> a batch that added nothing is followed by another.
+- (2026-12-03, MOTOR #23) on_machine's `command` entry always SCORE's level1.py -> a MOTOR run is started as SCORE's;
+  `seed_command`'s script always SEED_SCRIPT -> its seeds made by SCORE's code; BROUGHT without result_shifts.json ->
+  the tuned segment end shifts never come back.
 - (2026-11-03) `job`'s outputs without the slice (run/home) -> what the machine kept never comes back; on_machine's
   SCORE_LEVEL1_STORE dropped -> the machine keeps its pieces outside the slice; `sliced`'s `exported` dropped -> the
   machine is given none of the seeds' marks and makes them again; `brought_back`'s merge dropped -> the pieces the
@@ -37,6 +40,7 @@ import types
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cloud  # noqa: E402
+import on_machine  # noqa: E402
 
 TOY_LEVEL1 = """import json, os, pathlib, subprocess, sys, time
 run = pathlib.Path(sys.argv[1])
@@ -191,3 +195,16 @@ def test_a_rented_batch_carries_the_run_stops_in_time_and_resumes_from_its_check
     assert "batch 1 added no checkpoint line" in cloud.chain(run, seeds, options, lambda *_: True)
     assert "batch 1 failed" in cloud.chain(run, seeds, options, lambda *_: False)
     assert cloud.chain(run, seeds, options, adds) == "5 batches ran; resume with another call"
+
+    # A run frozen from MOTOR (MOTOR #23): level 1 is `python -m motor.level1` in MOTOR's own Python, seeded by MOTOR's
+    # level 1, every tuning body at once, its tuned segment end shifts brought back.
+    motor_run = tmp_path / "motor_run"
+    (motor_run / "src" / cloud.MOTOR_LEVEL1).parent.mkdir(parents=True)
+    (motor_run / "src" / cloud.MOTOR_LEVEL1).write_text("")
+    (motor_run / "split.json").write_text(json.dumps({"tuning": ["tall", "slim"], "check": ["short"]}))
+    line = on_machine.command(motor_run, seeds, 3, 2, "/motor/bin/python")
+    assert line[:4] == ["/motor/bin/python", "-B", "-m", "motor.level1"], line
+    assert line[line.index("--python") + 1] == "/motor/bin/python" and line[-2:] == ["--processes", "2"], line
+    assert on_machine.seed_command(motor_run, seeds, "/motor/bin/python")[:4] == [
+        "/motor/bin/python", "-B", "-c", on_machine.MOTOR_SEED_SCRIPT]
+    assert cloud.processes(motor_run) == 2 and "result_shifts.json" in cloud.BROUGHT

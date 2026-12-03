@@ -11,6 +11,10 @@ batches; `on_machine.py` is the job the machine runs. Their docstrings are the c
   H100-2-80G with 48 cores) and needs the owner's yes; it rents only under a cleared run, as any renting call.
 - **The run runs its own code.** The machine runs `<run>/src`, the copy frozen when the run began; a run frozen before
   2026-11-02 has the card queue fixed at this PC's 13.5 GB and no `--processes`, so it runs as wide as on this PC.
+  A run whose src is a MOTOR commit (`git archive`, holding `motor/level1/__main__.py`; MOTOR #23, 2026-12-03) runs
+  MOTOR's level 1: on_machine.py builds MOTOR's own Python from its lock file (`uv sync --frozen`: MOTOR pins MuJoCo 4
+  and its own Newton, newton_env.sh's are older), seeds with MOTOR's code on the cases' body, then `python -m
+  motor.level1`; the tuned segment end shifts come back as result_shifts.json.
 - **Seeds on the machine, never on the owner's PC** (owner, 2026-11-02). A seeds root lacking a case's angles.npz is
   built by on_machine.py as the batch's first step (levels 2 and 3 from the run's own src), inside the batch's minutes;
   the job brings the seeds root back, so later batches carry it up built.

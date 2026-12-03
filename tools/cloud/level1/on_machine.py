@@ -18,6 +18,11 @@ names, newton_env.sh: numpy and scipy for level 1 itself, Newton, Warp and MuJoC
 - Level 1's workers run under `systemd-run --user --scope` (MemoryMax=6G); where root has no user manager over ssh,
   a stand-in on PATH runs the command without the scope (the machine holds level 1 alone; said in the log).
 - Level 1's output is appended to <run>/level1.log, as on this PC, and printed (the job's log here).
+- A run whose frozen code is MOTOR's (<run>/src holds MOTOR_LEVEL1, a `git archive` of a MOTOR commit; MOTOR #23:
+  level 1 moved there) runs in MOTOR's own Python: built here from its src's lock file (`uv sync --frozen`, its own
+  Newton, MuJoCo and Warp pins, never newton_env.sh's), the seeds made by MOTOR's level 1 at its start set on the
+  cases' body (`myo.laid`), then `python -m motor.level1`. MOTOR keeps no store of SCORE's: what it makes stays in
+  the run folder and the seeds root, which the job brings back.
 - At --minutes its process group is stopped (SIGTERM, SIGKILL after STOP_SECONDS) and this exits 0: the checkpoint
   holds every evaluation, and the next batch resumes from its best (tuning.resumed). A level 1 that ended by itself
   (settled: held_out.json written) gives its own exit code. A signal here stops level 1 the same way first.
@@ -26,6 +31,7 @@ import argparse
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import sys
@@ -33,6 +39,20 @@ import threading
 import time
 
 LEVEL1 = "score/stages/sim_body/inside/evaluation/level1.py"
+MOTOR_LEVEL1 = "motor/level1/__main__.py"
+MOTOR_SEED_SCRIPT = """import json, pathlib, sys
+import numpy as np
+from motor import myo
+from motor.level1 import __main__ as command, _evaluation as evaluation
+run, seeds, most = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3])
+cases = json.loads((run / "cases.json").read_text())
+myo.laid(evaluation.model_body(cases))
+table = json.loads((run / "table.json").read_text())
+entries = command.laid_out(table)
+rows, weights, rest = command.worker_set(np.zeros(len(entries)), entries, table, run / "rig.npz")
+found = evaluation.measured(rows, weights, rest, cases, seeds, sys.executable, most=most)
+print("seeds done", len(found), flush=True)
+"""
 CARD_MARGIN_GB = 2.0  # each process's own CUDA context beside its measured share, as this PC keeps its desktop's
 STOP_SECONDS = 60
 QUEUE = pathlib.Path.home() / "score-card"  # /root on the machine
@@ -96,14 +116,28 @@ def seeded(run, seeds):
     return all((seeds / case / "angles.npz").exists() for case in json.loads((run / "cases.json").read_text()))
 
 
-def seed_command(run, seeds):
+def is_motor(run):
+    """Whether the run's frozen code is MOTOR's (its src holds MOTOR_LEVEL1)."""
+    return (run / "src" / MOTOR_LEVEL1).is_file()
+
+
+def motor_python(run):
+    """MOTOR's own Python for the run, built from its src's lock file (uv sync --frozen) into <run>/src/.venv."""
+    uv = shutil.which("uv") or "/root/uv/uv"  # newton_env.sh's, when none is on PATH
+    subprocess.run([uv, "sync", "--frozen", "--quiet", "--project", str(run / "src")], check=True)
+    return str(run / "src" / ".venv" / "bin" / "python")
+
+
+def seed_command(run, seeds, python=sys.executable):
     """The seeds' levels 2 and 3 from the run's own src, half this machine's cores in bodies at once."""
-    return [sys.executable, "-B", "-c", SEED_SCRIPT, str(run), str(seeds), str(max(1, (os.cpu_count() or 2) // 2))]
+    script = MOTOR_SEED_SCRIPT if is_motor(run) else SEED_SCRIPT
+    return [python, "-B", "-c", script, str(run), str(seeds), str(max(1, (os.cpu_count() or 2) // 2))]
 
 
-def command(run, seeds, every, processes):
-    """Level 1 from the run's own code, this Python for it and its workers, on the card, exact."""
-    found = [sys.executable, "-B", str(run / "src" / LEVEL1), str(run), "--python", sys.executable, "--hours", "1000",
+def command(run, seeds, every, processes, python=sys.executable):
+    """Level 1 from the run's own code, `python` for it and its workers, on the card, exact."""
+    entry = ["-m", "motor.level1"] if is_motor(run) else [str(run / "src" / LEVEL1)]
+    found = [python, "-B", *entry, str(run), "--python", python, "--hours", "1000",
              "--every", str(every), "--card", str(seeds), "--exact"]
     return found + (["--processes", str(processes)] if processes else [])
 
@@ -172,9 +206,13 @@ def main():
     for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(number, lambda *_: (current[0] and stop(current[0]),
                                           sys.exit("stopped by signal; its process group stopped first")))
+    python = sys.executable
+    if is_motor(run):
+        python = motor_python(run)
+        environment["PYTHONPATH"] = str(run / "src")
     if not seeded(run, seeds):
         seeds.mkdir(parents=True, exist_ok=True)
-        line = seed_command(run, seeds)
+        line = seed_command(run, seeds, python)
         with (run / "level1.log").open("a") as log:
             log.write(f"seeds {stamp()}: the seeds root lacks cases' angles; levels 2 and 3 on every case first, "
                       f"{line[-1]} bodies at once, log {seeds / 'seeds.log'}\n")
@@ -185,7 +223,7 @@ def main():
                 log.write(f"seeds {stamp()}: {'stopped at the batch end' if code is None else f'exit {code}'}, "
                           "not every case seeded: level 1 not started\n")
             return 1
-    line = command(run, seeds, given.every, given.processes)
+    line = command(run, seeds, given.every, given.processes, python)
     with (run / "level1.log").open("a") as log:
         log.write(f"started {stamp()} on a rented machine for {(ends - time.time()) / 60:.0f} min "
                   f"(card queue {environment['SCORE_CARD_BUDGET_GB']} GB): {' '.join(line)}\n")
