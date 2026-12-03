@@ -648,7 +648,13 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   the legs while the sheet stayed out (0.2%): the skin showed through in pale patches. Each point is lifted by one
   smooth field that sets its outer wall's top just outside the sheet (`outer_lift`), what lies under that eased onto
   CLEAR_M (`kept_out`), so the walls keep their order and the outer wall its relief. Smoothed sheet normals made the
-  crotch's worst edge worse (11.7 to 13.6 and 18.2 times rest), so the sheet's own normals stay. Run: `python -m tools.characters.generated.sheet_bound draw
+  crotch's worst edge worse (11.7 to 13.6 and 18.2 times rest), so the sheet's own normals stay. **The cloth has
+  its thickness** (owner on a's jeans, 2026-12-03: "way to thin", "not jean material"): laid onto one floor her walls
+  lay 0.35 mm apart and drew as one sheet cut at the hem, so the outer wall is laid onto CLEAR_M + CLOTH_M and the
+  inner wall CLOTH_M under it (`walls_apart`: the model's own rims close the edges; drawn p10/50/90 0.6, 1.1, 1.5 mm),
+  a trouser leg's outer wall turned up HEM_TURN_M over its lowest edge one more cloth out (`hem_turned`); the paint
+  keeps only its broad light and dark (`broad_shade`, `<name>_shade.png`) under the library denim toned to the photo's
+  jeans (`sheet_bound denim`), laid in metres on the bind. Run: `python -m tools.characters.generated.sheet_bound draw
   <run.npz> <name> <placed glb> <led_in.npz> <out>` (a python pod: some 3 minutes, under 3 GB for a's jeans).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode

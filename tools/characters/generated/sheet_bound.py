@@ -22,15 +22,25 @@ selection sets):
    highest bound point within WALL_REACH_M, averaged over the same ball, so both walls take one lift and keep their
    order), and what still lies under that is eased onto CLEAR_M (`kept_out`: identity over it, an exponential under
    it), so the outer wall's relief stays and nothing is under the sheet.
+5. The cloth has its thickness (#223 bind, owner on a's jeans: "way to thin", "not jean material"): laid onto one
+   floor, the two walls lay 0.35 mm apart (median) and drew as one sheet cut at the hem. The outer wall (`outer_wall`:
+   within WALL_GAP_M under the highest point round it) is laid onto CLEAR_M + CLOTH_M and the inner wall CLOTH_M under
+   the lowest of its nearest outer points (`walls_apart`), so the model's own rims close the cloth's edges; a trouser
+   leg's outer wall within HEM_TURN_M of its lowest edge stands one more cloth out (`hem_places`, `hem_turned`: the
+   turned-up hem, its fold a quarter round). The paint keeps only its broad light and dark (`broad_shade`); the cloth
+   is the library denim toned to the photo's jeans (`denim`), laid in metres on the bind.
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <placed glb> <body npz> <out>: the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
         (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
-        corner_uv), <out>/<name>_paint.png
-        (the model's own paint) and <out>/<name>_bound.json (points per region, points bound across regions, the
-        drawn mesh's stretch over the walk against its rest and the sheet's beside it).
+        corner_uv, hem: each point's way round its leg and height over its hem, m), <out>/<name>_paint.png
+        (the model's own paint), <out>/<name>_shade.png (its broad light and dark, half the factor) and
+        <out>/<name>_bound.json (points per region, points bound across regions, the drawn mesh's stretch over the walk
+        against its rest and the sheet's beside it, the drawn thickness, the sheet faces joining the two legs).
+    python -m tools.characters.generated.sheet_bound denim <photo> <jeans mask> <out>: fabrics.py's denim tile and
+        jeans hem mark under <out>, and <out>/denim_toned (the tile's colour toned onto the photo's jeans in CIELAB).
 """
 import json
 import pathlib
@@ -63,9 +73,22 @@ FAR_M = 0.015  # a model point farther than this off its sheet follows its own m
 # jeans hold 10303 points 3 to 12 cm off the sheet inside the waist and crotch, and bound there their edges stretched
 # up to 341 times; filled from 1.5 cm 25, from 2 cm 35, from 3 cm 53
 CLEAR_M = 0.0005  # the least a drawn point lies outward of its sheet
-RELIEF_M = 0.001  # the outer wall's top lies this much over CLEAR_M; under it the relief eases onto CLEAR_M
+RELIEF_M = 0.001  # the outer wall's top lies this much over its floor; under it the relief eases onto the floor
 WALL_REACH_M = 0.015  # the outer wall is read within this of a point (a's jeans: both walls 3 to 13 mm under the sheet)
 WALL_NEIGHBOURS = 128  # points read within WALL_REACH_M
+CLOTH_M = 0.001  # the cloth's thickness the two walls are drawn apart by (a 12 oz denim's some 0.8 to 1 mm): laid out
+# onto one floor a's jeans' walls lay 0.35 mm apart at their median (0.16 to 0.57 mm, its middle half) and drew as one
+# sheet with a cut edge at the hem (#223 bind, owner: "way to thin")
+WALL_GAP_M = 0.0025  # a point this far or less under the highest bound point round it is the outer wall's (the
+# walls lie 3 to 13 mm apart under the sheet)
+WALL_UNDER = 8  # an inner wall point lies CLOTH_M under the lowest of this many nearest outer wall points
+HEM_TURN_M = 0.02  # a trouser leg's hem is turned up this far over its lowest edge, one more cloth's thickness out
+HEM_ROUND_M = 0.0015  # the turn's fold rounded over this much from the edge (a quarter round)
+HEM_EDGE_M = 0.002  # the turned layer's top edge eased out over this
+HEM_BINS = 36  # each leg's lowest edge read in this many turns round its axis
+HEM_AXIS_M = 0.1  # a leg's axis is the middle of its points this far over its lowest
+SHADE_SIGMA_PX = 4.0  # the paint's light and dark kept blurred over this many texels (of its 2048)
+SHADE_RANGE = (0.4, 1.8)  # ... and at most this far from its median
 
 
 def region_of_bone(name):
@@ -183,35 +206,142 @@ def heights_of(binding):
     return np.einsum("pk,pk->p", binding["weights"], binding["offsets"][..., 2])
 
 
-def outer_lift(points, heights, near):
-    """The lift each point takes along the sheet's normal so its outer wall's top lies RELIEF_M + CLEAR_M off the
-    sheet: the highest `near` point's height within WALL_REACH_M, averaged over the same ball (none where it lies
-    higher already)."""
+def wall_ball(points, near):
+    """Each point's `near` points within WALL_REACH_M (at most WALL_NEIGHBOURS): (the near points' indices, each
+    point's members as indices into them, len(near points) where none, and which members are real)."""
     held = np.flatnonzero(near)
     count = min(WALL_NEIGHBOURS, len(held))
     distance, index = cKDTree(points[held]).query(points, k=count, distance_upper_bound=WALL_REACH_M)
     inside = np.isfinite(distance).reshape(len(points), count)
-    index = np.where(inside, index.reshape(len(points), count), len(held))
-    top = np.r_[heights[held], -np.inf][index].max(axis=1)
+    return held, np.where(inside, index.reshape(len(points), count), len(held)), inside
+
+
+def wall_top(heights, ball):
+    """Each point's highest near height in its ball (-inf where it holds none)."""
+    held, index, _ = ball
+    return np.r_[heights[held], -np.inf][index].max(axis=1)
+
+
+def outer_lift(heights, ball, floor=CLEAR_M):
+    """The lift each point takes along the sheet's normal so its outer wall's top lies RELIEF_M + `floor` off the
+    sheet: the highest near point's height in its `ball` (`wall_ball`), averaged over the same ball (none where it
+    lies higher already)."""
+    held, index, inside = ball
+    top = wall_top(heights, ball)
     tops = np.r_[top[held], 0.0][index]
     smooth = np.where(inside, tops, 0.0).sum(axis=1) / np.maximum(inside.sum(axis=1), 1)
-    return np.where(inside.any(axis=1), np.maximum(RELIEF_M + CLEAR_M - smooth, 0.0), 0.0)
+    return np.where(inside.any(axis=1), np.maximum(RELIEF_M + floor - smooth, 0.0), 0.0)
 
 
-def kept_out(heights):
-    """Heights eased onto CLEAR_M: unchanged from RELIEF_M + CLEAR_M up, under it CLEAR_M plus RELIEF_M times the
-    exponential of how far under it they lie (smooth, in order, never under CLEAR_M)."""
-    under = heights - (RELIEF_M + CLEAR_M)
-    return np.where(under >= 0.0, heights, CLEAR_M + RELIEF_M * np.exp(np.minimum(under, 0.0) / RELIEF_M))
+def outer_wall(heights, ball, gap=WALL_GAP_M):
+    """Which points are the outer wall's: within `gap` under the highest near point round them (a point with no near
+    point round it counts as outer: it is laid as the outer wall is)."""
+    return heights >= wall_top(heights, ball) - gap
 
 
-def laid_out(binding, points, far):
-    """The binding with every point's offset along each triangle's normal lifted by `outer_lift` (read off the
-    points not `far`) and eased by `kept_out`, so no point is carried under the sheet (module docstring 4)."""
-    lift = outer_lift(points, heights_of(binding), ~far)
+def kept_out(heights, floor=CLEAR_M):
+    """Heights eased onto `floor`: unchanged from RELIEF_M + `floor` up, under it `floor` plus RELIEF_M times the
+    exponential of how far under it they lie (smooth, in order, never under `floor`)."""
+    under = heights - (RELIEF_M + floor)
+    return np.where(under >= 0.0, heights, floor + RELIEF_M * np.exp(np.minimum(under, 0.0) / RELIEF_M))
+
+
+def walls_apart(points, laid, outer, inner, cloth=CLOTH_M):
+    """The `inner` points' heights: `cloth` under the lowest laid height of the WALL_UNDER nearest `outer` points, never
+    under CLEAR_M (the walls a cloth's thickness apart; under the outer wall's relief its tops stand further out)."""
+    held = np.flatnonzero(outer)
+    count = min(WALL_UNDER, len(held))
+    index = cKDTree(points[held]).query(points[inner], k=count)[1].reshape(-1, count)
+    return np.maximum(laid[held][index].min(axis=1) - cloth, CLEAR_M)
+
+
+def laid_out(binding, points, far, cloth=CLOTH_M):
+    """The binding with every point's offset along each triangle's normal set so no point is carried under the sheet
+    and the two walls lie a `cloth` apart (module docstring 4): the outer wall (`outer_wall`) lifted by `outer_lift`
+    and eased by `kept_out` onto CLEAR_M + `cloth`, the inner wall laid `cloth` under it (`walls_apart`), both read off
+    the points not `far`: (binding, which points are the outer wall's)."""
+    heights = heights_of(binding)
+    floor = CLEAR_M + cloth
+    ball = wall_ball(points, ~far)
+    outer = outer_wall(heights, ball) | far
     offsets = binding["offsets"].copy()
-    offsets[..., 2] = kept_out(offsets[..., 2] + lift[:, None])
+    offsets[..., 2] = kept_out(offsets[..., 2] + outer_lift(heights, ball, floor)[:, None], floor)
+    laid = np.einsum("pk,pk->p", binding["weights"], offsets[..., 2])
+    inner = ~outer
+    if inner.any() and (outer & ~far).any():
+        offsets[inner, :, 2] = walls_apart(points, laid, outer & ~far, inner, cloth)[:, None]
+    return {**binding, "offsets": offsets}, outer
+
+
+def hem_places(points, regions):
+    """Each point's height over its trouser leg's lowest edge at its turn round the leg's axis (read in HEM_BINS turns,
+    each the median of it and its neighbours, interpolated between their middles; the axis the middle of the leg's
+    points within HEM_AXIS_M of its lowest) and its way round the leg (m of arc at the
+    hem's mean radius): (heights, arcs), inf and 0 off the legs."""
+    over, arc = np.full(len(points), np.inf), np.zeros(len(points))
+    for leg in ("left_leg", "right_leg"):
+        mine = np.flatnonzero(regions == REGIONS.index(leg))
+        if not len(mine):
+            continue
+        place = points[mine]
+        axis = place[place[:, 1] < place[:, 1].min() + HEM_AXIS_M][:, [0, 2]].mean(axis=0)
+        off = place[:, [0, 2]] - axis
+        turn = np.arctan2(off[:, 1], off[:, 0])
+        bins = np.minimum(((turn + np.pi) / (2 * np.pi) * HEM_BINS).astype(int), HEM_BINS - 1)
+        lowest = np.full(HEM_BINS, np.inf)
+        np.minimum.at(lowest, bins, place[:, 1])
+        lowest = np.where(np.isfinite(lowest), lowest, place[:, 1].min())
+        lowest = np.median(np.stack([np.roll(lowest, step) for step in (-1, 0, 1)]), axis=0)  # one bin's outlier
+        middles = (np.arange(HEM_BINS) + 0.5) / HEM_BINS * 2 * np.pi - np.pi
+        over[mine] = place[:, 1] - np.interp(turn, middles, lowest, period=2 * np.pi)  # no step between turns
+        radius = np.median(np.linalg.norm(off[over[mine] < HEM_TURN_M], axis=1)) if (over[mine] < HEM_TURN_M).any() \
+            else np.median(np.linalg.norm(off, axis=1))
+        arc[mine] = (turn + np.pi) * radius
+    return over, arc
+
+
+def hem_turn(over, cloth=CLOTH_M, turn=HEM_TURN_M, rounded=HEM_ROUND_M, edge=HEM_EDGE_M):
+    """How far out a point `over` its leg's lowest edge is lifted by the turned-up hem: `cloth` over the turn, rounded
+    as a quarter round within `rounded` of the edge, eased out (smoothstep) over `edge` past the turn's top."""
+    share = np.clip(over / rounded, 0.0, 1.0)
+    round_share = np.sqrt(np.clip(1.0 - (1.0 - share) ** 2, 0.0, 1.0))
+    fade = np.clip((over - turn) / edge, 0.0, 1.0)
+    return cloth * round_share * (1.0 - fade * fade * (3.0 - 2.0 * fade))
+
+
+def hem_turned(binding, over, outer, cloth=CLOTH_M):
+    """The binding with the outer wall's points over a trouser leg's hem lifted out by `hem_turn` (the turned-up layer
+    over it; the inner wall stays, so the hem's edge stands two cloths thick, rounded)."""
+    lift = np.where(outer & np.isfinite(over), hem_turn(np.where(np.isfinite(over), over, 1.0), cloth), 0.0)
+    offsets = binding["offsets"].copy()
+    offsets[..., 2] += lift[:, None]
     return {**binding, "offsets": offsets}
+
+
+def drawn_thickness(points, faces, outer, count=5000, seed=0):
+    """The drawn cloth's thickness: from `count` outer wall faces (every corner outer) a ray inward along the face's
+    normal (wound either way: the shorter of the two ways' first hits within 2 cm) to the next face, quantiles 10,
+    50, 90 (mm) and the share of rays that met one."""
+    mesh = trimesh.Trimesh(points, faces, process=False)
+    mine = np.flatnonzero(outer[faces].all(axis=1))
+    mine = np.random.default_rng(seed).choice(mine, min(count, len(mine)), replace=False)
+    centres, normals = mesh.triangles_center[mine], mesh.face_normals[mine]
+    found = np.full((2, len(mine)), np.inf)
+    for side, sign in enumerate((1.0, -1.0)):
+        origins = centres + sign * normals * 1e-6
+        places, rays, _ = mesh.ray.intersects_location(origins, sign * normals, multiple_hits=False)
+        found[side, rays] = np.linalg.norm(places - origins[rays], axis=1)
+    near = found.min(axis=0)
+    near = near[near < 0.02]
+    return {"mm": [round(float(value) * 1000, 3) for value in np.quantile(near, [0.1, 0.5, 0.9])] if len(near) else [],
+            "share_met": round(len(near) / max(len(mine), 1), 3)}
+
+
+def legs_joined(sheet_faces, sheet_regions):
+    """How many sheet faces join the two legs (corners on both)."""
+    corners = sheet_regions[sheet_faces]
+    left, right = REGIONS.index("left_leg"), REGIONS.index("right_leg")
+    return int(((corners == left).any(axis=1) & (corners == right).any(axis=1)).sum())
 
 
 def fill_of(faces, count, far):
@@ -292,7 +422,9 @@ def draw(run_path, name, glb, body_path, out):
     binding = bound(rest, rest_regions, sheet, sheet_faces, sheet_regions)
     far = np.linalg.norm(binding["offsets"][:, 0], axis=1) > FAR_M
     under = heights_of(binding)[~far] < 0.0
-    binding = laid_out(binding, rest, far)
+    binding, outer = laid_out(binding, rest, far)
+    over, arc = hem_places(rest, rest_regions)
+    binding = hem_turned(binding, over, outer)
     fill = fill_of(faces, len(rest), far)
     laid = filled(drawn(binding, sheet, sheet_faces), rest, fill)
     frames = np.stack([filled(drawn(binding, np.asarray(frame, float), sheet_faces), rest, fill)
@@ -301,8 +433,10 @@ def draw(run_path, name, glb, body_path, out):
     stretches = [edge_stretch(frame, laid, faces) for frame in frames]
     sheet_stretches = [layered.stretch(np.asarray(frame, float), sheet, sheet_faces) for frame in run[name]]
     np.savez(out / f"{name}_bound.npz", frames=frames, rest=laid.astype(np.float32), faces=faces.astype(np.int32),
-             corner_uv=uv[model_faces].astype(np.float32))
+             corner_uv=uv[model_faces].astype(np.float32),
+             hem=np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1).astype(np.float32))
     paint.save(out / f"{name}_paint.png")
+    saved_shade(broad_shade(np.asarray(paint.convert("RGB"), float) / 255.0), out / f"{name}_shade.png")
     found = {"points": int(len(rest)), "faces": int(len(faces)),
              "points_per_region": {REGIONS[region]: int((rest_regions == region).sum())
                                    for region in np.unique(rest_regions)},
@@ -311,6 +445,10 @@ def draw(run_path, name, glb, body_path, out):
              "filled_far": int(len(fill["far"])), "bound_across_regions": across, "bound_to_other_side": other,
              "bound_under_sheet_share": float(under.mean()),
              "laid_out_most_m": float(np.linalg.norm(laid - rest, axis=1).max()),
+             "outer_wall_share": round(float(outer[~far].mean()), 3),
+             "drawn_thickness": drawn_thickness(laid, faces, outer & ~far),
+             "hem_turned_points": int((outer & (over < HEM_TURN_M)).sum()),
+             "sheet_faces_joining_legs": legs_joined(sheet_faces, sheet_regions),
              "drawn_stretch_p999_most": max(stretch[0] for stretch in stretches),
              "drawn_stretch_most": max(stretch[1] for stretch in stretches),
              "drawn_stretch_most_frame": int(np.argmax([stretch[1] for stretch in stretches])),
@@ -320,10 +458,53 @@ def draw(run_path, name, glb, body_path, out):
     print(json.dumps(found), flush=True)
 
 
+def broad_shade(paint, sigma=SHADE_SIGMA_PX):
+    """The paint's broad light and dark (its fading and creases, never its colour): its linear luminance blurred over
+    `sigma` texels over its median, clipped to SHADE_RANGE (TRELLIS.2's paint is a blurred print with no weave, #223
+    bind, owner: "not jean material"; the cloth's colour and weave are the library denim's)."""
+    from scipy.ndimage import gaussian_filter
+    linear = np.where(paint <= 0.04045, paint / 12.92, ((paint + 0.055) / 1.055) ** 2.4)
+    luminance = gaussian_filter(linear @ np.array([0.2126, 0.7152, 0.0722]), sigma)
+    return np.clip(luminance / max(float(np.median(luminance)), 1e-6), *SHADE_RANGE)
+
+
+def saved_shade(shade, path):
+    """The shade (a factor, at most 2) as a grey PNG of half its value."""
+    from PIL import Image
+    Image.fromarray(np.round(np.clip(shade / 2.0, 0.0, 1.0) * 255).astype(np.uint8), "L").save(path)
+
+
+def denim(photo, mask, out):
+    """`denim` (module docstring): the library denim's tile and its hem mark drawn by fabrics.py, the tile's colour
+    toned onto the photo's jeans in CIELAB (worn.toned_paint, its own spread kept)."""
+    from PIL import Image
+    from tools.characters.garments import fabrics
+    from tools.characters.generated import worn
+    for surface in ("denim_indigo_twill",):
+        (out / surface).mkdir(parents=True, exist_ok=True)
+        fabrics.fabric_written(out / surface, surface, fabrics.FABRICS[surface])
+    (out / "hem_jeans_gold").mkdir(parents=True, exist_ok=True)
+    fabrics.mark_written(out / "hem_jeans_gold", "hem_jeans_gold", fabrics.MARKS["hem_jeans_gold"])
+    tile = np.asarray(Image.open(out / "denim_indigo_twill" / "colour.png").convert("RGB"), float) / 255.0
+    pixels = np.asarray(Image.open(photo).convert("RGB"), float)[np.asarray(Image.open(mask).convert("L")) > 127]
+    toned, stats = worn.toned_paint(tile.reshape(-1, 3), np.ones(tile.shape[0] * tile.shape[1], bool), pixels / 255.0,
+                                    most=1.0)
+    own = out / "denim_toned"
+    own.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.round(np.clip(toned.reshape(tile.shape), 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(
+        own / "colour.png")
+    for kept in ("normal.png", "orm.png", "surface.json", "material.usda"):
+        (own / kept).write_bytes((out / "denim_indigo_twill" / kept).read_bytes())
+    (own / "toned.json").write_text(json.dumps(stats, indent=1, default=float))
+    print(json.dumps(stats, default=float), flush=True)
+
+
 def main():
     given = sys.argv[1:]
     if len(given) == 6 and given[0] == "draw":
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]))
+    if len(given) == 4 and given[0] == "denim":
+        return denim(given[1], given[2], pathlib.Path(given[3]))
     raise SystemExit(__doc__)
 
 

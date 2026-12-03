@@ -631,6 +631,12 @@ adding it unturned: a turned sheet left the points behind, [True, False]); the l
 bone, not its dominant one (every point the pelvis's); a far point left bound (`fill_of` given no far points: the
 axis point bound 6.5 cm off the tube, [True, []]); the bound points left under the sheet (`laid_out` returning the
 binding unchanged: [False, True]).
+The cloth has its thickness (#223 bind, owner on a's jeans: "way to thin"; laid onto one floor her jeans' walls lay
+0.35 mm apart). Breaks (each applied once, seen red, reverted, 2026-12-03): the inner wall not laid under the outer
+(`laid_out` without `walls_apart`: [True, 0.95, ...]); the hem's fold not rounded (`hem_turn` without its quarter
+round: [..., [1.0, 1.0, 0.0], ...]); the hem's lowest edge read per turn, unsmoothed and stepped (`hem_places`: a
+slanted edge read up to 2 mm over it, [..., False]). The parting (`layered.legs_parted` returning None: the legs one
+tube, [1, 1, True, True, True]) seen red again on this branch, 2026-12-03.
 """
 import ast
 import functools
@@ -5552,7 +5558,7 @@ def sheet_bound_kept_out():
     model = np.concatenate([np.c_[spots[:, 0], np.full(len(spots), depth), spots[:, 1]] for depth in (-0.004, -0.01)]
                            + [[[-0.08, 0.003, 0.0]]])
     binding = sheet_bound.bound(model, np.zeros(len(model), int), sheet, faces, np.zeros(len(sheet), int))
-    binding = sheet_bound.laid_out(binding, model, np.zeros(len(model), bool))
+    binding = sheet_bound.laid_out(binding, model, np.zeros(len(model), bool))[0]
     turn = trimesh.transformations.rotation_matrix(np.radians(-60.0), [0.0, 0.0, 1.0])[:3, :3]
     folded = np.where(sheet[:, :1] > 0.0, sheet @ turn.T, sheet)
     drawn = sheet_bound.drawn(binding, folded, faces)
@@ -5560,6 +5566,34 @@ def sheet_bound_kept_out():
     closest, _, triangle = trimesh.proximity.closest_point(mesh, drawn)
     heights = np.sum((drawn - closest) * mesh.face_normals[triangle], axis=1)
     return [bool(heights.min() > 0.0), bool(np.allclose(drawn[-1], model[-1]))]
+
+
+def sheet_bound_cloth_thick():
+    """[a model's two walls 4 and 7 mm under a flat sheet laid out: the inner wall CLOTH_M under the outer, in mm
+    (its least and most gap to the outer point over it), none of it under CLEAR_M; the turned-up hem's lift at a
+    leg's lowest edge, past its quarter round, and past the turn's top, in mm; a tube leg with a slanted lowest edge
+    read 0 over it all round]."""
+    ticks = np.linspace(-0.1, 0.1, 41)
+    grid_x, grid_z = np.meshgrid(ticks, ticks, indexing="ij")
+    sheet = np.stack([grid_x.ravel(), np.zeros(grid_x.size), grid_z.ravel()], axis=1)
+    rows = np.arange(40)[:, None] * 41 + np.arange(40)[None, :]
+    faces = np.concatenate([np.stack([rows, rows + 1, rows + 42], -1).reshape(-1, 3),
+                            np.stack([rows, rows + 42, rows + 41], -1).reshape(-1, 3)])
+    spots = np.stack(np.meshgrid(np.linspace(-0.03, 0.03, 13), np.linspace(-0.03, 0.03, 13), indexing="ij"),
+                     -1).reshape(-1, 2)
+    model = np.concatenate([np.c_[spots[:, 0], np.full(len(spots), depth), spots[:, 1]] for depth in (-0.004, -0.007)])
+    binding = sheet_bound.bound(model, np.zeros(len(model), int), sheet, faces, np.zeros(len(sheet), int))
+    binding, outer = sheet_bound.laid_out(binding, model, np.zeros(len(model), bool))
+    heights = sheet_bound.heights_of(binding)
+    gap = heights[:len(spots)] - heights[len(spots):]
+    leg = tube(0.06, 0.0, 0.3)[0]
+    leg[:, 1] += 0.02 * leg[:, 0] / 0.06
+    over, _ = sheet_bound.hem_places(leg, np.full(len(leg), sheet_bound.REGIONS.index("left_leg")))
+    lowest = np.abs(leg[:, 1] - (0.02 * leg[:, 0] / 0.06)) < 1e-9
+    return [outer[:len(spots)].all() and not outer[len(spots):].any(), round(float(gap.min()) * 1000, 2),
+            round(float(gap.max()) * 1000, 2), bool(heights.min() >= sheet_bound.CLEAR_M - 1e-12),
+            [round(float(value) * 1000, 2) for value in sheet_bound.hem_turn(np.array([0.0, 0.01, 0.03]))],
+            bool(np.abs(over[lowest]).max() < 0.002)]
 
 
 def sheet_bound_labelled():
@@ -5993,6 +6027,8 @@ def sheet_bound_labelled():
     ("a point on the left leg never moves with the right leg's sheet", sheet_bound_left_leg, [True, True, 0, 0]),
     ("a point far off its sheet moves as its own mesh's bound points round it", sheet_bound_far_filled, [True, [4]]),
     ("a point bound under its sheet never lies under it once the sheet folds", sheet_bound_kept_out, [True, True]),
+    ("a garment's two walls are drawn a cloth's thickness apart and its leg's hem turned up one more",
+     sheet_bound_cloth_thick, [True, 1.0, 1.0, True, [0.0, 1.0, 0.0], True]),
     ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
      ["left_leg", "right_leg", "pelvis"]),
 ])
