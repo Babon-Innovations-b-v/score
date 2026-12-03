@@ -649,6 +649,11 @@ once, seen red, reverted, 2026-12-03): `band_cut` returning the heights ([False,
 its shrink's return (the tube 2 mm in, [..., -2.0, ...]); `sheet_banded` returning the frames ([..., 1.0]);
 `mean_curvature` without its minus (the sphere -1.0, the fold's top sunk: [-1.0, False, ...]); `worn_of`'s rub
 running the wrong way ([..., [0.0, 1.0]]).
+Tops (#223 bind tops, a's puffer and tee). Breaks (each applied once, seen red, reverted, 2026-12-04): the torso not
+parted front and back (FORWARD zero: [..., "torso_front", ...]); a sleeve beside the torso (`BESIDE`: the sleeve's
+point moved with the torso's side, [False, ...]); a sleeve's cuff read along +y (`sleeve_up`: [70.7, ...]); the walls
+told by facing without the winding's turn (`facing_out`: [True, False]); nylon's top read within WALL_REACH_M and its
+relief eased over RELIEF_M (the channels pressed flat: [2.1, ...], [1.0, ...]).
 """
 import ast
 import functools
@@ -5715,6 +5720,104 @@ def sheet_bound_labelled():
     return [sheet_bound.REGIONS[region] for region in found]
 
 
+def sheet_bound_torso_parted():
+    """The torso's bones' points parted front and back about their bone's skin's middle, the shoulder's and the arm's
+    their own: a point before the chest, behind it, by the left shoulder, by the left upper arm."""
+    names = ["Chest", "LeftShoulder", "LeftArm"]
+    skin = np.array([[0.0, 1.3, 0.1], [0.0, 1.3, -0.1], [0.1, 1.45, 0.0], [0.25, 1.3, 0.0]])
+    weights = np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.2, 0.8, 0.0], [0.0, 0.1, 0.9]])
+    found = sheet_bound.labelled(np.array([[0.0, 1.3, 0.12], [0.0, 1.3, -0.12], [0.1, 1.47, 0.0], [0.27, 1.3, 0.0]]),
+                                 skin, weights, names)
+    return [sheet_bound.REGIONS[region] for region in found]
+
+
+def sheet_bound_sleeve_by_side():
+    """[a sleeve's point hanging by the torso's side, nearer the torso's sheet, stays with its sleeve's sheet as the
+    torso's moves; points bound across regions; sheet faces joining the sleeve to the torso's side and to its
+    shoulder]."""
+    torso, torso_faces = tube(0.12, 0.9, 1.4, count=32, rows=12)
+    sleeve, sleeve_faces = tube(0.04, 0.9, 1.4, count=16, rows=12)
+    sleeve[:, 0] += 0.2
+    sheet = np.concatenate([torso, sleeve])
+    faces = np.concatenate([torso_faces, sleeve_faces + len(torso)])
+    regions = np.r_[np.full(len(torso), sheet_bound.REGIONS.index("torso_front")),
+                    np.full(len(sleeve), sheet_bound.REGIONS.index("left_sleeve"))]
+    model = np.array([[0.135, 1.1, 0.0]])
+    model_regions = np.array([sheet_bound.REGIONS.index("left_sleeve")])
+    binding = sheet_bound.bound(model, model_regions, sheet, faces, regions)
+    moved = sheet + np.where(np.arange(len(sheet))[:, None] < len(torso), [0.0, 0.0, 0.05], 0.0)
+    bridge = np.array([[0, len(torso), 1]])
+    shoulder = regions.copy()
+    shoulder[0] = sheet_bound.REGIONS.index("left_shoulder")
+    return [bool(np.allclose(sheet_bound.drawn(binding, moved, faces), model)),
+            sheet_bound.across_regions(binding, model_regions, faces, regions)[0],
+            sheet_bound.regions_bridged(bridge, regions), sheet_bound.regions_bridged(bridge[:, [0, 1, 0]], shoulder)]
+
+
+def sheet_bound_top_edges():
+    """[a sleeve slanted 45 degrees down its arm read 0 over its cuff all round, mm most; a tee's body read 0 over its
+    hem and 0 under its neckline all round, mm most; a tee read as no trousers, a pair as trousers]."""
+    sleeve = tube(0.05, 0.0, 0.3)[0]
+    turn = trimesh.transformations.rotation_matrix(np.radians(45.0), [0.0, 0.0, 1.0])[:3, :3]
+    sleeve = sleeve @ turn.T + [0.4, 1.0, 0.0]
+    arm = np.linspace([0.15, 1.45, 0.0], [0.6, 1.0, 0.0], 60)
+    skin = np.concatenate([arm, tube(0.1, 0.9, 1.5)[0]])
+    skin_regions = np.r_[np.full(len(arm), sheet_bound.REGIONS.index("left_sleeve")),
+                         np.full(len(skin) - len(arm), sheet_bound.REGIONS.index("torso_front"))]
+    body = tube(0.12, 0.95, 1.45)[0]
+    points = np.concatenate([sleeve, body])
+    regions = np.r_[np.full(len(sleeve), sheet_bound.REGIONS.index("left_sleeve")),
+                    np.full(len(body), sheet_bound.REGIONS.index("torso_front"))]
+    over, under = sheet_bound.top_places(points, regions, skin, skin_regions)
+    cuff = np.abs((sleeve - [0.4, 1.0, 0.0]) @ (turn @ [0.0, 1.0, 0.0])) < 1e-9
+    hem, neck = np.abs(body[:, 1] - 0.95) < 1e-9, np.abs(body[:, 1] - 1.45) < 1e-9
+    legs = np.full(10, sheet_bound.REGIONS.index("left_leg"))
+    return [round(float(np.abs(over[:len(sleeve)][cuff]).max()) * 1000, 1),
+            round(float(np.abs(over[len(sleeve):][hem]).max()) * 1000, 1),
+            round(float(np.abs(under[len(sleeve):][neck]).max()) * 1000, 1),
+            sheet_bound.trousers(regions), sheet_bound.trousers(legs)]
+
+
+def sheet_bound_quilt_kept():
+    """[a puffer's quilting channels (8 mm deep, 10 cm apart, its shell 8 mm under a flat sheet, its lining 3 mm under
+    the shell, the walls told by facing) laid out as nylon: its depth left, mm; laid out as denim (the channel pressed
+    flat), mm; nylon puts no shell point under its floor, and its lining a cloth under its shell, mm, median]."""
+    ticks = np.linspace(-0.15, 0.15, 61)
+    sheet, faces = grid_mesh(ticks, ticks, lambda x, y: 0.0 * x)
+    spots = np.stack(np.meshgrid(np.linspace(-0.1, 0.1, 81), np.linspace(-0.05, 0.05, 21), indexing="ij"),
+                     -1).reshape(-1, 2)
+    channel = 0.004 * (1.0 + np.cos(2.0 * np.pi * spots[:, 0] / 0.1))
+    model = np.concatenate([np.c_[spots, -0.008 - channel], np.c_[spots, -0.011 - channel]])
+    shell = np.r_[np.ones(len(spots), bool), np.zeros(len(spots), bool)]
+    binding = sheet_bound.bound(model, np.zeros(len(model), int), sheet, faces, np.zeros(len(sheet), int))
+    groove, crest = np.argmin(np.abs(spots[:, 0]) + np.abs(spots[:, 1])), np.argmin(
+        np.abs(spots[:, 0] - 0.05) + np.abs(spots[:, 1]))
+    found = []
+    for cloth in ("nylon", "denim"):
+        fabric = sheet_bound.FABRIC[cloth]
+        laid = sheet_bound.laid_out(binding, model, np.zeros(len(model), bool), cloth=fabric["cloth"],
+                                    relief=fabric["relief"], wall_reach=fabric["wall_reach"], facing=shell)[0]
+        heights = sheet_bound.heights_of(laid)
+        found.append(round(float(heights[crest] - heights[groove]) * 1000, 1))
+        if cloth == "nylon":
+            kept = [bool(heights[shell].min() >= sheet_bound.CLEAR_M + fabric["cloth"] - 1e-9),
+                    round(float(np.median(heights[shell] - heights[~shell])) * 1000, 1)]
+    return [*found, *kept]
+
+
+def sheet_bound_walls_facing():
+    """[a thin cloth's two walls (1 mm apart, the outer facing out, 1 to 5 mm bumps under the sheet) told apart by the
+    way they face; the same wound inside out]."""
+    spots = np.random.default_rng(0).uniform(-0.05, 0.05, (200, 2))
+    bumps = 0.002 * np.sin(spots[:, 0] / 0.01) - 0.003
+    heights = np.r_[bumps, bumps - 0.001]
+    normals = np.r_[np.tile([0.0, 0.0, 1.0], (200, 1)), np.tile([0.0, 0.0, -1.0], (200, 1))]
+    outward = np.tile([0.0, 0.0, 1.0], (400, 1))
+    truth = np.r_[np.ones(200, bool), np.zeros(200, bool)]
+    return [bool((sheet_bound.facing_out(normals, outward, heights) == truth).all()),
+            bool((sheet_bound.facing_out(-normals, outward, heights) == truth).all())]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -6150,6 +6253,16 @@ def sheet_bound_labelled():
      [1.0, True, [1.0, 0.0]]),
     ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
      ["left_leg", "right_leg", "pelvis"]),
+    ("a torso's points are parted front and back, a shoulder's and an arm's their own", sheet_bound_torso_parted,
+     ["torso_front", "torso_back", "left_shoulder", "left_sleeve"]),
+    ("a sleeve hanging by the torso's side never moves with the side's sheet", sheet_bound_sleeve_by_side,
+     [True, 0, {"torso_front + left_sleeve": 1}, {}]),
+    ("a top's hems are read along its body and its arms, its neckline under its top", sheet_bound_top_edges,
+     [0.0, 0.0, 0.0, False, True]),
+    ("a thin cloth's walls are told apart by the way they face, however it is wound", sheet_bound_walls_facing,
+     [True, True]),
+    ("a puffer's quilting keeps its depth, nothing of it under the sheet", sheet_bound_quilt_kept,
+     [4.4, 0.9, True, 3.4]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

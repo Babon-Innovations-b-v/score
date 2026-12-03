@@ -638,7 +638,7 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
 - **The detailed model carried on its clean sheet** (`sheet_bound.py`; #223 garment foundation, 2026-12-03: the
   TRELLIS.2 garment keeps the look and tears moved alone, the clean sheet moves cleanly and keeps none; every earlier
   tie bound a point to whatever lay nearest, across the two legs). Both meshes are labelled by body region (each leg,
-  pelvis, torso, each sleeve: the dominant bone of the nearest skin point in the pictured pose); each model point is
+  pelvis, torso front and back, each shoulder, each sleeve: the dominant bone of the nearest skin point in the pictured pose); each model point is
   bound to its K nearest sheet triangles of its own region or one beside it (the legs never beside each other, nor
   the sleeves), facing as its nearest one, the barycentric place plus the offset in each triangle's own frame,
   weighted by a smooth fall off cut smoothly at K. A point farther than FAR_M off the sheet (the jeans' inside at the
@@ -670,8 +670,17 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   7.45 to 5.71 at 1 cm, 4 cm kept), the model's points are smoothed over 3 mm before binding (MODEL_SMOOTH_M: its
   surface folded over itself, 3759 face pairs past 90 degrees at her knees, drawn as dark specks; 903 after), and
   `worn_of` writes where a worn pair fades (folds' tops and rubbed places
-  lighter, creases darker) for the render to tone in place of TRELLIS.2's paint shade. Run: `python -m tools.characters.generated.sheet_bound draw
-  <run.npz> <name> <placed glb> <led_in.npz> <out>` (a python pod: some 3 minutes, under 3 GB for a's jeans).
+  lighter, creases darker) for the render to tone in place of TRELLIS.2's paint shade. **Tops** (#223 bind tops,
+  2026-12-04: a's puffer and tee): the torso is parted front and back and each shoulder is its own region, a sleeve
+  beside its shoulder only (hanging by her side it is never carried by the torso's side); each cloth draws its own
+  build (`FABRIC`): a top's stacked edges are its hems (the body's lowest edge, each cuff read along its arm) and its
+  neckline; jersey's walls, 1.2 mm apart and 1 to 6 mm under their local top, are told apart by the way they face
+  (`facing_out`; by height half of them swapped, 0.21 mm drawn of 0.6), the puffer's (3 mm apart, its points 0.7 to
+  9 mm under their top over 4 cm) too; the puffer's quilting is its own relief, so nothing of it is band-stopped and
+  its lift reads its top over a channel's width (4 cm) and eases what lies under it over a channel's depth (6 mm).
+  Run: `python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <led_in.npz> <out> [<cloth>
+  [<matrix npz>]]` (a python pod: some 3 minutes, under 3 GB each), `sheet_bound tone <photo> <mask> <out> <library
+  fabric> <name>` for a top's fabric toned to the photo.
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

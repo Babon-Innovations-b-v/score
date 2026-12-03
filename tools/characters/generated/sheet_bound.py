@@ -5,10 +5,12 @@ deform, skinning plus a smoothed offset) bound a point to whatever lay nearest: 
 wall. So, as cloth proxies are carried in practice (Houdini's Point Deform, Chaos Cloth's ProxyDeformer with its
 selection sets):
 
-1. `labelled`: both meshes split by body region (each leg, pelvis, torso, each sleeve) by the dominant bone of their
-   nearest skin point at the bind (`REGIONS`).
+1. `labelled`: both meshes split by body region (each leg, pelvis, the torso's front and back, each shoulder, each
+   sleeve) by the dominant bone of their nearest skin point at the bind (`REGIONS`; the torso's bones' points by
+   which side of their bone's skin's middle they lie).
 2. `bound`: each model point bound to its K nearest sheet triangles of its own region or one beside it (`BESIDE`: the
-   two legs are never beside each other, nor the two sleeves), its nearest one's facing (`FACING_MOST`), within SPAN_M
+   two legs are never beside each other, nor the two sleeves, and a sleeve is beside only its shoulder, so a sleeve
+   hanging by her side is never carried by the torso's side), its nearest one's facing (`FACING_MOST`), within SPAN_M
    past its nearest: the closest point's barycentric place on each and the offset in that triangle's own frame (its
    interpolated normal, its first edge across it), weighted by a smooth fall off over SPAN_M.
 3. `drawn`: each frame, the model's points rebuilt from the run's sheet; a point farther than FAR_M off the sheet
@@ -43,10 +45,19 @@ selection sets):
    the drawn surface's mean curvature reported before and after (`curvature_measure`), and each point carries where a
    worn pair fades (`worn_of`: a fold's top lighter, a crease darker, cloth rubbing the skin lighter), read off the
    drawn rest, for the render to tone in place of TRELLIS.2's paint shade.
+7. Tops (#223 bind tops, a's puffer and tee): each cloth draws its own build (`FABRIC`: its thickness, its stacked
+   edges, how its relief is kept): a top's stacked edges are its hems, the body's lowest edge and each sleeve's cuff
+   read along its arm (`top_places`, `sleeve_up`), and its neckline (`edges_of`; a pair of trousers is told by most
+   of its points lying on the legs, `trousers`); jersey is built as denim is, at its own thickness; a thin top's two
+   walls are told apart by the way they face (`facing_out`), not by height; a puffer's quilting is its own relief, so
+   nothing of it is band-stopped and its lift is read over a channel's width.
+   Sheet faces joining regions not beside each other are reported (`regions_bridged`).
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
-    python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <placed glb> <body npz> <out>: the body's
+    python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
+        npz>]]: the model (carried into the body's frame by the matrix npz's `matrix` when given) built as <cloth>
+        (`FABRIC`, denim when none); the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
         (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
         corner_uv, hem: each point's way round its leg and height over its hem, m; worn: raised and rubbed, `worn_of`),
@@ -56,6 +67,9 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         against its rest and the sheet's beside it, the drawn thickness, the sheet faces joining the two legs).
     python -m tools.characters.generated.sheet_bound denim <photo> <jeans mask> <out>: fabrics.py's denim tile and
         jeans hem mark under <out>, and <out>/denim_toned (the tile's colour toned onto the photo's jeans in CIELAB).
+    python -m tools.characters.generated.sheet_bound tone <photo> <garment mask> <out> <library fabric> <name>: the
+        fabric's tile (`TONED`) under <out>/<library fabric> and <out>/<name>, its colour toned onto the photo's garment
+        in CIELAB.
 """
 import json
 import pathlib
@@ -70,14 +84,23 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import cloth_tether, layered, worn
 
-REGIONS = ("left_leg", "right_leg", "pelvis", "torso", "left_sleeve", "right_sleeve")
+REGIONS = ("left_leg", "right_leg", "pelvis", "torso_front", "torso_back", "left_shoulder", "right_shoulder",
+           "left_sleeve", "right_sleeve")
 BONE_REGION = {"Root": "pelvis", "Hips": "pelvis", "Spine1": "pelvis", "Spine2": "torso", "Chest": "torso",
-               "Neck1": "torso", "Neck2": "torso", "Head": "torso", "HeadEnd": "torso", "LeftShoulder": "torso",
-               "RightShoulder": "torso", "LeftArm": "left_sleeve", "LeftForeArm": "left_sleeve",
+               "Neck1": "torso", "Neck2": "torso", "Head": "torso", "HeadEnd": "torso", "LeftShoulder": "left_shoulder",
+               "RightShoulder": "right_shoulder", "LeftArm": "left_sleeve", "LeftForeArm": "left_sleeve",
                "LeftHand": "left_sleeve", "RightArm": "right_sleeve", "RightForeArm": "right_sleeve",
-               "RightHand": "right_sleeve"}  # a leg's bones (Left*/Right* below the hips) are its leg's
-BESIDE = {"left_leg": {"pelvis"}, "right_leg": {"pelvis"}, "pelvis": {"left_leg", "right_leg", "torso"},
-          "torso": {"pelvis", "left_sleeve", "right_sleeve"}, "left_sleeve": {"torso"}, "right_sleeve": {"torso"}}
+               "RightHand": "right_sleeve"}  # a leg's bones (Left*/Right* below the hips) are its leg's; "torso" is
+# parted into its front and back (`labelled`)
+FORWARD = np.array([0.0, 0.0, 1.0])  # the body's front in the bind (her toes and nose lie at +z)
+BESIDE = {"left_leg": {"pelvis"}, "right_leg": {"pelvis"},
+          "pelvis": {"left_leg", "right_leg", "torso_front", "torso_back"},
+          "torso_front": {"pelvis", "torso_back", "left_shoulder", "right_shoulder"},
+          "torso_back": {"pelvis", "torso_front", "left_shoulder", "right_shoulder"},
+          "left_shoulder": {"torso_front", "torso_back", "left_sleeve"},
+          "right_shoulder": {"torso_front", "torso_back", "right_sleeve"},
+          "left_sleeve": {"left_shoulder"}, "right_sleeve": {"right_shoulder"}}  # a sleeve meets the body only at its
+# shoulder: a sleeve hanging by the torso's side is never carried by the side's sheet, nor the two sleeves by each other
 K = 12  # sheet triangles per model point (a's jeans' knee over the walk, edge stretch p99.9 / most: one 3.9 / 15.4,
 # six 3.7 / 9.6, twelve 3.1 / 7.6)
 CANDIDATES = 36  # nearest triangle centres read per point before the exact closest points
@@ -126,6 +149,28 @@ RUB_M = (0.004, 0.025)  # cloth this near the skin is rubbed fully, this far not
 CURVE_SCALE_M = (0.01, 0.04)  # the drawn surface's mean curvature reported smoothed over each of these
 SHADE_SIGMA_PX = 4.0  # the paint's light and dark kept blurred over this many texels (of its 2048)
 SHADE_RANGE = (0.4, 1.8)  # ... and at most this far from its median
+TONED = ("jersey_heather_grey", "nylon_taffeta_grey", "denim_indigo_twill")  # library fabrics `tone` lays on a photo
+FABRIC = {  # each cloth's drawn build (module docstring 7)
+    "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "height",
+              "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None},
+    # a 160 g/m2 single jersey 0.5 to 0.7 mm; its hems turned once and coverstitched (two layers and the stitch) some
+    # 2 cm, its crew neck a 1.3 to 1.5 cm rib folded double; TRELLIS.2's few-cm bumps read as clay as the jeans' did.
+    # Its walls are told apart by which way they face (`facing_out`): a's tee's walls lie 1.2 mm apart (median, to
+    # the nearest point facing the other way) and 1 to 6 mm under the top within WALL_REACH_M (p10, p90), so by
+    # height half its walls read as the other's and the cloth drew 0.21 mm thick (median, of 0.6)
+    "jersey": {"cloth": 0.0006, "stack": 0.002, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "facing",
+               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.02, "neck_band": 0.015},
+    # a puffer: its shell and lining pressed together at a sewn edge some 3 mm (a's model's walls 2.95 mm apart, median,
+    # to the nearest point facing the other way), its bound hem, cuffs and collar edge 7 mm over 1.5 and 1 cm; its
+    # quilting is its own relief, channels 5 to 12 mm deep every 8 to 15 cm (its relief off itself smoothed over 2 and
+    # 4 cm, p5 to p95, -5.2 to 5.3 and -11.7 to 12.0 mm; its sheet's -1.9 to 4.2 and -2.2 to 12.0), so none of it is
+    # band-stopped, its lift reads its top over a channel's width and eases what lies under it over a channel's depth
+    # (`outer_lift` over 4 cm, `kept_out` over 6 mm: over 1.5 cm and 1 mm the channels were laid flat on the sheet), and
+    # its walls are told apart by the way they face (by height within 2.5 mm of the top over 4 cm, a channel's floor
+    # read as the lining and the walls drew 1.8 mm apart of 4; its points lie 0.7 to 9 mm under that top, p10 to p90)
+    "nylon": {"cloth": 0.003, "stack": 0.007, "relief": 0.006, "wall_reach": 0.04, "walls": "facing", "band": None,
+              "sheet_band": None, "hem_turn": 0.015, "neck_band": 0.01},
+}
 
 
 def region_of_bone(name):
@@ -139,10 +184,19 @@ def region_of_bone(name):
 
 
 def labelled(points, skin, weights, names):
-    """Each point's region (index into REGIONS): its nearest skin point's dominant bone's."""
-    bone_regions = np.array([REGIONS.index(region_of_bone(str(name))) for name in names])
+    """Each point's region (index into REGIONS): its nearest skin point's dominant bone's; a torso bone's points parted
+    into its front and back by which side of that bone's skin's middle they lie along FORWARD."""
+    bones = [region_of_bone(str(name)) for name in names]
     nearest = cKDTree(skin).query(points)[1]
-    return bone_regions[np.argmax(weights[nearest], axis=1)]
+    dominant = np.argmax(weights, axis=1)
+    bone = dominant[nearest]
+    regions = np.array([REGIONS.index(bones[index]) if bones[index] != "torso" else -1 for index in bone])
+    for index in np.unique(bone[regions < 0]):
+        mine = (regions < 0) & (bone == index)
+        middle = skin[dominant == index].mean(axis=0)
+        regions[mine] = np.where((points[mine] - middle) @ FORWARD >= 0.0, REGIONS.index("torso_front"),
+                                 REGIONS.index("torso_back"))
+    return regions
 
 
 def triangle_regions(faces, point_regions):
@@ -243,12 +297,14 @@ def heights_of(binding):
     return np.einsum("pk,pk->p", binding["weights"], binding["offsets"][..., 2])
 
 
-def wall_ball(points, near):
-    """Each point's `near` points within WALL_REACH_M (at most WALL_NEIGHBOURS): (the near points' indices, each
-    point's members as indices into them, len(near points) where none, and which members are real)."""
-    held = np.flatnonzero(near)
+def wall_ball(points, near, reach=WALL_REACH_M):
+    """Each point's `near` points within `reach` (at most WALL_NEIGHBOURS; past WALL_REACH_M every n-th, n the reach
+    over WALL_REACH_M squared, so they still span it):
+    (the near points' indices, each point's members as indices into them, len(near points) where none, and which
+    members are real)."""
+    held = np.flatnonzero(near)[::max(int(np.ceil((reach / WALL_REACH_M) ** 2)), 1)]
     count = min(WALL_NEIGHBOURS, len(held))
-    distance, index = cKDTree(points[held]).query(points, k=count, distance_upper_bound=WALL_REACH_M)
+    distance, index = cKDTree(points[held]).query(points, k=count, distance_upper_bound=reach)
     inside = np.isfinite(distance).reshape(len(points), count)
     return held, np.where(inside, index.reshape(len(points), count), len(held)), inside
 
@@ -259,15 +315,24 @@ def wall_top(heights, ball):
     return np.r_[heights[held], -np.inf][index].max(axis=1)
 
 
-def outer_lift(heights, ball, floor=CLEAR_M):
-    """The lift each point takes along the sheet's normal so its outer wall's top lies RELIEF_M + `floor` off the
+def outer_lift(heights, ball, floor=CLEAR_M, relief=RELIEF_M):
+    """The lift each point takes along the sheet's normal so its outer wall's top lies `relief` + `floor` off the
     sheet: the highest near point's height in its `ball` (`wall_ball`), averaged over the same ball (none where it
     lies higher already)."""
     held, index, inside = ball
     top = wall_top(heights, ball)
     tops = np.r_[top[held], 0.0][index]
     smooth = np.where(inside, tops, 0.0).sum(axis=1) / np.maximum(inside.sum(axis=1), 1)
-    return np.where(inside.any(axis=1), np.maximum(RELIEF_M + floor - smooth, 0.0), 0.0)
+    return np.where(inside.any(axis=1), np.maximum(relief + floor - smooth, 0.0), 0.0)
+
+
+def facing_out(normals, outward, heights):
+    """Which points are the outer wall's by the way they face: their model normal along their sheet's `outward`, or
+    against it when the model is wound inside out (the points facing out lie lower on the whole)."""
+    out = np.sum(normals * outward, axis=1) > 0.0
+    if out.all() or not out.any():
+        return out
+    return out if heights[out].mean() >= heights[~out].mean() else ~out
 
 
 def outer_wall(heights, ball, gap=WALL_GAP_M):
@@ -276,11 +341,11 @@ def outer_wall(heights, ball, gap=WALL_GAP_M):
     return heights >= wall_top(heights, ball) - gap
 
 
-def kept_out(heights, floor=CLEAR_M):
-    """Heights eased onto `floor`: unchanged from RELIEF_M + `floor` up, under it `floor` plus RELIEF_M times the
+def kept_out(heights, floor=CLEAR_M, relief=RELIEF_M):
+    """Heights eased onto `floor`: unchanged from `relief` + `floor` up, under it `floor` plus `relief` times the
     exponential of how far under it they lie (smooth, in order, never under `floor`)."""
-    under = heights - (RELIEF_M + floor)
-    return np.where(under >= 0.0, heights, floor + RELIEF_M * np.exp(np.minimum(under, 0.0) / RELIEF_M))
+    under = heights - (relief + floor)
+    return np.where(under >= 0.0, heights, floor + relief * np.exp(np.minimum(under, 0.0) / relief))
 
 
 def walls_apart(points, laid, outer, inner, cloth=CLOTH_M):
@@ -370,20 +435,23 @@ def outward_of(binding, sheet, faces):
     return way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-12)
 
 
-def laid_out(binding, points, far, cloth=CLOTH_M, faces=None, band=RELIEF_BAND_M):
+def laid_out(binding, points, far, cloth=CLOTH_M, faces=None, band=RELIEF_BAND_M, relief=RELIEF_M,
+             wall_reach=WALL_REACH_M, facing=None):
     """The binding with every point's offset along each triangle's normal set so no point is carried under the sheet
-    and the two walls lie a `cloth` apart (module docstring 4): the outer wall (`outer_wall`) lifted by `outer_lift`
-    and eased by `kept_out` onto CLEAR_M + `cloth`, with the model's `faces` its relief between the `band`'s scales
-    taken off (`band_cut`, never under that floor), the inner wall laid `cloth` under it (`walls_apart`), both read
-    off the points not `far`: (binding, which points are the outer wall's)."""
+    and the two walls lie a `cloth` apart (module docstring 4): the outer wall (`facing` when given, `facing_out`; else
+    `outer_wall`, within WALL_GAP_M under the top within `wall_reach`) lifted by `outer_lift` (its top read within
+    `wall_reach`) and eased by `kept_out` over `relief` onto CLEAR_M + `cloth`, with the model's `faces` its relief
+    between the `band`'s scales taken off (`band_cut`, never under that floor; none when `band` is None), the inner
+    wall laid `cloth` under it (`walls_apart`), both read off the points not `far`: (binding, which points are the
+    outer wall's)."""
     heights = heights_of(binding)
     floor = CLEAR_M + cloth
-    ball = wall_ball(points, ~far)
-    outer = outer_wall(heights, ball) | far
+    ball = wall_ball(points, ~far, wall_reach)
+    outer = (outer_wall(heights, ball) if facing is None else facing) | far
     offsets = binding["offsets"].copy()
-    offsets[..., 2] = kept_out(offsets[..., 2] + outer_lift(heights, ball, floor)[:, None], floor)
+    offsets[..., 2] = kept_out(offsets[..., 2] + outer_lift(heights, ball, floor, relief)[:, None], floor, relief)
     laid = np.einsum("pk,pk->p", binding["weights"], offsets[..., 2])
-    if faces is not None:
+    if faces is not None and band is not None:
         wall = outer & ~far
         cut = np.where(wall, band_cut(laid, surface_laplacian(points, faces, wall), band) - laid, 0.0)
         offsets[..., 2] = np.maximum(offsets[..., 2] + cut[:, None], floor)
@@ -394,13 +462,21 @@ def laid_out(binding, points, far, cloth=CLOTH_M, faces=None, band=RELIEF_BAND_M
     return {**binding, "offsets": offsets}, outer
 
 
-def edge_over(place, top=False):
-    """Each point's height over the lowest edge of `place` (under the highest with `top`) at its turn round its axis
-    (read in HEM_BINS turns, each the median of it and its neighbours, interpolated between their middles; the axis
-    the middle of the points within HEM_AXIS_M of that edge): (heights, turns, offsets from the axis across)."""
-    level = -place[:, 1] if top else place[:, 1]
-    axis = place[level < level.min() + HEM_AXIS_M][:, [0, 2]].mean(axis=0)
-    off = place[:, [0, 2]] - axis
+def edge_over(place, top=False, up=None):
+    """Each point's height along `up` (+y when None) over the lowest edge of `place` (under the highest with `top`) at
+    its turn round its axis (read in HEM_BINS turns, each the median of it and its neighbours, interpolated between
+    their middles; the axis the middle of the points within HEM_AXIS_M of that edge): (heights, turns, offsets from the
+    axis across)."""
+    if up is None:
+        level, across = place[:, 1], place[:, [0, 2]]
+    else:
+        up = np.asarray(up, float) / np.linalg.norm(up)
+        first = np.cross(up, [0.0, 0.0, 1.0] if abs(up[2]) < 0.9 else [1.0, 0.0, 0.0])
+        first /= np.linalg.norm(first)
+        level, across = place @ up, np.stack([place @ first, place @ np.cross(up, first)], axis=1)
+    level = -level if top else level
+    axis = across[level < level.min() + HEM_AXIS_M].mean(axis=0)
+    off = across - axis
     turn = np.arctan2(off[:, 1], off[:, 0])
     bins = np.minimum(((turn + np.pi) / (2 * np.pi) * HEM_BINS).astype(int), HEM_BINS - 1)
     lowest = np.full(HEM_BINS, np.inf)
@@ -433,6 +509,37 @@ def waist_places(points, regions):
     if len(mine):
         under[mine] = edge_over(points[mine], top=True)[0]
     return under
+
+
+def sleeve_up(skin, skin_regions, region):
+    """A sleeve's way up its arm, cuff to shoulder: its arm's skin's longest axis (shoulder to hand), turned toward the
+    body's middle."""
+    arm = skin[skin_regions == region]
+    middle = arm.mean(axis=0)
+    axis = np.linalg.svd(arm - middle, full_matrices=False)[2][0]
+    return axis if np.dot(axis, skin.mean(axis=0) - middle) > 0.0 else -axis
+
+
+def top_places(points, regions, skin, skin_regions):
+    """A top's (anything but a pair of trousers) edges: each point's height over its nearest hem, the body's lowest
+    edge for the body's points and its sleeve's cuff along its arm (`sleeve_up`) for a sleeve's, and each body point's
+    depth under the neckline (the body's top edge): (heights, depths), inf where a point has none."""
+    over, under = np.full(len(points), np.inf), np.full(len(points), np.inf)
+    body = np.flatnonzero(np.isin(regions, [REGIONS.index(name) for name in ("pelvis", "torso_front", "torso_back",
+                                                                             "left_shoulder", "right_shoulder")]))
+    if len(body):
+        over[body] = edge_over(points[body])[0]
+        under[body] = edge_over(points[body], top=True)[0]
+    for name in ("left_sleeve", "right_sleeve"):
+        mine = np.flatnonzero(regions == REGIONS.index(name))
+        if len(mine) and (skin_regions == REGIONS.index(name)).any():
+            over[mine] = edge_over(points[mine], up=sleeve_up(skin, skin_regions, REGIONS.index(name)))[0]
+    return over, under
+
+
+def trousers(regions):
+    """Whether a garment is a pair of trousers: most of its points its legs'."""
+    return bool(np.isin(regions, [REGIONS.index("left_leg"), REGIONS.index("right_leg")]).mean() > 0.5)
 
 
 def seam_places(points, regions):
@@ -482,13 +589,14 @@ def seam_rise(across, lift=SEAM_STACK_M - CLOTH_M, half=SEAM_HALF_M, edge=HEM_ED
     return lift * (1.0 - fade * fade * (3.0 - 2.0 * fade))
 
 
-def stack_lift(over, under, across):
-    """Each point's lift out of the cloth by the stacked layers under it: the turned-up hem (`over` its leg's lowest
-    edge), the waistband (`under` the top edge) and the seams (`across` from a seam line), the most of the three."""
+def stack_lift(over, under, across, lift=STACK_M - CLOTH_M, turn=HEM_TURN_M, band=WAIST_BAND_M):
+    """Each point's lift out of the cloth by the stacked layers under it: the turned-up hem (`over` its lowest edge,
+    `lift` over `turn`), the waistband or neckband (`under` the top edge, `lift` over `band`) and the seams (`across`
+    from a seam line), the most of the three."""
     def safe(values):
         return np.where(np.isfinite(values), values, 1.0)
-    return np.max([np.where(np.isfinite(over), hem_turn(safe(over)), 0.0),
-                   np.where(np.isfinite(under), hem_turn(safe(under), turn=WAIST_BAND_M), 0.0),
+    return np.max([np.where(np.isfinite(over), hem_turn(safe(over), lift=lift, turn=turn), 0.0),
+                   np.where(np.isfinite(under), hem_turn(safe(under), lift=lift, turn=band), 0.0),
                    np.where(np.isfinite(across), seam_rise(safe(across)), 0.0)], axis=0)
 
 
@@ -536,6 +644,27 @@ def legs_joined(sheet_faces, sheet_regions):
     return int(((corners == left).any(axis=1) & (corners == right).any(axis=1)).sum())
 
 
+def beside_matrix():
+    """Which regions a region's points may be bound to (itself and those BESIDE it), REGIONS x REGIONS."""
+    allowed = np.eye(len(REGIONS), dtype=bool)
+    for region, beside in BESIDE.items():
+        for name in beside:
+            allowed[REGIONS.index(region), REGIONS.index(name)] = True
+    return allowed
+
+
+def regions_bridged(sheet_faces, sheet_regions):
+    """How many sheet faces join two regions not BESIDE each other (a sleeve and the torso's side under the arm, the
+    two legs), by the pair: {"<region> + <region>": faces}."""
+    corners = sheet_regions[sheet_faces]
+    pairs = np.sort(corners[:, [[0, 1], [1, 2], [2, 0]]], axis=2)
+    apart = ~beside_matrix()[pairs[..., 0], pairs[..., 1]]
+    bridged = np.flatnonzero(apart.any(axis=1))
+    first = pairs[bridged, np.argmax(apart[bridged], axis=1)]
+    keys, counts = np.unique(first, axis=0, return_counts=True)
+    return {f"{REGIONS[low]} + {REGIONS[high]}": int(count) for (low, high), count in zip(keys, counts)}
+
+
 def fill_of(faces, count, far):
     """The fill for the `far` points (bool, count): the far points of every piece of the mesh holding a near one,
     the near points, the far block of the mesh's graph Laplacian factored and its coupling to the near points."""
@@ -563,10 +692,7 @@ def across_regions(binding, point_regions, sheet_faces, sheet_regions):
     """How many points are bound to a triangle neither of their region nor one BESIDE it, and how many to the other
     leg's or the other sleeve's: (across, other side)."""
     face_regions = triangle_regions(sheet_faces, sheet_regions)[binding["triangles"]]
-    allowed = np.zeros((len(REGIONS), len(REGIONS)), bool)
-    for region, beside in BESIDE.items():
-        for name in {region} | beside:
-            allowed[REGIONS.index(region), REGIONS.index(name)] = True
+    allowed = beside_matrix()
     opposite = {"left_leg": "right_leg", "right_leg": "left_leg", "left_sleeve": "right_sleeve",
                 "right_sleeve": "left_sleeve"}
     other = np.full(len(REGIONS), -1)
@@ -585,47 +711,73 @@ def welded(points, faces):
 
 
 def edge_stretch(points, rest, faces, shortest=0.0005):
-    """The edges' lengths over their rest lengths, edges at least `shortest` long at rest: 99.9th centile and most."""
+    """The edges' lengths over their rest lengths, edges at least `shortest` long at rest: 99th and 99.9th centiles
+    and most."""
     edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
     rest_length = np.linalg.norm(rest[edges[:, 0]] - rest[edges[:, 1]], axis=1)
     edges, rest_length = edges[rest_length >= shortest], rest_length[rest_length >= shortest]
     ratio = np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1) / rest_length
-    return float(np.quantile(ratio, 0.999)), float(ratio.max())
+    return float(np.quantile(ratio, 0.99)), float(np.quantile(ratio, 0.999)), float(ratio.max())
 
 
-def model_of(glb):
-    """The placed model's one mesh: (points, faces, uv per point, paint image)."""
+def model_of(glb, matrix=None):
+    """The placed model's one mesh, carried by the 4 x 4 in the `matrix` npz when given: (points, faces, uv per point,
+    paint image)."""
     mesh = trimesh.load(glb, force="mesh", process=False)
+    if matrix is not None:
+        mesh.apply_transform(np.load(matrix)["matrix"])
     return (np.asarray(mesh.vertices, float), np.asarray(mesh.faces), np.asarray(mesh.visual.uv, float),
             mesh.visual.material.baseColorTexture)
 
 
-def draw(run_path, name, glb, body_path, out):
+def edges_of(rest, regions, skin, skin_regions, fabric):
+    """A garment's stacked edges (`stack_lift`'s three readings): a pair of trousers' leg hems, waistband and seams
+    (`hem_places`, `waist_places`, `seam_places`), a top's hems and neckline (`top_places`, no seams): (over, under,
+    across, arcs round a trouser leg's hem, 0 elsewhere)."""
+    if trousers(regions):
+        over, arc = hem_places(rest, regions)
+        return over, waist_places(rest, regions), seam_places(rest, regions), arc
+    over, under = top_places(rest, regions, skin, skin_regions)
+    if fabric["neck_band"] is None:
+        under = np.full(len(rest), np.inf)
+    return over, under, np.full(len(rest), np.inf), np.zeros(len(rest))
+
+
+def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
     """`draw` (module docstring)."""
     out.mkdir(parents=True, exist_ok=True)
+    fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
-    points, model_faces, uv, paint = model_of(glb)
+    points, model_faces, uv, paint = model_of(glb, matrix)
     rest, faces, _ = welded(points, model_faces)
     rest = smoothed(rest, surface_laplacian(rest, faces), MODEL_SMOOTH_M)
     sheet, sheet_faces = np.asarray(run[f"{name}/rest"], float), run[f"{name}/faces"].astype(np.int64)
     skin = layered.pictured_pose(body)[0]
     names = [str(bone) for bone in body["names"]]
+    skin_regions = labelled(skin, skin, body["weights"], names)
     rest_regions = labelled(rest, skin, body["weights"], names)
     sheet_regions = labelled(sheet, skin, body["weights"], names)
     binding = bound(rest, rest_regions, sheet, sheet_faces, sheet_regions)
     far = far_of(binding, rest, skin, body["faces"])
     under = heights_of(binding)[~far] < 0.0
-    over, arc = hem_places(rest, rest_regions)
-    waist, seams = waist_places(rest, rest_regions), seam_places(rest, rest_regions)
-    lift = stack_lift(over, waist, seams)
+    over, waist, seams, arc = edges_of(rest, rest_regions, skin, skin_regions, fabric)
+    lift = stack_lift(over, waist, seams, lift=fabric["stack"] - fabric["cloth"], turn=fabric["hem_turn"],
+                      band=fabric["neck_band"] or WAIST_BAND_M)
     fill = fill_of(faces, len(rest), far)
-    unbanded, outer = laid_out(binding, rest, far)
+    build = {key: fabric[key] for key in ("cloth", "relief", "wall_reach")}
+    if fabric["walls"] == "facing":
+        build["facing"] = facing_out(cloth_tether.vertex_normals(rest, faces), outward_of(binding, sheet, sheet_faces),
+                                     heights_of(binding))
+    unbanded, outer = laid_out(binding, rest, far, **build)
     unbanded = stacked(unbanded, lift, outer)
     plain = {"rest": filled(drawn(unbanded, sheet, sheet_faces), rest, fill),
              "frame0": filled(drawn(unbanded, np.asarray(run[name][0], float), sheet_faces), rest, fill)}
-    binding, outer = laid_out(binding, rest, far, faces=faces)
+    binding, outer = laid_out(binding, rest, far, faces=faces, band=fabric["band"], **build)
     binding = stacked(binding, lift, outer)
-    sheet_rest, *sheet_frames = sheet_banded([sheet, *run[name]], sheet, sheet_faces)
+    sheets = [sheet, *(np.asarray(frame, float) for frame in run[name])]
+    if fabric["sheet_band"]:
+        sheets = sheet_banded(sheets, sheet, sheet_faces, fabric["sheet_band"])
+    sheet_rest, *sheet_frames = sheets
     laid = filled(drawn(binding, sheet_rest, sheet_faces), rest, fill)
     raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward_of(binding, sheet_rest, sheet_faces),
                              worn.signed_off(laid, skin, body["faces"])[0])
@@ -656,16 +808,20 @@ def draw(run_path, name, glb, body_path, out):
              "drawn_thickness": drawn_thickness(laid, faces, outer & ~far),
              "stacks": {zone: {"points": int((outer & zone_of).sum()),
                                "drawn_mm": drawn_thickness(laid, faces, outer & ~far & zone_of)["mm"]}
-                        for zone, zone_of in (("hem", over < HEM_TURN_M - HEM_ROUND_M),
-                                              ("waistband", (waist > HEM_ROUND_M) & (waist < WAIST_BAND_M)),
+                        for zone, zone_of in (("hem", over < fabric["hem_turn"] - HEM_ROUND_M),
+                                              ("waistband", (waist > HEM_ROUND_M)
+                                               & (waist < (fabric["neck_band"] or WAIST_BAND_M))),
                                               ("seams", seams < SEAM_HALF_M))},
+             "fabric": cloth, "trousers": trousers(rest_regions),
              "sheet_faces_joining_legs": legs_joined(sheet_faces, sheet_regions),
+             "sheet_faces_bridging_regions": regions_bridged(sheet_faces, sheet_regions),
              "mean_curvature_p50_p90": curvature,
              "worn": {"raised_p10_p50_p90": [round(float(value), 3) for value in np.quantile(raised, [0.1, 0.5, 0.9])],
                       "rubbed_share": round(float((rubbed > 0.5).mean()), 3)},
-             "drawn_stretch_p999_most": max(stretch[0] for stretch in stretches),
-             "drawn_stretch_most": max(stretch[1] for stretch in stretches),
-             "drawn_stretch_most_frame": int(np.argmax([stretch[1] for stretch in stretches])),
+             "drawn_stretch_p99": max(stretch[0] for stretch in stretches),
+             "drawn_stretch_p999_most": max(stretch[1] for stretch in stretches),
+             "drawn_stretch_most": max(stretch[2] for stretch in stretches),
+             "drawn_stretch_most_frame": int(np.argmax([stretch[2] for stretch in stretches])),
              "sheet_stretch_p99_most": max(stretch[0] for stretch in sheet_stretches),
              "sheet_stretch_most": max(stretch[1] for stretch in sheet_stretches)}
     (out / f"{name}_bound.json").write_text(json.dumps(found, indent=1))
@@ -688,37 +844,46 @@ def saved_shade(shade, path):
     Image.fromarray(np.round(np.clip(shade / 2.0, 0.0, 1.0) * 255).astype(np.uint8), "L").save(path)
 
 
-def denim(photo, mask, out):
-    """`denim` (module docstring): the library denim's tile and its hem mark drawn by fabrics.py, the tile's colour
-    toned onto the photo's jeans in CIELAB (worn.toned_paint, its own spread kept)."""
+def fabric_toned(photo, mask, out, surface, toned_name):
+    """The library fabric `surface`'s tile drawn by fabrics.py under <out>/<surface> and its colour toned onto the
+    photo's garment (its `mask`'s pixels) in CIELAB under <out>/<toned_name> (worn.toned_paint, the tile's own spread
+    kept): the toning's record."""
     from PIL import Image
     from tools.characters.garments import fabrics
-    from tools.characters.generated import worn
-    for surface in ("denim_indigo_twill",):
-        (out / surface).mkdir(parents=True, exist_ok=True)
-        fabrics.fabric_written(out / surface, surface, fabrics.FABRICS[surface])
-    (out / "hem_jeans_gold").mkdir(parents=True, exist_ok=True)
-    fabrics.mark_written(out / "hem_jeans_gold", "hem_jeans_gold", fabrics.MARKS["hem_jeans_gold"])
-    tile = np.asarray(Image.open(out / "denim_indigo_twill" / "colour.png").convert("RGB"), float) / 255.0
+    (out / surface).mkdir(parents=True, exist_ok=True)
+    fabrics.fabric_written(out / surface, surface, fabrics.FABRICS[surface])
+    tile = np.asarray(Image.open(out / surface / "colour.png").convert("RGB"), float) / 255.0
     pixels = np.asarray(Image.open(photo).convert("RGB"), float)[np.asarray(Image.open(mask).convert("L")) > 127]
     toned, stats = worn.toned_paint(tile.reshape(-1, 3), np.ones(tile.shape[0] * tile.shape[1], bool), pixels / 255.0,
                                     most=1.0)
-    own = out / "denim_toned"
+    own = out / toned_name
     own.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.round(np.clip(toned.reshape(tile.shape), 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(
         own / "colour.png")
     for kept in ("normal.png", "orm.png", "surface.json", "material.usda"):
-        (own / kept).write_bytes((out / "denim_indigo_twill" / kept).read_bytes())
+        (own / kept).write_bytes((out / surface / kept).read_bytes())
     (own / "toned.json").write_text(json.dumps(stats, indent=1, default=float))
     print(json.dumps(stats, default=float), flush=True)
+    return stats
+
+
+def denim(photo, mask, out):
+    """`denim` (module docstring): the library denim toned onto the photo's jeans (`fabric_toned`, <out>/denim_toned)
+    and its hem mark drawn by fabrics.py."""
+    from tools.characters.garments import fabrics
+    fabric_toned(photo, mask, out, "denim_indigo_twill", "denim_toned")
+    (out / "hem_jeans_gold").mkdir(parents=True, exist_ok=True)
+    fabrics.mark_written(out / "hem_jeans_gold", "hem_jeans_gold", fabrics.MARKS["hem_jeans_gold"])
 
 
 def main():
     given = sys.argv[1:]
-    if len(given) == 6 and given[0] == "draw":
-        return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]))
+    if 6 <= len(given) <= 8 and given[0] == "draw":
+        return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:])
     if len(given) == 4 and given[0] == "denim":
         return denim(given[1], given[2], pathlib.Path(given[3]))
+    if len(given) == 6 and given[0] == "tone" and given[4] in TONED:
+        return fabric_toned(given[1], given[2], pathlib.Path(given[3]), given[4], given[5])
     raise SystemExit(__doc__)
 
 
