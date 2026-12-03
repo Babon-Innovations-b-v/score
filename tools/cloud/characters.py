@@ -77,10 +77,11 @@ HELD_STEPS = {"shell", "build", "identity", "route"}
 ENCODER = "TEXT_ENCODER_DEVICE=cpu"
 # Under SCORE_CLOUD=k8s a make runs in the characters-motion image, which holds the motion environment alone (Kimodo,
 # SOMA-X, SAM3DBody-cpp): only makes whose every step runs there go to the cluster, the clip makes (people-clips-made,
-# scene-clips); a look's shell, build and route stay on machines.
+# scene-clips) and level 1's case set (its bodies are SOMA-X's, its cases numpy: tools/cloud/level1/caseset, MOTOR #25);
+# a look's shell, build and route stay on machines.
 IMAGE = "characters-motion"
-CLUSTER_STEPS = CLIP_STEPS
-CLUSTER_CODE = ("tools/characters",)
+CLUSTER_STEPS = CLIP_STEPS | {"bodies", "cases"}
+CLUSTER_CODE = ("tools/characters", "tools/cloud/level1/caseset")
 # The models the clip steps read up there (images/characters-motion/models.json): Kimodo, its Llama 3 text encoder
 # with its LLM2Vec adapters, and SOMA-X's assets.
 CLUSTER_MODELS = ("kimodo-soma-rp-v1.1", "llm2vec-llama3-mntp", "llm2vec-llama3-mntp-supervised",
@@ -234,7 +235,7 @@ def on_the_image(make):
     return set(spec.get("steps") or HELD_STEPS) <= CLUSTER_STEPS
 
 
-def cluster_job(make):
+def cluster_job(make, minutes=None):
     """One make as the cluster runs it in the characters-motion image: its in/ up at the machine path, its program in
     the motion environment with its log in out/chain.log (as the machine's chain.log comes back), out/ back."""
     spec = json.loads((make / "in" / "spec.json").read_text())
@@ -250,7 +251,7 @@ def cluster_job(make):
     return {"command": ["bash", "-c", line], "code": list(CLUSTER_CODE),
             "inputs": [{"local": str(make / "in"), "path": str(place / "in")}],
             "outputs": [{"path": str(place / "out"), "local": str(make / "out")}],
-            "models": list(CLUSTER_MODELS), "minutes": PERSON_MINUTES}
+            "models": list(CLUSTER_MODELS), "minutes": minutes or PERSON_MINUTES}
 
 
 def main_on_cluster(options, makes):
@@ -259,7 +260,7 @@ def main_on_cluster(options, makes):
     sys.path.insert(0, str(HERE / "k8s"))
     import cluster_jobs
 
-    jobs = [cluster_job(make) for make in makes]
+    jobs = [cluster_job(make, options.minutes) for make in makes]
     if options.dry_run:
         batch.say(f"{len(jobs)} characters jobs for the cluster")
         return

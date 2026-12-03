@@ -11,7 +11,9 @@ program in the motion environment with its models named; a make with a step the 
 held machine (--hold) rents machines as without the cluster, nothing sent to it, and `cluster_job` refuses such a make
 (env1's try of 2026-11-08: refused, the looks' bodies had no route). Breaks that turn it red: drop the
 `provider.on_cluster()` branch in `main`; drop `not options.hold` or `on_the_image` from it; drop the
-`steps <= CLUSTER_STEPS` refusal in `cluster_job`; drop `"models"` from `cluster_job`'s job.
+`steps <= CLUSTER_STEPS` refusal in `cluster_job`; drop `"models"` from `cluster_job`'s job. (2026-12-03, MOTOR #25)
+level 1's case set (steps through bodies and cases) goes up with its folder at its own minutes: CLUSTER_STEPS without
+"cases", CLUSTER_CODE without its folder, or `minutes or PERSON_MINUTES` made `PERSON_MINUTES`, each turns it red.
 """
 import json
 import pathlib
@@ -53,7 +55,15 @@ def test_a_clip_make_goes_to_the_cluster_and_a_look_make_to_machines(tmp_path, m
     assert job["inputs"] == [{"local": str(clips / "in"), "path": "/root/make/people-clips-make/in"}]
     assert job["outputs"] == [{"path": "/root/make/people-clips-make/out", "local": str(clips / "out")}]
     assert "tools/characters/maker/prop_chain.py /root/make/people-clips-make" in job["command"][-1]
-    assert job["code"] == ["tools/characters"] and "kimodo-soma-rp-v1.1" in job["models"]
+    assert job["code"][0] == "tools/characters" and "kimodo-soma-rp-v1.1" in job["models"]
+    assert job["minutes"] == characters.PERSON_MINUTES
+    cases = tmp_path / "level1-cases"  # level 1's case set (MOTOR #25): its bodies and cases run up there too
+    (cases / "in").mkdir(parents=True)
+    (cases / "in" / "spec.json").write_text(json.dumps({"program": "level1_cases.py",
+                                                        "steps": ["scene clips", "clips", "rig", "bodies", "cases"]}))
+    made = characters.cluster_job(cases, minutes=50.0)
+    assert "tools/characters/../cloud/level1/caseset/on_machine.py" in made["command"][-1]
+    assert "tools/cloud/level1/caseset" in made["code"] and made["minutes"] == 50.0
     def machines():
         raise SystemExit("to machines")
     monkeypatch.setattr(characters.cloud, "account", machines)
