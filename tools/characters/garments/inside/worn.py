@@ -33,8 +33,9 @@ something to break on (none, a hem laid low hung through where the floor is draw
 by `Layer` (each substep, the outer one's points kept `layer_gap` out from the inner
 one's surface, a hood lying out over the outer one kept out from its drawn model: its surface and its `thickness`); VBD's self contact is off unless the job's
 `self.on` says (it threw the jacket's own layers apart and him out of it, 2026-11-30), and when on, the pairs already
-crossing as laid are left out of it (`laying.crossing_filters`: self contact holds a crossed pair crossed). A point is kept
-off its neighbours' triangles too (`laying.self_contact`). The body's mesh points and
+crossing as laid are left out of it (`laying.crossing_filters`: self contact holds a crossed pair crossed), and so are a
+garment's own pairs nearer than the margin at rest (`laying.rest_near_filters`; two garments' pairs keep theirs). A point
+is kept off its neighbours' triangles too (`laying.self_contact`). The body's mesh points and
 velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed.
 
 out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end, the first the standing rest),
@@ -145,6 +146,14 @@ class Worn:
             triangles, edges = self.model.tri_indices.numpy(), self.model.edge_indices.numpy()[:, 2:4]
             points_to, edges_to = laying.crossing_filters(self.now.particle_q.numpy(), triangles, edges)
             print(f"self contact: {len(points_to)} points of cloth crossing cloth as worn left out of it", flush=True)
+            owners = np.full(self.model.particle_count, -1)
+            for number, garment in enumerate(self.garments):
+                owners[garment["first"]:garment["first"] + garment["count"]] = number
+            near_points, near_edges = laying.rest_near_filters(self.model.particle_q.numpy(), triangles, edges, owners,
+                                                               job["self"]["margin"])
+            print(f"self contact: {len(near_points)} points near their own garment at rest left out of it", flush=True)
+            points_to = laying.filters_joined(points_to, near_points)
+            edges_to = laying.filters_joined(edges_to, near_edges)
         self.solver = newton.solvers.SolverVBD(
             self.model, iterations=job["iterations"], **laying.self_contact(job["self"]),
             particle_external_vertex_contact_filtering_map=points_to,

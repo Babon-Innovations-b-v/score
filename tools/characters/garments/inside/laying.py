@@ -602,12 +602,115 @@ def fastest(before, last, count=FASTEST_POINTS):
 
 def self_contact(settings):
     """SolverVBD's self contact for a worn run's `self` settings ({"margin", "gap" (m), "on"}): a point kept off every
-    cloth triangle but its own, its neighbours' included (Newton's topological filter at 1 ring), save the pairs that
-    stand nearer than the contact margin at rest. Newton's default (2 rings) leaves a point free of every triangle at
-    its neighbours, so a fold sharper than an edge closes through itself unseen: the man's trousers crossed themselves
-    at 29 edges by the walk's end, every one an edge through a triangle one ring from it, at the hem bunched on the
-    shoe and the shin and knee folds, their pairs 4.4 to 13.8 mm apart at rest (#223 fixself)."""
+    cloth triangle but its own, its neighbours' included (Newton's topological filter at 1 ring). Newton's default (2
+    rings) leaves a point free of every triangle at its neighbours, so a fold sharper than an edge closes through itself
+    unseen: the man's trousers crossed themselves at 29 edges by the walk's end, every one an edge through a triangle one
+    ring from it, at the hem bunched on the shoe and the shin and knee folds, their pairs 4.4 to 13.8 mm apart at rest
+    (#223 fixself). The pairs nearer than the margin at rest are left out by `rest_near_filters`, not by Newton's rest
+    exclusion radius: that one reads every pair, two garments' as well, and so let the man's jacket through the hoodie
+    under it wherever the two lay within 3 mm (67 crossings at rest, none before, #223)."""
     return {"particle_enable_self_contact": settings.get("on", True),
             "particle_self_contact_margin": settings["margin"], "particle_self_contact_gap": settings["gap"],
-            "particle_topological_contact_filter_threshold": 1,
-            "particle_rest_shape_contact_exclusion_radius": settings["margin"]}
+            "particle_topological_contact_filter_threshold": 1}
+
+
+def segment_point_distances(points, start, end):
+    """Each point's distance to its segment from `start` to `end` (row by row)."""
+    along = end - start
+    length = np.einsum("ij,ij->i", along, along)
+    share = np.clip(np.einsum("ij,ij->i", points - start, along) / np.where(length > 0.0, length, 1.0), 0.0, 1.0)
+    return np.linalg.norm(points - start - share[:, None] * along, axis=1)
+
+
+def triangle_point_distances(points, first, second, third):
+    """Each point's distance to its triangle (`first`, `second`, `third` its corners, row by row): to the plane where
+    the point stands over the triangle, else to its nearest side."""
+    normal = np.cross(second - first, third - first)
+    area = np.einsum("ij,ij->i", normal, normal)
+    usable = area > 0.0
+    unit = normal / np.sqrt(np.where(usable, area, 1.0))[:, None]
+    height = np.einsum("ij,ij->i", points - first, unit)
+    foot = points - height[:, None] * unit
+    inside = usable.copy()
+    for start, end in ((first, second), (second, third), (third, first)):
+        inside &= np.einsum("ij,ij->i", np.cross(end - start, foot - start), normal) >= 0.0
+    sides = np.minimum.reduce([segment_point_distances(points, first, second),
+                               segment_point_distances(points, second, third),
+                               segment_point_distances(points, third, first)])
+    return np.where(inside, np.abs(height), sides)
+
+
+def segment_distances(first_start, first_end, second_start, second_end):
+    """Each pair of segments' distance (row by row; Ericson's closest points of two segments, 5.1.9)."""
+    def dot(left, right):
+        return np.einsum("ij,ij->i", left, right)
+    first, second, between = first_end - first_start, second_end - second_start, first_start - second_start
+    long_first, long_second = dot(first, first), dot(second, second)
+    towards, across, facing = dot(second, between), dot(first, between), dot(first, second)
+    first_safe, second_safe = np.where(long_first > 0.0, long_first, 1.0), np.where(long_second > 0.0, long_second, 1.0)
+    denominator = long_first * long_second - facing * facing
+    share = np.where(denominator > 0.0, np.clip((facing * towards - across * long_second)
+                                                / np.where(denominator > 0.0, denominator, 1.0), 0.0, 1.0), 0.0)
+    share = np.where(long_first > 0.0, share, 0.0)
+    other = np.where(long_second > 0.0, (facing * share + towards) / second_safe, 0.0)
+    share = np.where(other < 0.0, np.clip(-across / first_safe, 0.0, 1.0), share)
+    share = np.where(other > 1.0, np.clip((facing - across) / first_safe, 0.0, 1.0), share)
+    share = np.where(long_first > 0.0, share, 0.0)
+    other = np.clip(other, 0.0, 1.0)
+    return np.linalg.norm(first_start + share[:, None] * first - second_start - other[:, None] * second, axis=1)
+
+
+def pairs_near(tree_points, centres, radii):
+    """(centre, tree point) pairs, by number, whose tree point lies within the centre's radius."""
+    found = cKDTree(tree_points).query_ball_point(centres, radii, return_sorted=False)
+    counts = np.fromiter((len(near) for near in found), dtype=np.int64, count=len(found))
+    near = np.fromiter((index for near in found for index in near), dtype=np.int64, count=int(counts.sum()))
+    return np.repeat(np.arange(len(found)), counts), near
+
+
+def rest_near_filters(points, triangles, edges, owners, margin):
+    """The self contact pairs of one garment that stand nearer than `margin` at rest (`points`, the cloth's
+    `triangles` and contact `edges` by number, `owners` each point's garment), left out of VBD's self contact as
+    Newton's external filter maps ({point: triangles}, {edge: edges}, both ways): a pair touching at rest would push
+    itself apart from the first substep. Two garments' pairs always keep their contact (#223: the man's jacket went
+    through his hoodie where Newton's rest exclusion radius left them out). Pairs sharing a point are left to Newton."""
+    points, triangles, edges = np.asarray(points, float), np.asarray(triangles), np.asarray(edges)
+    owners = np.asarray(owners)
+    points_to, edges_to = {}, {}
+    for owner in np.unique(owners):
+        mine = np.flatnonzero(owners == owner)
+        faces = np.flatnonzero(owners[triangles[:, 0]] == owner)
+        corners = points[triangles[faces]]
+        centres = corners.mean(axis=1)
+        reach = np.linalg.norm(corners - centres[:, None], axis=2).max(axis=1) + margin
+        face, point = pairs_near(points[mine], centres, reach)
+        face, point = faces[face], mine[point]
+        apart = ~(triangles[face] == point[:, None]).any(axis=1)
+        face, point = face[apart], point[apart]
+        near = triangle_point_distances(points[point], *(points[triangles[face][:, corner]] for corner in range(3)))
+        for found, crossed in zip(point[near < margin].tolist(), face[near < margin].tolist()):
+            points_to.setdefault(found, set()).add(crossed)
+        lines = np.flatnonzero(owners[edges[:, 0]] == owner)
+        middles = points[edges[lines]].mean(axis=1)
+        half = np.linalg.norm(points[edges[lines][:, 1]] - points[edges[lines][:, 0]], axis=1) / 2.0
+        one, two = pairs_near(middles, middles, margin + 2.0 * half)
+        kept = (one != two) & (np.linalg.norm(middles[one] - middles[two], axis=1) <= margin + half[one] + half[two])
+        pair = np.unique(np.sort(np.c_[one, two][kept], axis=1), axis=0).reshape(-1, 2)
+        one, two = lines[pair[:, 0]], lines[pair[:, 1]]
+        apart = ~(edges[one][:, :, None] == edges[two][:, None, :]).any(axis=(1, 2))
+        one, two = one[apart], two[apart]
+        near = segment_distances(points[edges[one][:, 0]], points[edges[one][:, 1]], points[edges[two][:, 0]],
+                                 points[edges[two][:, 1]]) < margin
+        for first, second in zip(one[near].tolist(), two[near].tolist()):
+            edges_to.setdefault(first, set()).add(second)
+            edges_to.setdefault(second, set()).add(first)
+    return points_to, edges_to
+
+
+def filters_joined(*maps):
+    """Newton's external filter maps ({primitive: primitives}) joined into one."""
+    joined = {}
+    for each in maps:
+        for key, found in each.items():
+            joined.setdefault(key, set()).update(found)
+    return joined
