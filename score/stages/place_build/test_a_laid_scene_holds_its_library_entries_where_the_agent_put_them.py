@@ -144,6 +144,11 @@ Breaks that turn this red (each applied once and seen red, then reverted):
   refused
 - cockpit_kit.headlight: its cap's centre set at the hull's top, not where the cone's outer normal meets the axis -> the
   Soyuz-like top meets the hull's cone with a kink, not tangent
+- cockpit_kit.Cone.onto: the upper cone's crossing never chosen -> a ray from the axis over the knee meets the wall
+  where the lower cone would be, 10 cm out past it
+- cockpit_kit.Cone.inward: its height unread -> the wall's normal over the knee leans by the lower cone's slope
+- cabin_shell.course_lines: the cone's knee left out of the course lines -> a wall panel runs as one chord across the
+  knee, 12 cm in off the bent wall
 - cockpit_kit.wheel: the rim's ends laid on one face again -> the valve handwheel is no closed solid
 - cockpit_kit.vent: a louvre laid as one face, not a slat -> the closed panel's vent grille is no closed solid
 - cabin_shell.bar: its frame turned left-handed again -> a frame or rib of the cabin wall faces inward (negative
@@ -1431,7 +1436,18 @@ def kitted(tmp_path):
     nearest = np.argmin(np.where(above, crown[:, 1], np.inf))
     lean = (across[nearest] - float(cone.rho(2.15, -cone.sizes["hull"]))) / (crown[nearest, 1] - 2.1505)
     assert np.isclose(across[crown[:, 1] < 2.151].max(), float(cone.rho(2.15, -cone.sizes["hull"])), atol=1e-4) \
-        and abs(lean + cone.slope) < 0.06, f"the Soyuz-like headlight top meets the hull's cone with a kink ({lean})"
+        and abs(lean + float(cone.slope_at(2.15, -cone.sizes["hull"]))) < 0.06, \
+        f"the Soyuz-like headlight top meets the hull's cone with a kink ({lean})"
+    over_knee = cone.knee + 0.6  # the capsule's wall turns in at its knee (2099 #270: the rough room, the pad's rocket)
+    hit = cone.onto(np.array([[0.0, over_knee, 0.0]]), [0.0, 0.0, 1.0])[0]
+    assert abs(hit[2] - float(cone.rho(over_knee))) < 1e-6, f"a ray over the knee meets the wall off it ({hit})"
+    assert abs(cone.inward(0.0, over_knee)[1] + cone.upper / np.hypot(1.0, cone.upper)) < 1e-9, \
+        "the wall's normal over the knee leans by the lower cone's slope"
+    from score.stages.place_build import cabin_shell
+    wall = np.vstack([points for part, points, *_ in cabin_shell.cabin_wall(sector=[100.0, 124.0], rise=[-1.0, 1.8])
+                      if part == "panel"])
+    standoff = cone.rho(wall[:, 1]) - np.hypot(wall[:, 0], wall[:, 2])
+    assert standoff.max() < 0.08, f"a wall panel runs as a chord across the cone's knee ({standoff.max():.3f} m in)"
     for kind in ("wheel", "guarded_button", "ball", "breakers", "handrail", "annunciator", "talk_key", "cover", "vent",
                  "headlight"):
         built = cockpit_kit.KINDS[kind]()
@@ -1533,7 +1549,7 @@ def cabined(folder):
     assert heights.max() - heights.min() < 1e-9, "a wall panel's face is not flat"
     face_area = lambda found: sum(trimesh.Trimesh(piece[1], piece[2], process=False).area  # noqa: E731 (one line)
                                   for piece in found if piece[0] == "panel")
-    round_hole = math.pi * holes[0][2] ** 2 / abs(cone.inward(math.radians(holes[0][0])) @ normal)
+    round_hole = math.pi * holes[0][2] ** 2 / abs(cone.inward(math.radians(holes[0][0]), holes[0][1]) @ normal)
     taken = face_area(cabin_shell.flat_panel(cone, corners, [], None, "main")) - face_area(
         cabin_shell.flat_panel(cone, corners, holes, None, "main"))
     assert abs(taken - round_hole) < 0.01 * round_hole, "a porthole's hole in a wall panel is stepped, not round"

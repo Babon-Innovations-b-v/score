@@ -923,14 +923,16 @@ def panel_screws(wide, high, inset=0.0075, most=0.12):
 
 # --- the capsule: its cone's hull, lining, ceiling and floor, built in the capsule's own frame -----------------------
 
-CONE = {"radius": 1.24, "slope": 0.06, "hull": 0.05, "gap": 0.003, "lining": 0.05, "bolster": 0.04,
+CONE = {"radius": 1.24, "slope": 0.06, "knee": 0.94, "upper": 0.22, "hull": 0.05, "gap": 0.003, "lining": 0.05, "bolster": 0.04,
         "bolster_high": 0.32, "puff": 0.09, "ceiling": 2.05, "shoulder": 1.80, "inset": 0.30, "panels": 0,
         "panel_from": 0.0, "panel_puff": 0.02, "quilted": (0,)}
-# `radius` and `slope`: the capsule's rough room (rough_model/room, 2099 #270, 2026-12-03: the locked concept's view
-# set measured by DA3METRIC-LARGE, scaled by the seat's 0.5 m, the hatch's 0.52 m checking 1.02): its wall stands
-# near upright, about 1.1 m round the eye from the seat to over the head; the hull's inner face at the hatch's middle
-# (1.0 m up, 1.18 m out) kept, so the hatch and the pad's join stand. The cabin's height stays cabin_shell's CEILING:
-# the rough room's floor is its least sure measure (0.75 to 1.13 m under the eye, view to view)
+# `radius`, `slope`, `knee` and `upper`: the capsule's rough room (rough_model/room, 2099 #270, 2026-12-03: the
+# locked concept's view set measured by DA3METRIC-LARGE, scaled by the seat's 0.5 m, the hatch's 0.52 m checking
+# 1.02): its wall stands near upright (`slope`) about 1.1 m round the eye up to about the eye's height, then turns in
+# over the head (`upper` from `knee` metres up). The knee is as high as the pad's rocket lets it: above it the hull
+# runs 1 cm inside capsule@37's, whose outer face the rocket's crew cavity is cut to (grown 2 cm). The cabin's height
+# stays cabin_shell's CEILING: the rough room's floor is its least sure measure (0.75 to 1.13 m under the eye).
+# `knee` None: one straight cone of `slope`
 # `panels` 0: the concept's stuffed pillows; else the lining is a real cabin's wall: `panels` padded panels round
 # every course, their joints lined up course over course from `panel_from` degrees (so a wall of the lining, its
 # `sector`, can hold whole panels), each a flat face of `panel_puff` rolled off at its edge into a dark joint, the
@@ -946,18 +948,40 @@ THROUGH = 0.5  # metres along a hole's axis off the hull's inner face within whi
 
 class Cone:
     """The capsule's cone: its hull's inner face `radius` metres from the axis (y) at the floor (y = 0), drawn in
-    `slope` metres a metre up. Every face of the hull and lining is this cone `offset` metres in (along its normal,
-    toward the room): a cone too. An angle `theta` runs from +z toward +x (the room's front and its left)."""
+    `slope` metres a metre up; with a `knee` (metres up) it turns in there, drawn in `upper` metres a metre above it
+    (two cones meeting in a ring). Every face of the hull and lining is this profile `offset` metres in (along its
+    normal, toward the room): the nearer of its two cones each moved `offset` in, so the faces meet at their own knee.
+    An angle `theta` runs from +z toward +x (the room's front and its left)."""
 
     def __init__(self, **sizes):
         self.sizes = {**CONE, **{key: value for key, value in sizes.items() if key in CONE}}
         self.radius, self.slope = float(self.sizes["radius"]), float(self.sizes["slope"])
+        self.knee = None if self.sizes.get("knee") is None else float(self.sizes["knee"])
+        self.upper = float(self.sizes["upper"]) if self.knee is not None else self.slope
         self.cos = 1.0 / math.sqrt(1.0 + self.slope ** 2)
         self.sin = self.slope * self.cos
 
+    def lines(self, offset=0.0):
+        """[(radius at y = 0, slope)] of the face `offset` in: the lower cone, then the upper when there is a knee."""
+        found = [(self.radius - offset * math.sqrt(1.0 + self.slope ** 2), self.slope)]
+        if self.knee is not None:
+            top = self.radius + (self.upper - self.slope) * self.knee
+            found.append((top - offset * math.sqrt(1.0 + self.upper ** 2), self.upper))
+        return found
+
+    def slope_at(self, y, offset=0.0):
+        """The slope of the face `offset` in at height `y`: the cone nearer the axis there."""
+        y = np.asarray(y, dtype=np.float64)
+        lines = self.lines(offset)
+        if len(lines) == 1:
+            return np.full_like(y, self.slope)
+        (low_r, low_s), (high_r, high_s) = lines
+        return np.where(high_r - high_s * y < low_r - low_s * y, high_s, low_s)
+
     def rho(self, y, offset=0.0):
         """The face's distance from the axis at height `y`."""
-        return self.radius - self.slope * np.asarray(y, dtype=np.float64) - offset / self.cos
+        y = np.asarray(y, dtype=np.float64)
+        return np.min([radius - slope * y for radius, slope in self.lines(offset)], axis=0)
 
     def at(self, theta, y, offset=0.0):
         """The points of the face `offset` in at `theta` (radians) and height `y`."""
@@ -965,38 +989,52 @@ class Cone:
         rho = self.rho(y, offset)
         return np.stack([rho * np.sin(theta), y, rho * np.cos(theta)], axis=-1)
 
-    def inward(self, theta):
-        """The faces' normal toward the room at `theta`."""
+    def inward(self, theta, y=None):
+        """The faces' normal toward the room at `theta` (and height `y`: the lower cone's when none)."""
         theta = np.asarray(theta, dtype=np.float64)
-        return np.stack([-np.sin(theta) * self.cos, np.full_like(theta, -self.sin), -np.cos(theta) * self.cos],
-                        axis=-1)
+        slope = self.slope if y is None else self.slope_at(y)
+        theta, slope = np.broadcast_arrays(theta, np.asarray(slope, dtype=np.float64))
+        cos = 1.0 / np.sqrt(1.0 + slope ** 2)
+        return np.stack([-np.sin(theta) * cos, -slope * cos, -np.cos(theta) * cos], axis=-1)
 
-    def frame(self, theta):
-        """At `theta`, as one in the room looking at the wall sees it: (right, up the wall, toward the room); a piece
-        laid there turns [-slope_degrees, theta degrees, 0] (`turn`)."""
+    def frame(self, theta, y=None):
+        """At `theta` (and height `y`), as one in the room looking at the wall sees it: (right, up the wall, toward
+        the room); a piece laid there turns [-slope_degrees, theta degrees, 0] (`turn`)."""
         theta = float(theta)
+        slope = self.slope if y is None else float(self.slope_at(y))
+        cos, sin = 1.0 / math.sqrt(1.0 + slope ** 2), slope / math.sqrt(1.0 + slope ** 2)
         right = np.array([-math.cos(theta), 0.0, math.sin(theta)])
-        up = np.array([-self.sin * math.sin(theta), self.cos, -self.sin * math.cos(theta)])
-        return right, up, self.inward(theta)
+        up = np.array([-sin * math.sin(theta), cos, -sin * math.cos(theta)])
+        return right, up, self.inward(theta, y)
 
-    def turn(self, theta):
-        """The turn (rotateXYZ degrees) laying a piece's front (its -z, as written) toward the room at `theta`."""
-        return [round(-math.degrees(math.atan(self.slope)), 6), round(math.degrees(float(theta)), 6), 0.0]
+    def turn(self, theta, y=None):
+        """The turn (rotateXYZ degrees) laying a piece's front (its -z, as written) toward the room at `theta` (and
+        height `y`)."""
+        slope = self.slope if y is None else float(self.slope_at(y))
+        return [round(-math.degrees(math.atan(slope)), 6), round(math.degrees(float(theta)), 6), 0.0]
 
     def onto(self, points, way, offset=0.0):
-        """Where the line from each of `points` along `way` meets the face `offset` in (its nearer crossing)."""
+        """Where the line from each of `points` along `way` meets the face `offset` in (its nearer crossing on the
+        cone the face is there)."""
         points = np.asarray(points, dtype=np.float64)
         way = np.asarray(way, dtype=np.float64) / np.linalg.norm(way)
-        top = self.radius - offset / self.cos
-        reach = top - self.slope * points[..., 1]
-        rise = -self.slope * way[1]
-        square = way[0] ** 2 + way[2] ** 2 - rise ** 2
-        linear = 2 * (points[..., 0] * way[0] + points[..., 2] * way[2] - reach * rise)
-        constant = points[..., 0] ** 2 + points[..., 2] ** 2 - reach ** 2
-        root = np.sqrt(np.maximum(linear ** 2 - 4 * square * constant, 0.0))
-        near, far = (-linear - root) / (2 * square), (-linear + root) / (2 * square)
-        along = np.where(np.abs(near) < np.abs(far), near, far)
-        return points + along[..., None] * way
+        found = []
+        for radius, slope in self.lines(offset):
+            reach = radius - slope * points[..., 1]
+            rise = -slope * way[1]
+            square = way[0] ** 2 + way[2] ** 2 - rise ** 2
+            linear = 2 * (points[..., 0] * way[0] + points[..., 2] * way[2] - reach * rise)
+            constant = points[..., 0] ** 2 + points[..., 2] ** 2 - reach ** 2
+            root = np.sqrt(np.maximum(linear ** 2 - 4 * square * constant, 0.0))
+            near, far = (-linear - root) / (2 * square), (-linear + root) / (2 * square)
+            along = np.where(np.abs(near) < np.abs(far), near, far)
+            found.append(points + along[..., None] * way)
+        if len(found) == 1:
+            return found[0]
+        lower, upper = found
+        lines = self.lines(offset)
+        on_upper = lines[1][0] - lines[1][1] * upper[..., 1] < lines[0][0] - lines[0][1] * upper[..., 1]
+        return np.where(on_upper[..., None], upper, lower)
 
 
 def facing(points, triangles, ways):
@@ -1095,7 +1133,7 @@ def off_axis(cone, points, theta, y):
     its middle on the hull's inner face, along which its sleeve and flanges are laid), measured across it; infinite
     for a point further than THROUGH along it (the axis runs on across the room to the far wall)."""
     middle = cone.at(math.radians(theta), y)
-    axis = cone.inward(math.radians(theta))
+    axis = cone.inward(math.radians(theta), y)
     offset = points - middle
     along = np.einsum("...i,i->...", offset, axis)
     across = np.linalg.norm(offset - along[..., None] * axis, axis=-1)
@@ -1140,7 +1178,7 @@ def hull(cut=None, holes=(), which="main", sector=None, bottom=-0.40, top=2.15, 
     near = near_hole(cone, inner, holes) | near_hole(cone, outer, holes)
     keep = cells_kept(near, cut_cells, which, middle_theta, sector)
     parts = np.where(middle_y < band, "band", "hull")
-    return grid_solid(inner, outer, keep, parts, "hull", "edge", cone.inward(grid_theta))
+    return grid_solid(inner, outer, keep, parts, "hull", "edge", cone.inward(grid_theta, grid_y))
 
 
 def cut_distance(cone, theta, y, cut):
@@ -1159,13 +1197,13 @@ def flat_spot(theta, y, wide, high, **sizes):
     the lining's face by the wall's curve across the piece, so its edges rest on the face and nothing sinks in."""
     cone = Cone(**sizes)
     angle = math.radians(theta)
-    right, up, inward = cone.frame(angle)
+    right, up, inward = cone.frame(angle, y)
     face = cone.sizes["gap"] + cone.sizes["lining"]
     rho = float(cone.rho(y, face))
     reach = wide / 2 + 0.02
     sag = rho - math.sqrt(max(rho ** 2 - reach ** 2, 1e-9))
     middle = cone.at(angle, y, face) + inward * (sag + 0.003)
-    return middle, cone.turn(angle), (right, up, inward)
+    return middle, cone.turn(angle, y), (right, up, inward)
 
 
 def upright(pieces):
@@ -1195,9 +1233,10 @@ def headlight(base=2.15, mouth=0.36, tunnel=0.12, steps=24, **sizes):
     over the cap and a raised rim round its top (part band): one closed solid turned round the axis, as `nose` is."""
     cone = Cone(**sizes)
     edge = float(cone.rho(base, -cone.sizes["hull"]))
-    centre = base - cone.slope * edge
-    radius = edge / cone.cos
-    start, end = math.atan(cone.slope), math.acos(min(1.0, mouth / radius))
+    slope = float(cone.slope_at(base, -cone.sizes["hull"]))  # the cone's slope at the top (the upper, past a knee)
+    centre = base - slope * edge
+    radius = edge * math.sqrt(1.0 + slope ** 2)
+    start, end = math.atan(slope), math.acos(min(1.0, mouth / radius))
     arc = [(radius * math.cos(angle), centre + radius * math.sin(angle))
            for angle in np.linspace(start, end, steps + 1)]
     top = arc[-1][1] + tunnel
@@ -1249,7 +1288,7 @@ def lip(cut=None, steps=480, out=0.035, wide=0.07, **sizes):
     y = height + upward * half_high
     inner, outer = cone.sizes["gap"], -cone.sizes["hull"] - out  # offsets in from the hull's inner face
     path = cone.at(theta, y, (inner + outer) / 2)
-    return swept("lip", path, cone.inward(theta), inner - outer, wide)
+    return swept("lip", path, cone.inward(theta, y), inner - outer, wide)
 
 
 def collar_flange(cone, middle, right, up, axis, inner, outer, face, thick, outward, part, segments=72, rings=4):
@@ -1315,7 +1354,7 @@ def through_wall(at=(0.0, 1.45), radius=0.15, wall=0.015, flange=0.07, bolts=10,
     stands 2 cm or more (a hatch's frame read from outside); its sleeve's outside and flanges of the part `rim`."""
     cone = Cone(**sizes)
     angle = math.radians(at[0])
-    right, up, axis = cone.frame(angle)
+    right, up, axis = cone.frame(angle, at[1])
     middle = cone.at(angle, at[1])
     face = cone.sizes["gap"] + cone.sizes["lining"]
     found = sleeve(cone, middle, right, up, axis, radius, wall, -cone.sizes["hull"] - outside, face, bore, rim)
@@ -1341,7 +1380,7 @@ def tread(at=(0.0, 0.8), radius=0.63, rise=0.215, start=0.0, end=0.3, **sizes):
     through the hatch, as wide as the sleeve's chord there."""
     cone = Cone(**sizes)
     angle = math.radians(at[0])
-    right, up, axis = cone.frame(angle)
+    right, up, axis = cone.frame(angle, at[1])
     inside = radius - 0.001
     chord = -inside + rise
     beta = math.asin(-chord / inside)
