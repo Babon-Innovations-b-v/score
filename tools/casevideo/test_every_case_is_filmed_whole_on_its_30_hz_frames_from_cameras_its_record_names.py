@@ -145,4 +145,6 @@ def test_every_case_is_filmed_whole_on_its_30_hz_frames_from_cameras_its_record_
     job = cloud.job("walker_squat", left["walker_squat"], out)
     assert job["inputs"] == [str(left["walker_squat"]), str(left["walker_squat"].parent / "targets.npz")]
     assert job["outputs"] == [str(out / "walker_squat")] and job["script"] == "tools/casevideo/render_case.py"
-    assert job["minutes"] == round(cloud.JOB_MINUTES + (6.0 * 30 + 1) * 3 * cloud.FRAME_SECONDS / 60.0, 1)
+    per_frame = cloud.FRAME_SECONDS + cloud.SAMPLE_SECONDS * cloud.SAMPLES
+    assert job["minutes"] == round(cloud.HEADROOM * (cloud.JOB_MINUTES + (6.0 * 30 + 1) * 3 * per_frame / 60.0), 1)
+    assert f"--samples={cloud.SAMPLES}" in json.dumps(job)
