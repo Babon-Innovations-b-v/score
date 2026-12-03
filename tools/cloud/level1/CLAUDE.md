@@ -26,4 +26,6 @@ batches; `on_machine.py` is the job the machine runs. Their docstrings are the c
 - **Resume, never restart.** Level 1 is stopped at its batch's minutes with its whole process group and the next batch
   resumes from checkpoint.jsonl's best (`tuning.resumed`); a chain ends on held_out.json, a failed batch or a batch
   that added no checkpoint line.
+- **The cases come from `caseset/`**: level 1's case set made on a rented card and kept in the store
+  (`caseset/cloud.py`), a run folder laid from it for one MOTOR commit and body (`caseset/run_folder.py`); its overlay.
 - Test: `test_a_rented_batch_carries_the_run_stops_in_time_and_resumes_from_its_checkpoint.py` (nothing rented).
