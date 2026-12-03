@@ -80,6 +80,8 @@ REST_STIFFNESS = 1000.0  # a sheet's rest laid on its model with its moves sprea
 # at its median, 15 mm at its 95th centile (#223 fixcloth2)
 LIFT_ROUNDS = 4  # a rest under the skin is lifted out in so many spread rounds (`rest_of`; the man's trousers: 4886
 # points short after one, 1444 after four, the rest topped up along their own normals)
+TOP_UP_ROUNDS = 4  # a rest point still short after the lifts is topped up away from its closest skin point so many
+# times at most (`topped_up`)
 NECK_REACH_M = 0.15  # a shell face this near the neck's axis, across it, is round the neck (`behind_neck`)
 NECK_STEP_DEG = 10.0  # a garment's kept faces behind the neck read in steps of this round it: a step with none is open
 PART_SHARE = 0.10  # a garment's top and lowest parts: this share of its rest points, highest and lowest (`drops`)
@@ -447,19 +449,19 @@ def led_in(body, frames=LEAD_FRAMES):
 
 
 def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
-    """A sheet's rest: its start laid onto its own model (worn.onto_model: the garment's ease where the model stands
-    off the skin), the moves spread at REST_STIFFNESS so its edges keep the start's lengths over the model's drawn
-    folds, but never inside the body: a point whose model point lies under the skin plus the cloth's `thickness`
+    """A sheet's rest: its start laid onto its own model (worn.onto_model: the garment's ease where the model stands off
+    the skin), the moves spread at REST_STIFFNESS so its edges keep the start's lengths over the model's drawn folds,
+    but never inside the body: a point whose model point lies under the skin plus the cloth's `thickness`
     (garments.THICKNESS_M by default) is never laid there, only carried by the cloth round it, and a point still under
     it is lifted out along the skin's normal (worn.signed_off) to it, the lifts spread over the cloth (worn.spread,
-    LIFT_ROUNDS times) and any point still short topped up along its own normal. Laid onto the model everywhere first,
-    c's trouser hems, drawn up to 6 cm inside her feet, were lifted out along normals that turn half round from one
-    point to the next there and crossed themselves 9 times at rest (the start 0; #223 rest223). Rested on a
-    waist TRELLIS.2 drew 1.6 cm inside the skin, the man's trousers squeezed the body and slid to the floor with no
-    gravity at all (#223, fixwaist2: 1826 of the waist's 2136 rest points inside); snapped to their nearest skin
-    point instead of lifted, 4818 points fell on 539 places and 8369 triangles had no area (#223 fixrest); laid with
-    the shell's own spread (stiffness 1), the model's folds left its edges up to 7.6 times shorter than the start's
-    (p99 2.2), read as stretch the cloth could never undo (#223 fixband): points."""
+    LIFT_ROUNDS times) and any point still short topped up away from its closest skin point (`topped_up`). Laid onto the
+    model everywhere first, c's trouser hems, drawn up to 6 cm inside her feet, were lifted out along normals that turn
+    half round from one point to the next there and crossed themselves 9 times at rest (the start 0; #223 rest223).
+    Rested on a waist TRELLIS.2 drew 1.6 cm inside the skin, the man's trousers squeezed the body and slid to the floor
+    with no gravity at all (#223, fixwaist2: 1826 of the waist's 2136 rest points inside); snapped to their nearest skin
+    point instead of lifted, 4818 points fell on 539 places and 8369 triangles had no area (#223 fixrest); laid with the
+    shell's own spread (stiffness 1), the model's folds left its edges up to 7.6 times shorter than the start's (p99
+    2.2), read as stretch the cloth could never undo (#223 fixband): points."""
     if thickness is None:
         from tools.characters import garments
         thickness = garments.THICKNESS_M
@@ -472,10 +474,34 @@ def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
             return rest
         moves = np.where(under[:, None], normals * (thickness - height)[:, None], 0.0)
         rest = rest + worn.spread(moves, under, faces, stiffness=REST_STIFFNESS)
-    height, _, normals = worn.signed_off(rest, skin, skin_faces)
-    short = height < thickness
-    rest[short] += normals[short] * (thickness - height[short])[:, None]
-    return rest
+    return topped_up(rest, skin, skin_faces, thickness)
+
+
+def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
+    """`points` each lifted to `thickness` off the skin where it lies nearer, straight away from its closest skin point
+    (trimesh's exact closest point; inside or out read off the skin's normal there, interpolated over its face), up to
+    `rounds` times (a point lifted off one face may come near another): points. Topped up along the nearest skin
+    vertex's normal instead, c's trouser hems read up to 3 cm inside the creases of her feet where they lay outside,
+    those points jumped as far, and her trousers started their walk stretched (the start over the rest p99 1.064, the
+    walk 1.174 against 1.161); along the closest face's normal, a point by a face's edge read that face's side, the
+    man's ankle points met and an edge of his trousers' rest came out 33 times shorter than the start's (#223
+    rest223)."""
+    mesh = trimesh.Trimesh(skin, skin_faces, process=False)
+    normals = np.asarray(mesh.vertex_normals)
+    points = np.array(points, float)
+    for _ in range(rounds):
+        closest, distance, triangles = trimesh.proximity.closest_point(mesh, points)
+        weights = trimesh.triangles.points_to_barycentric(mesh.triangles[triangles], closest)
+        smooth = np.einsum("ij,ijk->ik", weights, normals[np.asarray(skin_faces)[triangles]])
+        away = points - closest
+        side = np.where(np.einsum("ij,ij->i", away, smooth) < 0.0, -1.0, 1.0)
+        out = np.where((distance > 1e-9)[:, None], side[:, None] * away / np.maximum(distance, 1e-9)[:, None],
+                       smooth / np.linalg.norm(smooth, axis=1)[:, None])
+        short = side * distance < thickness
+        if not short.any():
+            break
+        points[short] += out[short] * (thickness - side[short] * distance[short])[:, None]
+    return points
 
 
 def sheets_made(body, given, closing=CLOSING_M):

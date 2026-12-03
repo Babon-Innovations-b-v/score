@@ -613,7 +613,12 @@ A sheet's rest is never laid through the body (`worn.onto_model` given the skin,
 onto their model up to 6 cm inside her feet, lifted out along normals turning half round between neighbours, crossed
 themselves 9 times at rest). Breaks (each applied once, seen red, reverted, 2026-12-03): `rest_of` laying onto the
 model everywhere (no skin given: [False, False]); only the model point read, not the way to it (the model on the
-foot's far side: [True, False]).
+foot's far side: [True, False]). A rest point still short is topped up straight away from its closest skin point
+(`layered.topped_up`, #223 rest223: along the nearest skin vertex's normal, c's hems read 3 cm inside the creases of
+her feet where they lay outside and jumped as far, her trousers started their walk stretched; along the closest face's
+normal, the man's ankle points met, an edge 33 times shorter). Breaks (each applied once, seen red, reverted,
+2026-12-03): the nearest skin vertex's normal (`worn.signed_off`: [False, False, False]); the closest face's normal
+([True, True, False]).
 """
 import ast
 import functools
@@ -5373,6 +5378,20 @@ def layered_rest_not_through_body():
     return found
 
 
+def layered_topped_up_off_closest():
+    """[points 2 mm inside a coarse box's top (its corners' normals slanting 55 degrees off it) and one 1 mm out past
+    its top edge, topped up: those inside each at the cloth's thickness off it, all moved alike (straight up); the one
+    by the edge at the thickness off it too]."""
+    from tools.characters import garments
+    box = trimesh.creation.box(extents=(0.2, 0.1, 0.2))
+    across = np.linspace(-0.09, 0.09, 10)
+    grid = np.array([[x, 0.048, z] for x in across for z in across] + [[0.101, 0.0505, 0.0]])
+    lifted = layered.topped_up(grid, box.vertices, box.faces, garments.THICKNESS_M)
+    off = -trimesh.proximity.signed_distance(box, lifted) - garments.THICKNESS_M
+    moves = lifted[:-1] - grid[:-1]
+    return [bool(np.abs(off[:-1]).max() < 1e-6), bool(np.abs(moves - moves[0]).max() < 1e-9), bool(abs(off[-1]) < 1e-6)]
+
+
 def layered_waist_held():
     """[a pair of trousers' sheet (a tube, its top opening at 0.25 m, its hem at 0.05 m, resting 1 cm in from its
     start) on a trunk's skin: a lower garment, an arm's skin under it not; its top opening's points alone held (every
@@ -5821,6 +5840,8 @@ def layered_led_in():
      [True, True]),
     ("a sheet's rest is never laid into or through the body, wherever its model is drawn", layered_rest_not_through_body,
      [True, True]),
+    ("a rest point still short is topped up straight away from its closest skin point", layered_topped_up_off_closest,
+     [True, True, True]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
