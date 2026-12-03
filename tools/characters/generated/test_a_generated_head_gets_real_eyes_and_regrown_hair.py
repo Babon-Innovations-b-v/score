@@ -603,6 +603,12 @@ the lowest: the hem held, the trousers' waist free, #223 fixband); the rest laid
 (`layered.REST_STIFFNESS` 1: the toy's folds left edges twice shorter than its start's, #223 fixcloth2); the kept
 faces not opened (`layered.kept_opened` returning them as given: a 5 mm strip of a plane's kept faces stayed, as c's
 coat's 3 to 6 mm strip in the crease of its lapped fronts stayed and the remesh folded it, #223 r9).
+A garment round the neck is closed behind it (`layered.behind_neck`, #223 scarf: TRELLIS.2 left c's scarf open behind
+her neck, its sheet hung from the collar's top and slid off her whole in every walk) and the walk's gate reads whether
+each garment stays on (`layered.drops`, against the skin's own bob). Breaks (each applied once, seen red, reverted,
+2026-12-03): the gap never read (`behind_neck` returning none: the scarf's back open, [False, False, ...]); the
+garment's own faces behind the neck never asked for (`behind_neck` without its gap: the coat, whole there, given 3253
+faces); the drops read on heights alone (the bob counted as a slide, the top's drops [0.0, 0.02, 0.05]).
 """
 import ast
 import functools
@@ -5198,6 +5204,49 @@ def layered_walked():
     return [[bool(count) for count in found["with inner"]], max(found["self"]), found["stretch_p99"]]
 
 
+def layered_closed_behind_neck():
+    """[a scarf's model round a neck over a collar, open 90 degrees behind it (c's scarf, #223 scarf): its kept faces
+    reach the back of the neck with the neck given, not without; a coat round the same collar open 60 degrees in front
+    gets no faces behind the neck added and keeps its front open; the scarf's crossings with the collar]."""
+    skin, skin_faces = tube(0.05, 0.0, 0.3)
+    collar = tube(0.08, 0.0, 0.2)
+    limbs, neck = np.full(len(skin), "trunk"), (np.zeros(3), np.array([0.0, 0.3, 0.0]))
+    points, faces = tube(0.10, 0.12, 0.18)
+    turns = np.degrees(np.arctan2(points[faces].mean(axis=1)[:, 2], points[faces].mean(axis=1)[:, 0]))
+    scarf = (points, faces[np.abs(turns + 90.0) > 45.0])
+    coat = (points, faces[np.abs(turns - 90.0) > 30.0])
+    found = []
+    for model, given in ((scarf, neck), (scarf, None)):
+        shell, kept, _ = layered.outer_kept(*model, [collar], skin, skin_faces, limbs, neck=given)
+        middles = shell[kept].mean(axis=1)
+        found.append(bool((np.abs(np.degrees(np.arctan2(middles[:, 2], middles[:, 0])) + 90.0) < 10.0).any()))
+    shell, kept, band = layered.outer_kept(*coat, [collar], skin, skin_faces, limbs, neck=neck)
+    middles = shell[kept].mean(axis=1)
+    found += [len(band), bool(np.abs(np.degrees(np.arctan2(middles[:, 2], middles[:, 0])) - 90.0).min() > 15.0)]
+    shell, kept, _ = layered.outer_kept(*scarf, [collar], skin, skin_faces, limbs, neck=neck)
+    return found + [layered.crossings_of((shell, kept), [collar])[1][0]]
+
+
+def layered_stays_on():
+    """[a tube garment over three frames: still, bobbing 2 cm down with the skin under it, then its top 5 cm down
+    with the skin back up: its top's drops per frame against the skin, its lowest part's, whether it stays on; the
+    same read on heights alone; a garment only bobbing with the skin stays on]."""
+    points, faces = tube(0.12, 0.0, 0.3)
+    skin = tube(0.10, 0.0, 0.3)[0]
+    top = points[:, 1] > 0.27
+    slid = points.copy()
+    slid[top, 1] -= 0.05
+    bob = [0.0, -0.02, 0.0]
+    skins = np.stack([skin + [0.0, drop, 0.0] for drop in bob])
+    walking = np.stack([points, points + [0.0, -0.02, 0.0], slid])
+    run = {"cloth": walking, "cloth/faces": faces, "cloth/rest": points}
+    found = layered.walked(run, ["cloth"], skins)["cloth"]
+    heights = layered.walked(run, ["cloth"])["cloth"]
+    bobbing = layered.walked({**run, "cloth": np.stack([points, points + [0.0, -0.02, 0.0], points])}, ["cloth"],
+                             skins)["cloth"]
+    return [found["top_drop_m"], found["low_drop_m"], found["stays_on"], heights["top_drop_m"], bobbing["stays_on"]]
+
+
 def layered_outer_over_inner():
     """[an outer model lying 2 cm inside the sheet under it (the inner garment bulging past it), open down its front
     (a 60 degree slit): its kept shell faces the outermost, all at least the shell's reach (less a grid step) off that
@@ -5208,7 +5257,7 @@ def layered_outer_over_inner():
     points, faces = tube(0.08, 0.1, 0.2)
     turns = np.arctan2(points[faces].mean(axis=1)[:, 2], points[faces].mean(axis=1)[:, 0])
     model = (points, faces[np.abs(turns) > np.radians(30.0)])
-    shell, kept = layered.outer_kept(*model, [inner], skin, skin_faces, np.full(len(skin), "trunk"))
+    shell, kept, _ = layered.outer_kept(*model, [inner], skin, skin_faces, np.full(len(skin), "trunk"))
     middles = shell[kept].mean(axis=1)
     off = np.linalg.norm(middles[:, [0, 2]], axis=1) - 0.10
     return [bool(off.min() >= worn.SHELL_REACH_M - worn.SHELL_VOXEL_M),
@@ -5730,6 +5779,10 @@ def layered_led_in():
      [0, True, 1.0, False]),
     ("the walk's gate reads each frame's crossings between garments and its stretch", layered_walked,
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
+    ("a garment round the neck is closed behind it, never across a front opening", layered_closed_behind_neck,
+     [True, False, 0, True, 0]),
+    ("the walk's gate reads whether each garment's top stays where it stood, the body's bob aside", layered_stays_on,
+     [[0.0, 0.0, 0.05], [0.0, 0.0, 0.0], False, [0.0, 0.02, 0.05], True]),
     ("an outer garment's sheet is made outside the sheet under it, only where it is", layered_outer_over_inner,
      [True, 0, True, True, 0, True]),
     ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", layered_lining_dropped,

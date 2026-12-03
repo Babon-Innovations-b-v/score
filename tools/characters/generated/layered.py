@@ -19,7 +19,9 @@ was made alone on the bare mannequin, so the two take the same room. So:
    (worn.closed_shell's level SHELL_REACH_M off both), its outermost outer side (`outermost`: where the sheet under
    it bulges past the outer model, the bulge's face, never the outer model's under it) with its model under it
    (`over_model`: met before the body, so it ends at its own hem, cuffs, neck and front opening): it can only lie
-   outside the sheets under it, so the pair starts with no crossing.
+   outside the sheets under it, so the pair starts with no crossing. A garment reaching round both sides of the neck
+   is closed behind it where its model leaves it open (`behind_neck`: c's scarf, over the coat's collar), its rest
+   laid on those faces.
    Each sheet is the run's start; its rest is the start laid onto its own model (worn.onto_model), never inside the
    body (`rest_of`: where the model is drawn inside the skin, on the skin plus the cloth's thickness), so the solver
    brings it from the clean start to the model's own size, its contact keeping every layer whole and apart
@@ -43,7 +45,9 @@ was made alone on the bare mannequin, so the two take the same room. So:
     python -m tools.characters.generated.layered rest <run.npz> <out.json> <name> ...: each garment's crossings with
         itself and each one under it at the run's standing rest and settled frames.
     python -m tools.characters.generated.layered walk <run.npz> <out.json> <name> ... (innermost first): each
-        garment's self-crossings, crossings with each one under it and stretch over its rest at every clip frame.
+        garment's self-crossings, crossings with each one under it and stretch over its rest at every clip frame, and
+        how far its top and lowest parts sink under their place at the clip's start (`stays_on`: the top within
+        TOP_DROP_M) [--body <led_in.npz>: less the skin's own sinking under them, the walk's bob].
 """
 import json
 import pathlib
@@ -76,6 +80,10 @@ REST_STIFFNESS = 1000.0  # a sheet's rest laid on its model with its moves sprea
 # at its median, 15 mm at its 95th centile (#223 fixcloth2)
 LIFT_ROUNDS = 4  # a rest under the skin is lifted out in so many spread rounds (`rest_of`; the man's trousers: 4886
 # points short after one, 1444 after four, the rest topped up along their own normals)
+NECK_REACH_M = 0.15  # a shell face this near the neck's axis, across it, is round the neck (`behind_neck`)
+NECK_STEP_DEG = 10.0  # a garment's kept faces behind the neck read in steps of this round it: a step with none is open
+PART_SHARE = 0.10  # a garment's top and lowest parts: this share of its rest points, highest and lowest (`drops`)
+TOP_DROP_M = 0.03  # a garment whose top part sinks more than this under where it stood at the clip's start slid off
 GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
 GIRTH_SLAB_M = 0.006  # a girth is read off the points within this much of the plane across the bone's middle
 GIRTH_REACH_M = 0.25  # and within this far of the bone's middle
@@ -210,19 +218,53 @@ def outermost(shell, shell_faces, skin, skin_faces, skin_limbs, reach=OUTERMOST_
     return ~under
 
 
-def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M):
+def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M, neck=None):
     """The closed shell round an outer garment's model and every sheet `under` it together (a list of (points,
     faces)), and its faces kept: its outer side against the body as pictured, outermost (`outermost`: where the sheet
     under it bulges past the outer model, never the outer model's face under the bulge), with the outer model under
     it (`over_model`; the rest is the shell round the sheets under it alone, past the outer garment's hem, cuffs and
-    neck and across its front opening), small patches given to their surroundings (worn.sides_settled), opened at
-    the cloth's scale (`kept_opened`): (shell points, kept faces)."""
+    neck and across its front opening) or closing it behind the `neck` (its axis's two ends, `behind_neck`), small
+    patches given to their surroundings (worn.sides_settled), opened at the cloth's scale (`kept_opened`): (shell
+    points, kept faces, the faces closing it behind the neck)."""
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under]), closing=closing)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
-    kept = outer & over_model(shell, shell_faces, model, model_faces, skin, skin_faces) \
-        & outermost(shell, shell_faces, skin, skin_faces, limbs)
-    kept = kept_opened(worn.sides_settled(kept, shell_faces, shell), shell, shell_faces, closing)
-    return shell, shell_faces[kept]
+    side = outer & outermost(shell, shell_faces, skin, skin_faces, limbs)
+    kept = side & over_model(shell, shell_faces, model, model_faces, skin, skin_faces)
+    band = np.zeros(len(shell_faces), bool) if neck is None else behind_neck(kept, side, shell, shell_faces, model,
+                                                                              *neck)
+    kept = kept_opened(worn.sides_settled(kept | band, shell_faces, shell), shell, shell_faces, closing)
+    return shell, shell_faces[kept], shell_faces[band & kept]
+
+
+def round_neck(points, low, high):
+    """Each point's place round the neck's axis (`low` to `high`, carried on past either end, read level): its
+    distance from it across, its turn round it (degrees from +x toward +z) and whether it lies behind it (-z, the
+    body's back)."""
+    share = (points[:, 1] - low[1]) / (high[1] - low[1])
+    off = points - (low + share[:, None] * (high - low))
+    return np.hypot(off[:, 0], off[:, 2]), np.degrees(np.arctan2(off[:, 2], off[:, 0])), off[:, 2] < 0.0
+
+
+def behind_neck(kept, side, shell, shell_faces, model, low, high, reach=NECK_REACH_M, step=NECK_STEP_DEG):
+    """Which shell faces close an outer garment behind the neck (its axis `low` to `high`) where it is open: when its
+    model reaches round the neck on both sides behind it (within `reach` of the axis) and its `kept` faces there
+    leave a `step` round the neck with none, the outer side's outermost faces (`side`) behind the neck within `reach`
+    at the heights its model holds there. A garment round the neck is never open behind it, but TRELLIS.2 leaves
+    c's scarf so (#223 scarf): its model behind her neck a sliver 4 cm tall, none of it over 60 degrees and the rest
+    drawn in the coat collar's room, so its sheet held nothing behind the neck, hung from the collar's top over both
+    shoulders and slid forward off her whole in every walk (its neck part from 1.31 m to 0.01 to 0.77 m)."""
+    across, turn, back = round_neck(model, low, high)
+    mine = back & (across <= reach)
+    if not ((model[mine, 0] < low[0]).any() and (model[mine, 0] > low[0]).any()):
+        return np.zeros(len(shell_faces), bool)
+    centres = shell[shell_faces].mean(axis=1)
+    around, turns, behind = round_neck(centres, low, high)
+    there = behind & (around <= reach)
+    held = np.unique(np.floor((turns[kept & there] + 180.0) / step).astype(int))
+    if len(held) >= int(np.ceil(180.0 / step)):
+        return np.zeros(len(shell_faces), bool)
+    heights = model[mine, 1]
+    return side & there & (centres[:, 1] >= heights.min()) & (centres[:, 1] <= heights.max())
 
 
 def kept_opened(kept, points, faces, closing=CLOSING_M):
@@ -256,10 +298,13 @@ def kept_opened(kept, points, faces, closing=CLOSING_M):
                    <= reach)
 
 
-def over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M):
-    """An outer garment's sheet over the sheets `under` it: `outer_kept` made into cloth (`worn.side_cloth`):
-    (points, faces)."""
-    return worn.side_cloth(*outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing))
+def over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M, neck=None):
+    """An outer garment's sheet over the sheets `under` it: `outer_kept` made into cloth (`worn.side_cloth`), and its
+    model with the faces closing it behind the neck added (its rest lies on them, never on the model drawn inside the
+    sheets under it there): ((points, faces), (model points, model faces))."""
+    shell, kept, band = outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing, neck)
+    used, local = np.unique(band, return_inverse=True)
+    return worn.side_cloth(shell, kept), joined([(model, model_faces), (shell[used], local.reshape(-1, 3))])
 
 
 def crossings_of(sheet, under):
@@ -441,13 +486,17 @@ def sheets_made(body, given, closing=CLOSING_M):
     skin, posed = pictured_pose(body)
     skin_faces = body["faces"]
     limbs = cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]
+    neck = tuple(posed[names.index(bone)][:3, 3] for bone in ("Neck1", "Head"))
     made, records = [], {}
     for name, model, model_faces in given:
         under = [(start, faces) for _, start, _, faces, _ in made]
-        start, faces = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing) if under else \
-            sheet_of(model, model_faces, skin, skin_faces, limbs, closing)
+        laid = (model, model_faces)
+        if under:
+            (start, faces), laid = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing, neck)
+        else:
+            start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
-        rest = rest_of(start, faces, model, model_faces, skin, skin_faces)
+        rest = rest_of(start, faces, *laid, skin, skin_faces)
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),
@@ -531,12 +580,36 @@ def stretch(points, rest_points, faces):
     return [round(float(np.quantile(ratio, 0.99)), 3), round(float(ratio.max()), 3)]
 
 
-def walked(run, names):
+def drops(frames, rest_points, skin=None, share=PART_SHARE):
+    """How far a garment's top and lowest parts (`share` of its rest points, highest and lowest) sink under where
+    they stood at the clip's first frame, at every frame (their mean heights; m, rising negative), less what the skin
+    nearest them at that frame sank (`skin`: the body's points at the same frames; none: heights alone), so a walk's
+    own bob is no slide: (top, lowest)."""
+    frames = np.asarray(frames, float)
+    order = np.argsort(rest_points[:, 1])
+    count = max(1, int(round(share * len(order))))
+    found = []
+    for part in (order[-count:], order[:count]):
+        heights = frames[:, part, 1].mean(axis=1)
+        sunk = heights[0] - heights
+        if skin is not None:
+            under = np.asarray(skin, float)[:, cKDTree(skin[0]).query(frames[0, part], workers=-1)[1], 1].mean(axis=1)
+            sunk = sunk - (under[0] - under)
+        found.append([round(float(depth), 4) for depth in sunk])
+    return found
+
+
+def walked(run, names, skin=None):
     """Each garment's self-crossings, its crossings with every garment under it and its `stretch` at every clip frame
-    of the run (its frames after the standing still): {name: {"self", "with <under>": per frame, "stretch_p99": per
-    frame, "stretch_most"}}."""
+    of the run (its frames after the standing still), and whether it stays on (`drops`: its top part never more than
+    TOP_DROP_M under its place at the clip's start, less the `skin`'s own sinking under it): {name: {"self", "with <under>": per frame, "stretch_p99": per
+    frame, "stretch_most", "top_drop_m", "low_drop_m": per frame, "top_drop_most_m", "low_drop_most_m", "stays_on"}}."""
     found = {name: {"self": [], **{f"with {low}": [] for low in names[:names.index(name)]}, "stretch_p99": [],
                     "stretch_most": 0.0} for name in names}
+    for name in names:
+        top, low = drops(run[name], np.asarray(run[f"{name}/rest"], float), skin)
+        found[name].update({"top_drop_m": top, "low_drop_m": low, "top_drop_most_m": max(top),
+                            "low_drop_most_m": max(low), "stays_on": bool(max(top) <= TOP_DROP_M)})
     for frame in range(len(run[names[0]])):
         sheets_now = []
         for name in names:
@@ -553,10 +626,16 @@ def walked(run, names):
     return found
 
 
-def walk(run_path, out_path, names):
-    """`walk` (module docstring): `walked` written to `out_path`, with the run's blow-up frame."""
+def walk(run_path, out_path, names, body_path=None):
+    """`walk` (module docstring): `walked` written to `out_path`, with the run's blow-up frame; its drops read against
+    the led-in body's skin at the run's frames (`body_path`, its clip start the run's first frame) when given."""
     run = np.load(run_path)
-    found = {"garments": walked(run, names), "blown_at": int(run["blown_at"])}
+    skin = None
+    if body_path is not None:
+        body = np.load(body_path)
+        start = int(body["clip_start"])
+        skin = body["frames"][start:start + len(run[names[0]])]
+    found = {"garments": walked(run, names, skin), "blown_at": int(run["blown_at"])}
     pathlib.Path(out_path).write_text(json.dumps(found))
     print(json.dumps({name: {key: (max(value) if isinstance(value, list) else value) for key, value in record.items()}
                       for name, record in found["garments"].items()}), flush=True)
@@ -579,7 +658,11 @@ def main():
     if len(given) >= 4 and given[0] == "rest":
         return rest(given[1], given[2], given[3:])
     if len(given) >= 4 and given[0] == "walk":
-        return walk(given[1], given[2], given[3:])
+        body = None
+        if "--body" in given:
+            at = given.index("--body")
+            body, given = given[at + 1], given[:at] + given[at + 2:]
+        return walk(given[1], given[2], given[3:], body)
     raise SystemExit(__doc__)
 
 
