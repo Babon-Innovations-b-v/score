@@ -632,6 +632,16 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   remesh is a patch. The gate's numbers over the walk come from `layered walk` (each frame's self-crossings, crossings
   with every garment under it, stretch over the rest). Run: `python -m tools.characters.generated.layered sheets|job|rest|walk ...` (its docstring), the sheets and
   rest steps as python pods, the job as a newton pod (`tools/cloud/people_cloud.py`).
+- **The detailed model carried on its clean sheet** (`sheet_bound.py`; #223 garment foundation, 2026-12-03: the
+  TRELLIS.2 garment keeps the look and tears moved alone, the clean sheet moves cleanly and keeps none; every earlier
+  tie bound a point to whatever lay nearest, across the two legs). Both meshes are labelled by body region (each leg,
+  pelvis, torso, each sleeve: the dominant bone of the nearest skin point in the pictured pose); each model point is
+  bound to its K nearest sheet triangles of its own region or one beside it (the legs never beside each other, nor
+  the sleeves), facing as its nearest one, the barycentric place plus the offset in each triangle's own frame,
+  weighted by a smooth fall off cut smoothly at K. A point farther than FAR_M off the sheet (the jeans' inside at the
+  waist and crotch, which no sheet covers) takes the smoothest move of its own mesh between the bound points (a
+  graph-Laplacian fill), never a far triangle's turn. Run: `python -m tools.characters.generated.sheet_bound draw
+  <run.npz> <name> <placed glb> <led_in.npz> <out>` (a python pod: some 3 minutes, under 3 GB for a's jeans).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

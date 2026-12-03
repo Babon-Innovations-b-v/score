@@ -619,6 +619,13 @@ her feet where they lay outside and jumped as far, her trousers started their wa
 normal, the man's ankle points met, an edge 33 times shorter). Breaks (each applied once, seen red, reverted,
 2026-12-03): the nearest skin vertex's normal (`worn.signed_off`: [False, False, False]); the closest face's normal
 ([True, True, False]).
+A garment's detailed model is carried on its clean sheet (`sheet_bound.py`, #223 garment foundation, 2026-12-03:
+every earlier tie bound a point to whatever lay nearest, across the two legs). Breaks (each applied once, seen red,
+reverted, 2026-12-03): the regions ignored (`bound` given every triangle: the left leg's point between the legs moved
+with the right leg's sheet, [True, False, 1, 1]); the offset kept in the world, not the triangle's frame (`drawn`
+adding it unturned: a turned sheet left the points behind, [True, False]); the label read off the skin point's first
+bone, not its dominant one (every point the pelvis's); a far point left bound (`fill_of` given no far points: the
+axis point bound 6.5 cm off the tube, [True, []]).
 """
 import ast
 import functools
@@ -633,8 +640,8 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         fibre, flow, hands, head, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
-                                        patterned, projected, proportion, sex_field, shoes, skin, strands, volume,
-                                        worn)
+                                        patterned, projected, proportion, sex_field, sheet_bound, shoes, skin, strands,
+                                        volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.whole import hair
 
@@ -5434,6 +5441,74 @@ def layered_led_in():
             bool(np.allclose(led["frames"][0], layered.pictured_pose(np.load(path))[0]))]
 
 
+def two_legs(rings=24, around=24, radius=0.06):
+    """Two open tubes 0.2 m apart (x), 0.8 m long (y) as one sheet, and its regions: the left leg at +x."""
+    angles = np.linspace(0.0, 2.0 * np.pi, around, endpoint=False)
+    heights = np.linspace(0.0, 0.8, rings)
+    points, faces, regions = [], [], []
+    for side, centre in ((0, 0.1), (1, -0.1)):
+        start = len(points)
+        for height in heights:
+            for angle in angles:
+                points.append([centre + radius * np.cos(angle), height, radius * np.sin(angle)])
+                regions.append(sheet_bound.REGIONS.index(("left_leg", "right_leg")[side]))
+        for ring in range(rings - 1):
+            for step in range(around):
+                a, b = start + ring * around + step, start + ring * around + (step + 1) % around
+                faces += [[a, b, b + around], [a, b + around, a + around]]
+    return np.array(points), np.array(faces), np.array(regions)
+
+
+def sheet_bound_carried():
+    """[a model point is rebuilt exactly at its rest on the sheet at rest; a turned and moved sheet turns and moves
+    the bound points with it]."""
+    sheet, faces, regions = two_legs()
+    angles = np.linspace(0.1, 6.0, 40)
+    model = np.concatenate([np.stack([side * 0.1 + 0.065 * np.cos(angles), np.linspace(0.1, 0.7, 40),
+                                      0.065 * np.sin(angles)], axis=1) for side in (1, -1)])
+    model_regions = np.repeat([0, 1], 40)
+    binding = sheet_bound.bound(model, model_regions, sheet, faces, regions)
+    turn = trimesh.transformations.rotation_matrix(0.7, [0.3, 1.0, 0.2])[:3, :3]
+    moved = sheet @ turn.T + [0.1, 0.2, -0.3]
+    return [bool(np.abs(sheet_bound.drawn(binding, sheet, faces) - model).max() < 1e-9),
+            bool(np.abs(sheet_bound.drawn(binding, moved, faces) - (model @ turn.T + [0.1, 0.2, -0.3])).max() < 1e-6)]
+
+
+def sheet_bound_far_filled():
+    """[a point far off its sheet (the left leg's axis) moves as the bound points round it on its own mesh do; it was
+    not bound]."""
+    sheet, faces, regions = two_legs()
+    model = np.array([[0.165, 0.4, 0.0], [0.1, 0.4, 0.065], [0.035, 0.4, 0.0], [0.1, 0.4, -0.065], [0.1, 0.4, 0.0]])
+    model_faces = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
+    binding = sheet_bound.bound(model, np.zeros(5, int), sheet, faces, regions)
+    fill = sheet_bound.fill_of(model_faces, 5, np.linalg.norm(binding["offsets"][:, 0], axis=1) > sheet_bound.FAR_M)
+    moved = sheet + [0.02, 0.03, 0.0]
+    drawn = sheet_bound.filled(sheet_bound.drawn(binding, moved, faces), model, fill)
+    return [bool(np.allclose(drawn[4], model[4] + [0.02, 0.03, 0.0])), fill["far"].tolist()]
+
+def sheet_bound_left_leg():
+    """[the right leg's point follows its sheet; a left leg point between the legs, nearer the right leg's sheet,
+    stays where the left leg's sheet holds it; points bound across regions; to the other leg]."""
+    sheet, faces, regions = two_legs()
+    model = np.array([[-0.17, 0.4, 0.0], [-0.03, 0.4, 0.0]])
+    model_regions = np.array([1, 0])
+    binding = sheet_bound.bound(model, model_regions, sheet, faces, regions)
+    moved = sheet + np.where(regions[:, None] == 1, [0.0, 0.0, 0.05], 0.0)
+    drawn = sheet_bound.drawn(binding, moved, faces)
+    return [bool(np.allclose(drawn[0], model[0] + [0.0, 0.0, 0.05])), bool(np.allclose(drawn[1], model[1])),
+            *sheet_bound.across_regions(binding, model_regions, faces, regions)]
+
+
+def sheet_bound_labelled():
+    """The regions read off the skin's dominant bones: a point by the left thigh, by the right, by the hips."""
+    names = ["Hips", "LeftLeg", "RightLeg"]
+    skin = np.array([[0.1, 0.5, 0.0], [-0.1, 0.5, 0.0], [0.0, 0.95, 0.0]])
+    weights = np.array([[0.3, 0.7, 0.0], [0.3, 0.0, 0.7], [0.8, 0.1, 0.1]])
+    found = sheet_bound.labelled(np.array([[0.12, 0.45, 0.0], [-0.12, 0.45, 0.0], [0.0, 1.0, 0.0]]), skin, weights,
+                                 names)
+    return [sheet_bound.REGIONS[region] for region in found]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -5846,6 +5921,12 @@ def layered_led_in():
      [True, False, 64, True, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
+    ("a garment's model is rebuilt at rest on its sheet and turns and moves with it", sheet_bound_carried,
+     [True, True]),
+    ("a point on the left leg never moves with the right leg's sheet", sheet_bound_left_leg, [True, True, 0, 0]),
+    ("a point far off its sheet moves as its own mesh's bound points round it", sheet_bound_far_filled, [True, [4]]),
+    ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
+     ["left_leg", "right_leg", "pelvis"]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case
