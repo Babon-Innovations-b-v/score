@@ -22,8 +22,11 @@ apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 l
 # version's libnvidia-gl package carries OptiX (libnvoptix, libnvidia-rtcore, nvoptix.bin).
 compute=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package} ${Version}\n' 'libnvidia-compute-*' 2>/dev/null \
   | awk '$1 == "ii" {print $2 "=" $3; exit}' || true)  # a processor machine has none: dpkg-query fails, pipefail
+# A machine image can carry a driver version the archive has since dropped (pl-waw-2's L4, 580.178.04, 2026-12-03:
+# apt exit 100 failed the whole set-up); OptiX is then left out and Cycles renders on CUDA, as before 2026-10-11.
 if [ -n "$compute" ]; then
-  apt-get install -y -qq --no-install-recommends "${compute/compute/gl}" >/dev/null
+  apt-get install -y -qq --no-install-recommends "${compute/compute/gl}" >/dev/null \
+    || echo "OptiX: ${compute/compute/gl} is not in the archive; Cycles renders on CUDA"
 fi
 
 version=5.0.1

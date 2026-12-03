@@ -5,7 +5,7 @@ gemx_env.sh builds on the machine, kind `gemx` (capacity.py: one card, an L4 fir
 
     ~/.farm-factory-props/env/bin/python tools/cloud/gemx/cloud.py <LabValidation root> <out> --who "<session>" \
         [--cameras Cam1[,Cam2...]] [--subjects subject2,...] [--trials 'walking*,...'] \
-        [--classes gpu-24gb,...] [--dry-run] [--detach]
+        [--classes gpu-24gb,...] [--soma] [--dry-run] [--detach]
 
 <LabValidation root> is SimTK's release as it unpacks (the public OpenCap LabValidation dataset, healthy subjects):
 <root>/<subject>/VideoData/<session>/<camera>/<trial>/<trial>.avi (or .mp4), or SCORE's store copy's
@@ -70,22 +70,25 @@ def still_to_make(found, out):
     return left
 
 
-def job(subject, trial, videos, out):
-    """One trial's job for blender_cloud.py: on_machine.py in GEM-X's env, its folder brought back."""
+def job(subject, trial, videos, out, soma=False):
+    """One trial's job for blender_cloud.py: on_machine.py in GEM-X's env (with each camera's soma.npz when `soma`,
+    tools/labval/on_gemx.py shipped beside it), its folder brought back."""
     folder = out / subject / trial
-    arguments = [folder, *(f"--video={camera}={video}" for camera, video in sorted(videos.items()))]
+    arguments = [folder, *(f"--video={camera}={video}" for camera, video in sorted(videos.items())),
+                 *(["--soma"] if soma else [])]
     return blender_cloud.job_of(LAUNCHER, arguments, sorted(videos.values()), [folder],
-                                JOB_MINUTES + VIDEO_MINUTES * len(videos), env=ENV)
+                                JOB_MINUTES + VIDEO_MINUTES * len(videos), env=ENV,
+                                code=["tools/labval"] if soma else ())
 
 
-def written(left, out):
+def written(left, out, soma=False):
     """Each job's file in <out>/jobs/, named for its subject and trial."""
     folder = out / "jobs"
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
     for (subject, trial), videos in sorted(left.items()):
         path = folder / f"{subject}-{trial}.json"
-        path.write_text(json.dumps(job(subject, trial, videos, out), indent=1))
+        path.write_text(json.dumps(job(subject, trial, videos, out, soma), indent=1))
         paths.append(path)
     return paths
 
@@ -106,6 +109,7 @@ def main():
     parser.add_argument("--subjects", default="")
     parser.add_argument("--trials", default="*", help="trial name patterns, comma separated")
     parser.add_argument("--classes", default=",".join(CLASSES))
+    parser.add_argument("--soma", action="store_true", help="each camera's soma.npz too (tools/labval/on_gemx.py)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--detach", action="store_true")
     options = parser.parse_args()
@@ -119,7 +123,7 @@ def main():
           f"({sum(map(len, left.values()))} videos)", flush=True)
     if not left:
         return 0
-    return subprocess.run(command(written(left, out), options)).returncode
+    return subprocess.run(command(written(left, out, options.soma), options)).returncode
 
 
 if __name__ == "__main__":
