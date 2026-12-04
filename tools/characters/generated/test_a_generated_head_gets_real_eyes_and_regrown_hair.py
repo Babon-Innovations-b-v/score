@@ -484,7 +484,11 @@ surface's shape and leaves each joint's shift to the skeleton (`body.bones_kept`
 down the nose's column and followed to the corners, both lips to one line (`body.lip_seam`, `body.seam_pins`; face4:
 SOMA's rim left to the smooth move stood open as a slit under the head's seam; break, applied once, seen red,
 reverted: the lowest crease taken, the chin's fold); a beardless hairline is drawn where the smoothed hair share crosses a half, a notch of
-skin in the hair and a stray of hair in the skin taking their side's colour (`body.hairline_even`). Breaks (each
+skin in the hair and a stray of hair in the skin taking their side's colour (`body.hairline_even`); on a bared head
+the hairline is the scalp's alone and a texel's read across it wears its side's colour, the relief on the hair's side
+only (`body.hairline_drawn`; face10, 2026-12-04, breaks applied once, seen red, reverted: the leftover unlabelled
+faces counted as hair, 7 texels on the skin's side hair; the scalp's read kept on the skin's side, its red share
+1.0; the relief left on the skin's side, 0.003). Breaks (each
 applied once, seen red, reverted, 2026-12-01): the field left unscaled (half the bump); the joint's shift left in (the
 shifted joint's points moved 1 cm); the head's weight ignored (the head moved); the turn's sign flipped (the face 14
 degrees up); the pins pulled as the skin (strength 1); the hair share read unsmoothed (the notch stayed skin).
@@ -3481,6 +3485,28 @@ def hairline_evened():
     drawn, drawn_hair = body.hairline_even(colour[middle], hair[middle], corners, shares, colour, hair,
                                            np.ones(len(points), bool), faces, rounds=6)
     return [drawn_hair.astype(int).tolist(), round(float(drawn[15, 0]), 2), round(float(drawn[5, 0]), 2)]
+
+
+def hairline_drawn_bared():
+    """[a bared beardless head's row of texels across its hairline (its scalp from x 0 up): each texel's hair as
+    drawn; the red share (the hair's paint) of a scalp read and of two leftover unlabelled reads on the skin's side;
+    their relief and a scalp texel's]: the leftover faces (x -0.7 to -0.3, a nostril's or the temple's) read as hair."""
+    xs, ys = np.meshgrid(np.linspace(-1, 1, 21), np.linspace(-0.2, 0.2, 5))
+    points = np.c_[xs.ravel(), ys.ravel(), np.zeros(xs.size)]
+    number = np.arange(xs.size).reshape(xs.shape)
+    faces = np.vstack([np.c_[number[:-1, :-1].ravel(), number[1:, :-1].ravel(), number[:-1, 1:].ravel()],
+                       np.c_[number[1:, :-1].ravel(), number[1:, 1:].ravel(), number[:-1, 1:].ravel()]])
+    scalp = (points[:, 0] >= 0).astype(float)
+    other = ((points[:, 0] >= -0.75) & (points[:, 0] <= -0.25)).astype(float)
+    scalp[number[2, 1]] = 1.0  # the scalp crossing the skin's shell, read on the skin's side
+    colour = np.where(np.maximum(scalp, other)[:, None] > 0.5, [1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
+    middle = number[2]
+    corners, shares = np.repeat(middle[:, None], 3, 1), np.tile([1.0, 0.0, 0.0], (len(middle), 1))
+    drawn, hair, relief = body.hairline_drawn(colour[middle], other[middle], scalp[middle], True,
+                                              np.full(len(middle), 0.003), np.zeros(len(middle)), corners, shares,
+                                              colour, other, scalp, np.ones(len(points), bool), faces, rounds=6)
+    return [hair.astype(int).tolist(), [round(float(drawn[index, 0]), 2) for index in (1, 4, 6)],
+            [round(float(relief[index]), 4) for index in (1, 6, 15)]]
 
 
 def bared_found():
@@ -6655,6 +6681,8 @@ def belt_loop_denim():
     ("a strand's cast meets the cloth the tree says", cast_by_tree, [[True, False], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]),
     ("a beardless hairline is drawn where the smoothed hair crosses a half", hairline_evened,
      [[0] * 10 + [1] * 11, 1.0, 0.0]),
+    ("a bared head's hairline is its scalp's: a scalp or leftover read on the skin's side wears skin, no relief",
+     hairline_drawn_bared, [[0] * 10 + [1] * 11, [0.0, 0.0, 0.0], [0.0, 0.0, 0.003]]),
     ("grey hair is kept in the head's piece, a grey hood is not", grey_hair_kept, [True, True]),
     ("no hair paint is kept under a woman's mouth in front of her ears; a bearded man's is", jaw_kept_bare,
      [[True, False, False], [False, False, False]]),

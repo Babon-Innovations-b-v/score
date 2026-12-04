@@ -1651,17 +1651,38 @@ def beard_inset(points, faces, share, front, held):
     return points - normals * depth[:, None]
 
 
-def hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces, rounds=HAIRLINE_ROUNDS):
+def hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces, rounds=HAIRLINE_ROUNDS,
+                  point_kind=None):
     """The texels' `colour` and `hair` with the hairline drawn where the points' hair share, smoothed over `rounds`,
     crosses a half: a texel on the hair's side wears the hair's colour smoothed round it, one on the skin's side the
-    skin's (each read only off the `near` points of its own kind); (colour, hair 0 or 1)."""
+    skin's (each read only off the `near` points of its own kind: `point_kind`'s, how much each point's colour was
+    read off hair, `point_hair` when not given); (colour, hair 0 or 1)."""
+    point_kind = point_hair if point_kind is None else point_kind
     even = masked_smooth(point_hair, near, faces, rounds)
     hairy = np.einsum("pc,pc->p", shares, even[corners]) >= 0.5
-    hair_colour = masked_smooth(point_colour, near & (point_hair > 0.5), faces, rounds)
-    skin_colour = masked_smooth(point_colour, near & (point_hair <= 0.5), faces, rounds)
+    hair_colour = masked_smooth(point_colour, near & (point_kind > 0.5), faces, rounds)
+    skin_colour = masked_smooth(point_colour, near & (point_kind <= 0.5), faces, rounds)
     crossed = hairy != (hair > 0.5)
     fill = np.einsum("pc,pck->pk", shares, np.where(hairy[:, None, None], hair_colour[corners], skin_colour[corners]))
     return np.where(crossed[:, None], fill, colour), hairy.astype(float)
+
+
+def hairline_drawn(colour, hair, scalp, bared, relief, facing, corners, shares, point_colour, point_hair,
+                   point_scalp, near, faces, rounds=HAIRLINE_ROUNDS):
+    """A beardless head's texels laid by its one smoothed hairline (`hairline_even`, then `under_hair`): (colour, hair
+    0 or 1, relief kept on the hair's side alone). The line is drawn through the points' hair (`point_hair`,
+    `point_scalp`): on a `bared` head the scalp alone (the hair step took the hair's faces off, so what is left
+    unlabelled, a nostril's dark inside or a hair-brown triangle at the temple, is skin), else either; a texel whose
+    read (its `hair` or `scalp`) lies across the line wears its side's colour, smoothed off points read as that kind.
+    The scalp the hair step adds crosses the skin's shell along the hairline, and a texel's normal met whichever lay
+    first, so the scalp's colour, the strands' finish and the shell's relief came through on the skin's side triangle
+    by triangle, and the leftover faces wore the hair's finish: a shard-edged patch at her left temple, hair's finish
+    in her nostrils (#223 face10, 2026-12-04)."""
+    point_kind = np.maximum(point_hair, point_scalp)
+    colour, hair = hairline_even(colour, np.maximum(hair, scalp), corners, shares, point_colour,
+                                 point_scalp if bared else point_kind, near, faces, rounds, point_kind)
+    colour, under = under_hair(colour, hair, facing)
+    return colour, hair, relief * hair * (1.0 - under)
 
 
 def under_hair(colour, hair, facing):
@@ -1698,7 +1719,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     near = alpha > 0
     read = sides_read(paint, mesh, points[near], point_normals[near], placement, eyes)
     point_colour, beard, point_hair = np.zeros((len(points), 3)), np.zeros(len(points)), np.zeros(len(points))
-    point_colour[near], point_hair[near] = read[:, :3], read[:, 3]
+    point_scalp = np.zeros(len(points))
+    point_colour[near], point_hair[near], point_scalp[near] = read[:, :3], read[:, 3], read[:, 7]
     beard[near] = beard_of(points[near], read[:, 3], read[:, 4], midplane(eyes)[0], rotation[:, 2]) * has_beard
     marked = beard.copy()
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
@@ -1717,6 +1739,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     toward /= np.maximum(np.linalg.norm(toward, axis=1, keepdims=True), 1e-12)
     read = sides_read(paint, mesh, where, toward, placement, eyes)
     hair, thin = read[:, 3], np.maximum(read[:, 4], np.einsum("pc,pc->p", shares, marked[corners])) * has_beard
+    scalp = read[:, 7]
     relief = np.clip(read[:, 6] - np.einsum("pc,pc->p", shares, low[corners]), -RELIEF_MOST, RELIEF_MOST) \
         * np.maximum(hair, thin)
     rows, columns = texels[reached, 0], texels[reached, 1]
@@ -1727,14 +1750,14 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     colour = under_beard(beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
                                         beard_share), skin, beard_share)
     if not has_beard:  # a beard's underside faces down too, and his short hair has no rim hanging off the skull
-        colour, hair = hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces)
-        colour, under = under_hair(colour, hair, toward[:, 1])
-        relief = relief * (1.0 - under)
+        colour, hair, relief = hairline_drawn(colour, hair, scalp, bool(paint.scalp.any()), relief, toward[:, 1],
+                                              corners, shares, point_colour, point_hair, point_scalp, near, faces)
+        scalp = hair
     picture[rows, columns, :3] = srgb_of_linear(colour)
     picture[texels[:, 0], texels[:, 1], 3] = share
     # the scalp under the strands wears the hair's finish (no oil, no light under the skin): in the skin's, a white
     # bob's crown showed red lines between its locks (2026-12-01)
-    finish[rows, columns] = np.c_[0.5 + relief / (2.0 * RELIEF_MOST), np.maximum(hair, read[:, 7]), thin]
+    finish[rows, columns] = np.c_[0.5 + relief / (2.0 * RELIEF_MOST), np.maximum(hair, scalp), thin]
     filled[texels[:, 0], texels[:, 1]] = True
     return bled(picture, filled), bled(finish, filled), beard
 
