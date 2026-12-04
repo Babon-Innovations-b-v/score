@@ -685,6 +685,10 @@ Breaks (each applied once, seen red, reverted, 2026-12-04): `raised_deep` raisin
 its raise not held to its own depth ([False, 7.5]); RAISE_ROUNDS 4 ([True, 10.6]); `relief_flattened` cutting
 nothing ([3.5, 3.5, ...]); `neck_rounded`'s radius not held off the neck ([..., [37.6, 38.6], ...]) and its height not
 low-passed ([[[7.1, 8.3], [7.1, 8.3]], ...]); its shift eased over the whole top ([..., False]); `sheet_bound_deep_raised`'s smoothness moved 0.6 to 0.5 mm.
+The puffer's zip (#223 zip9, a's round 19: her photo's open fronts carry taped teeth and a pull at the hem on her
+left, ours plain strips). Breaks (each applied once, seen red, reverted, 2026-12-04): the code before it (no pull, no
+library zip: `edge_finish` refused `pull`); the pull hung up (`pull_plate` given +y: [..., [-20.0, 30.0],
+...]).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -6101,6 +6105,31 @@ def sheet_bound_collar_and_edges():
             len(trimesh.graph.split(trimesh.Trimesh(points, finish_faces, process=False), only_watertight=True))]
 
 
+def sheet_bound_zip_pulled():
+    """[a front edge's finish with its pull (its line up 1.0 to 1.5 m at x 0, the cloth toward +x, the front facing
+    +z): the pull's points, its plate's lowest and highest points under and over the line's foot, mm, its middle across
+    and the tape's, mm, its back's way off the tape's face, mm; the library zip's teeth along one strip's repeat 7 mm
+    out, and its pull's cover at its patch's corner, its slider and its tab]."""
+    line = np.c_[np.zeros(50), np.linspace(1.0, 1.5, 50), np.full(50, 0.15)]
+    cloth = np.c_[np.full(200, 0.03), np.linspace(1.0, 1.5, 200), np.full(200, 0.15)]
+    ragged = line + np.c_[np.zeros(50), np.zeros(50), np.where(np.arange(50) % 2, 0.004, -0.004)]
+    points, _, kinds, ways, shares = sheet_bound.edge_finish(line, cloth, np.tile([0.0, 0.0, 1.0], (50, 1)), 0.007,
+                                                             ragged, pull=True)
+    plate, tape = points[kinds == 3], points[kinds == 2]
+    teeth = fabrics.MARKS["zip_moulded_grey"][1]()
+    row = teeth.cover[np.argmin(np.abs(teeth.v_mm[:, 0] - 7.0))] > 0.5
+    pull = fabrics.MARKS["zip_pull_grey"][1]()
+
+    def cover(u_mm, v_mm):
+        return round(float(pull.cover[np.argmin(np.abs(pull.v_mm[:, 0] - v_mm)),
+                                      np.argmin(np.abs(pull.u_mm[0] - u_mm))]), 2)
+    return [int((kinds == 3).sum()), [round(float(plate[:, 1].min() - 1.0) * 1000, 1),
+                                      round(float(plate[:, 1].max() - 1.0) * 1000, 1)],
+            [round(float(plate[:, 0].mean()) * 1000, 1), round(float(tape[:, 0].mean()) * 1000, 1)],
+            round(float(plate[:, 2].min() - tape[:, 2].max()) * 1000, 1),
+            int(np.sum(row & ~np.roll(row, 1))), [cover(0.5, 0.5), cover(8.0, 40.0), cover(8.0, 15.0)]]
+
+
 def sheet_bound_diffuse_toned():
     """[of a glossy sage's 900 cloth pixels, 300 white highlights and 200 bright greyed ones, the cloth's kept and the
     highlights' kept by `diffuse`; a sage at chroma 8.6 carried through a render that drew chroma 8.2 as 5.2 and added 6 L:
@@ -6783,6 +6812,8 @@ def sheet_bound_thread_toned():
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",
      sheet_bound_collar_and_edges, [[7.5, 7.5, 5.0, 5.0, 10.0], 1, 0.0, [7.6, 7.0], [-13.5, -3.5], 2]),
+    ("an open front's zip shows the library's teeth, and its slider and pull tab hang from the tape's foot",
+     sheet_bound_zip_pulled, [66, [-30.0, 20.0], [-8.5, -8.5], 0.1, 4, [0.0, 1.0, 1.0]]),
     ("an open front is cut down the garment's middle as wide as the photo's gap, nothing behind or beside it",
      sheet_bound_front_opened, [71, 12.0, 12.0, 0, 0, 0]),
     ("a glossy garment's colour is read on its diffuse pixels and carried through what the render does to it",

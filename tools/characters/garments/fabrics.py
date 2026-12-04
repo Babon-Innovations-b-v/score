@@ -42,7 +42,9 @@ across its width; a patch mark covers its patch once, its u towards the garment'
 - a worn pair's fading where the cloth creases and rubs (#223 photoreal round 1: "denim wash and fading with knee and
   crotch creases"): whiskers fanning from the crotch over the thighs' tops, the knees' rubbed lighter, honeycombs
   behind the knees; the faded indigo laid partly over the twill (it shows through), each crease's ridge raised and its
-  fold sunk.
+  fold sunk;
+- a moulded zip (#223 a's puffer): one half's teeth along its tape with the tape's stitch row, and its slider with
+  the pull tab hanging from it, grey, dyed to the garment's colour where they are laid.
 
 Colours are linear albedo; each mark's thread colour is named beside it. Writes each surface's material.usda,
 surface.json and maps under <folder>/<id>/, and <folder>/take-in.json for `score-lib take-in`.
@@ -95,6 +97,10 @@ GREY_THREAD = (0.24, 0.24, 0.235)  # a heather grey tee's tonal thread, a shade 
 COPPER = (0.80, 0.42, 0.25)  # a copper rivet's base colour (metallic)
 BRASS = (0.62, 0.45, 0.20)  # a jeans tack button's antique brass (metallic)
 FADED = (0.30, 0.42, 0.62)  # indigo worn down to its ring-dyed core's lighter blue where it creases and rubs
+ZIP_GREY = (0.45, 0.45, 0.45)  # a zip dyed to its garment: grey, its colour the garment's own (as nylon's)
+ZIP_TOOTH_MM = (3.0, 1.0, 4.5, 10.0)  # a moulded #5 zip's teeth: 3 mm apart along it, 1 mm half length, from 4.5 mm
+# out from the cloth's edge to their tips at 10 mm (the tape's own width, sheet_bound.TAPE_M)
+ZIP_PULL_MM = (16.0, 50.0)  # a zip's slider and pull tab's patch: across and down it, mm
 
 
 FLOAT_ROUGH_SD = 0.04  # each yarn float's own roughness spread (denim_maps): a cloth's sheen breaks up thread by thread
@@ -550,6 +556,53 @@ def button_mark():
     return mark
 
 
+def zip_teeth_mark(colour=ZIP_GREY):
+    """One half of a moulded #5 zip along its tape (a strip 10 mm across: u along the zip, four teeth to the strip's
+    repeat; v from the cloth's edge, 0, out to the teeth's tips): the tape's tonal stitch row 2.5 mm in, the tape's
+    edge under the teeth shadowed, and its moulded teeth 3 mm apart, each 2 mm along and 5.5 mm across from 4.5 mm
+    out, domed, its head rounded, the gaps between them in shadow (#223 a's puffer: her photo's open fronts each carry
+    a tape with a row of teeth); grey, the zip dyed to its garment's colour."""
+    pitch, half, root, tip = ZIP_TOOTH_MM
+    mark = Mark(STRIP_PERIOD_MM, 10.0, MARK_PX_PER_MM)
+    strip_row(mark, 2.5, np.asarray(colour) * 0.8)
+    along = np.abs((mark.u_mm - pitch / 2.0) % pitch - pitch / 2.0)  # mm along to the nearest tooth's middle
+    distance = np.hypot(along, np.clip(mark.v_mm - (tip - half), 0.0, None) + np.clip(root + half - mark.v_mm, 0.0,
+                                                                                         None))
+    tooth = np.clip((half - distance) * mark.px_per_mm + 0.5, 0.0, 1.0)
+    dome = np.sqrt(np.clip(1.0 - (distance / half) ** 2, 0.0, 1.0))
+    mark.shadow(np.where(mark.v_mm > root - 0.5, np.maximum(distance - half, 0.0), np.inf), 0.8, 0.6)
+    mark.laid(tooth, np.asarray(colour) * (0.7 + 0.3 * dome)[..., None])
+    mark.height = np.maximum(mark.height, tooth * 1.0 * dome)
+    return mark
+
+
+def zip_pull_mark(colour=ZIP_GREY):
+    """A moulded zip's slider and its pull tab (16 x 50 mm, v up: the slider's 12 mm body over its top 20 mm, the tab
+    hanging under it, 10 mm wide and 32 mm long with a rounded end and a slot near its top), each domed, transparent
+    round them; grey, the zip dyed to its garment's colour (#223 a's puffer: her photo's pull hangs at the hem on her
+    left front)."""
+    width, height = ZIP_PULL_MM
+    mark = Mark(width, height, PATCH_PX_PER_MM * 4)
+    middle = width / 2.0
+    slider_top, slider_foot = height - 1.0, height - 20.0
+    slider_half = 4.5 + 1.5 * np.clip((mark.v_mm - slider_foot) / (slider_top - slider_foot), 0.0, 1.0)
+    slider = np.clip(np.minimum(slider_half - np.abs(mark.u_mm - middle),
+                                np.minimum(slider_top - mark.v_mm, mark.v_mm - slider_foot)) * mark.px_per_mm + 0.5,
+                     0.0, 1.0)
+    tab_end, tab_top = 2.0 + 5.0, slider_foot + 3.0  # the tab's rounded end's centre, its top under the slider
+    tab_distance = np.hypot(np.abs(mark.u_mm - middle), np.clip(tab_end - mark.v_mm, 0.0, None))
+    tab = np.clip((5.0 - tab_distance) * mark.px_per_mm + 0.5, 0.0, 1.0) * (mark.v_mm < tab_top)
+    slot = np.hypot(np.abs(mark.u_mm - middle) - np.clip(np.abs(mark.u_mm - middle), 0.0, 2.0),
+                    mark.v_mm - (tab_top - 6.0)) < 1.0
+    tab = tab * ~slot
+    mark.laid(tab, np.asarray(colour) * (0.75 + 0.25 * np.clip(1.0 - tab_distance / 5.0, 0.0, 1.0))[..., None])
+    mark.shadow(np.where(tab > 0.0, np.abs(mark.v_mm - slider_foot), np.inf), 1.5, 0.5)  # the slider's, on the tab
+    mark.laid(slider, np.asarray(colour) * (0.8 + 0.2 * np.clip(slider_half - np.abs(mark.u_mm - middle), 0.0, 3.0)
+                                           / 3.0)[..., None])
+    mark.height = 0.6 * tab * np.clip(1.0 - tab_distance / 5.0, 0.0, 1.0) + 1.5 * slider
+    return mark
+
+
 def crease_fade(mark, centre_line, half_width_mm, strength):
     """One worn crease along a polyline (mm): the faded indigo laid over the twill, strongest along its ridge and
     tapering to its ends, the ridge raised and a sunk fold beside it."""
@@ -660,6 +713,9 @@ MARKS = {
     "knee_denim_fade": ("Denim knee rub, faded (decal)", knee_mark, 0.85, 0.0, "patch"),
     "honeycomb_denim_fade": ("Denim honeycombs behind the knee, faded creases (decal)", honeycomb_mark, 0.85, 0.0,
                              "patch"),
+    "zip_moulded_grey": ("Moulded zip, one half: its teeth and the tape's stitch row, grey (decal)", zip_teeth_mark,
+                         0.3, 0.0, "strip"),
+    "zip_pull_grey": ("Moulded zip slider and pull tab, grey (decal)", zip_pull_mark, 0.3, 0.0, "patch"),
 }
 
 
