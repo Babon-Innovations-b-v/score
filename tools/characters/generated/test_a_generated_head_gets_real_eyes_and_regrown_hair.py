@@ -720,6 +720,10 @@ returning the open cut's 1325: 1325.0); a raised point drawn free (`drawn_held` 
 Run 22 (#223, a's puffer on her new body slid off her shoulders in the lead-in: its model drawn up to 25 mm inside
 her raised shoulders under the tee, its sheet cut across both shoulders). Break (applied once, seen red, reverted,
 2026-12-04): `outer_kept` giving `over_model` the covered skin only for trousers ([0, False]).
+Run 25 (#223, a's jeans' hems drawn into her shoes' openings, 64 start points up to 33 mm inside the hulls the run
+collides with: the first settle tore one edge through its neighbour). Breaks (each applied once, seen red, reverted,
+2026-12-04): `out_of_shoes` returning the points as given ([30, False, True, 1.0, 0]); pushed out through each point's
+nearest hull face (the hem's sides went out sideways and stretched: [30, True, False, 1.63, 0]).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -5589,6 +5593,30 @@ def layered_rest_not_through_body():
     return found
 
 
+def layered_out_of_shoes():
+    """[a hem patch standing in a box shoe's top: how many of its points start inside the shoe's hull, every point
+    then at least the cloth's thickness out of it, each lifted straight up (never sideways or down), its longest edge
+    over its start, the hulls of a body with no shoes]."""
+    from tools.characters import garments
+    shoe = trimesh.creation.box(extents=[0.1, 0.06, 0.24])
+    shoe.apply_translation([0.0, 0.03, 0.0])
+    skin = trimesh.creation.box(extents=[0.05, 0.05, 0.05])
+    skin.apply_translation([0.0, 0.3, 0.0])
+    body = {"bind": np.asarray(skin.vertices), "faces": np.asarray(skin.faces), "frames": np.asarray(skin.vertices)[None]}
+    shod = {**body, "shoe/bind": np.asarray(shoe.vertices), "shoe/faces": np.asarray(shoe.faces),
+            "shoe/frames": np.asarray(shoe.vertices)[None]}
+    planes = layered.shoe_planes(shod)
+    grid, faces = flat_grid(count=15, step=0.01)
+    hem = np.c_[grid[:, 0] - 0.07, grid[:, 1] + 0.03, np.full(len(grid), 0.05)]
+    out = layered.out_of_shoes(hem, faces, planes)
+    edges = faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    longest = np.max(np.linalg.norm(np.diff(out[edges], axis=1), axis=2)
+                     / np.linalg.norm(np.diff(hem[edges], axis=1), axis=2))
+    heights = [(points @ planes[0][:, :3].T + planes[0][:, 3]).max(axis=1) for points in (hem, out)]
+    return [int((heights[0] < 0.0).sum()), bool(heights[1].min() >= garments.THICKNESS_M - 1e-9),
+            bool(np.allclose(out[:, [0, 2]], hem[:, [0, 2]])), round(float(longest), 2), len(layered.shoe_planes(body))]
+
+
 def layered_topped_up_off_closest():
     """[points 2 mm inside a coarse box's top (its corners' normals slanting 55 degrees off it) and one 1 mm out past
     its top edge, topped up: those inside each at the cloth's thickness off it, all moved alike (straight up); the one
@@ -7034,6 +7062,8 @@ def made_aside(request):
      [True, True]),
     ("a rest point still short is topped up straight away from its closest skin point", layered_topped_up_off_closest,
      [True, True, True]),
+    ("a sheet standing in a drawn shoe's hull is lifted straight up out of it, its edges kept", layered_out_of_shoes,
+     [30, True, True, 1.07, 0]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,

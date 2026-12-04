@@ -82,6 +82,10 @@ REST_STIFFNESS = 1000.0  # a sheet's rest laid on its model with its moves sprea
 # at its median, 15 mm at its 95th centile (#223 fixcloth2)
 LIFT_ROUNDS = 4  # a rest under the skin is lifted out in so many spread rounds (`rest_of`; the man's trousers: 4886
 # points short after one, 1444 after four, the rest topped up along their own normals)
+SHOE_LIFT_ROUNDS = 32  # a sheet inside a shoe's hull is lifted out in so many spread rounds (`out_of_shoes`; a's
+# jeans: 2 of 64 points still short after 32, by under a millimetre)
+SHOE_LIFT_STIFFNESS = 100.0  # ... spread this stiffly: at 1000 13 points were still 8 mm short after 32 rounds, at 10
+# the hem's edges came out 0.17 to 1.30 times their length against 0.31 to 1.15 (#223 r25)
 TOP_UP_ROUNDS = 4  # a rest point still short after the lifts is topped up away from its closest skin point so many
 # times at most (`topped_up`)
 NECK_REACH_M = 0.15  # a shell face this near the neck's axis, across it, is round the neck (`behind_neck`)
@@ -552,6 +556,52 @@ def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
     return topped_up(rest, skin, skin_faces, thickness)
 
 
+def shoe_planes(body):
+    """Each drawn shoe's outward hull as the run's contact meets it (`laying.collision_shapes` on
+    `laying.shoes_joined`, the shoes standing still at their bind): a list of its face planes (faces x 4: unit outward
+    normal, offset; positive outside), none for a body without shoes."""
+    from tools.characters.garments.inside import laying
+    joined = laying.shoes_joined(body)
+    if "skin_count" not in joined:
+        return []
+    points = np.asarray(joined["bind"], float)
+    return [ConvexHull(points[np.unique(faces)]).equations for faces in laying.collision_shapes(joined)[1:]]
+
+
+def out_of_shoes(points, faces, planes, clear=None, rounds=SHOE_LIFT_ROUNDS):
+    """`points` (a sheet's start or rest) lifted out of every shoe hull (`shoe_planes`) to `clear` over it
+    (garments.THICKNESS_M by default), as `rest_of` lifts them out of the skin: each point inside or short of it
+    lifted straight up to where it leaves the hull (never down through the sole, as worn.off_shoes), the lifts spread
+    over the cloth (worn.spread at SHOE_LIFT_STIFFNESS) `rounds` times, then any still short lifted alone. Made against
+    the skin alone, a's jeans' hems, drawn by TRELLIS.2 dipping into her shoes' openings in front of the ankles,
+    started 64 points up to 33 mm inside the hulls the run collides with; the first settle threw the left hem out and
+    tore one edge through its neighbour, a crossing the whole clip kept (#223 r25). Pushed out through each point's
+    nearest hull face instead, neighbours went out through different faces and the hem's edges came out 0.2 to 4.5
+    times their length: points."""
+    if clear is None:
+        from tools.characters import garments
+        clear = garments.THICKNESS_M
+    points = np.array(points, float)
+
+    def lifts():
+        moves, short = np.zeros_like(points), np.zeros(len(points), bool)
+        for equations in planes:
+            heights = points @ equations[:, :3].T + equations[:, 3]
+            mine = heights.max(axis=1) < clear
+            up = equations[:, 1] > 0.0
+            moves[mine, 1] = ((clear - heights[mine][:, up]) / equations[up, 1]).min(axis=1)
+            short |= mine
+        return moves, short
+
+    for _ in range(rounds):
+        moves, short = lifts()
+        if not short.any():
+            return points
+        points = points + worn.spread(moves, short, faces, stiffness=SHOE_LIFT_STIFFNESS)
+    moves, short = lifts()
+    return points + moves
+
+
 def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
     """`points` each lifted to `thickness` off the skin where it lies nearer, straight away from its closest skin point
     (trimesh's exact closest point; inside or out read off the skin's normal there, interpolated over its face), up to
@@ -584,13 +634,14 @@ def sheets_made(body, given, closing=CLOSING_M):
     over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own model,
     worn.onto_model: the model's own size, which the solver brings it to), and its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
-    start stands off the rest), the innermost lower garment held at its waist (`lower`, `waist_held`; none else):
-    ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
+    start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), the innermost lower
+    garment held at its waist (`lower`, `waist_held`; none else): ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
     skin_faces = body["faces"]
     limbs = cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]
     neck = tuple(posed[names.index(bone)][:3, 3] for bone in ("Neck1", "Head"))
+    shoes = shoe_planes(body)
     made, records = [], {}
     for name, model, model_faces in given:
         under = [(start, faces) for _, start, _, faces, _ in made]
@@ -600,7 +651,8 @@ def sheets_made(body, given, closing=CLOSING_M):
         else:
             start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
-        rest = rest_of(start, faces, *laid, skin, skin_faces)
+        start = out_of_shoes(start, faces, shoes)
+        rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces), faces, shoes)
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),
