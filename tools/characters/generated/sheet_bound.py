@@ -86,6 +86,10 @@ selection sets):
    sleeves (`quilt_rise`); its lumps are smoothed along its channels only (`channels_across`, `surface_laplacian`'s
    `across`). A cloth bound far under its sheet (a's tee's chest, 5 cm inside her body) is bound from its place raised
    toward the sheet (`bound_raised`, `raised_deep`, FABRIC's `deep`).
+11. Fit (#223 puffer fit, owner on round 13): a deep point is moved onto its sheet's place (`raised_deep`), never
+   raised along the normal past its own depth; a top's neckline is made round and never inside the neck before its
+   sheet is made (`neck`, `neck_rounded`); where a puffer's tubes are drawn its own channels and lumps under
+   QUILT_OWN_M are taken off (`relief_flattened`).
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
@@ -115,6 +119,9 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
     python -m tools.characters.generated.sheet_bound quilt <glb> <matrix npz> <body npz> <photo> <photo's garment
         mask> <out json>: the photo's stitch lines across the body as heights on the whole model's front (module
         docstring 10).
+    python -m tools.characters.generated.sheet_bound neck <glb> <body npz> <out glb>: the top's neckline made round
+        and seated on the neck (module docstring 11), its frame, paint and UV kept, and <out>.json (its jumps and
+        reach inside the neck before and after).
 """
 import json
 import pathlib
@@ -157,8 +164,9 @@ FAR_M = 0.015  # a model point farther than this off its sheet follows its own m
 # up to 341 times; filled from 1.5 cm 25, from 2 cm 35, from 3 cm 53
 RAISE_SMOOTH_M = 0.03  # a deep point's raise (`raised_deep`) smoothed over the model's surface over this (a's tee,
 # frame 0's chest, points over 1 cm off their neighbours' middle: 49 over 1 cm, 38 over 2 cm, 27 over 3 cm, 40 over 5)
-RAISE_ROUNDS = 4  # ... bound again and raised again at most this many times (a raise smoothed falls short where the
-# depth changes fast)
+RAISE_ROUNDS = 10  # ... bound again and raised again at most this many times (a raise smoothed falls short where the
+# depth changes fast: a's tee's bust, 63 mm under its sheet, still lay 10 mm under it after 4 rounds and drew 17 mm out
+# over it, p90; after 10, 4.4 mm under and drawn 2.4 mm out, p90; #223 puffer fit)
 CLEAR_M = 0.0005  # the least a drawn point lies outward of its sheet
 RELIEF_M = 0.001  # the outer wall's top lies this much over its floor; under it the relief eases onto the floor
 WALL_REACH_M = 0.015  # the outer wall is read within this of a point (a's jeans: both walls 3 to 13 mm under the sheet)
@@ -258,6 +266,16 @@ DIFFUSE_TOP = 85  # a glossy garment's pixels over this lightness centile are it
 HIGHLIGHT_GREY = 0.5  # ... and its bright ones (over the median lightness) greyer than this share of its median chroma
 FRONT_PAST = 0.05  # the open front's cut reaches this share of the front's height past its top and hem (the collar's
 # and the hem's turned edges)
+QUILT_OWN_M = 0.06  # a puffer's own relief finer than this taken off its body where the photo's tubes are drawn
+# (`relief_flattened`): TRELLIS.2's own channels (a's: 8 to 15 cm apart, none at the photo's lines) drew beside the
+# photo's three tubes as extra creases and lopsided bulges (#223 puffer fit, owner: "the seams are a bit weird")
+NECK_BINS = 36  # a neckline read in this many turns round the neck (`neckline_of`)
+NECK_WAVES = 2  # ... and kept to this many waves round it (`low_passed`: a crew neck's oval, lower in front than behind)
+NECK_FADE_M = 0.05  # the neckline's move eased out over this way off it (`neck_rounded`)
+NECK_SHIFT_FADE_M = 0.15  # ... its mean move eased out over this (a's neckline sits 3 cm behind her neck's middle)
+NECK_SEAT_M = 0.003  # the neckline's top laid this far off the neck's skin (the band's two walls lie inside it)
+NECK_ROUNDS = 3  # ... read and moved again this many times (moved once, a's tee's rim's highest point per turn was a
+# point the fade had moved only part way: 6.7 mm between turns where the rounded rim holds none)
 FABRIC = {  # each cloth's drawn build (module docstring 7)
     "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "seen",
               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None,
@@ -436,15 +454,24 @@ def wall_top(heights, ball):
     return np.r_[heights[held], -np.inf][index].max(axis=1)
 
 
-def raised_deep(points, faces, binding, far, outward, deep, sigma=RAISE_SMOOTH_M):
+def raised_deep(points, faces, binding, far, sheet, sheet_faces, deep, sigma=RAISE_SMOOTH_M):
     """The model's `points` with every point not `far` lying more than `deep` under its sheet (its bound height,
-    `heights_of`) raised along its sheet's `outward` way to `deep` under it, the raise smoothed over the model's surface
-    over `sigma` (`smoothed`): a point inside the body far under its sheet, bound from there, takes triangles whose
-    frames turn across its whole depth and draws off its neighbours: (points, raise per point, m)."""
+    `heights_of`) moved onto its sheet's place `deep` under it (each of its triangles' closest place less `deep`
+    along that triangle's normal, weighted as its binding), the move smoothed over the model's surface over `sigma`
+    (`smoothed`): a point inside the body far under its sheet, bound from there, takes triangles whose frames turn
+    across its whole depth and draws off its neighbours. Raised along its sheet's normal instead, a point beside its
+    triangles (her tee's bust 6 cm inside her, the sheet curving round the breast) kept its 2 to 3 cm off them
+    across, lay 21 mm inside the sheet with its bound height only 8 mm under, and laid out onto that height it drew
+    22 mm outside the sheet, through the puffer (#223 puffer fit): (points, raise per point, m)."""
     depth = np.where(far, 0.0, np.maximum(-heights_of(binding) - deep, 0.0))
     if not depth.any():
         return points, depth
-    move = smoothed(depth[:, None] * outward, surface_laplacian(points, faces), sigma)
+    offsets = np.zeros_like(binding["offsets"])
+    offsets[..., 2] = -deep
+    place = drawn({**binding, "offsets": offsets}, sheet, sheet_faces)
+    move = smoothed(np.where((depth > 0.0)[:, None], place - points, 0.0), surface_laplacian(points, faces), sigma)
+    outward = outward_of(binding, sheet, sheet_faces)
+    move -= np.maximum(np.sum(move * outward, axis=1) - depth, 0.0)[:, None] * outward  # never raised past `deep`
     return points + move, np.linalg.norm(move, axis=1)
 
 
@@ -457,7 +484,7 @@ def bound_raised(points, faces, regions, sheet, sheet_faces, sheet_regions, far_
     far = far_of_binding(binding, points)
     whole = np.zeros(len(points))
     for _ in range(rounds if deep is not None else 0):
-        points, raise_by = raised_deep(points, faces, binding, far, outward_of(binding, sheet, sheet_faces), deep)
+        points, raise_by = raised_deep(points, faces, binding, far, sheet, sheet_faces, deep)
         if not raise_by.any():
             break
         whole += raise_by
@@ -552,6 +579,17 @@ def band_cut(heights, laplacian, band=RELIEF_BAND_M):
     """`heights` with what lies between the `band`'s two scales taken off (smoothed over the first less smoothed
     over the second): what is finer and what is coarser stay."""
     return heights - (smoothed(heights, laplacian, band[0]) - smoothed(heights, laplacian, band[1]))
+
+
+def relief_flattened(binding, points, faces, kept, sigma, floor):
+    """The binding with its `kept` points' height off the sheet (`heights_of`) smoothed over `sigma` along the model's
+    surface between kept points (`surface_laplacian`, `smoothed`), never under `floor`: a puffer's own channels and
+    lumps under `sigma` taken off where its tubes are drawn (QUILT_OWN_M)."""
+    heights = heights_of(binding)
+    cut = np.where(kept, smoothed(heights, surface_laplacian(points, faces, kept), sigma) - heights, 0.0)
+    offsets = binding["offsets"].copy()
+    offsets[..., 2] = np.where(kept[:, None], np.maximum(offsets[..., 2] + cut[:, None], floor), offsets[..., 2])
+    return {**binding, "offsets": offsets}
 
 
 def sheet_banded(frames, rest, faces, sigma=SHEET_BAND_M):
@@ -1136,6 +1174,9 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     plain = {"rest": filled(drawn(unbanded, sheet, sheet_faces), rest, fill),
              "frame0": filled(drawn(unbanded, np.asarray(run[name][0], float), sheet_faces), rest, fill)}
     binding, outer = laid_out(binding, rest, far, faces=faces, band=fabric["band"], **build)
+    if quilt is not None:  # its tubes drawn: its own channels and lumps on the body taken off (QUILT_OWN_M)
+        tubes = outer & ~far & (rise > 0.0)
+        binding = relief_flattened(binding, rest, faces, tubes, QUILT_OWN_M, CLEAR_M + fabric["cloth"])
     binding = stacked(binding, lift, outer)
     sheets = [sheet, *(np.asarray(frame, float) for frame in run[name])]
     if fabric["sheet_band"]:
@@ -1345,6 +1386,127 @@ def collar_base_of(skin, skin_regions):
     """The collar's base: the height of the skin's shoulders' top (the mean of the two shoulders' highest points)."""
     return float(np.mean([skin[skin_regions == REGIONS.index(name), 1].max()
                           for name in ("left_shoulder", "right_shoulder")]))
+
+
+def low_passed(values, waves=NECK_WAVES):
+    """Values read round a loop (evenly, periodic) kept to their mean and their first `waves` waves round it."""
+    spectrum = np.fft.rfft(values)
+    spectrum[waves + 1:] = 0.0
+    return np.fft.irfft(spectrum, len(values))
+
+
+def neckline_of(points, centre, bins=NECK_BINS):
+    """A top's neckline round the neck's axis (`centre`, its x and z): per turn, the highest of the `points` (each
+    bin's, the median of it and its neighbours where one stands out): (turns, heights, radii, the rim's points)."""
+    off = points[:, [0, 2]] - centre
+    turn = np.arctan2(off[:, 1], off[:, 0])
+    index = np.minimum(((turn + np.pi) / (2 * np.pi) * bins).astype(int), bins - 1)
+    rim = np.zeros((bins, 3))
+    for number in range(bins):
+        mine = np.flatnonzero(index == number)
+        rim[number] = points[mine[np.argmax(points[mine, 1])]] if len(mine) else np.nan
+    held = np.isfinite(rim[:, 0])
+    middles = (np.arange(bins) + 0.5) / bins * 2 * np.pi - np.pi
+    rim = np.stack([np.interp(middles, middles[held], rim[held, axis], period=2 * np.pi) for axis in range(3)], axis=1)
+    heights = np.median(np.stack([np.roll(rim[:, 1], step) for step in (-1, 0, 1)]), axis=0)
+    radii = np.median(np.stack([np.roll(np.hypot(rim[:, 0] - centre[0], rim[:, 2] - centre[1]), step)
+                                for step in (-1, 0, 1)]), axis=0)
+    return middles, heights, radii, rim
+
+
+def neck_radii(skin, skin_faces, centre, turns, heights):
+    """The neck's skin's way from its axis (`centre`) at each turn and height: a ray out from the axis to the skin."""
+    origins = np.c_[np.full(len(turns), centre[0]), heights, np.full(len(turns), centre[1])]
+    ways = np.c_[np.cos(turns), np.zeros(len(turns)), np.sin(turns)]
+    mesh = trimesh.Trimesh(skin, skin_faces, process=False)
+    hits, rays, _ = mesh.ray.intersects_location(origins, ways, multiple_hits=False)
+    radii = np.full(len(turns), np.nan)
+    radii[rays] = np.linalg.norm(hits - origins[rays], axis=1)
+    if np.isnan(radii).all():
+        raise ValueError("no ray from the neck's axis meets its skin")
+    held = np.isfinite(radii)
+    return np.interp(turns, turns[held], radii[held], period=2 * np.pi)
+
+
+def neck_rounded(points, skin, skin_faces, centre, fade=NECK_FADE_M, shift_fade=NECK_SHIFT_FADE_M, seat=NECK_SEAT_M):
+    """A top's `points` with its neckline made round and seated (#223 puffer fit, owner on a's tee: "the neck hole is a
+    bit uneven. Like it needs to be nicer round"): the rim's height round the neck kept to its first waves
+    (`low_passed`: a crew neck's oval, lower in front) and its way from the neck's axis never under the neck's skin's
+    (`neck_radii`) plus `seat`, kept to its first waves too: the rim's mean move carried as one shift eased out
+    (smoothstep) over `shift_fade` of a point's way off the rim, and what each turn moves past it over `fade` (moved
+    by its turns alone over 5 cm, a's tee's front came 5.6 cm out and its edges stretched 1.9 times, p99): a's TRELLIS.2 tee is smaller than her body (its chest 1 to 4 cm
+    inside her skin, its neckline's front 5 cm inside her throat), and its sheet, made outside the skin, carried the
+    neckline out by its own uneven reach: drawn, its opening stood 14 mm wider than the model's, ragged (#223 puffer
+    fit): (points, record: the rim's height and radius most jump between turns and range, and its most inside the
+    neck's skin, before and after, mm)."""
+    turns, heights, radii, rim = neckline_of(points, centre)
+    wanted_heights = low_passed(heights)
+    neck = neck_radii(skin, skin_faces, centre, turns, wanted_heights)
+    wanted_radii = low_passed(np.maximum(radii, neck + seat))
+    rim_way = np.c_[np.cos(turns), np.sin(turns)]
+    moves = np.c_[(wanted_radii - radii)[:, None] * rim_way, wanted_heights - heights]  # x, z, y per turn
+    shift = moves.mean(axis=0)
+    off = points[:, [0, 2]] - centre
+    turn = np.arctan2(off[:, 1], off[:, 0])
+    rest = np.stack([np.interp(turn, turns, moves[:, axis] - shift[axis], period=2 * np.pi) for axis in range(3)],
+                    axis=1)
+    away = cKDTree(rim).query(points)[0]
+    def eased(reach):
+        share = np.clip(1.0 - away / reach, 0.0, 1.0)
+        return share * share * (3.0 - 2.0 * share)
+    near, wide = eased(fade), eased(shift_fade)
+    moved = points.copy()
+    moved[:, [0, 2]] += wide[:, None] * shift[:2] + near[:, None] * rest[:, :2]
+    moved[:, 1] += wide * shift[2] + near * rest[:, 2]
+    share = np.maximum(near, wide)
+    after = neckline_of(moved, centre)
+    def jumps(values):
+        return [round(float(np.abs(np.diff(np.r_[values, values[0]])).max()) * 1000, 1),
+                round(float(np.ptp(values)) * 1000, 1)]
+    return moved, {"height_jump_range_mm": [jumps(heights), jumps(after[1])],
+                   "radius_jump_range_mm": [jumps(radii), jumps(after[2])],
+                   "inside_neck_mm": [round(float(np.max(neck + seat - radii)) * 1000, 1),
+                                     round(float(np.max(neck + seat - after[2])) * 1000, 1)],
+                   "moved_points": int((share > 0.0).sum())}
+
+
+def neck_centre(points, skin, weights, names, rounds=3):
+    """The neck opening's middle (x, z): from the neck bones' lowest 2 cm of skin, the middle of the top's rim read
+    round it (`neckline_of`), read again round that `rounds` times (her neck leans forward over its base: its skin's
+    middle lay 3.3 cm before her tee's opening's, and read round it half the rim's turns found the opening's far side)."""
+    neck = skin[np.isin(np.argmax(weights, axis=1), [names.index(name) for name in ("Neck1", "Neck2")
+                                                     if name in names])]
+    centre = neck[neck[:, 1] < neck[:, 1].min() + 0.02][:, [0, 2]].mean(axis=0)
+    for _ in range(rounds):
+        centre = neckline_of(points, centre)[3][:, [0, 2]].mean(axis=0)
+    return centre
+
+
+def necked(glb, body_path, out):
+    """`neck` (module docstring): the top's neckline made round and seated on the neck (`neck_rounded`), written as a
+    glb (its frame, paint and UV kept) beside its record."""
+    body = np.load(body_path)
+    skin = layered.pictured_pose(body)[0]
+    names = [str(bone) for bone in body["names"]]
+    mesh = trimesh.load(glb, force="mesh", process=False)
+    points = np.asarray(mesh.vertices, float)
+    upper = points[:, 1] > np.quantile(points[:, 1], 0.995) - 0.15
+    centre = neck_centre(points[upper], skin, body["weights"], names)
+    moved, rounds = points[upper], []
+    for _ in range(NECK_ROUNDS):
+        moved, found = neck_rounded(moved, skin, body["faces"], centre)
+        rounds.append(found)
+    points[upper] = moved
+    found = {key: [rounds[0][key][0], rounds[-1][key][-1]] if key.endswith("_mm") and len(rounds[0][key]) == 2
+             else rounds[-1][key] for key in rounds[0]}
+    mesh.vertices = points
+    out = pathlib.Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    mesh.export(out)
+    found["centre_m"] = [round(float(value), 4) for value in centre]
+    out.with_suffix(".json").write_text(json.dumps(found, indent=1))
+    print(json.dumps(found), flush=True)
+    return found
 
 
 def opened(glb, matrix, body_path, mask_path, px_per_m, out):
@@ -1680,6 +1842,8 @@ def main():
         return opened(*given[1:])
     if len(given) == 7 and given[0] == "quilt":
         return quilted(*given[1:])
+    if len(given) == 4 and given[0] == "neck":
+        return necked(*given[1:])
     raise SystemExit(__doc__)
 
 
