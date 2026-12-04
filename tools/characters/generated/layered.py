@@ -18,7 +18,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
 3. `over_sheet`: an outer garment's sheet is the closed shell round its model and every sheet under it together
    (worn.closed_shell's level SHELL_REACH_M off both), its outermost outer side (`outermost`: where the sheet under
    it bulges past the outer model, the bulge's face, never the outer model's under it) with its model under it
-   (`over_model`: met before the body, so it ends at its own hem, cuffs, neck and front opening): it can only lie
+   (`over_model`: met before the body, or the body there is skin the model is drawn inside, `covered_skin`, so it
+   ends at its own hem, cuffs, neck and front opening): it can only lie
    outside the sheets under it, so the pair starts with no crossing. A garment reaching round both sides of the neck
    is closed behind it where its model leaves it open (`behind_neck`: c's scarf, over the coat's collar), its rest
    laid on those faces.
@@ -291,15 +292,20 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     crotch, drawn inside her body, was left open; made so round a's puffer, the skin its cuff and collar are drawn
     inside closed its left cuff and the top of its front) or closing it behind the `neck` (its axis's two ends,
     `behind_neck`), small patches given to their surroundings (worn.sides_settled), opened at the cloth's scale (`kept_opened`): (shell
-    points, kept faces, the faces closing it behind the neck)."""
+    points, kept faces, the faces closing it behind the neck). Every outer garment's model drawn inside the skin is
+    over it (`over_model` given the `covered_skin`), the shell made round that skin only for a pair of trousers: a's
+    puffer, placed on her new body (#223 puff10: its shoulders 3 to 4.6 cm higher at 12 to 16 cm from her middle),
+    lay up to 25 mm inside them under her tee, every ray there met the body first, and its sheet was cut from the
+    collar's base out across both shoulders (its front rim 3.78 m for the 3.11 on her earlier body); its yoke slid
+    off her shoulders in the lead-in, its top 25 cm down before the walk began."""
     parted = legs_parted(model, skin, skin_faces, limbs)
-    covered = (np.zeros((0, 3)), np.zeros((0, 3), np.int64)) if parted is None else covered_skin(
-        model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
+    drawn_in = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
+    covered = (np.zeros((0, 3)), np.zeros((0, 3), np.int64)) if parted is None else drawn_in
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), *under, covered]), closing=closing,
                                            parted=parted)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
     side = outer & outermost(shell, shell_faces, skin, skin_faces, limbs, None if parted is None else outer)
-    kept = side & over_model(shell, shell_faces, model, model_faces, skin, skin_faces, covered) & outside(
+    kept = side & over_model(shell, shell_faces, model, model_faces, skin, skin_faces, drawn_in) & outside(
         shell, shell_faces, skin, skin_faces, covered[0])
     band = np.zeros(len(shell_faces), bool) if neck is None else behind_neck(kept, side, shell, shell_faces, model,
                                                                               *neck)

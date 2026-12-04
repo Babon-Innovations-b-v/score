@@ -712,6 +712,9 @@ Puffer 10 (#223, run 21's puffer: the hem dropped, the sleeves slid, the panels 
 front's edge). Breaks (each applied once, seen red, reverted, 2026-12-04): the puffer's row its bare shell (no
 `puffer_down`: KeyError; its density the shell's alone: [False, ..., 0.128]); the photo's scale typed (`photo_scale`
 returning the open cut's 1325: 1325.0); a raised point drawn free (`drawn_held` returning `drawn`: [7.0, 7.0, True]).
+Run 22 (#223, a's puffer on her new body slid off her shoulders in the lead-in: its model drawn up to 25 mm inside
+her raised shoulders under the tee, its sheet cut across both shoulders). Break (applied once, seen red, reverted,
+2026-12-04): `outer_kept` giving `over_model` the covered skin only for trousers ([0, False]).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -5460,6 +5463,24 @@ def layered_crotch_in_flesh():
     return [len(np.unique(turns)), bool(len(radii) and radii.min() > 0.135)]
 
 
+def layered_shoulder_in_flesh():
+    """[a jacket's model over a top, drawn 1 cm inside the skin from 0.12 to 0.18 m (a's puffer's shoulders, drawn on
+    her earlier body, inside her new one): its sheet's kept faces hold that band all round (every 30 degree turn), and
+    every kept point there lies outside the top]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.3, 64, 30)
+    top = tube(0.08, 0.0, 0.3, 64, 30)
+    points, faces = tube(0.10, 0.05, 0.25, 64, 30)
+    band = (points[:, 1] > 0.12) & (points[:, 1] < 0.18)
+    points[band, 0] *= 0.06 / 0.10
+    points[band, 2] *= 0.06 / 0.10
+    shell, kept, _ = layered.outer_kept(points, faces, [top], skin, skin_faces, np.full(len(skin), "trunk"))
+    middles = shell[kept].mean(axis=1)
+    held = (middles[:, 1] > 0.13) & (middles[:, 1] < 0.17)
+    turns = np.floor((np.degrees(np.arctan2(middles[held, 2], middles[held, 0])) + 180.0) / 30.0).astype(int)
+    radii = np.linalg.norm(shell[np.unique(kept[held])][:, [0, 2]], axis=1)
+    return [len(np.unique(turns)), bool(len(radii) and radii.min() > 0.08)]
+
+
 def layered_cuff_over_sleeve():
     """[a sleeve round an arm with a cuff turned back 5.5 cm out over its lower third (the man's hoodie's cuff, its
     shell's inner side 4 cm over the sleeve's, its outer side past OUTERMOST_REACH_M): no point of the sheet on the
@@ -6954,6 +6975,8 @@ def sheet_bound_raised_held():
      sheet_bound_cloth_thick, [True, 1.0, 1.0, True, [0.0, 2.5, 0.0], True]),
     ("a trousers' crotch drawn inside the body still gets its sheet, outside the skin", layered_crotch_in_flesh,
      [12, True]),
+    ("a jacket's shoulders drawn inside the body under a top still get its sheet, outside the top",
+     layered_shoulder_in_flesh, [12, True]),
     ("a point drawn inside the body is never far off its sheet by the flesh's depth", sheet_bound_far_in_flesh,
      [False, True]),
     ("a hem, a waistband and a seam stand their layers thick", sheet_bound_stacks,
