@@ -29,6 +29,8 @@ Breaks, each seen red once (2026-11-02):
 - (2026-12-04) `job`'s cluster outputs left as BROUGHT's names, or on_machine's `gathered` dropped -> every
   cluster batch fails at its end on "the command made no check.jsonl" and nothing comes back; `unpacked` dropped ->
   the gathered checkpoint never reaches the run, so the next batch starts over.
+- (2026-12-04) `memory_processes` without MEMORY_MARGIN_GB -> 14 bodies on an L4 node's 44.9 GiB, not 13 (all 19
+  side by side killed the pod for memory four minutes into level 1).
 - (2026-11-03) `job`'s outputs without the slice (run/home) -> what the machine kept never comes back; on_machine's
   SCORE_LEVEL1_STORE dropped -> the machine keeps its pieces outside the slice; `sliced`'s `exported` dropped -> the
   machine is given none of the seeds' marks and makes them again; `brought_back`'s merge dropped -> the pieces the
@@ -222,6 +224,10 @@ def test_a_rented_batch_carries_the_run_stops_in_time_and_resumes_from_its_check
         assert ("/opt/newton/bin/python" in motor_job["args"]) == cluster, motor_job["args"]
         gathering = [str(run / cloud.GATHERED), str(seeds)]  # the cluster fails a job on any declared output not made
         assert (motor_job["outputs"] == gathering) == cluster and ("--gather" in motor_job["args"]) == cluster
+
+    meminfo = tmp_path / "meminfo"  # an L4 node's 44.9 GiB holds 13 bodies side by side, not all 19
+    meminfo.write_text("MemTotal:       47128152 kB\nMemFree:  1 kB\n")
+    assert on_machine.memory_processes(meminfo) == 13
 
     # a cluster batch's outputs: what the machine made of BROUGHT and the slice, gathered, then put back in the run
     (run / "home" / "store").mkdir(parents=True)

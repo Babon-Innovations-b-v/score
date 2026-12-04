@@ -26,6 +26,7 @@ names, newton_env.sh: numpy and scipy for level 1 itself, Newton, Warp and MuJoC
 - At --minutes its process group is stopped (SIGTERM, SIGKILL after STOP_SECONDS) and this exits 0: the checkpoint
   holds every evaluation, and the next batch resumes from its best (tuning.resumed). A level 1 that ended by itself
   (settled: held_out.json written) gives its own exit code. A signal here stops level 1 the same way first.
+- Its --processes are at most what this machine's memory holds (`memory_processes`).
 - On the cluster (--gather) the --bring names the run folder holds are copied at the end into the batch's one
   output folder (cloud.GATHERED): the cluster's runtime fails a job on any declared output it did not make.
 """
@@ -57,6 +58,10 @@ print("seeds done", len(found), flush=True)
 """
 CARD_MARGIN_GB = 2.0  # each process's own CUDA context beside its measured share, as this PC keeps its desktop's
 STOP_SECONDS = 60
+# A level 1 body process's own memory, GB, at least: 19 side by side held 44.8 GB of an L4 node's 47 four minutes in and
+# were killed for memory still rising (2026-12-04, the cluster's research run); MEMORY_MARGIN_GB for level 1 itself.
+PROCESS_GB = 3.0
+MEMORY_MARGIN_GB = 4.0
 QUEUE = pathlib.Path.home() / "score-card"  # /root on the machine
 SHIM = pathlib.Path.home() / "level1-shim"
 SEED_SCRIPT = """import json, pathlib, sys
@@ -93,6 +98,13 @@ def card_gb():
     found = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
                            check=True, capture_output=True, text=True).stdout.split()
     return round(int(found[0]) / 1024 - CARD_MARGIN_GB, 1)
+
+
+def memory_processes(meminfo=pathlib.Path("/proc/meminfo")):
+    """How many level 1 body processes this machine's memory holds side by side (MemTotal less MEMORY_MARGIN_GB, over
+    PROCESS_GB)."""
+    total = next(int(line.split()[1]) for line in meminfo.read_text().splitlines() if line.startswith("MemTotal:"))
+    return max(1, int((total / 1024 ** 2 - MEMORY_MARGIN_GB) // PROCESS_GB))
 
 
 def scope_path():
@@ -250,7 +262,8 @@ def batch(given):
                 log.write(f"seeds {stamp()}: {'stopped at the batch end' if code is None else f'exit {code}'}, "
                           "not every case seeded: level 1 not started\n")
             return 1
-    line = command(run, seeds, given.every, given.processes, python)
+    processes = given.processes and min(given.processes, memory_processes())
+    line = command(run, seeds, given.every, processes, python)
     with (run / "level1.log").open("a") as log:
         log.write(f"started {stamp()} on a rented machine for {(ends - time.time()) / 60:.0f} min "
                   f"(card queue {environment['SCORE_CARD_BUDGET_GB']} GB): {' '.join(line)}\n")
