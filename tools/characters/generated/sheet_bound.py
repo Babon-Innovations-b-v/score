@@ -52,10 +52,14 @@ selection sets):
    and height go to the npz for the render's topstitch (`seam`), and the denim's far tile keeps its floats' salt and
    pepper fitted to the photo's fine texture (`far_written`).
    Round 7 (round 6's fit, one gain under 2 mm, raised the tile's own round slubs into a granite as long across as
-   up, 1.06 of the photo's 1.47): the far tile's spectrum is fitted to the photo's frequency by frequency, up and
-   across apart, finer than SPECTRUM_LONGEST_M only (`power_spectrum`, `spectrum_matched`, reported by
-   `texture_read`), and each thigh's front carries where a pair of jeans' wash fades it (`washed_of`; the legs drew
-   one flat shade, the photo's thighs 4.8 L lighter in their middle than their lighter side).
+   up, 1.06 of the photo's 1.47): each thigh's front carries where a pair of jeans' wash fades it (`washed_of`; the
+   legs drew one flat shade, the photo's thighs 4.8 L lighter in their middle than their lighter side).
+   Jeans9 (owner on a19's waist beside the photo: the speck "coarse and even, like glitter"; the photo's denim a fine
+   diagonal twill with slubby vertical streaks): round 7 fitted the far tile's spectrum to the photo's frequency by
+   frequency, and gained up to 8 times what a 0.4 mm blur had left at the photo's own pixel it drew a granite 1.5 to
+   2 mm across. The far tile is now the tile as a pixel there holds it (`far_tile`, FAR_BOX_M: the twill's diagonal
+   and the library denim's slub streaks up each end kept), its fine texture raised to the photo's by one gain
+   (`fine_gained`, reported by `texture_read`), so its shapes stay the cloth's own.
 7. Tops (#223 bind tops, a's puffer and tee): each cloth draws its own build (`FABRIC`: its thickness, its stacked
    edges, how its relief is kept): a top's stacked edges are its hems, the body's lowest edge and each sleeve's cuff
    read along its arm (`top_places`, `sleeve_up`), and its neckline (`edges_of`; a pair of trousers is told by most
@@ -96,10 +100,11 @@ selection sets):
    the TRELLIS.2 model has its waistband, front belt loops, button, a fly placket and the front pockets' openings in
    its relief and paint, but its relief under 5 cm is band-stopped (module docstring 6) and its paint replaced by the
    denim, and it has no coin pocket, rivets or J-stitch. So the library's jeans marks (fabrics.MARKS: the fly's
-   J-stitch, the front scoop and coin pocket, the belt loop, the tack button, the rivet) are laid from the pattern's
-   landmarks (`construction_places`): the garment's top edge, its centre front (the body's middle line,
-   `body_middle_x`) and its side seams, each point's way round its slice (`front_arcs`); the front loops and the
-   scoop's start read off her model (LOOPS_M, SCOOP_FROM_FRONT_M). Each point carries its (u, v) share of each mark's
+   J-stitch and the lap's edge over the zip, the front scoop and coin pocket, the belt loop, the tack button, the
+   rivet, a worn pair's whiskers) are laid from the pattern's landmarks (`construction_places`): the garment's top
+   edge, its centre front (the body's middle line, `body_middle_x`) and its side seams, each point's way round its
+   slice (`front_arcs`); the scoop's start read off her model (SCOOP_FROM_FRONT_M), the front loops and the whiskers
+   off her photo (LOOPS_M, WHISKERS_M). Each point carries its (u, v) share of each mark's
    patch to the npz (`mark/<surface>`) for the render; the loops, the button's dome and the fly's placket stand out
    of the cloth (`construction_lift`), and the waistband's own two seams take the topstitch, its rows under the top
    edge and over its lower seam, the rise's taken off inside the fly (`waistband_stitched`, the npz's `seam`).
@@ -211,9 +216,10 @@ SEAM_BIN_M = 0.02  # a region's middle read in slices this tall, up its height
 WAIST_BAND_M = 0.038  # a waistband this tall under the garment's top edge (1.5 inches)
 MARK_MM = {"fly_jeans_gold": (45.0, 190.0), "pocket_front_jeans_gold": (110.0, 90.0),
            "belt_loop_jeans_gold": (18.0, 50.0), "button_jeans_brass": (22.0, 22.0),
-           "rivet_copper": (12.0, 12.0)}  # the library's jeans construction marks laid on a pair of trousers' front
-# (fabrics.MARKS, each patch's width along the waist and height, mm, as fabrics.py draws it; #223 jeans round 8, owner
-# on round 13: "It needs the zipper. It needs like the different stitching at the buckle")
+           "rivet_copper": (12.0, 12.0), "whiskers_denim_fade": (170.0, 100.0)}  # the library's jeans construction
+# marks laid on a pair of trousers' front (fabrics.MARKS, each patch's width along the waist and height, mm, as
+# fabrics.py draws it; #223 jeans round 8, owner on round 13: "It needs the zipper. It needs like the different
+# stitching at the buckle"; the whiskers, jeans9)
 THREAD = (0.491, 0.352, 0.202)  # the jeans marks' thread, linear (sRGB 186, 160, 124): her photo's worn pale tan
 # (#223 jeans round 8: the library's tobacco gold, sRGB 200, 140, 60, drew orange beside it; its stitches' least blue
 # pixels at the waistband read L 59, near grey, the denim round them mixed in)
@@ -222,8 +228,15 @@ SCOOP_FROM_FRONT_M = 0.105  # the front scoop's opening starts this far round fr
 # scoop scaled to reach from there to the side seam (a's jeans model's own openings start 100 to 110 mm off its centre
 # front at the waistband, her front's way round to each side seam 250 mm: the library's 110 mm scoop laid as drawn
 # began 140 mm off the centre)
-LOOPS_M = (0.08, -0.07)  # a belt loop this far round from the centre front (a's model's front loops 73 and 83 mm off
-# its centre front) and this far behind each side seam; one more at the centre back
+LOOPS_M = (0.06, -0.07)  # a belt loop this far round from the centre front and this far behind each side seam; one
+# more at the centre back. Her photo's front loops lie 82 px either side of the middle between her puffer's fronts,
+# its waistband 52 px tall: 1.6 bands, 60 mm on our 38 mm band (#223 jeans9, owner on a19's waist: "no belt loops are
+# visible"; at a's model's own 73 and 83 mm, 80 mm, they lay under the puffer's fronts, 55 and 63 mm off her middle)
+WHISKERS_M = (0.03, 0.14)  # the library's whiskers laid on each front panel from this far round from the centre
+# front, their patch's top this far under the top edge, so its creases (18 to 80 mm up its 100 mm) lie 160 to 220 mm
+# under it, by the fly's foot 228 mm under it (#223 jeans9, owner on a19's waist: "there is no wash ... whiskers at the
+# hips"; her photo's run out over each hip from beside the fly's lower half to its foot and the crotch, 0.9 to 1.2
+# of the fly's length under the top edge, some 10 to 15 L over the cloth between them)
 RIVETS_MM = ((14.0, 84.0), (104.0, 17.0))  # the scoop's rivets in its patch (u from 100 mm in, v up): the opening's
 # two ends (fabrics.front_scoop_mark's curve from (10, 90) to (110, 15))
 LOOP_M = 0.002  # a belt loop stands this far over the waistband (a folded strip, three layers of 0.7 mm)
@@ -285,22 +298,22 @@ EDGE_ROUND = 10  # an open edge's finish and zip tape drawn round this many poin
 TAPE_M = (0.01, 0.0025)  # a zip tape's width and thickness (each half of an open zip: its tape and teeth, a few mm
 # proud of the front, her photo's), past the front's turned edge
 QUILT_SHEET_M = 0.01  # ... and its sheet's own bumps finer than this taken off at every frame
-FAR_SIGMA_M = 0.0004  # the denim's far tile, its twill seen from where a pixel is wider than it: its linear colour
-# blurred over this (a third of a twill line's 1.1 to 1.3 mm: the line 90% gone, the floats' own shades kept)
+FAR_BOX_M = 0.0006  # the denim's far tile, its twill seen from where a pixel is wider than it: its linear colour
+# averaged over squares this wide (the render's footprint past which only the far tile is drawn, render_bound's
+# FOOTPRINT_M), so it holds what a camera's pixel holds there: the twill's diagonal and each end's slub streaks up the
+# cloth, finer than a pixel no longer (#223 jeans9: blurred over 0.4 mm the twill was 90% gone, and the photo's fine
+# texture fitted back into that blur frequency by frequency, gained up to 8 times at the photo's own pixel, drew a
+# coarse even speck 1.5 to 2 mm across, owner on a19's waist: "like glitter")
 FINE_M = 0.001  # the cloth's fine texture: CIELAB L less its blur over this, robust sd (1.4826 MAD)
-SPECTRUM_PATCH = 32  # the fine texture's power spectrum read on squares this many pixels a side (27.6 mm at the
-# photo's 1159 pixels a metre), half overlapping, each wholly inside the garment, less its mean plane, Hann windowed,
-# the median square's at each frequency (`power_spectrum`; a seam's or an edge's squares are few)
-SPECTRUM_GAIN_MOST = 8.0  # the far tile's fine texture is never raised or lowered past this at any frequency
-SPECTRUM_ROUNDS = 4  # the far tile's spectrum fitted in this many rounds (each read again through `tile_seen`)
-SPECTRUM_LONGEST_M = 0.006  # ... only what is finer than this (eased in from twice it): the photo's longer light and
-# dark (its folds, its fade, a cloth's mottle) raised in a 10 cm tile drew a cross-hatch repeating every tile
+FINE_GAIN_ROUNDS = 4  # the far tile's fine texture's one gain fitted in this many rounds (each read by `tile_seen`)
+FINE_LONGEST_M = 0.006  # ... on its log luminance finer than this: the photo's longer light and dark (its folds, its
+# fade, a cloth's mottle) raised in a 10 cm tile drew a cross-hatch repeating every tile
 TEXTURE_BANDS_M = (0.0005, 0.001, 0.002, 0.004)  # the fine texture's size bands reported (`texture_read`)
 FINE_ERODE_M = 0.006  # the photo's garment read this far in from its mask's edge
 DRAWN_FINE_KEPT = 0.554  # the share of the far tile's fine texture (seen at the photo's pixels a metre) a Cycles
 # render of the bound jeans keeps: the specular and the sheen lie over the albedo's light and dark (a's 50 cm close-up,
-# round 6: 3.14 drawn of 5.67 fitted; denoised at 256 samples 3.14, undenoised at 1024 3.23), so the tile is fitted to
-# the photo's texture over it
+# round 6: 3.14 drawn of 5.67 fitted; denoised at 256 samples 3.14, undenoised at 1024 3.23), so the tile's fine
+# texture is raised to the photo's over it
 TONED = ("jersey_heather_grey", "nylon_taffeta_grey", "denim_indigo_twill")  # library fabrics `tone` lays on a photo
 GAP_JUMP = 1.5  # a photo row whose gap between the fronts is past this times the median so far is under the hem
 FRONT_REACH_M = 0.05  # the body's middle front to back read off the skin within this of its middle line; the model's
@@ -899,7 +912,8 @@ def construction_places(points, depth, middle, band=WAIST_BAND_M):
     centre front toward FLY_SIDE under the waistband, the front scoop and coin pocket from each side seam toward the
     front under it (scaled to start SCOOP_FROM_FRONT_M off the centre front), the belt loops from the top edge
     (LOOPS_M and the centre back), the tack button on the
-    waistband's middle at the centre front, a rivet at each end of each scoop's opening (RIVETS_MM):
+    waistband's middle at the centre front, a rivet at each end of each scoop's opening (RIVETS_MM), the whiskers
+    over each front panel from beside the fly out toward its hip (WHISKERS_M, mirrored on her right):
     {surface: points x 2}. `middle`: the body's middle line (`body_middle_x`)."""
     arc, quarter, half = front_arcs(points, middle)
     front = (arc < quarter[:, 0]) & (arc > quarter[:, 1])
@@ -908,12 +922,14 @@ def construction_places(points, depth, middle, band=WAIST_BAND_M):
              "button_jeans_brass": np.where(front[:, None], patch_shares(
                  arc + MARK_MM["button_jeans_brass"][0] / 2000.0, depth, MARK_MM["button_jeans_brass"],
                  (band - MARK_MM["button_jeans_brass"][1] / 1000.0) / 2.0), -1.0)}
-    scoop, rivet, loop = (np.full((len(points), 2), -1.0) for _ in range(3))
+    scoop, rivet, loop, whiskers = (np.full((len(points), 2), -1.0) for _ in range(4))
     width, height = MARK_MM["pocket_front_jeans_gold"]
     for side, seam in ((1.0, 0), (-1.0, 1)):
         to_side = side * (quarter[:, seam] - arc)  # + in front of this side seam
         scale = np.maximum(side * quarter[:, seam] - SCOOP_FROM_FRONT_M, 0.01) * 1000.0 / width  # the scoop's size
         mine = (side * arc > 0.0) & front
+        whiskers = np.where(mine[:, None] & (whiskers < 0.0), patch_shares(
+            side * arc - WHISKERS_M[0], depth, MARK_MM["whiskers_denim_fade"], WHISKERS_M[1]), whiskers)
         scoop = np.where(mine[:, None] & (scoop < 0.0), patch_shares(
             (width / 1000.0 - to_side / scale), depth / scale, (width, height), band / scale), scoop)
         for u_mm, v_mm in RIVETS_MM:  # each rivet at its place in the scaled scoop, at its own size
@@ -928,7 +944,8 @@ def construction_places(points, depth, middle, band=WAIST_BAND_M):
     back = np.where(arc > 0.0, arc - half[:, 0], arc - half[:, 1])  # from the centre back
     loop = np.where((loop < 0.0) & ~front[:, None], patch_shares(back + MARK_MM["belt_loop_jeans_gold"][0] / 2000.0,
                                                                   depth, MARK_MM["belt_loop_jeans_gold"], 0.0), loop)
-    marks.update({"pocket_front_jeans_gold": scoop, "rivet_copper": rivet, "belt_loop_jeans_gold": loop})
+    marks.update({"pocket_front_jeans_gold": scoop, "rivet_copper": rivet, "belt_loop_jeans_gold": loop,
+                  "whiskers_denim_fade": whiskers})
     return marks
 
 
@@ -1927,86 +1944,54 @@ def tile_seen(linear, tile_m, per_m):
     return fabrics.encoded(np.stack(channels, axis=-1))
 
 
-def far_tile(linear, tile_m, sigma=FAR_SIGMA_M):
-    """The tile's linear colour blurred over `sigma`, wrapping round it (the twill gone, the floats' shades kept)."""
+def far_tile(linear, tile_m, box=FAR_BOX_M):
+    """The tile's linear colour averaged over `box` squares, wrapping round it (a camera's pixel there: the twill's
+    diagonal and the slubs' streaks kept, nothing finer)."""
+    from scipy.ndimage import uniform_filter
+    pixels = max(int(round(box / tile_m * linear.shape[0])), 1)
+    return np.stack([uniform_filter(linear[..., channel], pixels, mode="wrap") for channel in range(3)], axis=-1)
+
+
+def fine_gained(linear, tile_m, per_m, wanted, rounds=FINE_GAIN_ROUNDS, longest=FINE_LONGEST_M):
+    """The far tile (linear colour) with its fine texture seen at `per_m` (`tile_seen`, `fine_texture`) raised to
+    `wanted` by one gain on its log luminance finer than `longest` (its own blur over it taken off and put back), so
+    its twill and streaks keep their shapes and only their contrast is fitted (a gain a frequency made them a
+    granite of the photo's pixel's size, module docstring), each pixel's colour scaled by its luminance's change, the
+    tile's mean colour kept channel by channel (a pixel holds the near tile's mean: kept at the median luminance, the
+    raised speck's bright tail lit round 7's far tile 3.6 L over its near tile's mean colour): (tile, gain)."""
     from scipy.ndimage import gaussian_filter
-    pixels = sigma / tile_m * linear.shape[0]
-    return np.stack([gaussian_filter(linear[..., channel], pixels, mode="wrap") for channel in range(3)], axis=-1)
-
-
-def power_spectrum(lightness, cover=None, patch=SPECTRUM_PATCH):
-    """The median power spectrum (patch by patch, unshifted) of `lightness` over its half overlapping patch-pixel
-    squares wholly inside `cover` (every square when None), each less its mean plane and Hann windowed."""
-    rows, columns = np.mgrid[0:patch, 0:patch] / (patch - 1.0) - 0.5
-    plane = np.stack([np.ones(patch * patch), rows.ravel(), columns.ravel()], axis=1)
-    flatten = np.eye(patch * patch) - plane @ np.linalg.pinv(plane)
-    window = np.outer(np.hanning(patch), np.hanning(patch))
-    squares = [lightness[row:row + patch, column:column + patch].ravel()
-               for row in range(0, lightness.shape[0] - patch + 1, patch // 2)
-               for column in range(0, lightness.shape[1] - patch + 1, patch // 2)
-               if cover is None or cover[row:row + patch, column:column + patch].all()]
-    flat = (np.asarray(squares) @ flatten.T).reshape(-1, patch, patch) * window
-    return np.median(np.abs(np.fft.fft2(flat)) ** 2, axis=0)
-
-
-def spectrum_shaped(linear, tile_m, gain, per_m):
-    """The tile (linear colour) with its log luminance's spectrum multiplied by `gain` (a `power_spectrum` grid at
-    `per_m` pixels a metre, read at each of the tile's frequencies; under its lowest frequency eased to 1 at none, and
-    to 1 over one more step past its highest: the photo never saw finer, and the twill's lines held there drew a
-    moire), each pixel's colour scaled by its luminance's change, the median luminance kept (the colour is toned onto
-    the photo's median)."""
-    from scipy.interpolate import RegularGridInterpolator
-    size, patch = linear.shape[0], gain.shape[0]
-    step = per_m / patch
-    grid = np.concatenate([[-(patch // 2 + 1) * step], np.fft.fftshift(np.fft.fftfreq(patch)) * per_m,
-                           [(patch // 2) * step]])
-    read = RegularGridInterpolator((grid, grid), np.pad(np.fft.fftshift(np.log(gain)), 1))
-    frequency = np.clip(np.fft.fftfreq(size) * size / tile_m, grid[0], grid[-1])
-    up, across = np.meshgrid(frequency, frequency, indexing="ij")
     luminance = np.maximum(linear @ np.array([0.2126, 0.7152, 0.0722]), 1e-6)
     logged = np.log(luminance)
-    shaped = np.real(np.fft.ifft2(np.fft.fft2(logged) * np.exp(read(np.stack([up, across], axis=-1)))))
-    factor = np.exp(shaped - logged)
-    return linear * (factor * np.median(luminance) / np.median(factor * luminance))[..., None]
+    fine = logged - gaussian_filter(logged, longest / tile_m * linear.shape[0], mode="wrap")
 
-
-def spectrum_matched(linear, tile_m, per_m, wanted, most=SPECTRUM_GAIN_MOST, rounds=SPECTRUM_ROUNDS,
-                     longest=SPECTRUM_LONGEST_M):
-    """The far tile with its fine texture seen at `per_m` (`tile_seen`) given the `wanted` power spectrum (a
-    `power_spectrum` at `per_m`): its size and its way both (round 6's one gain under 2 mm raised the tile's own round
-    slubs a few mm across into a granite, 3.1 L at 1 mm and 2.1 at 2 mm of the photo's 2.7 and 1.2, its features as
-    long across as up of the photo's 1.5 times up), one gain a frequency within 1 / `most` and `most`, only finer
-    than `longest` (smoothstep from twice it), fitted in `rounds` (each the gain times the root of wanted over seen):
-    (tile, gain)."""
-    frequency = np.fft.fftfreq(wanted.shape[0]) * per_m
-    share = np.clip((np.hypot(*np.meshgrid(frequency, frequency, indexing="ij")) * longest - 0.5) / 0.5, 0.0, 1.0)
-    share = share * share * (3.0 - 2.0 * share)
-    gain = np.ones_like(wanted)
+    def raised(gain):
+        made = linear * np.exp(fine * (gain - 1.0))[..., None]
+        return made * linear.mean(axis=(0, 1)) / np.maximum(made.mean(axis=(0, 1)), 1e-12)
+    gain = 1.0
     for _ in range(rounds):
-        seen = power_spectrum(lightness_of(tile_seen(spectrum_shaped(linear, tile_m, gain, per_m), tile_m, per_m)))
-        gain = np.clip(gain * np.sqrt(wanted / np.maximum(seen, 1e-12)), 1.0 / most, most) ** share
-    return spectrum_shaped(linear, tile_m, gain, per_m), gain
+        seen = fine_texture(lightness_of(tile_seen(raised(gain), tile_m, per_m)), per_m)
+        gain *= wanted / max(seen, 1e-9)
+    return raised(gain), gain
 
 
 def far_written(folder, photo=None, mask=None, length_m=None):
     """<folder>/colour_far.png: the toned tile (<folder>/colour.png) as seen from where its twill is finer than a pixel
-    (`far_tile`), its fine texture's spectrum fitted to the photo's garment's over what a render keeps of it
-    (`spectrum_matched`, DRAWN_FINE_KEPT) when the garment's `length_m` is given; the fit's record (far.json: the
-    photo's and the fitted tile's `texture_read`, the render's expected)."""
+    (`far_tile`), its fine texture raised to the photo's garment's over what a render keeps of it (`fine_gained`,
+    DRAWN_FINE_KEPT) when the garment's `length_m` is given; the fit's record (far.json: the photo's and the fitted
+    tile's `texture_read`, the gain)."""
     from PIL import Image
     from tools.characters.garments import fabrics
     tile_m = float(json.loads((folder / "surface.json").read_text())["tile_m"])
     coded = np.asarray(Image.open(folder / "colour.png").convert("RGB"), float) / 255.0
     far = far_tile(np.where(coded <= 0.04045, coded / 12.92, ((coded + 0.055) / 1.055) ** 2.4), tile_m)
-    record = {"sigma_m": FAR_SIGMA_M}
+    record = {"box_m": FAR_BOX_M}
     if length_m is not None:
         lightness, cover, per_m = photo_read(photo, mask, length_m)
         before = texture_read(lightness_of(tile_seen(far, tile_m, per_m)), per_m)
-        far, gain = spectrum_matched(far, tile_m, per_m, power_spectrum(lightness, cover) / DRAWN_FINE_KEPT ** 2)
+        far, gain = fine_gained(far, tile_m, per_m, fine_texture(lightness, per_m, cover) / DRAWN_FINE_KEPT)
         record.update({"px_per_m": round(per_m, 1), "photo": texture_read(lightness, per_m, cover), "tile": before,
                        "fitted": texture_read(lightness_of(tile_seen(far, tile_m, per_m)), per_m),
-                       "gain_p5_p50_p95": [round(float(value), 2) for value in np.quantile(gain, [0.05, 0.5, 0.95])],
-                       "kept_by_render": DRAWN_FINE_KEPT})
+                       "gain": round(float(gain), 3), "kept_by_render": DRAWN_FINE_KEPT})
     Image.fromarray(np.round(np.clip(fabrics.encoded(far), 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(
         folder / "colour_far.png")
     (folder / "far.json").write_text(json.dumps(record, indent=1))

@@ -36,7 +36,7 @@ across its width; a patch mark covers its patch once, its u towards the garment'
 - a tee's coverstitch hem: two tonal rows 6.4 mm apart, 15 and 21.4 mm up, the turned allowance's ridge at 25 mm,
 - a tee's crew neck: a 13 mm 1x1 rib band, its seam's coverstitch under it,
 - jeans pockets: a five-sided back patch pocket with its double topstitch and an arc stitch, a front scoop with its
-  coin pocket, the fly's J-stitch, a belt loop, and a copper rivet;
+  coin pocket, the fly's J-stitch and its lap's edge over the zip, a belt loop, and a copper rivet;
 - a jeans back yoke's felled seam, falling from the centre back to the side seam (GarmentCode shapes Pants' back with
   darts, which a pair of jeans has none of), and the waistband's brass tack button;
 - a worn pair's fading where the cloth creases and rubs (#223 photoreal round 1: "denim wash and fading with knee and
@@ -61,11 +61,15 @@ MARK_PX_PER_MM = 20.0  # strip marks
 PATCH_PX_PER_MM = 8.0  # patch marks
 
 DENIM = {"ends": 256, "picks": 180, "heather": 0.2, "warp": (0.021, 0.042, 0.115), "worn": (0.115, 0.188, 0.352),
-         "weft": (0.30, 0.30, 0.33), "relief_mm": 0.18, "roughness": 0.82, "float_shade": 0.3, "weft_show": 0.5}
-# `float_shade`, `weft_show`: each warp float's own depth of dye and each weft crossing's own share showing (a slub
-# yarn's thickness changes float by float), sd. A regular twill averaged over a pixel is one flat colour; the photo's
-# jeans at 0.86 mm a pixel carry a salt and pepper of 5.7 L (CIELAB L less its 1 mm blur, robust sd; its backdrop
-# 0.3) that the tile blurred over a pixel lost (0.5 L drawn, #223 bind round 6)
+         "weft": (0.30, 0.30, 0.33), "relief_mm": 0.18, "roughness": 0.82, "float_shade": 0.5, "slub_floats": 6,
+         "weft_show": 0.5}
+# `float_shade`, `weft_show`: each warp float's own depth of dye and each weft crossing's own share showing, sd. A
+# regular twill averaged over a pixel is one flat colour; the photo's jeans at 0.86 mm a pixel carry a salt and pepper
+# of 5.7 L (CIELAB L less its 1 mm blur, robust sd; its backdrop 0.3) that the tile blurred over a pixel lost (0.5 L
+# drawn, #223 bind round 6). `slub_floats`: a ring-spun slub yarn's thickness, and so its float's shade, runs along its
+# end over this many floats (some 13 mm), so the warp's shade lies in thin streaks up the cloth (#223 jeans9, owner on
+# a19's waist: "coarse and even, like glitter", the photo's denim a fine twill with slubby vertical streaks; drawn
+# float by float the shades were round specks, and the photo's fine texture correlates 0.33 a pixel up, 0.06 across)
 # A brushed cotton flannel (an overshirt's, about 200 to 270 g/m2): a 2/2 twill of 24 ends and 22 picks a cm, both
 # sides napped, so the weave's relief is low and soft under a fibre fuzz; its colour is its piece's own (a woven
 # check is the garment's paint), this tile its thread-level light and dark only.
@@ -134,15 +138,27 @@ def heather(size, cycles=60.0, run_px=100, seed=15):
     return (streaks - streaks.mean()) / (streaks.std() + 1e-12)
 
 
+def slub_run(draw, floats):
+    """Each end's float shades (`draw`: ends x floats, sd 1) run along it: smoothed over `floats` floats round its
+    repeat (a Gaussian in frequency), sd 1 again; one float leaves them as drawn."""
+    if floats <= 1:
+        return draw
+    frequency = np.fft.rfftfreq(draw.shape[1]) * draw.shape[1]
+    run = np.fft.irfft(np.fft.rfft(draw, axis=1) * np.exp(-4.0 * (frequency * floats / draw.shape[1]) ** 2),
+                       n=draw.shape[1], axis=1)
+    return (run - run.mean()) / (run.std() + 1e-12)
+
+
 def yarn_floats(end, pick, spec, seed=17):
     """Each pixel's warp float's own shade and its weft crossing's own show (spec's `float_shade` and `weft_show`, sd;
     0 where the spec has none): a float is one end's run between its down picks (3/1: four picks a repeat, `end` and
-    `pick` each pixel's), a crossing one end at one pick; both repeat with the tile (their own random draw, so a spec
-    without them is drawn as before)."""
+    `pick` each pixel's), its shade running along its end over spec's `slub_floats` (`slub_run`), a crossing one end
+    at one pick; both repeat with the tile (their own random draw, so a spec without them is drawn as before)."""
     rng = np.random.default_rng(seed)
     floats = (pick - end) // 4
-    count = (spec["ends"], spec["picks"] // 4 + 2)
-    warp = rng.normal(0.0, 1.0, count)[end % spec["ends"], floats % count[1]] * spec.get("float_shade", 0.0)
+    count = (spec["ends"], -(-spec["picks"] // 4))  # a tile's floats along an end: a run wraps with the tile
+    shades = slub_run(rng.normal(0.0, 1.0, count), spec.get("slub_floats", 1))
+    warp = shades[end % spec["ends"], floats % count[1]] * spec.get("float_shade", 0.0)
     weft = rng.normal(0.0, 1.0, (spec["ends"], spec["picks"]))[end % spec["ends"], pick % spec["picks"]]
     return warp, weft * spec.get("weft_show", 0.0)
 
@@ -473,9 +489,16 @@ def front_scoop_mark(colour=GOLD_THREAD):
     return mark
 
 
-def fly_mark(colour=GOLD_THREAD):
+FLY_EDGE = (2.5, 0.7, 3.0, 1.2, 0.3)  # the fly's lap edge over the zip: its crease's shadow out to this (mm) and
+# its strength, the folded edge's rubbed ridge this far in (mm), its half width and its fade (#223 jeans9, owner on
+# a19's waist: "no zip line is drawn under the fly"; her photo's fly reads as a dark line 2 to 3 mm wide down the
+# centre front with a paler ridge beside it, where the 1.5 mm shadow at 0.45 drew nothing a pixel could hold)
+
+
+def fly_mark(colour=GOLD_THREAD, edge=FLY_EDGE):
     """The fly's J-stitch (40 x 190 mm, u from the centre front): two gold rows 32 and 38 mm off the centre down to
-    40 mm over its foot, curving into the centre front at the bottom, and the fly's fold shadow along the centre."""
+    40 mm over its foot, curving into the centre front at the bottom, and the lap's folded edge down the centre over
+    the zip (`edge`, FLY_EDGE): its crease's shadow and the faded ridge the fold rubs lighter beside it."""
     width, height = 45.0, 190.0
     mark = Mark(width, height, PATCH_PX_PER_MM)
     for offset in (32.0, 38.0):
@@ -483,7 +506,9 @@ def fly_mark(colour=GOLD_THREAD):
         straight = np.array([[offset, height], [offset, 40.0]])
         hook = np.stack([offset * np.cos(sweep), 6.0 + 34.0 * (1.0 - np.sin(sweep))], axis=1)
         mark.stitched(np.vstack([straight, hook[1:]]), colour)
-    mark.shadow(np.abs(mark.u_mm - 1.0), 1.5, 0.45)
+    reach, strength, ridge, half, fade = edge
+    mark.laid(fade * np.exp(-((mark.u_mm - ridge) / half) ** 2) * (mark.v_mm > 6.0), FADED)
+    mark.shadow(mark.u_mm, reach, strength)
     return mark
 
 

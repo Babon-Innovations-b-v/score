@@ -665,10 +665,15 @@ height ([0.5, 0.5, ...]); denim built with its walls by height ([..., "height"])
 over 3 and 12 cm through tanh (the whisker 0.91, the broad hollow darkened); the seams' worn ridge left out (the seam's
 line 0.0); `yarn_floats` drawing no float's own shade ([False, ...]); `speckle_gained` ignoring its gain ([..., 2.4,
 ...]); its median luminance not kept ([..., False]); `seam_places` ignoring `signed` ([[15.7, 15.7], ...]).
-Jeans round 7 (#223 bind round 7, round 6's denim a round granite a few mm across, as long across as up; no wash fade
-down the thighs). Breaks (each applied once, seen red, reverted, 2026-12-04): `spectrum_matched`'s gain made alike up
-and across ([True, False, False, ...]); fitted at every scale, not only under SPECTRUM_LONGEST_M (the mottle raised:
-[..., False, True]); `washed_of` reading the facing off +x ([[0.01, 1.0, 0.0, 0.01], ...]).
+Jeans round 7 (#223 bind round 7, no wash fade down the thighs). Break (applied once, seen red, reverted,
+2026-12-04): `washed_of` reading the facing off +x ([[0.01, 1.0, 0.0, 0.01], ...]).
+Jeans9 (#223, owner on a19's waist beside her photo: the speck "coarse and even, like glitter", no wash, no belt
+loops, no zip line under the fly). Breaks (each applied once, seen red, reverted, 2026-12-04): the far tile blurred
+over 0.4 mm again ([False, True, True, True]); the float shades drawn float by float (`fabrics.slub_run` returning
+its draw: [True, False, True, True]); `fine_gained` keeping the median luminance, not the mean colour ([True, True,
+False, False]); no whiskers laid (`construction_places` without them: KeyError); the loops at a's model's 80 mm
+([-1.0, -1.0, 0.52, 0.52]); round 8's fly shadow, 1.5 mm about 1 mm off the centre at 0.45 ([0.09, 0.41, 0.0, [nan,
+nan, nan]]).
 Jeans round 8 (#223 jeans8, owner on round 13: "It needs the zipper. It needs like the different stitching at the
 buckle"; no fly, waistband stitching, loops, pockets or rivets). Breaks (each applied once, seen red, reverted,
 2026-12-04): `front_arcs` taking the way round as turn times radius (4 loops, [..., 4, ...]); the fly laid both sides
@@ -5769,33 +5774,37 @@ def sheet_bound_walls_seen():
             sheet_bound.FABRIC["denim"]["walls"]]
 
 
-def sheet_bound_denim_speckle():
-    """[the denim tile seen from a photo's 1159 pixels a metre (its far tile) holds over 1.8 times the fine texture of
-    the same tile with no float's own shade; the far tile fitted to a photo's fine texture whose features run up
-    twice as long as across, over a mottle 1 cm across (`spectrum_matched`): its bands at 0.5, 1 and 2 mm within 15%
-    of the photo's, its gradients' across over up within 10% of the photo's, its 4 mm band within 15% of the tile's
-    own (the mottle not raised in a 10 cm tile), its median luminance kept]."""
-    plain = {key: value for key, value in fabrics.DENIM.items() if key not in ("float_shade", "weft_show")}
-    far = [sheet_bound.far_tile(fabrics.denim_maps(spec, 512)[0], fabrics.TILE_M) for spec in (fabrics.DENIM, plain)]
-    seen = [sheet_bound.fine_texture(sheet_bound.lightness_of(sheet_bound.tile_seen(tile, fabrics.TILE_M, 1159.0)),
-                                     1159.0) for tile in far]
+def sheet_bound_denim_twill_kept():
+    """[the far tile's fine texture (log luminance less its 2 mm blur) correlates along the twill's line (an end across,
+    a pick up) more than 0.8 over across it; a warp float's shade correlates with the next float up its own end over
+    0.7, with its own end's float by float under 0.2; the far tile raised by `fine_gained` holds the fine texture
+    wanted within 1% at the photo's 1159 pixels a metre; its fine texture correlates with the far tile's own over
+    0.99 and its mean colour is kept within 0.1%]."""
     from scipy.ndimage import gaussian_filter
-    rng = np.random.default_rng(3)
-    streaks = gaussian_filter(rng.standard_normal((320, 320)), (0.7, 0.35), mode="wrap")
-    mottle = gaussian_filter(rng.standard_normal((320, 320)), 12.0, mode="wrap")
-    photo = 36.0 + 6.0 * streaks / streaks.std() + 4.0 * mottle / mottle.std()
-    fitted, _ = sheet_bound.spectrum_matched(far[0], fabrics.TILE_M, 1159.0, sheet_bound.power_spectrum(photo))
-    wanted = sheet_bound.texture_read(photo, 1159.0)
-    made = sheet_bound.texture_read(sheet_bound.lightness_of(sheet_bound.tile_seen(fitted, fabrics.TILE_M, 1159.0)),
-                                    1159.0)
-    own = sheet_bound.texture_read(sheet_bound.lightness_of(sheet_bound.tile_seen(far[0], fabrics.TILE_M, 1159.0)),
-                                   1159.0)
     luminance = np.array([0.2126, 0.7152, 0.0722])
-    return [bool(seen[0] > 1.8 * seen[1]),
-            all(abs(made[band] / wanted[band] - 1.0) < 0.15 for band in ("band_0.5mm", "band_1mm", "band_2mm")),
-            bool(abs(made["across_over_up"] / wanted["across_over_up"] - 1.0) < 0.1),
-            bool(abs(made["band_4mm"] / own["band_4mm"] - 1.0) < 0.15),
-            bool(abs(np.median(fitted @ luminance) / np.median(far[0] @ luminance) - 1.0) < 0.01)]
+    size = 512
+    far = sheet_bound.far_tile(fabrics.denim_maps(fabrics.DENIM, size)[0], fabrics.TILE_M)
+
+    def fine_of(tile):
+        logged = np.log(tile @ luminance)
+        return logged - gaussian_filter(logged, 0.002 / fabrics.TILE_M * size, mode="wrap")
+
+    def along(field, down, across):
+        moved = np.roll(np.roll(field, -down, 0), -across, 1)
+        return float(np.corrcoef(field.ravel(), moved.ravel())[0, 1])
+    fine = fine_of(far)
+    step = (int(round(size / fabrics.DENIM["picks"])), int(round(size / fabrics.DENIM["ends"])))  # a pick, an end
+    end, pick = np.meshgrid(np.arange(fabrics.DENIM["ends"]), np.arange(0, fabrics.DENIM["picks"], 4), indexing="xy")
+    floats = [fabrics.yarn_floats(end, pick + end % 4, spec)[0] for spec in (fabrics.DENIM,
+                                                                             {**fabrics.DENIM, "slub_floats": 1})]
+    run = [float(np.corrcoef(shade[:-1].ravel(), shade[1:].ravel())[0, 1]) for shade in floats]
+    gained, _ = sheet_bound.fine_gained(far, fabrics.TILE_M, 1159.0, 8.0)
+    seen = sheet_bound.fine_texture(sheet_bound.lightness_of(sheet_bound.tile_seen(gained, fabrics.TILE_M, 1159.0)),
+                                    1159.0)
+    return [bool(along(fine, *step) - along(fine, step[0], -step[1]) > 0.8), bool(run[0] > 0.7 and run[1] < 0.2),
+            bool(abs(seen / 8.0 - 1.0) < 0.01),
+            bool(np.corrcoef(fine.ravel(), fine_of(gained).ravel())[0, 1] > 0.99
+                 and np.allclose(gained.mean(axis=(0, 1)), far.mean(axis=(0, 1)), rtol=0.001))]
 
 
 def sheet_bound_washed():
@@ -6317,6 +6326,46 @@ def sheet_bound_thread_toned():
             fullest(drawn["button_jeans_brass"]), round(float(across[54]) * 1000, 1)]
 
 
+def jeans_front_marks():
+    """An elliptic tube (180 x 130 mm half axes, a's jeans' top, 0.3 m tall) and its marks (`construction_places`):
+    (nearest(way round, depth) -> point index, marks)."""
+    turns = np.linspace(-np.pi, np.pi, 1440, endpoint=False)
+    turn, height = (grid.ravel() for grid in np.meshgrid(turns, np.arange(0.0, 0.3, 0.0025)))
+    points = np.stack([0.18 * np.sin(turn), height, 0.13 * np.cos(turn)], axis=1)
+    depth = 0.3 - height
+    arc = sheet_bound.front_arcs(points, 0.0)[0]
+    marks = sheet_bound.construction_places(points, depth, 0.0)
+    return (lambda way, down: int(np.argmin(np.abs(arc - way) + np.abs(depth - down)))), marks
+
+
+def sheet_bound_whiskers_laid():
+    """[the whiskers' (u, v) shares 50 mm round from the centre front either side 190 mm under the top edge; 20 mm
+    round (beside the fly) and 100 mm under the top edge, and on the back: off the patch]."""
+    nearest, marks = jeans_front_marks()
+    whiskers = marks["whiskers_denim_fade"]
+    return [[round(float(value), 2) for value in whiskers[nearest(way, 0.19)]] for way in (0.05, -0.05)] + [
+        [float(whiskers[nearest(0.02, 0.19), 0]), float(whiskers[nearest(0.05, 0.1), 0]),
+         float(whiskers[nearest(0.4, 0.19), 0])]]
+
+
+def sheet_bound_loops_by_photo():
+    """[a front belt loop's u share 60 mm round from the centre front either side 10 mm under the top edge (its
+    middle), and 80 mm round (a's model's own loops' place)]."""
+    nearest, marks = jeans_front_marks()
+    loop = marks["belt_loop_jeans_gold"]
+    return [round(float(loop[nearest(way, 0.01), 0]), 2) for way in (0.06, -0.06, 0.08, -0.08)]
+
+
+def fly_edge_drawn():
+    """[the fly mark's cover a quarter mm and a mm off the centre front (the lap's edge's crease), and 3 mm off it (its
+    rubbed ridge), 100 mm up; that ridge's colour, linear]."""
+    mark = fabrics.fly_mark()
+    row = mark.shape[0] - int(round(100.0 * mark.px_per_mm))
+    columns = [int(np.argmin(np.abs(mark.u_mm[row] - way))) for way in (0.25, 1.0, 3.0)]
+    return [round(float(mark.cover[row, column]), 2) for column in columns] + [
+        [round(float(value), 2) for value in mark.colour[row, columns[2]] / mark.cover[row, columns[2]]]]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -6752,8 +6801,8 @@ def sheet_bound_thread_toned():
      sheet_bound_worn, [1.0, [1.0, -1.0, 0.0, 1.0, 0.0], [1.0, 0.0]]),
     ("a garment's outer wall is what nothing of it covers, never what lies highest", sheet_bound_walls_seen,
      [1.0, 0.5, "seen"]),
-    ("denim seen from a photo's distance keeps its floats' salt and pepper, its size and its run up fitted to the "
-     "photo's", sheet_bound_denim_speckle, [True, True, True, True, True]),
+    ("denim seen from a photo's distance keeps its twill's diagonal and its slubs' streaks up each end, its fine "
+     "texture's contrast alone raised to the photo's", sheet_bound_denim_twill_kept, [True, True, True, True]),
     ("a pair of jeans' wash fades each thigh's front, never its sides, shins or back, nor a top",
      sheet_bound_washed, [[1.0, 0.01, 0.0, 0.0], 0.0]),
     ("a seam's sides are told apart", sheet_bound_seam_sides, [[15.7, -15.7], True]),
@@ -6790,6 +6839,12 @@ def sheet_bound_thread_toned():
     ("a pair of jeans' fly, button, scoops and belt loops lie where its centre front, side seams and top edge put them",
      sheet_bound_construction_placed, [242.9, [0.5, 0.45], 0.44, -1.0, [0.96, 0.96, 0.04], 5,
                                        [3.0, 2.0, 1.0, 1.5, 0.0], [5.0, 8.0, 1.0, 1.0]]),
+    ("a pair of jeans' whiskers fan from beside the fly over each front panel, under its waistband, never behind",
+     sheet_bound_whiskers_laid, [[0.12, 0.5], [0.12, 0.5], [-1.0, -1.0, -1.0]]),
+    ("a pair of jeans' front belt loops lie where her photo's do, 60 mm round from the centre front",
+     sheet_bound_loops_by_photo, [0.49, 0.49, -1.0, -1.0]),
+    ("the fly's lap edge over the zip is drawn: a dark crease down the centre front, a paler rubbed ridge beside it",
+     fly_edge_drawn, [0.6, 0.28, 0.3, [0.3, 0.42, 0.62]]),
     ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",
      sheet_bound_thread_toned, [[0.36, 0.26, 0.15], [0.35, 0.25, 0.14], [0.47, 0.34, 0.15], 0.0]),
     ("a swinging lock hangs still in its groom under gravity, its bending the slope of its energy", swing_hangs_still,
