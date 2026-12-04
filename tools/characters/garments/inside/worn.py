@@ -17,7 +17,8 @@ this many frames on the still body only, each kept), "frames" (optional: the cli
 the hold, `Tether`, `thickness` (m, how far its drawn model stands out over it, `Layer`), and `standoff` (m, the
 room each point's cloth takes off the cloth beside it: the fabric's thickness, a puffer's loft, a hood's lying-out depth;
 given, it sets every `Layer` room and `thickness` is not read)>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
-"radius" m}}], innermost first, "contact": {"mu", "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
+"radius" m, "bending_damping" (optional, N m s, Newton's edge_kd; default 0)}}], innermost first,
+"contact": {"mu", "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
 (optional, default true)}, "layer_gap" (optional, m, the room each garment keeps off the one under it, `Layer`; a job
 without it has no projection, its sheets made apart and kept so by self contact, generated/layered.py), "layers" (optional, "every": each
 garment kept under every one worn over it, not only the next),
@@ -114,9 +115,10 @@ class Worn:
             if builder.tri_count - before != len(faces):
                 raise RuntimeError(f"{spec['name']}: a degenerate triangle left out by Newton")
             hinges = np.array([corners for corners, _ in drape.bending_edges(faces)], dtype=np.int64) + first
+            # rest None: each hinge rests at its worn angle
             builder.add_edges(hinges[:, 0].tolist(), hinges[:, 1].tolist(), hinges[:, 2].tolist(),
                               hinges[:, 3].tolist(), rest=None, edge_ke=[material["bending"]] * len(hinges),
-                              edge_kd=[0.0] * len(hinges))  # rest None: each hinge rests at its worn angle
+                              edge_kd=[material.get("bending_damping", 0.0)] * len(hinges))
             self.garments.append({"name": spec["name"], "first": first, "count": len(points), "faces": faces,
                                   "rest": points, "over": sim["over"] if "over" in sim.files else
                                   np.zeros(len(points), bool),
