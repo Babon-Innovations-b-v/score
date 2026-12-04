@@ -126,8 +126,9 @@ def whole(out):
     return None
 
 
-def kept(out, key):
-    """out/ stored as one output, its blobs in the store bucket, its record under NODE; the output's hash."""
+def kept(out, key, case_set="level1"):
+    """out/ stored as one output, its blobs in the store bucket, its record under NODE naming its recipe set (level1
+    or range, so each set is found by name beside the others); the output's hash."""
     from score.store import Store, offload
     offload.install()
     store, bucket = Store.default(), offload.open_bucket()
@@ -135,7 +136,7 @@ def kept(out, key):
     shas = sorted(set(store.listing(output).values()))
     for sha in shas:
         offload.push(store.objects.path(f"blobs/{sha}"), sha, bucket)
-    store.write_record(NODE, key, {"output": output, "blobs in the bucket": len(shas),
+    store.write_record(NODE, key, {"output": output, "set": case_set, "blobs in the bucket": len(shas),
                                    "cases": len(json.loads((out / "cases.json").read_text())),
                                    "finished": datetime.datetime.now(datetime.timezone.utc).isoformat(
                                        timespec="seconds")})
@@ -168,7 +169,7 @@ def main():
     broken = whole(folder / "out")
     if broken:
         raise SystemExit(f"not a whole case set, nothing kept: {broken}")
-    output = kept(folder / "out", key)
+    output = kept(folder / "out", key, options.set)
     shutil.rmtree(folder)
     print(f"{NODE} {key}: kept as output {output}, its blobs in the store bucket", flush=True)
 
