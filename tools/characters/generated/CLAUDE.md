@@ -749,7 +749,9 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   Run: `python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <led_in.npz> <out> [<cloth>
   [<matrix npz> [<quilt json>]]]` (a python pod: some 3 minutes, under 3 GB each), `sheet_bound tone <photo> <mask>
   <out> <library fabric> <name> [<render> <its mask> <the tone it drew>]` for a top's fabric toned to the photo,
-  `sheet_bound open <glb> <matrix> <led_in.npz> <photo mask> <photo px per m> <out glb>` for a front hanging open,
+  `sheet_bound open <glb> <matrix> <led_in.npz> <photo mask> <photo's person cut-out> <out glb>` for a front hanging
+  open (the photo's pixels a metre her height in the cut-out over the body's standing height, `photo_scale`: typed
+  1325 from a gap read drew her opening 8% narrow; her height reads 1216),
   `sheet_bound quilt <glb> <matrix> <led_in.npz> <photo> <photo mask> <out json>` for a puffer's stitch lines,
   `sheet_bound neck <glb> <led_in.npz> <out glb>` for a top's neckline made round and seated.
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet

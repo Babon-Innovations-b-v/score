@@ -141,9 +141,11 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
     python -m tools.characters.generated.sheet_bound tone <photo> <garment mask> <out> <library fabric> <name>
         [<render> <render's garment mask> <the tone folder it drew>]: the fabric's tile (`TONED`) under <out>/<library
         fabric> and <out>/<name>, its colour toned onto the photo's garment in CIELAB (module docstring 9).
-    python -m tools.characters.generated.sheet_bound open <glb> <matrix npz> <body npz> <photo's garment mask> <photo
-        px per m> <out glb>: the model cut open down its front as the photo's garment hangs (module docstring 8), its
-        own frame, paint and UV kept, and <out>.json (the gap read, the faces cut).
+    python -m tools.characters.generated.sheet_bound open <glb> <matrix npz> <body npz> <photo's garment mask> <photo's
+        person cut-out> <out glb>: the model cut open down its front as the photo's garment hangs (module docstring 8),
+        its own frame, paint and UV kept, and <out>.json (the gap read, the faces cut, the photo's scale); the photo's
+        pixels a metre are her height in it (the cut-out's rows, a crop of the photo at its own pixels) over the body's
+        standing height (`photo_scale`).
     python -m tools.characters.generated.sheet_bound trims <out>: the library's zip marks (ZIP_MARKS: one half's teeth
         along a tape, the slider and pull tab) drawn by fabrics.py under <out>/<mark> for the render (module docstring
         8).
@@ -1780,11 +1782,32 @@ def necked(glb, body_path, out):
     return found
 
 
-def opened(glb, matrix, body_path, mask_path, px_per_m, out):
+def photo_scale(person, body):
+    """The photo's pixels a metre: the person's height in it (the rows of `person`, her cut-out's mask: a crop of the
+    photo at its own pixels, crown to sole) over the body's standing height (its skin at the clip's first frame, the
+    photo's stance, crown to sole). Typed from a gap read (1325, run 13's), the cut drew a's opening 8% narrow: her
+    height reads 1215."""
+    rows = np.flatnonzero(person.any(axis=1))
+    standing = np.asarray(body["frames"][int(body["clip_start"])], float)
+    return float(rows[-1] - rows[0] + 1) / float(np.ptp(standing[:, 1]))
+
+
+def person_mask(path):
+    """A person's cut-out as a mask: its alpha where it has one, else its lightness over half."""
+    from PIL import Image
+    picture = Image.open(path)
+    if picture.mode in ("RGBA", "LA"):
+        return np.asarray(picture)[..., -1] > 127
+    return np.asarray(picture.convert("L")) > 127
+
+
+def opened(glb, matrix, body_path, mask_path, person_path, out):
     """`open` (module docstring): the model cut open down its front as the photo's garment hangs open, written as a
-    glb (its own frame, paint and UV kept) beside a record of the gap and the faces cut."""
+    glb (its own frame, paint and UV kept) beside a record of the gap, the faces cut and the photo's scale
+    (`photo_scale`)."""
     from PIL import Image
     body = np.load(body_path)
+    px_per_m = photo_scale(person_mask(person_path), body)
     skin = layered.pictured_pose(body)[0]
     names = [str(bone) for bone in body["names"]]
     skin_regions = labelled(skin, skin, body["weights"], names)
@@ -1812,7 +1835,7 @@ def opened(glb, matrix, body_path, mask_path, px_per_m, out):
                                  for share in np.linspace(0.0, 1.0, 11)},
              "gap_cm_at_share": {f"{share:.1f}": round(float(np.interp(share, shares, gaps)) / float(px_per_m) * 100,
                                                        1) for share in np.linspace(0.0, 1.0, 11)},
-             "photo_rows": int(len(gaps))}
+             "photo_rows": int(len(gaps)), "photo_px_per_m": round(px_per_m, 1)}
     out.with_suffix(".json").write_text(json.dumps(found, indent=1))
     print(json.dumps(found), flush=True)
     return found

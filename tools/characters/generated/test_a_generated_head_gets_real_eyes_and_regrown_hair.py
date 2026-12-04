@@ -700,7 +700,8 @@ reverted, 2026-12-04): no drape allowance (`cut_half` with OPEN_DRAPE's 0: [7.0,
 back at 0.18 ([0.108, 0.56]); the loop's pale sheen laid along its edges again ([0.22, ...]).
 Puffer 10 (#223, run 21's puffer: the hem dropped, the sleeves slid, the panels swam, the tee stood through its left
 front's edge). Breaks (each applied once, seen red, reverted, 2026-12-04): the puffer's row its bare shell (no
-`puffer_down`: KeyError; its density the shell's alone: [False, ..., 0.128]).
+`puffer_down`: KeyError; its density the shell's alone: [False, ..., 0.128]); the photo's scale typed (`photo_scale`
+returning the open cut's 1325: 1325.0).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -6440,6 +6441,16 @@ def puffer_down_layered():
             material_of(row, points, np.array([[0, 1, 2]]), 0.003)["density"]]
 
 
+def sheet_bound_photo_scale():
+    """[the photo's pixels a metre (`photo_scale`): a person 1216 px tall in her cut-out over a body 1.0 m tall
+    standing at the clip's first frame, 1.2 m in the frame before it]: read off her height, never typed."""
+    person = np.zeros((1400, 50), bool)
+    person[100:1316, 20:30] = True
+    standing = np.array([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    body = {"frames": np.stack([standing * 1.2, standing]), "clip_start": 1}
+    return round(sheet_bound.photo_scale(person, body), 1)
+
+
 
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
@@ -6926,6 +6937,8 @@ def puffer_down_layered():
      sheet_bound_open_draped, [7.0, 7.9, 8.8]),
     ("a puffer's cloth is its shell, lining and down as one layered row, each layer sourced", puffer_down_layered,
      [True, ["down", "lining", "shell"], True, 0.315]),
+    ("an open front's photo is scaled by her height in it over the body's standing height", sheet_bound_photo_scale,
+     1216.0),
     ("a pair of jeans' whiskers are faint creases, no fade lifting the hip under them", whiskers_faint, [0.037, 0.49]),
     ("a belt loop is the cloth's own denim with its thread's rows, no pale sheen along its edges", belt_loop_denim, [0.0, 0.0, [0.35, 0.24, 0.14]]),
     ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",
