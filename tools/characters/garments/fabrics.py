@@ -61,7 +61,11 @@ MARK_PX_PER_MM = 20.0  # strip marks
 PATCH_PX_PER_MM = 8.0  # patch marks
 
 DENIM = {"ends": 256, "picks": 180, "heather": 0.2, "warp": (0.021, 0.042, 0.115), "worn": (0.115, 0.188, 0.352),
-         "weft": (0.30, 0.30, 0.33), "relief_mm": 0.18, "roughness": 0.82}
+         "weft": (0.30, 0.30, 0.33), "relief_mm": 0.18, "roughness": 0.82, "float_shade": 0.3, "weft_show": 0.5}
+# `float_shade`, `weft_show`: each warp float's own depth of dye and each weft crossing's own share showing (a slub
+# yarn's thickness changes float by float), sd. A regular twill averaged over a pixel is one flat colour; the photo's
+# jeans at 0.86 mm a pixel carry a salt and pepper of 5.7 L (CIELAB L less its 1 mm blur, robust sd; its backdrop
+# 0.3) that the tile blurred over a pixel lost (0.5 L drawn, #223 bind round 6)
 # A brushed cotton flannel (an overshirt's, about 200 to 270 g/m2): a 2/2 twill of 24 ends and 22 picks a cm, both
 # sides napped, so the weave's relief is low and soft under a fibre fuzz; its colour is its piece's own (a woven
 # check is the garment's paint), this tile its thread-level light and dark only.
@@ -130,6 +134,19 @@ def heather(size, cycles=60.0, run_px=100, seed=15):
     return (streaks - streaks.mean()) / (streaks.std() + 1e-12)
 
 
+def yarn_floats(end, pick, spec, seed=17):
+    """Each pixel's warp float's own shade and its weft crossing's own show (spec's `float_shade` and `weft_show`, sd;
+    0 where the spec has none): a float is one end's run between its down picks (3/1: four picks a repeat, `end` and
+    `pick` each pixel's), a crossing one end at one pick; both repeat with the tile (their own random draw, so a spec
+    without them is drawn as before)."""
+    rng = np.random.default_rng(seed)
+    floats = (pick - end) // 4
+    count = (spec["ends"], spec["picks"] // 4 + 2)
+    warp = rng.normal(0.0, 1.0, count)[end % spec["ends"], floats % count[1]] * spec.get("float_shade", 0.0)
+    weft = rng.normal(0.0, 1.0, (spec["ends"], spec["picks"]))[end % spec["ends"], pick % spec["picks"]]
+    return warp, weft * spec.get("weft_show", 0.0)
+
+
 def denim_maps(spec=DENIM, size=TILE_PX):
     """Denim's colour (linear), height (mm) and roughness: the twill's cells, each end's shade and slubs, worn
     ridges, streaks along the warp."""
@@ -148,10 +165,12 @@ def denim_maps(spec=DENIM, size=TILE_PX):
     # no wear mottle across the tile: 3 cm clouds repeating every 10 cm read as an acid wash painted on (#225 round
     # 9); a jeans' fading follows the body, not the tile
     worn = np.clip(0.25 + 0.15 * streak + 0.1 * slubs * (np.abs(slubs) > 1.2), 0.0, 1.0)
-    shade = 1.0 + end_shade + 0.08 * slubs + spec.get("heather", 0.0) * heather(size)
-    warp_colour = np.asarray(spec["warp"]) * shade[..., None]
+    float_shade, weft_show = yarn_floats(end, pick, spec)
+    shade = 1.0 + end_shade + 0.08 * slubs + spec.get("heather", 0.0) * heather(size) + float_shade
+    warp_colour = np.asarray(spec["warp"]) * np.maximum(shade, 0.2)[..., None]
     warp_colour = warp_colour + (np.asarray(spec["worn"]) - np.asarray(spec["warp"])) * (worn * height)[..., None]
-    weft_colour = np.asarray(spec["weft"]) * (0.92 + 0.08 * periodic_noise(size, 60.0, 14))[..., None]
+    weft_colour = np.asarray(spec["weft"]) * np.maximum(
+        0.92 + 0.08 * periodic_noise(size, 60.0, 14) + weft_show, 0.2)[..., None]
     colour = np.where(warp_up[..., None], warp_colour, weft_colour) * (0.75 + 0.25 * height)[..., None]
     floats = rng.normal(0.0, FLOAT_ROUGH_SD, (spec["picks"], spec["ends"]))
     float_rough = floats[pick % spec["picks"], end % spec["ends"]]
