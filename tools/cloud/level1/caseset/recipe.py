@@ -49,6 +49,50 @@ FLAT_FLOOR = ((-10.0, -0.2, -10.0), (10.0, 0.0, 10.0))  # a box's bounds, metres
 FLAT_CLIP = "scene_walker_flat"  # scene_clips' name for FLAT_WALK's clip
 # Each case's clip name (`<body>_<clip>`) and the rig clip it plays.
 CASE_CLIPS = {"kimodo": FLAT_CLIP, "rigwalk": "walking", **{name: name for name in SENTENCES}}
+# DIAL's range-of-motion set (babon, 2026-12-04, Joey: "very extreme range of motion movement in the calibration
+# data"): the same 41 bodies, each sentence taking one joint group to the ends of its range, so a calibration fitted
+# on these cases has seen every plane well past everyday movement. One word a name, so a case's body is its name
+# less its last word. `use("range")` makes them the recipe's SENTENCES and CASE_CLIPS.
+RANGE_SENTENCES = {
+    "deepsquat": ("a person doing two very deep squats, sitting all the way down with the heels flat on the floor and "
+                  "the arms reaching forward, then standing up fully each time", 7.0),
+    "toetouch": ("a person bending forward at the waist with straight legs to touch their toes, then standing up and "
+                 "leaning back as far as they can with their hands on their lower back, twice", 8.0),
+    "sidebend": ("a person standing with feet apart and both arms straight overhead, bending sideways at the waist "
+                 "as far as possible to the left, then as far as possible to the right, twice", 8.0),
+    "trunktwist": ("a person standing with feet planted, twisting the upper body as far as possible to the left and "
+                   "then as far as possible to the right, arms held out to the sides, twice", 7.0),
+    "highkick": ("a person kicking the right leg straight up in front as high as possible, then the left leg, "
+                 "twice each", 7.0),
+    "legraise": ("a person standing on the left leg lifting the right leg straight out to the side as high as "
+                 "possible, then standing on the right leg lifting the left leg out to the side", 8.0),
+    "legswing": ("a person holding on to nothing, swinging the right leg across in front of the body and out to the "
+                 "side several times, then the left leg", 8.0),
+    "hiprotation": ("a person standing on one leg with the other knee lifted to hip height, turning the lifted knee "
+                    "inward across the body and then outward to the side, then switching legs", 8.0),
+    "sidelunge": ("a person doing a wide side lunge to the right, bending the right knee deeply, then a wide side "
+                  "lunge to the left", 7.0),
+    "kneellunge": ("a person doing a very deep forward lunge with the back knee touching the floor, on the right leg "
+                   "and then on the left leg", 8.0),
+    "heelsit": ("a person kneeling on both knees, sitting all the way back onto their heels, then rising up tall on "
+                "their knees, twice", 7.0),
+    "tiptoes": ("a person rising up onto their toes as high as possible, then rocking back onto their heels and "
+                "lifting their toes off the floor, several times", 6.0),
+    "footroll": ("a person standing and rolling their weight onto the outer edges of both feet, then onto the inner "
+                 "edges, several times", 6.0),
+    "armraise": ("a person raising both straight arms forward and all the way up overhead, then swinging them down "
+                 "and as far back behind the body as possible, twice", 7.0),
+    "armabduct": ("a person raising both straight arms out to the sides and all the way up until the hands meet above "
+                  "the head, then bringing them down and across in front of the body, twice", 7.0),
+    "armcircles": ("a person making big slow circles with both straight arms, forwards and then backwards", 7.0),
+    "armrotation": ("a person standing with the elbows bent at right angles against their sides, turning the forearms "
+                    "out to the sides as far as possible and then in across the stomach, several times", 6.0),
+    "goalpost": ("a person holding both upper arms out to the sides at shoulder height with the elbows bent, turning "
+                 "the forearms up to point at the sky and then down to point at the floor, several times", 6.0),
+    "curls": ("a person bending both elbows fully to bring the hands to the shoulders, then straightening the arms "
+              "completely, several times", 6.0),
+    "jacks": ("a person doing jumping jacks, arms going all the way up overhead and legs jumping wide apart", 6.0),
+}
 # The ground every case stands on: two triangles of a 60 m floor at y = 0 (jobs.py's FLOOR).
 FLOOR = [[[-30.0, 0.0, -30.0], [30.0, 0.0, 30.0], [30.0, 0.0, -30.0]],
          [[-30.0, 0.0, -30.0], [-30.0, 0.0, 30.0], [30.0, 0.0, 30.0]]]
@@ -103,6 +147,17 @@ HYPERCUBE_TUNING = 9
 HYPERCUBE_RULE = ("; l1g (2026-11-01): the 20 Latin-hypercube bodies g01..g20 split by stature rank, every other one "
                   "to tuning (9) and the rest to check (11), so the check side keeps over half the bodies (22 of 41, "
                   "54 %; 11 of 21 before)")
+
+
+# Each set: its added sentences and each case's clip. level 1's is the recipe's own and the default.
+SETS = {"level1": (SENTENCES, CASE_CLIPS), "range": (RANGE_SENTENCES, {name: name for name in RANGE_SENTENCES})}
+
+
+def use(name):
+    """Make set `name`'s sentences and case clips the recipe's SENTENCES and CASE_CLIPS, before anything reads them
+    (cloud.py from --set, on_machine.py from the make spec's "set")."""
+    global SENTENCES, CASE_CLIPS
+    SENTENCES, CASE_CLIPS = SETS[name]
 
 
 def bodies():

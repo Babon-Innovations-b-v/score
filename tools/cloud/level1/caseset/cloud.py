@@ -81,12 +81,13 @@ def job_template():
                        "follows deg": sim_body.FOLLOWED}}
 
 
-def make_folder(folder):
-    """The make folder characters.py runs: in/spec.json, the flat walk's constraints, in/job.json, in/code/."""
+def make_folder(folder, case_set="level1"):
+    """The make folder characters.py runs: in/spec.json (naming the recipe set it makes, so the set's key is its own),
+    the flat walk's constraints, in/job.json, in/code/."""
     from score.stages import scene_clips
     scene_clips.make_folder(folder, [flat_plan()], NODE)
     spec = json.loads((folder / "in" / "spec.json").read_text())
-    spec.update(name=NODE, program=PROGRAM, steps=STEPS, clips=recipe.rig_clips(),
+    spec.update(name=NODE, program=PROGRAM, steps=STEPS, clips=recipe.rig_clips(), set=case_set,
                 approved="the owner's spend yes (SCORE_SPEND_TICKET)")
     (folder / "in" / "spec.json").write_text(json.dumps(spec, indent=1))
     (folder / "in" / "job.json").write_text(json.dumps(job_template(), indent=1))
@@ -146,12 +147,15 @@ def main():
     parser.add_argument("--who", required=True, help="the session asking")
     parser.add_argument("--classes", help="capability classes, comma separated (default: the characters kind's)")
     parser.add_argument("--dry-run", action="store_true", help="price it, rent nothing")
+    parser.add_argument("--set", default="level1", choices=sorted(recipe.SETS),
+                        help="the recipe's case set: level1 (level 1's own) or range (DIAL's range of motion)")
     parser.add_argument(detached.FLAG, action="store_true", help="progress to a log, one result line at the end")
     options = parser.parse_args()
     if options.detach:
         detached.relaunch(sys.argv, "level1-caseset", [])
     from score.store import Store
-    folder = make_folder(Store.default().making(NODE))
+    recipe.use(options.set)
+    folder = make_folder(Store.default().making(NODE), options.set)
     key = key_of(folder)
     print(f"{NODE} {key}: {len(recipe.bodies())} bodies x {len(recipe.CASE_CLIPS)} clips, about {minutes()} min "
           f"on one card; make folder {folder}", flush=True)
