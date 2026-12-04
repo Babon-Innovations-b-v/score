@@ -221,6 +221,10 @@ RIVETS_MM = ((14.0, 84.0), (104.0, 17.0))  # the scoop's rivets in its patch (u 
 LOOP_M = 0.002  # a belt loop stands this far over the waistband (a folded strip, three layers of 0.7 mm)
 BUTTON_M = 0.003  # the tack button's dome over the waistband
 FLY_LIFT_M = CLOTH_M  # the fly's placket (its facing under the front) one cloth over the panel inside its J-stitch
+FLY_ROLL_M = (STACK_M - 2.0 * CLOTH_M, 0.003)  # ... and its folded edge down the centre front rolled this much more,
+# over this far (a quarter round of the fold's two layers, as a hem's): the lap's edge over the other front, its fine
+# shadow line the photo's placket edge (#223 jeans round 8b, coordinator: with the rise's stitch off the fly no line
+# was left down the centre front, the placket edge gone)
 ARC_SLICE_M = 0.01  # a pair of trousers' way round read in slices this tall (`front_arcs`)
 ARC_BINS = 72  # ... each slice's outline in this many turns
 HEM_ROUND_M = 0.0015  # the turn's fold rounded over this much from the edge (a quarter round)
@@ -890,11 +894,13 @@ def construction_places(points, depth, middle, band=WAIST_BAND_M):
     return marks
 
 
-def construction_lift(marks, loop=LOOP_M, button=BUTTON_M, fly=FLY_LIFT_M, edge=HEM_EDGE_M):
+def construction_lift(marks, loop=LOOP_M, button=BUTTON_M, fly=FLY_LIFT_M, roll=FLY_ROLL_M, edge=HEM_EDGE_M):
     """How far out each point is lifted by the construction under it (`construction_places`' marks), over the
     waistband's own: a belt loop's strip `loop` (its 12 mm between its 3 mm margins, eased over `edge` at its long
     edges), the tack button's dome `button` (8.5 mm round), the fly's placket `fly` inside its J-stitch's inner row (32
-    mm off the centre front, its hook's quarter ellipse to the centre 6 mm over its foot), eased over `edge`."""
+    mm off the centre front, its hook's quarter ellipse to the centre 6 mm over its foot), eased over `edge`, and its
+    folded edge at the centre front `roll` more (FLY_ROLL_M: falling off as a quarter round), a step to the other
+    front."""
     def eased(away):
         share = np.clip(away / edge, 0.0, 1.0)
         return share * share * (3.0 - 2.0 * share)
@@ -911,7 +917,8 @@ def construction_lift(marks, loop=LOOP_M, button=BUTTON_M, fly=FLY_LIFT_M, edge=
     u_mm, v_mm = (marks["fly_jeans_gold"] * MARK_MM["fly_jeans_gold"]).T
     hook = np.clip((40.0 - v_mm) / 34.0, 0.0, None)
     inner = 32.0 * np.sqrt(np.clip(1.0 - hook * hook, 0.0, 1.0))  # the inner row's way off the centre at this height
-    lift += np.where(on, fly * eased((inner - u_mm) / 1000.0), 0.0)
+    lift += np.where(on, fly * eased((inner - u_mm) / 1000.0) + roll[0] * (1.0 - quarter_round(u_mm / 1000.0,
+                                                                                               roll[1])), 0.0)
     return lift
 
 

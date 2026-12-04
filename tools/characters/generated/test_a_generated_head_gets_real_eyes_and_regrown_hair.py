@@ -677,7 +677,9 @@ fly's patch not taken off the rise's topstitch ([..., [5.0, 8.0, 0.0]]); the loo
 Jeans round 8's judged quick look (coordinator: an orange squiggle on her front, the stitches orange, a crease down the
 fly). Breaks (each applied once, seen red, reverted, 2026-12-04): the library's own gold thread kept (`thread_marks`:
 [[0.43, 0.19, 0.03], ...]); `seam_places` reading a slice's middle as its points' median (79.3); the fly only on the
-J-stitch's side (`fly_zone`: [..., [5.0, 8.0, 1.0, -0.0]]).
+J-stitch's side (`fly_zone`: [..., [5.0, 8.0, 1.0, -0.0]]). Round 8b (coordinator: the fly gone, no placket edge
+once the rise's stitch was off it). Break (applied once, seen red, reverted, 2026-12-04): the fly's folded edge not
+rolled (`construction_lift` without FLY_ROLL_M: [..., [3.0, 2.0, 1.0, 1.0, 0.0], ...]).
 """
 import ast
 import functools
@@ -6046,8 +6048,8 @@ def sheet_bound_construction_placed():
     the centre front on the waistband's middle; the fly's u share 20 mm toward her left 100 mm under the waistband, and
     20 mm toward her right; the scoop's u share 5 mm in front of each side seam 10 mm under the waistband and 5 mm past
     its opening's start; the belt loops round the
-    top edge 10 mm under it; the lift at the button's middle, a loop's middle and the fly's placket 10 mm off the
-    centre, mm; the topstitch's way across 5 and 30 mm under the top edge, mm, and on a rise seam 10 mm either side of
+    top edge 10 mm under it; the lift at the button's middle, a loop's middle, the fly's placket 10 mm off the
+    centre and its folded edge at the centre and 1.5 mm past it on the other front, mm; the topstitch's way across 5 and 30 mm under the top edge, mm, and on a rise seam 10 mm either side of
     the centre on the fly]."""
     turns = np.linspace(-np.pi, np.pi, 1440, endpoint=False)
     heights = np.arange(0.0, 0.3, 0.0025)
@@ -6078,7 +6080,8 @@ def sheet_bound_construction_placed():
              for way in (*(quarter[0] - [0.005, -0.005]), sheet_bound.SCOOP_FROM_FRONT_M + 0.005)],
             loops,
             [round(float(lift[index]) * 1000, 1) for index in (nearest(0.0, band / 2.0), loop_middle,
-                                                                 nearest(0.01, band + 0.1))],
+                                                                 nearest(0.01, band + 0.1), nearest(0.0005, band + 0.1),
+                                                                 nearest(-0.0015, band + 0.1))],
             [round(float(across[nearest(0.0, down)]) * 1000, 1) for down in (0.005, 0.03)]
             + [round(float(across[nearest(way, band + 0.1)]), 1) for way in (0.01, -0.01)]]
 
@@ -6566,8 +6569,8 @@ def sheet_bound_thread_toned():
     ("a glossy garment's colour is read on its diffuse pixels and carried through what the render does to it",
      sheet_bound_diffuse_toned, [900, 0, 45, 13.6]),
     ("a pair of jeans' fly, button, scoops and belt loops lie where its centre front, side seams and top edge put them",
-     sheet_bound_construction_placed, [242.9, [0.5, 0.45], 0.44, -1.0, [0.96, 0.96, 0.04], 5, [3.0, 2.0, 1.0],
-                                       [5.0, 8.0, 1.0, 1.0]]),
+     sheet_bound_construction_placed, [242.9, [0.5, 0.45], 0.44, -1.0, [0.96, 0.96, 0.04], 5,
+                                       [3.0, 2.0, 1.0, 1.5, 0.0], [5.0, 8.0, 1.0, 1.0]]),
     ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",
      sheet_bound_thread_toned, [[0.36, 0.26, 0.15], [0.35, 0.25, 0.14], [0.47, 0.34, 0.15], 0.0]),
 ])
