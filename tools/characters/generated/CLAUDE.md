@@ -710,11 +710,24 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   against 2.1 and 4.7), its lumps smoothed along its channels only (`across`); the tee's chest lay 5 cm inside her
   body and bound from there drew spikes and a torn hole, so a jersey is bound from its place raised to 4 mm under its
   sheet (`bound_raised`: its drawn rest's points over 1 cm off their neighbours 1098 to 75).
+  **Fit, tee through the puffer, neckline** (#223 puffer fit, owner on round 13): two white lumps through the
+  puffer's fronts at the bust were the tee's own points, 6 cm inside her and raised along their sheet's normal: beside
+  the curving sheet they kept 2 to 3 cm off their triangles across, lay 21 mm inside it with a bound height of only
+  8 mm under, and laid out onto that height drew 22 mm outside the tee's sheet, through the puffer (its sheets never
+  cross). So a deep point is moved onto its sheet's place 4 mm under (`raised_deep`, never past its own depth, 10
+  rounds: drawn 1.7 mm out, p50). The TRELLIS.2 tee is smaller than her body (its neckline's front 5.9 cm inside her
+  throat) and its sheet, made outside the skin, carried the neckline out by its own uneven reach, so its neckline is
+  made round (its height kept to two waves round the neck) and never inside the neck's skin before the sheets are
+  made (`sheet_bound neck`). Where the photo's tubes are drawn the model's own channels (none at the photo's lines)
+  are taken off (`relief_flattened` over QUILT_OWN_M). The puffer's flapping and its fronts' droop (its front hem 7.5 cm
+  under its rest by frame 0, its front panels 5 mm a frame against her, p50) are the run's cloth, not the drawing (the
+  drawn surface turns as its sheet does): the shell's measured bending without its lining and down.
   Run: `python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <led_in.npz> <out> [<cloth>
   [<matrix npz> [<quilt json>]]]` (a python pod: some 3 minutes, under 3 GB each), `sheet_bound tone <photo> <mask>
   <out> <library fabric> <name> [<render> <its mask> <the tone it drew>]` for a top's fabric toned to the photo,
   `sheet_bound open <glb> <matrix> <led_in.npz> <photo mask> <photo px per m> <out glb>` for a front hanging open,
-  `sheet_bound quilt <glb> <matrix> <led_in.npz> <photo> <photo mask> <out json>` for a puffer's stitch lines.
+  `sheet_bound quilt <glb> <matrix> <led_in.npz> <photo> <photo mask> <out json>` for a puffer's stitch lines,
+  `sheet_bound neck <glb> <led_in.npz> <out glb>` for a top's neckline made round and seated.
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

@@ -680,6 +680,11 @@ fly). Breaks (each applied once, seen red, reverted, 2026-12-04): the library's 
 J-stitch's side (`fly_zone`: [..., [5.0, 8.0, 1.0, -0.0]]). Round 8b (coordinator: the fly gone, no placket edge
 once the rise's stitch was off it). Break (applied once, seen red, reverted, 2026-12-04): the fly's folded edge not
 rolled (`construction_lift` without FLY_ROLL_M: [..., [3.0, 2.0, 1.0, 1.0, 0.0], ...]).
+Puffer fit (#223, owner on round 13: the tee through the puffer at the bust, the neck hole uneven, the seams weird).
+Breaks (each applied once, seen red, reverted, 2026-12-04): `raised_deep` raising along the normal ([False, 6.2]);
+its raise not held to its own depth ([False, 7.5]); RAISE_ROUNDS 4 ([True, 10.6]); `relief_flattened` cutting
+nothing ([3.5, 3.5, ...]); `neck_rounded`'s radius not held off the neck ([..., [37.6, 38.6], ...]) and its height not
+low-passed ([[[7.1, 8.3], [7.1, 8.3]], ...]); its shift eased over the whole top ([..., False]); `sheet_bound_deep_raised`'s smoothness moved 0.6 to 0.5 mm.
 """
 import ast
 import functools
@@ -5980,6 +5985,66 @@ def sheet_bound_deep_raised():
     return found
 
 
+def sheet_bound_raised_onto_sheet():
+    """[a cloth 6 cm under a sheet's dome (a bust, 5 cm round, 4 cm high) and 2.5 cm beside it, raised to 4 mm under
+    the sheet (`bound_raised`) and laid out as jersey: the drawn surface's most outside the sheet (closest point,
+    signed by the sheet's normal) under 3 mm; its most under the sheet after the raise, mm]."""
+    def dome(x, y):
+        return 0.04 * np.clip(1.0 - (x * x + y * y) / 0.0025, 0.0, 1.0) ** 0.5
+    ticks = np.linspace(-0.12, 0.12, 49)
+    sheet, faces = grid_mesh(ticks, ticks, dome)
+    xs = np.linspace(-0.08, 0.08, 81)
+    model, model_faces = grid_mesh(xs, xs, lambda x, y: dome(x - 0.025, y) - 0.06)
+    fabric = sheet_bound.FABRIC["jersey"]
+    place, binding = sheet_bound.bound_raised(model, model_faces, np.zeros(len(model), int), sheet, faces,
+                                              np.zeros(len(sheet), int), lambda tied, points: np.zeros(len(points), bool),
+                                              fabric["deep"])[:2]
+    laid = sheet_bound.laid_out(binding, place, np.zeros(len(place), bool), cloth=fabric["cloth"],
+                                relief=fabric["relief"], wall_reach=fabric["wall_reach"],
+                                facing=np.ones(len(place), bool))[0]
+    drawn = sheet_bound.drawn(laid, sheet, faces)
+    mesh = trimesh.Trimesh(sheet, faces, process=False)
+    closest, way, triangle = trimesh.proximity.closest_point(mesh, drawn)
+    signed = way * np.sign(np.sum((drawn - closest) * mesh.face_normals[triangle], axis=1))
+    return [bool(signed.max() < 0.003), round(float(-sheet_bound.heights_of(binding).min()) * 1000, 1)]
+
+
+def sheet_bound_relief_flattened():
+    """[a puffer's own relief (8 mm bumps 2 cm across over 6 mm waves 10 cm long, 10 mm over its sheet) where its tubes
+    are drawn, flattened over QUILT_OWN_M (`relief_flattened`): its sd before and after, mm; outside the kept points
+    unchanged; nothing kept under the floor]."""
+    xs = np.linspace(-0.15, 0.15, 121)
+    points, faces = grid_mesh(xs, xs, lambda x, y: 0.0 * x)
+    relief = 0.01 + 0.004 * np.sin(points[:, 0] / 0.02 * np.pi) + 0.003 * np.sin(points[:, 1] / 0.1 * 2 * np.pi)
+    binding = {"offsets": np.zeros((len(points), 1, 3)), "weights": np.ones((len(points), 1))}
+    binding["offsets"][:, 0, 2] = relief
+    kept = points[:, 0] < 0.1
+    flat = sheet_bound.relief_flattened(binding, points, faces, kept, sheet_bound.QUILT_OWN_M, 0.0035)
+    after = sheet_bound.heights_of(flat)
+    inner = kept & (np.abs(points[:, 0]) < 0.05) & (np.abs(points[:, 1]) < 0.1)
+    return [round(float(relief[inner].std()) * 1000, 1), round(float(after[inner].std()) * 1000, 1),
+            bool(np.array_equal(after[~kept], relief[~kept])), bool(after[kept].min() >= 0.0035)]
+
+
+def sheet_bound_neck_rounded():
+    """[a tee's neckline (a tube 6 cm round, its top edge wavy 6 mm seven times round, its front 2.5 cm inside a neck 7
+    cm round, `neck_rounded`): its height's most jump between 10-degree turns before and after, mm; its most inside the
+    neck's skin plus NECK_SEAT_M before and after, mm; a point 25 cm under the rim not moved]."""
+    turns = np.linspace(0.0, 2.0 * np.pi, 180, endpoint=False)
+    heights = np.linspace(1.2, 1.45, 66)
+    places = []
+    for level in heights:
+        grown = max(level - 1.3, 0.0) / 0.15
+        lift = grown * 0.006 * np.sin(7.0 * turns)
+        radius = 0.06 - 0.025 * np.clip(np.sin(turns), 0.0, None) * grown
+        places.append(np.c_[radius * np.cos(turns), level + lift, radius * np.sin(turns)])
+    points = np.concatenate(places)
+    skin, skin_faces = tube(0.07, 1.2, 1.6, count=96, rows=40)
+    moved, found = sheet_bound.neck_rounded(points, skin, skin_faces, np.zeros(2))
+    low = np.flatnonzero(np.abs(points[:, 1] - heights[0]) < 1e-9)
+    return [found["height_jump_range_mm"], found["inside_neck_mm"], bool(np.allclose(moved[low], points[low]))]
+
+
 def sheet_bound_quilt_risen():
     """[a puffer's tube's rise, mm: on a stitch line at 1.2 m, 4 and 8 cm over it, on its collar (over its base at
     1.45 m), on its hem's edge, on a sleeve, on a shoulder 6 cm off the sleeve; the photo's stitch lines (a dark row
@@ -6559,7 +6624,13 @@ def sheet_bound_thread_toned():
     ("a puffer's small lumps are smoothed away along its channels, its channels kept", sheet_bound_quilt_lumps_smoothed,
      [2.6, 0.61, 2.3, 0.05]),
     ("a cloth far under its sheet is bound from its place raised toward it, drawn smooth", sheet_bound_deep_raised,
-     [45.2, 0.6]),
+     [45.2, 0.5]),
+    ("a cloth far under its sheet is raised onto its sheet's place, never drawn out through it beside a curve",
+     sheet_bound_raised_onto_sheet, [True, 7.7]),
+    ("a puffer's own channels and lumps are taken off where the photo's tubes are drawn, nowhere else",
+     sheet_bound_relief_flattened, [3.5, 0.2, True, True]),
+    ("a tee's neckline is made round and never left inside the neck", sheet_bound_neck_rounded,
+     [[[7.1, 8.3], [3.2, 3.6]], [37.6, 1.4], True]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",
