@@ -40,7 +40,8 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    own chin (`own_chin`), so its throat keeps its place; then rounds of a smooth move (`pulled`: the graph
    Laplacian's, each round firmer, never exact) draw every skin point over the jaw and beard line to its closest place
    on the head's piece (`on_head`); SOMA's neck under the line takes the smoothest move between the head's and its
-   shoulders held from TURN_BAND under the chin (`neck_carried`), so it keeps its own shape with no edge.
+   shoulders held from TURN_BAND under the chin (`neck_carried`), so it keeps its own shape with no edge, each of
+   its levels under the chin shifted across as one (`rings_kept`), so its section keeps its round.
    SOMA's mouth rim (its lips' inner edge, a mouth-bag point the pull never matches) is pinned to the head's lip seam
    as the lid margins are to the lids (`seam_pins`), both lips to one line: left to the smooth move it stood open
    as a dark slit wherever SOMA's seam missed the head's (face4, 2026-12-01). Each bag is carried whole by its rim's move (`rims_carried`), the faces the pull turned over are
@@ -152,13 +153,16 @@ TURN_BAND = 0.15  # the neck from the jaw and beard line down to this under the 
 # the head's pull and the shoulders held under it (`neck_carried`): eased over the pull's own band, the fit's 4.6 cm
 # move sheared the nape into a 4 cm notch (2026-11-30); the fit itself carried down by height drew the throat 5 cm
 # forward and the shoulders down (#223 neck, 2026-12-01)
-MENTON_SEARCH = (0.05, 0.13)  # the chin's most forward point is looked for this far under the eyes' middle
-MENTON_BACK = 0.015  # the chin's underside: the lowest midline point within this behind the chin's most forward
-MENTON_DROP = 0.03  # ... and at most this under it (lower, the chest stands as far forward: SOMA's lifted the head
-# 12.6 cm down, #223 head8)
+MENTON_SEARCH = (0.07, 0.15)  # the chin's underside is looked for this far under the eyes' middle: under the nose
+# (its underside falls back as steeply) and over the chest
+MENTON_STEP = 0.005  # m: the face's front is read on the midline level by level this far apart (SOMA's mid: 4.7 mm)
+MENTON_BEHIND = 0.08  # m: the throat's front lies within this behind the eyes' middle, the nape far further (on SOMA's
+# 4.7 mm mid detail a level can hold only nape points)
 MIDLINE_M = 0.006  # a point this near the face's midline (either side) is on it
 THROAT_BAND = 0.01  # the fit bringing SOMA's head onto the model's is eased out over this under SOMA's own chin
 # (`own_chin`): the throat under it keeps its place and is laid on the head's chin's underside from there
+RING_BAND = 0.005  # m: the neck's levels whose points share one move across (`rings_kept`),
+RING_EASE = 0.01  # eased in from the chin down over this
 PULL_BAND = 0.05  # and not at all this far under that (smoothstep): several cm of neck, never an edge
 MATCH_MOST = 0.045  # a skin point is pulled to its closest place on the head within this,
 MATCH_AGREE = 0.3  # where its normal and the head's face agree this much (either way round)
@@ -1172,7 +1176,9 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
         surface = Surface(np.asarray(bared[0].vertices), np.asarray(bared[0].faces))
     whole = pulled(start, faces, share <= 0, pinned_to(matcher, np.r_[margin, mouth_rim], np.r_[pins, mouth_pins]))
     laid = rims_carried(points, start + share[:, None] * (whole - start), faces, bags)
-    laid = neck_carried(points, laid, faces, share >= 1.0, share_down(points[:, 1], chin, TURN_BAND) <= 0.0)
+    held = share_down(points[:, 1], chin, TURN_BAND) <= 0.0
+    laid = neck_carried(points, laid, faces, share >= 1.0, held)
+    laid = rings_kept(points, laid, ~(share >= 1.0) & ~held, chin)
     lips = np.zeros(len(points), bool)
     lips[mouth_rim] = True
     laid = untangled(points, laid, faces, (share > 0) & ~lips)
@@ -1228,6 +1234,26 @@ def neck_carried(points, laid, faces, moved, held):
     for axis in range(3):
         carried[free, axis] = points[free, axis] + solve(-(across @ move[known, axis]))
     return carried
+
+
+def rings_kept(points, carried, free, chin, band=RING_BAND, ease=RING_EASE):
+    """`carried` with each `free` point under the `chin` moved across (x, z) by the mean move across of the free points
+    at its level (within `band`), eased in over `ease` under the chin: the neck's section shifts whole and keeps its
+    round. (The smoothest move alone took the head's move at its nape and none at its throat, the throat kept in place
+    under the chin and the nape drawn onto the head model's 3 cm in front of SOMA's: the stairwell woman's neck 8.4 cm
+    front to back for 11.1 across, SOMA's own 10.6 for 11.5; #223 neck, 2026-12-04.)"""
+    move = carried - points
+    levels = np.floor(points[:, 1] / band).astype(int)
+    chosen = np.flatnonzero(free & (points[:, 1] < chin))
+    keys, of = np.unique(levels[chosen], return_inverse=True)
+    sums = np.zeros((len(keys), 2))
+    np.add.at(sums, of, move[chosen][:, [0, 2]])
+    means = sums / np.bincount(of, minlength=len(keys))[:, None]
+    weight = smoothstep((chin - points[chosen, 1]) / ease)[:, None]
+    kept = carried.copy()
+    kept[chosen[:, None], [0, 2]] = points[chosen][:, [0, 2]] + (1.0 - weight) * move[chosen][:, [0, 2]] \
+        + weight * means[of]
+    return kept
 
 
 def split_by_places(faces, places):
@@ -1651,17 +1677,38 @@ def beard_inset(points, faces, share, front, held):
     return points - normals * depth[:, None]
 
 
-def hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces, rounds=HAIRLINE_ROUNDS):
+def hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces, rounds=HAIRLINE_ROUNDS,
+                  point_kind=None):
     """The texels' `colour` and `hair` with the hairline drawn where the points' hair share, smoothed over `rounds`,
     crosses a half: a texel on the hair's side wears the hair's colour smoothed round it, one on the skin's side the
-    skin's (each read only off the `near` points of its own kind); (colour, hair 0 or 1)."""
+    skin's (each read only off the `near` points of its own kind: `point_kind`'s, how much each point's colour was
+    read off hair, `point_hair` when not given); (colour, hair 0 or 1)."""
+    point_kind = point_hair if point_kind is None else point_kind
     even = masked_smooth(point_hair, near, faces, rounds)
     hairy = np.einsum("pc,pc->p", shares, even[corners]) >= 0.5
-    hair_colour = masked_smooth(point_colour, near & (point_hair > 0.5), faces, rounds)
-    skin_colour = masked_smooth(point_colour, near & (point_hair <= 0.5), faces, rounds)
+    hair_colour = masked_smooth(point_colour, near & (point_kind > 0.5), faces, rounds)
+    skin_colour = masked_smooth(point_colour, near & (point_kind <= 0.5), faces, rounds)
     crossed = hairy != (hair > 0.5)
     fill = np.einsum("pc,pck->pk", shares, np.where(hairy[:, None, None], hair_colour[corners], skin_colour[corners]))
     return np.where(crossed[:, None], fill, colour), hairy.astype(float)
+
+
+def hairline_drawn(colour, hair, scalp, bared, relief, facing, corners, shares, point_colour, point_hair,
+                   point_scalp, near, faces, rounds=HAIRLINE_ROUNDS):
+    """A beardless head's texels laid by its one smoothed hairline (`hairline_even`, then `under_hair`): (colour, hair
+    0 or 1, relief kept on the hair's side alone). The line is drawn through the points' hair (`point_hair`,
+    `point_scalp`): on a `bared` head the scalp alone (the hair step took the hair's faces off, so what is left
+    unlabelled, a nostril's dark inside or a hair-brown triangle at the temple, is skin), else either; a texel whose
+    read (its `hair` or `scalp`) lies across the line wears its side's colour, smoothed off points read as that kind.
+    The scalp the hair step adds crosses the skin's shell along the hairline, and a texel's normal met whichever lay
+    first, so the scalp's colour, the strands' finish and the shell's relief came through on the skin's side triangle
+    by triangle, and the leftover faces wore the hair's finish: a shard-edged patch at her left temple, hair's finish
+    in her nostrils (#223 face10, 2026-12-04)."""
+    point_kind = np.maximum(point_hair, point_scalp)
+    colour, hair = hairline_even(colour, np.maximum(hair, scalp), corners, shares, point_colour,
+                                 point_scalp if bared else point_kind, near, faces, rounds, point_kind)
+    colour, under = under_hair(colour, hair, facing)
+    return colour, hair, relief * hair * (1.0 - under)
 
 
 def under_hair(colour, hair, facing):
@@ -1698,7 +1745,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     near = alpha > 0
     read = sides_read(paint, mesh, points[near], point_normals[near], placement, eyes)
     point_colour, beard, point_hair = np.zeros((len(points), 3)), np.zeros(len(points)), np.zeros(len(points))
-    point_colour[near], point_hair[near] = read[:, :3], read[:, 3]
+    point_scalp = np.zeros(len(points))
+    point_colour[near], point_hair[near], point_scalp[near] = read[:, :3], read[:, 3], read[:, 7]
     beard[near] = beard_of(points[near], read[:, 3], read[:, 4], midplane(eyes)[0], rotation[:, 2]) * has_beard
     marked = beard.copy()
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
@@ -1717,6 +1765,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     toward /= np.maximum(np.linalg.norm(toward, axis=1, keepdims=True), 1e-12)
     read = sides_read(paint, mesh, where, toward, placement, eyes)
     hair, thin = read[:, 3], np.maximum(read[:, 4], np.einsum("pc,pc->p", shares, marked[corners])) * has_beard
+    scalp = read[:, 7]
     relief = np.clip(read[:, 6] - np.einsum("pc,pc->p", shares, low[corners]), -RELIEF_MOST, RELIEF_MOST) \
         * np.maximum(hair, thin)
     rows, columns = texels[reached, 0], texels[reached, 1]
@@ -1727,14 +1776,14 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     colour = under_beard(beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
                                         beard_share), skin, beard_share)
     if not has_beard:  # a beard's underside faces down too, and his short hair has no rim hanging off the skull
-        colour, hair = hairline_even(colour, hair, corners, shares, point_colour, point_hair, near, faces)
-        colour, under = under_hair(colour, hair, toward[:, 1])
-        relief = relief * (1.0 - under)
+        colour, hair, relief = hairline_drawn(colour, hair, scalp, bool(paint.scalp.any()), relief, toward[:, 1],
+                                              corners, shares, point_colour, point_hair, point_scalp, near, faces)
+        scalp = hair
     picture[rows, columns, :3] = srgb_of_linear(colour)
     picture[texels[:, 0], texels[:, 1], 3] = share
     # the scalp under the strands wears the hair's finish (no oil, no light under the skin): in the skin's, a white
     # bob's crown showed red lines between its locks (2026-12-01)
-    finish[rows, columns] = np.c_[0.5 + relief / (2.0 * RELIEF_MOST), np.maximum(hair, read[:, 7]), thin]
+    finish[rows, columns] = np.c_[0.5 + relief / (2.0 * RELIEF_MOST), np.maximum(hair, scalp), thin]
     filled[texels[:, 0], texels[:, 1]] = True
     return bled(picture, filled), bled(finish, filled), beard
 
@@ -1900,17 +1949,24 @@ def soma_fitted(names, bind, parents, body_low, low_weights, reference, sex=None
 
 
 def menton(points, eyes_middle, frame):
-    """The chin's underside's level (the menton): the lowest point on the face's midline (`frame`: across, up, front)
-    within MENTON_BACK behind the chin's most forward point and MENTON_DROP under it, the point looked for
-    MENTON_SEARCH under `eyes_middle`."""
+    """The chin's underside's level (the menton): on the face's midline (`frame`: across, up, front) MENTON_SEARCH
+    under `eyes_middle`, the face's front read level by level (MENTON_STEP apart, the most forward point of each, never
+    MENTON_BEHIND behind the eyes),
+    the menton the lowest point of the level whose front falls back fastest to the next one down: where the chin's
+    underside turns in to the throat. (The lowest point a hand's breadth behind the most forward one took the lower
+    lip's level wherever the lips stand over the chin, and the head's nose's underside as its most forward point: on
+    the stairwell woman's head model 3.7 cm over its chin, on SOMA's 2.4 cm, so `neck_lift` raised her head 0.5 cm
+    for some 2; #223 neck, 2026-12-04.)"""
     across, up, front = frame
     offsets = points - eyes_middle
-    on_line = np.abs(offsets @ across) < MIDLINE_M
     under, ahead = -(offsets @ up), offsets @ front
-    band = on_line & (under > MENTON_SEARCH[0]) & (under < MENTON_SEARCH[1])
-    tip = int(np.argmax(np.where(band, ahead, -np.inf)))
-    underside = on_line & (ahead > ahead[tip] - MENTON_BACK) & (under >= under[tip]) & (under < under[tip] + MENTON_DROP)
-    return float(points[underside, 1].min())
+    found = np.flatnonzero((np.abs(offsets @ across) < MIDLINE_M) & (under > MENTON_SEARCH[0])
+                           & (under < MENTON_SEARCH[1]) & (ahead > -MENTON_BEHIND))
+    level = np.floor((under[found] - MENTON_SEARCH[0]) / MENTON_STEP).astype(int)
+    order = np.lexsort((-ahead[found], level))
+    fronts = found[order][np.r_[True, np.diff(level[order]) > 0]]
+    falls = (ahead[fronts[:-1]] - ahead[fronts[1:]]) / np.maximum(under[fronts[1:]] - under[fronts[:-1]], 1e-9)
+    return float(points[fronts[int(np.argmax(falls))], 1])
 
 
 def neck_lift(head, head_out, placement, tissue, eye_bag):
