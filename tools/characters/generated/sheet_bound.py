@@ -68,17 +68,31 @@ selection sets):
    neck to waist): the model is cut down its centre front (the body's middle line, on the body's front), from its
    collar's top to its hem there, as wide at each height as the photo's gap between the two fronts (`photo_gap`, read
    row by row down the garment's mask round its pixels' middle; `opened_front`), and its sheet made by `layered` on the
-   cut model, which ends at its front opening; the two fronts are free edges, nothing ties them.
+   cut model, which ends at its front opening; the two fronts are free edges, nothing ties them. Over its collar's base
+   (the skin's shoulders' top) the cut keeps the gap read there (`cut_half`: the photo's collar halves flare out, and
+   cut as wide as their tops the collar lost its whole front half and lay folded), and the cut's edge points are moved
+   across onto its line (`cut_snapped`: cut face by face its edge ran in a saw). Drawn, each open edge (`open_edges`,
+   a boundary loop of the model) is turned as a hem is (`edge_away` into `stack_lift`) and finished (`finished`,
+   `edge_finish`): a turned edge round its rims and the zip's tape past it, bound to the sheet as the model is, its
+   kind and way along in the npz's `trim` for the render (#223 bind puffer edges, round 11's fronts drew torn).
 9. A glossy garment's colour (`tone`, GLOSSY): read on the photo's diffuse pixels alone (`diffuse`: its highlights are
    the light's colour), and given the render that drew the last tone, carried through what that render did to it
    (`through_render`: a's puffer, toned to its photo at chroma 8.2, drew 5.2 at L 59 under the park sky, its gloss
    laying the sky's grey over the whole shell).
+10. A puffer's quilting (#223 bind puffer edges: her photo's body is three tubes, the TRELLIS.2 model's body none, its
+   relief off itself under 1 mm, its paint flat): the stitch lines across the body are read off the photo (`quilt`,
+   `photo_stitches`: rows dark across both front panels) as heights on the model's front, and the outer wall stands
+   QUILT_RISE_M out between them, a quarter round over QUILT_ROUND_M from each line, edge, the collar's base and the
+   sleeves (`quilt_rise`); its lumps are smoothed along its channels only (`channels_across`, `surface_laplacian`'s
+   `across`). A cloth bound far under its sheet (a's tee's chest, 5 cm inside her body) is bound from its place raised
+   toward the sheet (`bound_raised`, `raised_deep`, FABRIC's `deep`).
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
-        npz>]]: the model (carried into the body's frame by the matrix npz's `matrix` when given) built as <cloth>
-        (`FABRIC`, denim when none); the body's
+        npz> [<quilt json>]]]: the model (carried into the body's frame by the matrix npz's `matrix` when given) built
+        as <cloth> (`FABRIC`, denim when none; a puffer's tubes between the quilt json's lines, module docstring 10;
+        an open edge finished, module docstring 8, and the npz's `trim`: kind, way along, share across); the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
         (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
         corner_uv, hem: each point's way round its leg and height over its hem, m; worn: raised and rubbed,
@@ -98,6 +112,9 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
     python -m tools.characters.generated.sheet_bound open <glb> <matrix npz> <body npz> <photo's garment mask> <photo
         px per m> <out glb>: the model cut open down its front as the photo's garment hangs (module docstring 8), its
         own frame, paint and UV kept, and <out>.json (the gap read, the faces cut).
+    python -m tools.characters.generated.sheet_bound quilt <glb> <matrix npz> <body npz> <photo> <photo's garment
+        mask> <out json>: the photo's stitch lines across the body as heights on the whole model's front (module
+        docstring 10).
 """
 import json
 import pathlib
@@ -138,6 +155,10 @@ CHUNK = 20000  # points bound at once
 FAR_M = 0.015  # a model point farther than this off its sheet follows its own mesh's neighbours (`fill_of`): a's
 # jeans hold 10303 points 3 to 12 cm off the sheet inside the waist and crotch, and bound there their edges stretched
 # up to 341 times; filled from 1.5 cm 25, from 2 cm 35, from 3 cm 53
+RAISE_SMOOTH_M = 0.03  # a deep point's raise (`raised_deep`) smoothed over the model's surface over this (a's tee,
+# frame 0's chest, points over 1 cm off their neighbours' middle: 49 over 1 cm, 38 over 2 cm, 27 over 3 cm, 40 over 5)
+RAISE_ROUNDS = 4  # ... bound again and raised again at most this many times (a raise smoothed falls short where the
+# depth changes fast)
 CLEAR_M = 0.0005  # the least a drawn point lies outward of its sheet
 RELIEF_M = 0.001  # the outer wall's top lies this much over its floor; under it the relief eases onto the floor
 WALL_REACH_M = 0.015  # the outer wall is read within this of a point (a's jeans: both walls 3 to 13 mm under the sheet)
@@ -193,7 +214,24 @@ WASH_HEIGHT_M = (0.32, 0.48)  # ... none under the first height over the garment
 CURVE_SCALE_M = (0.01, 0.04)  # the drawn surface's mean curvature reported smoothed over each of these
 SHADE_SIGMA_PX = 4.0  # the paint's light and dark kept blurred over this many texels (of its 2048)
 SHADE_RANGE = (0.4, 1.8)  # ... and at most this far from its median
-QUILT_SMOOTH_M = 0.015  # a puffer's outer wall's offset smoothed over this (its lumps; its 8 to 12 cm channels kept)
+QUILT_SMOOTH_M = 0.015  # a puffer's outer wall's offset smoothed over this along its channels only (its lumps; its
+# channels kept: smoothed over it every way, a 10 cm quilt's channels lost a third of their depth, 2.6 to 1.8 mm)
+QUILT_ACROSS = 0.1  # ... across its channels at this share of the smoothing along them (`surface_laplacian`'s `across`)
+QUILT_RISE_M = 0.01  # a puffer's tube stands this far out over its stitch lines (her photo's three body tubes; the
+# TRELLIS.2 model's body has none: its relief off itself smoothed over 4 cm under 1 mm up its front, its paint flat)
+QUILT_ROUND_M = 0.04  # ... rising as a quarter round over this from each line and from the garment's edges
+QUILT_LINE_SHARE = 0.6  # a photo row is a stitch line where this share of a front panel's columns is darkest there
+QUILT_PANEL_PX = (10, 90)  # a front panel read this many pixels to this many beyond its front's edge
+QUILT_ROWS_PX = 6  # the two panels' lines agree within this many rows
+QUILT_SPACING_PX = 20  # ... and lines lie at least this many rows apart
+QUILT_HIGH_PX = 12  # a row's darkness read against its column blurred over this many rows
+OPEN_EDGE_M = 0.1  # a model's boundary loop longer than this is an open edge (its front cut open; a whole model has
+# none)
+EDGE_BIN_M = 0.003  # an open edge's centre line read in slices this tall
+EDGE_SMOOTH = 3  # ... smoothed over this many slices
+EDGE_ROUND = 10  # an open edge's finish and zip tape drawn round this many points of their section
+TAPE_M = (0.01, 0.0025)  # a zip tape's width and thickness (each half of an open zip: its tape and teeth, a few mm
+# proud of the front, her photo's), past the front's turned edge
 QUILT_SHEET_M = 0.01  # ... and its sheet's own bumps finer than this taken off at every frame
 FAR_SIGMA_M = 0.0004  # the denim's far tile, its twill seen from where a pixel is wider than it: its linear colour
 # blurred over this (a third of a twill line's 1.1 to 1.3 mm: the line 90% gone, the floats' own shades kept)
@@ -222,14 +260,21 @@ FRONT_PAST = 0.05  # the open front's cut reaches this share of the front's heig
 # and the hem's turned edges)
 FABRIC = {  # each cloth's drawn build (module docstring 7)
     "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "seen",
-              "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None},
+              "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None,
+              "deep": None, "channels": False},
     # a 160 g/m2 single jersey 0.5 to 0.7 mm; its hems turned once and coverstitched (two layers and the stitch) some
     # 2 cm, its crew neck a 1.3 to 1.5 cm rib folded double; TRELLIS.2's few-cm bumps read as clay as the jeans' did.
     # Its walls are told apart by which way they face (`facing_out`): a's tee's walls lie 1.2 mm apart (median, to
     # the nearest point facing the other way) and 1 to 6 mm under the top within WALL_REACH_M (p10, p90), so by
-    # height half its walls read as the other's and the cloth drew 0.21 mm thick (median, of 0.6)
+    # height half its walls read as the other's and the cloth drew 0.21 mm thick (median, of 0.6). It is bound from its
+    # place raised to `deep` under its sheet (`raised_deep`, #223 bind puffer edges): her tee's chest lay 5 cm inside
+    # her body, 52 mm under its sheet (median of the points that drew spikes), and bound from there its K triangles'
+    # frames turned across that depth: 1098 points of its drawn rest stood over 1 cm off their neighbours' middle, to
+    # 70 mm, drawn as white spikes and a torn hole once the open puffer showed it (raised to 4 mm: 75, frame 0's chest
+    # 361 to 27; to 8 mm: 171 and 60). Denim and nylon are not (their walls' heights are their build)
     "jersey": {"cloth": 0.0006, "stack": 0.002, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "facing",
-               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.02, "neck_band": 0.015},
+               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.02, "neck_band": 0.015,
+               "deep": 0.004, "channels": False},
     # a puffer: its shell and lining pressed together at a sewn edge some 3 mm (a's model's walls 2.95 mm apart, median,
     # to the nearest point facing the other way), its bound hem, cuffs and collar edge 7 mm over 1.5 and 1 cm; its
     # quilting is its own relief, channels 5 to 12 mm deep every 8 to 15 cm (its relief off itself smoothed over 2 and
@@ -244,7 +289,8 @@ FABRIC = {  # each cloth's drawn build (module docstring 7)
     # |H| p50 at 1 cm 7.83 to 5.54 /m, at 4 cm 2.83 to 2.99: the channels kept; over 2 and 2.5 cm 4.86 and 4.44, the
     # channels' own depth halved on a 10 cm quilt)
     "nylon": {"cloth": 0.003, "stack": 0.007, "relief": 0.006, "wall_reach": 0.04, "walls": "facing",
-              "band": (0.0, QUILT_SMOOTH_M), "sheet_band": QUILT_SHEET_M, "hem_turn": 0.015, "neck_band": 0.01},
+              "band": (0.0, QUILT_SMOOTH_M), "sheet_band": QUILT_SHEET_M, "hem_turn": 0.015, "neck_band": 0.01,
+              "deep": None, "channels": True},
 }
 
 
@@ -390,6 +436,36 @@ def wall_top(heights, ball):
     return np.r_[heights[held], -np.inf][index].max(axis=1)
 
 
+def raised_deep(points, faces, binding, far, outward, deep, sigma=RAISE_SMOOTH_M):
+    """The model's `points` with every point not `far` lying more than `deep` under its sheet (its bound height,
+    `heights_of`) raised along its sheet's `outward` way to `deep` under it, the raise smoothed over the model's surface
+    over `sigma` (`smoothed`): a point inside the body far under its sheet, bound from there, takes triangles whose
+    frames turn across its whole depth and draws off its neighbours: (points, raise per point, m)."""
+    depth = np.where(far, 0.0, np.maximum(-heights_of(binding) - deep, 0.0))
+    if not depth.any():
+        return points, depth
+    move = smoothed(depth[:, None] * outward, surface_laplacian(points, faces), sigma)
+    return points + move, np.linalg.norm(move, axis=1)
+
+
+def bound_raised(points, faces, regions, sheet, sheet_faces, sheet_regions, far_of_binding, deep,
+                 rounds=RAISE_ROUNDS):
+    """The model's `points` bound to the sheet (`bound`), and with `deep` given raised (`raised_deep`) and bound again,
+    at most `rounds` times while any point lies deeper; `far_of_binding(binding, points)` tells the far points:
+    (points, binding, far, each point's whole raise, m)."""
+    binding = bound(points, regions, sheet, sheet_faces, sheet_regions)
+    far = far_of_binding(binding, points)
+    whole = np.zeros(len(points))
+    for _ in range(rounds if deep is not None else 0):
+        points, raise_by = raised_deep(points, faces, binding, far, outward_of(binding, sheet, sheet_faces), deep)
+        if not raise_by.any():
+            break
+        whole += raise_by
+        binding = bound(points, regions, sheet, sheet_faces, sheet_regions)
+        far = far_of_binding(binding, points)
+    return points, binding, far, whole
+
+
 def outer_lift(heights, ball, floor=CLEAR_M, relief=RELIEF_M):
     """The lift each point takes along the sheet's normal so its outer wall's top lies `relief` + `floor` off the
     sheet: the highest near point's height in its `ball` (`wall_ball`), averaged over the same ball (none where it
@@ -442,14 +518,22 @@ def walls_apart(points, laid, outer, inner, cloth=CLOTH_M):
     return np.maximum(laid[held][index].min(axis=1) - cloth, CLEAR_M)
 
 
-def surface_laplacian(points, faces, kept=None):
+def surface_laplacian(points, faces, kept=None, across=None, share=QUILT_ACROSS):
     """The surface's Laplacian on its points (sparse, 1/m2): each point's differences to its neighbours over their
     edges' lengths squared (at least EDGE_LEAST_M), times 4 over its neighbour count (a flat ring's Laplace-Beltrami);
-    with `kept`, only edges between kept points."""
+    with `kept`, only edges between kept points; with `across` (a way per point), each edge weighed by how little it
+    runs along that way (its square sine to it, at least `share`): smoothing then runs across it, along a quilt's
+    channels."""
     edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
     if kept is not None:
         edges = edges[kept[edges].all(axis=1)]
-    weight = 1.0 / np.maximum(np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1), EDGE_LEAST_M) ** 2
+    way = points[edges[:, 1]] - points[edges[:, 0]]
+    weight = 1.0 / np.maximum(np.linalg.norm(way, axis=1), EDGE_LEAST_M) ** 2
+    if across is not None:
+        axis = across[edges[:, 0]] + across[edges[:, 1]]
+        axis /= np.maximum(np.linalg.norm(axis, axis=1, keepdims=True), 1e-12)
+        along = np.sum(way * axis, axis=1) ** 2 / np.maximum(np.sum(way * way, axis=1), 1e-24)
+        weight *= np.maximum(1.0 - along, share)
     count = len(points)
     rows, columns = np.r_[edges[:, 0], edges[:, 1]], np.r_[edges[:, 1], edges[:, 0]]
     joined = sparse.coo_matrix((np.r_[weight, weight], (rows, columns)), shape=(count, count)).tocsr()
@@ -539,12 +623,13 @@ def outward_of(binding, sheet, faces):
 
 
 def laid_out(binding, points, far, cloth=CLOTH_M, faces=None, band=RELIEF_BAND_M, relief=RELIEF_M,
-             wall_reach=WALL_REACH_M, facing=None):
+             wall_reach=WALL_REACH_M, facing=None, across=None):
     """The binding with every point's offset along each triangle's normal set so no point is carried under the sheet
     and the two walls lie a `cloth` apart (module docstring 4): the outer wall (`facing` when given, `facing_out`; else
     `outer_wall`, within WALL_GAP_M under the top within `wall_reach`) lifted by `outer_lift` (its top read within
     `wall_reach`) and eased by `kept_out` over `relief` onto CLEAR_M + `cloth`, with the model's `faces` its relief
-    between the `band`'s scales taken off (`band_cut`, never under that floor; none when `band` is None), the inner
+    between the `band`'s scales taken off (`band_cut`, never under that floor; none when `band` is None; with
+    `across`, a way per point, only along the channels across it: `surface_laplacian`), the inner
     wall laid `cloth` under it (`walls_apart`), both read off the points not `far`: (binding, which points are the
     outer wall's)."""
     heights = heights_of(binding)
@@ -556,7 +641,7 @@ def laid_out(binding, points, far, cloth=CLOTH_M, faces=None, band=RELIEF_BAND_M
     laid = np.einsum("pk,pk->p", binding["weights"], offsets[..., 2])
     if faces is not None and band is not None:
         wall = outer & ~far
-        cut = np.where(wall, band_cut(laid, surface_laplacian(points, faces, wall), band) - laid, 0.0)
+        cut = np.where(wall, band_cut(laid, surface_laplacian(points, faces, wall, across), band) - laid, 0.0)
         offsets[..., 2] = np.maximum(offsets[..., 2] + cut[:, None], floor)
         laid = np.einsum("pk,pk->p", binding["weights"], offsets[..., 2])
     inner = ~outer
@@ -704,6 +789,123 @@ def stack_lift(over, under, across, lift=STACK_M - CLOTH_M, turn=HEM_TURN_M, ban
                    np.where(np.isfinite(across), seam_rise(safe(across)), 0.0)], axis=0)
 
 
+def quarter_round(away, size):
+    """A quarter round's rise (0 to 1) `away` from its edge over `size` (a cross-section's quarter circle, steep at the
+    edge, flat past `size`)."""
+    share = np.clip(away / size, 0.0, 1.0)
+    return np.sqrt(np.clip(1.0 - (1.0 - share) ** 2, 0.0, 1.0))
+
+
+def quilt_rise(points, regions, lines, collar, edge_away, rise=QUILT_RISE_M, size=QUILT_ROUND_M):
+    """Each point's rise out of the cloth by a puffer's tube (module docstring 10): over the body (its torso, pelvis and
+    shoulders; never its sleeves, nor its collar over `collar`'s height), a quarter round over `size` from its nearest
+    stitch line (`lines`, heights, and the collar's base) and from its nearest edge (`edge_away`: its hems' and front's
+    `over`) and from the sleeves' points, `rise` tall."""
+    body = np.isin(regions, [REGIONS.index(name) for name in ("pelvis", "torso_front", "torso_back", "left_shoulder",
+                                                              "right_shoulder")])
+    seams = np.r_[np.asarray(lines, float), collar]
+    away = np.abs(points[:, 1:2] - seams[None, :]).min(axis=1)
+    sleeves = ~body & np.isin(regions, [REGIONS.index("left_sleeve"), REGIONS.index("right_sleeve")])
+    off_sleeves = cKDTree(points[sleeves]).query(points)[0] if sleeves.any() else np.full(len(points), np.inf)
+    shares = quarter_round(away, size) * quarter_round(np.where(np.isfinite(edge_away), edge_away, size), size) \
+        * quarter_round(off_sleeves, size)
+    return np.where(body & (points[:, 1] < collar), rise * shares, 0.0)
+
+
+def channels_across(points, regions, skin, skin_regions):
+    """Each point's way across a puffer's channels: up its body (its channels run round it) and up its arm on a
+    sleeve (`sleeve_up`; they run round the arm)."""
+    across = np.tile([0.0, 1.0, 0.0], (len(points), 1))
+    for name in ("left_sleeve", "right_sleeve"):
+        region = REGIONS.index(name)
+        if (regions == region).any() and (skin_regions == region).any():
+            across[regions == region] = sleeve_up(skin, skin_regions, region)
+    return across
+
+
+def open_edges(points, faces, least=OPEN_EDGE_M):
+    """The model's open edges: its boundary loops (edges of one face) longer than `least`, each its points' indices."""
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    unique, counts = np.unique(edges, axis=0, return_counts=True)
+    rims = unique[counts == 1]
+    if not len(rims):
+        return []
+    joined = sparse.coo_matrix((np.ones(len(rims)), (rims[:, 0], rims[:, 1])), shape=(len(points),) * 2)
+    pieces = csgraph.connected_components(joined, directed=False)[1]
+    lengths = np.bincount(pieces[rims[:, 0]], weights=np.linalg.norm(points[rims[:, 0]] - points[rims[:, 1]], axis=1),
+                          minlength=len(points))
+    return [np.unique(rims[pieces[rims[:, 0]] == piece]) for piece in np.flatnonzero(lengths > least)]
+
+
+def edge_line(points, loop, step=EDGE_BIN_M, smooth=EDGE_SMOOTH):
+    """An open edge's centre line: its loop's points (both walls' rims) in slices `step` tall, each slice's middle,
+    smoothed over `smooth` slices, bottom to top (an open front runs up the body): (line points, the loop points'
+    way across from it, m)."""
+    from scipy.ndimage import gaussian_filter1d
+    place = points[loop]
+    slices = np.floor((place[:, 1] - place[:, 1].min()) / step).astype(int)
+    held = np.unique(slices)
+    middles = np.array([place[slices == level].mean(axis=0) for level in held])
+    line = gaussian_filter1d(middles, smooth, axis=0, mode="nearest") if len(middles) > 2 else middles
+    nearest = cKDTree(line).query(place)[1]
+    return line, np.linalg.norm(place - line[nearest], axis=1)
+
+
+def edge_away(points, lines):
+    """Each point's way to its nearest open edge's centre line (m; inf with none)."""
+    if not lines:
+        return np.full(len(points), np.inf)
+    return cKDTree(np.concatenate(lines)).query(points)[0]
+
+
+def edge_finish(line, cloth, outward, thickness, rim, tape=TAPE_M, count=EDGE_ROUND):
+    """An open edge's finish (module docstring 8): a turned edge centred on its centre `line`, as wide and thick as its
+    `rim`'s points (both walls' cut ends) lie from the line (their 90th centile across it and out of the cloth, at
+    least half the `thickness` and at most all of it, so the raw ends lie inside it), and past it the zip's tape `tape`
+    wide and thick (its tape and teeth, a few mm proud of the front), each a closed tube of `count` points round its
+    section along the line, its ends closed: (points, faces, kind per point: 1 the turned edge, 2 the tape; way along
+    the line, m; share across the tape, -1 at the cloth to 1 at the teeth). The way across points from the `cloth`
+    beside the line (its points) to the line, the front's way `outward`."""
+    tangent = np.gradient(line, axis=0)
+    tangent /= np.maximum(np.linalg.norm(tangent, axis=1, keepdims=True), 1e-12)
+    beside = cloth[cKDTree(cloth).query(line, k=min(64, len(cloth)))[1]].mean(axis=1)
+    across = line - beside
+    across -= np.sum(across * tangent, axis=1, keepdims=True) * tangent
+    across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-12)
+    normal = np.cross(tangent, across)
+    normal *= np.where(np.sum(normal * outward, axis=1) < 0.0, -1.0, 1.0)[:, None]
+    along = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+    turns = np.linspace(0.0, 2.0 * np.pi, count, endpoint=False)
+    nearest = cKDTree(line).query(rim)[1]
+    off = rim - line[nearest]
+    wide, thick = (float(np.clip(np.quantile(np.abs(np.sum(off * way[nearest], axis=1)), 0.9), 0.5 * thickness,
+                                 thickness)) for way in (across, normal))
+    pieces = [(line, wide, thick, 1), (line + across * (wide + 0.5 * tape[0]) + normal * (thick - 0.5 * tape[1]),
+                                       0.5 * tape[0], 0.5 * tape[1], 2)]
+    points, faces, kinds, ways, shares = [], [], [], [], []
+    start = 0
+    rows = len(line)
+    for middle, wide, thick, kind in pieces:
+        ring = (middle[:, None, :] + np.cos(turns)[None, :, None] * wide * across[:, None, :]
+                + np.sin(turns)[None, :, None] * thick * normal[:, None, :]).reshape(-1, 3)
+        ends = np.array([middle[0], middle[-1]])
+        index = np.arange(rows * count).reshape(rows, count)
+        nxt = np.roll(index, -1, axis=1)
+        quads = np.stack([index[:-1], nxt[:-1], nxt[1:], index[1:]], axis=-1).reshape(-1, 4)
+        tube = np.r_[quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]
+        first, last = rows * count, rows * count + 1
+        caps = np.r_[np.stack([np.full(count, first), nxt[0], index[0]], axis=1),
+                     np.stack([np.full(count, last), index[-1], nxt[-1]], axis=1)]
+        points.append(np.r_[ring, ends])
+        faces.append(np.r_[tube, caps] + start)
+        kinds.append(np.full(len(ring) + 2, kind))
+        ways.append(np.r_[np.repeat(along, count), along[0], along[-1]])
+        shares.append(np.r_[np.tile(np.cos(turns), rows), 0.0, 0.0])
+        start += len(ring) + 2
+    return (np.concatenate(points), np.concatenate(faces), np.concatenate(kinds), np.concatenate(ways),
+            np.concatenate(shares))
+
+
 def stacked(binding, lift, outer):
     """The binding with the outer wall's points lifted out by `lift` (`stack_lift`: the inner wall stays, so a hem,
     waistband or seam stands its layers thick, rounded at the edge)."""
@@ -847,7 +1049,52 @@ def edges_of(rest, regions, skin, skin_regions, fabric):
     return over, under, np.full(len(rest), np.inf), np.zeros(len(rest))
 
 
-def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
+def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_faces, sheet_regions, sheet_frames,
+             reach=(0.008, 0.03)):
+    """The drawn garment with each open edge finished (`edge_finish`, the turned edge `thickness` across and its zip
+    tape) on the drawn rest's edge `loops` (`edge_line`), the finish bound to the sheet at rest as a model's points are
+    (`bound`, of its nearest point's region) and drawn every frame; `saved`'s arrays carried over (the finish's corner
+    UV 0, hem 1 over, worn 0, its seam 1 across) and `trim` added (each point's kind, 0 the cloth, 1 the turned edge, 2
+    the tape; its way along the edge, m; its share across the tape): (saved, record: loops, their lengths, the rims'
+    way across from their centre lines, mm, p50 and p90, the finish's points)."""
+    pieces, ragged = [], []
+    for loop in loops:
+        line, across = edge_line(laid, loop)
+        ragged.append(across)
+        away = cKDTree(line).query(laid)[0]
+        cloth = laid[(away > reach[0]) & (away < reach[1])]
+        pieces.append(edge_finish(line, cloth, outward[cKDTree(laid).query(line)[1]], thickness, laid[loop]))
+    count = len(laid)
+    points, faces, kinds, ways, shares = [], [], [], [], []
+    start = count
+    for piece_points, piece_faces, kind, way, share in pieces:
+        points.append(piece_points)
+        faces.append(piece_faces + start)
+        kinds.append(kind)
+        ways.append(way)
+        shares.append(share)
+        start += len(piece_points)
+    points = np.concatenate(points)
+    binding = bound(points, regions[cKDTree(laid).query(points)[1]], sheet_rest, sheet_faces, sheet_regions)
+    frames = np.stack([drawn(binding, frame, sheet_faces) for frame in sheet_frames])
+    added = len(points)
+    faces = np.concatenate(faces)
+    out = {"frames": np.concatenate([saved["frames"], frames.astype(np.float32)], axis=1),
+           "rest": np.concatenate([saved["rest"], drawn(binding, sheet_rest, sheet_faces)]),
+           "faces": np.concatenate([saved["faces"], faces]),
+           "corner_uv": np.concatenate([saved["corner_uv"], np.zeros((len(faces), 3, 2))]),
+           "hem": np.concatenate([saved["hem"], np.tile([0.0, 1.0], (added, 1))]),
+           "worn": np.concatenate([saved["worn"], np.zeros((added, saved["worn"].shape[1]))]),
+           "seam": np.concatenate([saved["seam"], np.c_[np.ones(added), points[:, 1]]]),
+           "trim": np.r_[np.zeros((count, 3)), np.c_[np.concatenate(kinds), np.concatenate(ways),
+                                                     np.concatenate(shares)]]}
+    ragged = np.concatenate(ragged)
+    return out, {"loops": len(loops), "length_m": [round(float(np.ptp(laid[loop, 1])), 3) for loop in loops],
+                 "rim_across_mm_p50_p90": [round(float(value) * 1000, 2) for value in np.quantile(ragged, [0.5, 0.9])],
+                 "finish_points": int(added)}
+
+
+def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None):
     """`draw` (module docstring)."""
     out.mkdir(parents=True, exist_ok=True)
     fabric = FABRIC[cloth]
@@ -861,14 +1108,24 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
     skin_regions = labelled(skin, skin, body["weights"], names)
     rest_regions = labelled(rest, skin, body["weights"], names)
     sheet_regions = labelled(sheet, skin, body["weights"], names)
-    binding = bound(rest, rest_regions, sheet, sheet_faces, sheet_regions)
-    far = far_of(binding, rest, skin, body["faces"])
+    rest, binding, far, deep = bound_raised(rest, faces, rest_regions, sheet, sheet_faces, sheet_regions,
+                                            lambda tied, place: far_of(tied, place, skin, body["faces"]),
+                                            fabric["deep"])
     under = heights_of(binding)[~far] < 0.0
     over, waist, seams, arc = edges_of(rest, rest_regions, skin, skin_regions, fabric)
+    loops = open_edges(rest, faces)
+    over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]))  # turned as a hem is
     lift = stack_lift(over, waist, seams, lift=fabric["stack"] - fabric["cloth"], turn=fabric["hem_turn"],
                       band=fabric["neck_band"] or WAIST_BAND_M)
+    rise = np.zeros(len(rest))
+    if quilt is not None:
+        rise = quilt_rise(rest, rest_regions, json.loads(pathlib.Path(quilt).read_text())["lines_m"],
+                          collar_base_of(skin, skin_regions), np.minimum(over, waist))
+        lift = np.maximum(lift, rise)
     fill = fill_of(faces, len(rest), far)
     build = {key: fabric[key] for key in ("cloth", "relief", "wall_reach")}
+    if fabric["channels"]:
+        build["across"] = channels_across(rest, rest_regions, skin, skin_regions)
     if fabric["walls"] == "facing":
         build["facing"] = facing_out(cloth_tether.vertex_normals(rest, faces), outward_of(binding, sheet, sheet_faces),
                                      heights_of(binding))
@@ -899,11 +1156,16 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
     across, other = across_regions(binding, rest_regions, sheet_faces, sheet_regions)
     stretches = [edge_stretch(frame, laid, faces) for frame in frames]
     sheet_stretches = [layered.stretch(np.asarray(frame, float), sheet, sheet_faces) for frame in run[name]]
-    np.savez(out / f"{name}_bound.npz", frames=frames, rest=laid.astype(np.float32), faces=faces.astype(np.int32),
-             corner_uv=uv[model_faces].astype(np.float32),
-             hem=np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1).astype(np.float32),
-             worn=np.stack([raised, rubbed, washed], axis=1).astype(np.float32),
-             seam=np.stack([np.where(np.isfinite(sides), sides, 1.0), laid[:, 1]], axis=1).astype(np.float32))
+    saved = {"frames": frames, "rest": laid, "faces": faces, "corner_uv": uv[model_faces],
+             "hem": np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1),
+             "worn": np.stack([raised, rubbed, washed], axis=1),
+             "seam": np.stack([np.where(np.isfinite(sides), sides, 1.0), laid[:, 1]], axis=1)}
+    finish = {}
+    if loops:
+        saved, finish = finished(saved, loops, laid, outward, rest_regions, fabric["stack"], sheet_rest, sheet_faces,
+                                 sheet_regions, sheet_frames)
+    np.savez(out / f"{name}_bound.npz", **{key: np.asarray(value, np.int32 if key == "faces" else np.float32)
+                                           for key, value in saved.items()})
     paint.save(out / f"{name}_paint.png")
     saved_shade(broad_shade(np.asarray(paint.convert("RGB"), float) / 255.0), out / f"{name}_shade.png")
     found = {"points": int(len(rest)), "faces": int(len(faces)),
@@ -912,6 +1174,10 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
              "sheet_points_per_region": {REGIONS[region]: int((sheet_regions == region).sum())
                                          for region in np.unique(sheet_regions)},
              "filled_far": int(len(fill["far"])), "bound_across_regions": across, "bound_to_other_side": other,
+             "raised_deep": {"points": int((deep > 1e-4).sum()), "most_m": round(float(deep.max()), 4)},
+             "open_edges": finish, "quilt_rise_mm_p50_p90_most": [round(float(value) * 1000, 2) for value in
+                                                               np.quantile(rise[rise > 0], [0.5, 0.9, 1.0])]
+             if (rise > 0).any() else [],
              "bound_under_sheet_share": float(under.mean()),
              "laid_out_most_m": float(np.linalg.norm(laid - rest, axis=1).max()),
              "outer_wall_share": round(float(outer[~far].mean()), 3),
@@ -960,6 +1226,57 @@ def photo_gap(mask):
     return np.linspace(0.0, 1.0, len(gaps)), np.array(gaps, float)
 
 
+def front_edges(mask):
+    """The photo's two fronts' edges round the garment `mask`'s middle column, row by row from its top as `photo_gap`
+    reads them (a row the garment closes across holds the middle column twice): (rows, left edges, right edges)."""
+    rows = np.flatnonzero(mask.any(axis=1))
+    middle = int(round(float(np.nonzero(mask)[1].mean())))
+    read, lefts, rights = [], [], []
+    for row in range(rows[0], rows[-1] + 1):
+        line = mask[row]
+        left, right = np.flatnonzero(line[:middle]), np.flatnonzero(line[middle:])
+        if not len(left) or not len(right):
+            break
+        gap = 0 if line[middle] else middle + right[0] - left[-1]
+        if read and gap > GAP_JUMP * max(float(np.median([b - a for a, b in zip(lefts, rights)])), 1.0):
+            break
+        read.append(row)
+        lefts.append(middle if line[middle] else left[-1])
+        rights.append(middle if line[middle] else middle + right[0])
+    return np.array(read), np.array(lefts), np.array(rights)
+
+
+def photo_stitches(lightness, mask, panel=QUILT_PANEL_PX, share=QUILT_LINE_SHARE, agree=QUILT_ROWS_PX,
+                   spacing=QUILT_SPACING_PX, high=QUILT_HIGH_PX):
+    """The photo's quilting stitch lines across the body (module docstring 10): on each front panel (`panel` pixels
+    beyond its front's edge, `front_edges`), the rows where `share` of its columns is darkest within `spacing` rows
+    against itself blurred over `high` rows; the rows both panels hold within `agree`, as shares of the fronts' height
+    from their top."""
+    from scipy.ndimage import gaussian_filter1d, minimum_filter1d
+    rows, lefts, rights = front_edges(mask)
+    detail = gaussian_filter1d(lightness - gaussian_filter1d(lightness, high, axis=0), 2.0, axis=0)
+    darkest = (detail == minimum_filter1d(detail, 2 * agree + 1, axis=0)) & (detail < 0.0)
+    found = []
+    for sign, edges in ((-1, lefts), (1, rights)):
+        held = np.zeros(len(rows))
+        for index, (row, edge) in enumerate(zip(rows, edges)):
+            columns = np.arange(edge + sign * panel[0], edge + sign * panel[1], sign)
+            columns = columns[(columns >= 0) & (columns < mask.shape[1])]
+            columns = columns[mask[row, columns]]
+            held[index] = darkest[row, columns].mean() if len(columns) else 0.0
+        half = agree // 2
+        near = np.convolve(held, np.ones(2 * half + 1), "same")
+        peaks = []
+        for index in range(len(rows)):
+            if near[index] > share and near[index] == near[max(index - spacing, 0):index + spacing + 1].max() and (
+                    not peaks or index - peaks[-1] > spacing):
+                low = max(index - half, 0)
+                peaks.append(low + int(np.argmax(held[low:index + half + 1])))
+        found.append(np.array(peaks, int))
+    both = [index for index in found[0] if len(found[1]) and np.abs(found[1] - index).min() <= agree]
+    return np.array(both, float) / max(len(rows) - 1, 1)
+
+
 def body_middle(skin, low, high, middle_x, reach=FRONT_REACH_M, step=SEAM_BIN_M):
     """The body's middle front to back (z) at each height from `low` to `high` (m), read in slices `step` tall off the
     skin within `reach` of its middle line `middle_x`: (heights, middles)."""
@@ -973,22 +1290,61 @@ def body_middle(skin, low, high, middle_x, reach=FRONT_REACH_M, step=SEAM_BIN_M)
     return np.array(levels), np.array(middles)
 
 
-def opened_front(points, faces, skin, middle_x, shares, gaps_m, reach=FRONT_REACH_M):
-    """Which of the placed model's `faces` the open front keeps: cut down its centre front (the body's middle line
-    `middle_x`, on the body's front) from its collar's top to its hem there, as wide at each height as the photo's
-    gap (`gaps_m` at `shares` of the front's height from its top), so the two fronts end in free edges with the
-    sheets under them between."""
-    low_skin, high_skin = skin[:, 1].min(), skin[:, 1].max()
-    levels, middles = body_middle(skin, low_skin, high_skin, middle_x)
+def front_line(points, skin, middle_x, reach=FRONT_REACH_M):
+    """The placed model's centre front: the body's middle front to back at each height (`body_middle`: heights,
+    middles) and the model's top and hem on its front within `reach` of the middle line `middle_x`: (heights, middles,
+    top, hem)."""
+    levels, middles = body_middle(skin, skin[:, 1].min(), skin[:, 1].max(), middle_x)
     front = points[:, 2] > np.interp(points[:, 1], levels, middles)
     line = front & (np.abs(points[:, 0] - middle_x) < reach)
-    top, hem = points[line, 1].max(), points[line, 1].min()
+    return levels, middles, points[line, 1].max(), points[line, 1].min()
+
+
+def cut_half(heights, top, hem, shares, gaps_m, collar_base=None):
+    """The open front's half width (m) at each of `heights`: half the photo's gap (`gaps_m` at `shares` of the front's
+    height from its `top` to its `hem`); over `collar_base` (the collar, standing round the neck) the gap read at the
+    collar's base: the photo's collar halves flare out toward their tops (her photo's gap 19 cm at the collar's top
+    and 14 cm at its base, on a collar 19 cm across), and a cut that wide took the collar's whole front half, so what
+    was left of it fell open and lay folded (#223 bind puffer edges)."""
+    share = (top - np.asarray(heights, float)) / (top - hem)
+    if collar_base is not None:
+        share = np.maximum(share, (top - collar_base) / (top - hem))
+    return 0.5 * np.interp(share, shares, gaps_m)
+
+
+def opened_front(points, faces, skin, middle_x, shares, gaps_m, reach=FRONT_REACH_M, collar_base=None):
+    """Which of the placed model's `faces` the open front keeps: cut down its centre front (the body's middle line
+    `middle_x`, on the body's front) from its collar's top to its hem there, as wide at each height as the photo's
+    gap (`cut_half`: `gaps_m` at `shares` of the front's height from its top, held at the collar's base over
+    `collar_base`), so the two fronts end in free edges with the sheets under them between."""
+    levels, middles, top, hem = front_line(points, skin, middle_x, reach)
     centres = points[faces].mean(axis=1)
     share = (top - centres[:, 1]) / (top - hem)
-    half = 0.5 * np.interp(share, shares, gaps_m)
+    half = cut_half(centres[:, 1], top, hem, shares, gaps_m, collar_base)
     cut = ((centres[:, 2] > np.interp(centres[:, 1], levels, middles)) & (np.abs(centres[:, 0] - middle_x) < half)
            & (share > -FRONT_PAST) & (share < 1.0 + FRONT_PAST))
     return ~cut
+
+
+def cut_snapped(points, faces, keep, middle_x, half):
+    """The placed model's `points` with each point on the cut's edge (a corner of a kept face and of a cut one) moved
+    across onto the cut's line, `middle_x` plus or minus its `half` width (per point) on its own side: cut face by face,
+    the fronts' edges ran in a saw of the model's triangles, drawn torn (#223 bind puffer edges)."""
+    edge = np.zeros(len(points), bool)
+    edge[faces[keep].ravel()] = True
+    on_cut = np.zeros(len(points), bool)
+    on_cut[faces[~keep].ravel()] = True
+    edge &= on_cut
+    snapped = points.copy()
+    side = np.where(points[:, 0] >= middle_x, 1.0, -1.0)
+    snapped[edge, 0] = middle_x + side[edge] * half[edge]
+    return snapped
+
+
+def collar_base_of(skin, skin_regions):
+    """The collar's base: the height of the skin's shoulders' top (the mean of the two shoulders' highest points)."""
+    return float(np.mean([skin[skin_regions == REGIONS.index(name), 1].max()
+                          for name in ("left_shoulder", "right_shoulder")]))
 
 
 def opened(glb, matrix, body_path, mask_path, px_per_m, out):
@@ -1002,19 +1358,52 @@ def opened(glb, matrix, body_path, mask_path, px_per_m, out):
     middle_x = float(np.median(skin[np.isin(skin_regions, [REGIONS.index("torso_front"),
                                                             REGIONS.index("torso_back")]), 0]))
     shares, gaps = photo_gap(np.asarray(Image.open(mask_path).convert("L")) > 127)
+    gaps_m = gaps / float(px_per_m)
     points = model_of(glb, matrix)[0]
     mesh = trimesh.load(glb, force="mesh", process=False)
-    keep = opened_front(points, np.asarray(mesh.faces), skin, middle_x, shares, gaps / float(px_per_m))
+    faces = np.asarray(mesh.faces)
+    collar = collar_base_of(skin, skin_regions)
+    keep = opened_front(points, faces, skin, middle_x, shares, gaps_m, collar_base=collar)
+    top, hem = front_line(points, skin, middle_x)[2:]
+    snapped = cut_snapped(points, faces, keep, middle_x, cut_half(points[:, 1], top, hem, shares, gaps_m, collar))
+    placing = np.load(matrix)["matrix"] if matrix is not None else np.eye(4)
+    mesh.vertices = trimesh.transform_points(snapped, np.linalg.inv(placing))
     mesh.update_faces(keep)
     mesh.remove_unreferenced_vertices()
     out = pathlib.Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     mesh.export(out)
     found = {"middle_x_m": round(middle_x, 4), "faces_cut": int((~keep).sum()), "faces_kept": int(keep.sum()),
+             "collar_base_m": round(collar, 4), "points_snapped": int(np.any(snapped != points, axis=1).sum()),
+             "cut_cm_at_share": {f"{share:.1f}": round(float(cut_half(top - share * (top - hem), top, hem, shares,
+                                                                      gaps_m, collar)) * 200, 1)
+                                 for share in np.linspace(0.0, 1.0, 11)},
              "gap_cm_at_share": {f"{share:.1f}": round(float(np.interp(share, shares, gaps)) / float(px_per_m) * 100,
                                                        1) for share in np.linspace(0.0, 1.0, 11)},
              "photo_rows": int(len(gaps))}
     out.with_suffix(".json").write_text(json.dumps(found, indent=1))
+    print(json.dumps(found), flush=True)
+    return found
+
+
+def quilted(glb, matrix, body_path, photo, mask_path, out):
+    """`quilt` (module docstring): the photo's stitch lines across the body (`photo_stitches`) as heights on the whole
+    model's front (its top to its hem at its centre front, `front_line`), written as json."""
+    from PIL import Image
+    body = np.load(body_path)
+    skin = layered.pictured_pose(body)[0]
+    skin_regions = labelled(skin, skin, body["weights"], [str(bone) for bone in body["names"]])
+    middle_x = float(np.median(skin[np.isin(skin_regions, [REGIONS.index("torso_front"),
+                                                            REGIONS.index("torso_back")]), 0]))
+    lightness = np.asarray(Image.open(photo).convert("L"), float)
+    shares = photo_stitches(lightness, np.asarray(Image.open(mask_path).convert("L")) > 127)
+    top, hem = front_line(model_of(glb, matrix)[0], skin, middle_x)[2:]
+    found = {"shares": [round(float(share), 4) for share in shares],
+             "lines_m": [round(float(top - share * (top - hem)), 4) for share in shares],
+             "top_m": round(float(top), 4), "hem_m": round(float(hem), 4)}
+    out = pathlib.Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(found, indent=1))
     print(json.dumps(found), flush=True)
     return found
 
@@ -1281,7 +1670,7 @@ def denim(photo, mask, out, length_m=None):
 
 def main():
     given = sys.argv[1:]
-    if 6 <= len(given) <= 8 and given[0] == "draw":
+    if 6 <= len(given) <= 9 and given[0] == "draw":
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:])
     if len(given) in (4, 5) and given[0] == "denim":
         return denim(given[1], given[2], pathlib.Path(given[3]), *given[4:])
@@ -1289,6 +1678,8 @@ def main():
         return fabric_toned(given[1], given[2], pathlib.Path(given[3]), given[4], given[5], given[6:] or None)
     if len(given) == 7 and given[0] == "open":
         return opened(*given[1:])
+    if len(given) == 7 and given[0] == "quilt":
+        return quilted(*given[1:])
     raise SystemExit(__doc__)
 
 

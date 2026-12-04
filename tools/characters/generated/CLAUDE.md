@@ -699,10 +699,22 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   photo's diffuse pixels (`diffuse`) and, given the render that drew the last tone, through what that render did to
   it (`through_render`; in the park light round 9 drew diffuse L 49.1 C 8.0 hue 122 for the photo's 50.8, 8.3, 125;
   its quick look after, 50.7, 8.2, 125). The studio render's C 5.2 was that render's light, not the tone.
+  **Edges, collar, quilting, tee** (#223 bind puffer edges, round 11 judged at full size): the cut's fronts drew torn,
+  so its edge points sit on the cut's line (`cut_snapped`) and each open edge is turned as a hem is and finished with
+  a turned edge round its rims and the zip's tape past it (`finished`; npz `trim` for the render's darker tape and
+  teeth); the collar was cut as wide as the photo's flared collar tops (19 cm on a 19 cm collar) and lay folded, so
+  over its base the cut keeps the base's gap (`cut_half`, 15.5 cm); her photo's body is three puffy tubes and the
+  model's body has none (relief off itself under 1 mm up its front, paint flat; the 1.5 cm smoothing was not the
+  cause, unsmoothed round 6 drew the same), so the stitch lines are read off the photo (`quilt`: 1.37, 1.18, 1.00 m)
+  and the outer wall stands 10 mm out between them (`quilt_rise`; valleys at the two lines 8.6 and 7.3 mm at rest
+  against 2.1 and 4.7), its lumps smoothed along its channels only (`across`); the tee's chest lay 5 cm inside her
+  body and bound from there drew spikes and a torn hole, so a jersey is bound from its place raised to 4 mm under its
+  sheet (`bound_raised`: its drawn rest's points over 1 cm off their neighbours 1098 to 75).
   Run: `python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <led_in.npz> <out> [<cloth>
-  [<matrix npz>]]` (a python pod: some 3 minutes, under 3 GB each), `sheet_bound tone <photo> <mask> <out> <library
-  fabric> <name> [<render> <its mask> <the tone it drew>]` for a top's fabric toned to the photo, `sheet_bound open
-  <glb> <matrix> <led_in.npz> <photo mask> <photo px per m> <out glb>` for a front hanging open.
+  [<matrix npz> [<quilt json>]]]` (a python pod: some 3 minutes, under 3 GB each), `sheet_bound tone <photo> <mask>
+  <out> <library fabric> <name> [<render> <its mask> <the tone it drew>]` for a top's fabric toned to the photo,
+  `sheet_bound open <glb> <matrix> <led_in.npz> <photo mask> <photo px per m> <out glb>` for a front hanging open,
+  `sheet_bound quilt <glb> <matrix> <led_in.npz> <photo> <photo mask> <out json>` for a puffer's stitch lines.
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

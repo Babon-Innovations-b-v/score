@@ -5906,9 +5906,9 @@ def sheet_bound_walls_facing():
 
 
 def sheet_bound_quilt_lumps_smoothed():
-    """[a puffer's shell (8 mm deep channels 10 cm apart, 1.5 mm lumps every 1.5 cm across them) laid out as nylon
-    with no band and with its own: the channels' depth kept, mm; the lumps left (their spread along each channel),
-    mm]."""
+    """[a puffer's shell (8 mm deep channels 10 cm apart, 1.5 mm lumps every 1.5 cm along them) laid out as nylon
+    with no band and with its own, smoothed along its channels only (`across` the way over them): the channels' depth
+    kept, mm; the lumps left (their spread along each channel), mm]."""
     ticks = np.linspace(-0.15, 0.15, 61)
     sheet, faces = grid_mesh(ticks, ticks, lambda x, y: 0.0 * x)
     xs, ys = np.linspace(-0.1, 0.1, 161), np.linspace(-0.06, 0.06, 97)
@@ -5920,7 +5920,8 @@ def sheet_bound_quilt_lumps_smoothed():
         fabric = sheet_bound.FABRIC["nylon"]
         laid = sheet_bound.laid_out(binding, shell, np.zeros(len(shell), bool), cloth=fabric["cloth"],
                                     faces=shell_faces, band=band, relief=fabric["relief"],
-                                    wall_reach=fabric["wall_reach"], facing=np.ones(len(shell), bool))[0]
+                                    wall_reach=fabric["wall_reach"], facing=np.ones(len(shell), bool),
+                                    across=np.tile([1.0, 0.0, 0.0], (len(shell), 1)))[0]
         heights = sheet_bound.heights_of(laid).reshape(len(ys), len(xs))[20:-20, 30:-30]
         profile = heights.mean(axis=0)
         found += [round(float(profile.max() - profile.min()) * 1000, 1), round(float(heights.std(axis=0).mean()) * 1000,
@@ -5943,6 +5944,76 @@ def sheet_bound_front_opened():
     front, gap = centres[:, 2] > 0.0, np.abs(centres[:, 0]) < 0.045
     return [len(gaps), float(gaps[0]), float(gaps[-1]), int((keep & front & gap).sum()), int((~keep & ~front).sum()),
             int((~keep & (np.abs(centres[:, 0]) > 0.055)).sum())]
+
+
+def sheet_bound_deep_raised():
+    """[a cloth 5 cm under a sheet ridged every 19 cm (3 cm deep) laid out as jersey, bound where it lies and bound
+    from its place raised to 4 mm under the sheet (`bound_raised`): the drawn surface's most a point stands off its
+    four neighbours' middle, mm]."""
+    ticks = np.linspace(-0.15, 0.15, 31)
+    sheet, faces = grid_mesh(ticks, ticks, lambda x, y: 0.03 * np.cos(x / 0.03))
+    xs, ys = np.linspace(-0.08, 0.08, 81), np.linspace(-0.05, 0.05, 51)
+    model, model_faces = grid_mesh(xs, ys, lambda x, y: 0.03 * np.cos(x / 0.03) - 0.05)
+    fabric = sheet_bound.FABRIC["jersey"]
+    found = []
+    for deep in (None, fabric["deep"]):
+        place, binding = sheet_bound.bound_raised(model, model_faces, np.zeros(len(model), int), sheet, faces,
+                                                  np.zeros(len(sheet), int),
+                                                  lambda tied, points: np.zeros(len(points), bool), deep)[:2]
+        laid = sheet_bound.laid_out(binding, place, np.zeros(len(place), bool), cloth=fabric["cloth"],
+                                    relief=fabric["relief"], wall_reach=fabric["wall_reach"],
+                                    facing=np.ones(len(place), bool))[0]
+        grid = sheet_bound.drawn(laid, sheet, faces).reshape(len(ys), len(xs), 3)
+        off = grid[1:-1, 1:-1] - 0.25 * (grid[:-2, 1:-1] + grid[2:, 1:-1] + grid[1:-1, :-2] + grid[1:-1, 2:])
+        found.append(round(float(np.linalg.norm(off, axis=-1).max()) * 1000, 1))
+    return found
+
+
+def sheet_bound_quilt_risen():
+    """[a puffer's tube's rise, mm: on a stitch line at 1.2 m, 4 and 8 cm over it, on its collar (over its base at
+    1.45 m), on its hem's edge, on a sleeve, on a shoulder 6 cm off the sleeve; the photo's stitch lines (a dark row
+    across both fronts, a crease on one front alone, a line a row apart on the two), as shares of the fronts' height]."""
+    names = sheet_bound.REGIONS
+    points = np.array([[0.1, 1.2, 0.1], [0.1, 1.24, 0.1], [0.1, 1.28, 0.1], [0.1, 1.5, 0.1], [0.1, 1.24, 0.1],
+                       [0.3, 1.24, 0.0], [0.24, 1.24, 0.0]])
+    regions = np.array([names.index("torso_front")] * 5 + [names.index("left_sleeve"), names.index("left_shoulder")])
+    edge = np.array([np.inf, np.inf, np.inf, np.inf, 0.0, np.inf, np.inf])
+    mask = np.zeros((120, 80), bool)
+    mask[10:111, 5:35] = mask[10:111, 45:75] = True
+    lightness = np.full(mask.shape, 150.0)
+    lightness[40, 5:35] = lightness[40, 45:75] = 90.0
+    lightness[60, 45:75] = 90.0
+    lightness[95, 5:35] = lightness[96, 45:75] = 90.0
+    return [[round(float(value) * 1000, 1) for value in sheet_bound.quilt_rise(points, regions, [1.2], 1.45, edge)],
+            [round(float(value), 2) for value in sheet_bound.photo_stitches(lightness, mask, panel=(2, 25))]]
+
+
+def sheet_bound_collar_and_edges():
+    """[the open front's half width (cm) on a collar over its base at 1.45 m, at its base, under it, and with no collar
+    held, the photo's gap 20 cm at the top and 10 cm from a fifth down; the toy jacket cut open: its open edges, the
+    front's rim's most way off the cut's line, mm; a front edge's finish over a rim 4 mm either side of its line: the
+    turned edge's thickness and width, mm, the zip tape's way across from the line, mm, its closed pieces]."""
+    shares, gaps = np.array([0.0, 0.2, 1.0]), np.array([0.2, 0.1, 0.1])
+    halves = sheet_bound.cut_half(np.array([1.5, 1.45, 1.40, 1.2]), 1.5, 1.0, shares, gaps, collar_base=1.45)
+    skin = tube(0.12, 0.9, 1.6, count=64, rows=36)[0]
+    model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
+    keep = sheet_bound.opened_front(model, faces, skin, 0.0, np.array([0.0, 1.0]), np.array([0.09, 0.09]))
+    snapped = sheet_bound.cut_snapped(model, faces, keep, 0.0, np.full(len(model), 0.045))
+    loops = sheet_bound.open_edges(snapped, faces[keep])
+    rim = np.concatenate(loops)
+    rim = rim[(snapped[rim, 2] > 0.05) & (snapped[rim, 1] > 1.05) & (snapped[rim, 1] < 1.45)]
+    line = np.c_[np.zeros(50), np.linspace(1.0, 1.5, 50), np.full(50, 0.15)]
+    cloth = np.c_[np.full(200, 0.03), np.linspace(1.0, 1.5, 200), np.full(200, 0.15)]
+    ragged = line + np.c_[np.zeros(50), np.zeros(50), np.where(np.arange(50) % 2, 0.004, -0.004)]
+    points, finish_faces, kinds = sheet_bound.edge_finish(line, cloth, np.tile([0.0, 0.0, 1.0], (50, 1)), 0.007,
+                                                           ragged)[:3]
+    turned, tape = points[kinds == 1], points[kinds == 2]
+    return [[round(float(value) * 100, 2) for value in np.r_[halves, sheet_bound.cut_half(np.array([1.5]), 1.5, 1.0,
+                                                                                            shares, gaps)]],
+            len(loops), round(float(np.abs(np.abs(snapped[rim, 0]) - 0.045).max()) * 1000, 2),
+            [round(float(np.ptp(turned[:, 2])) * 1000, 1), round(float(np.ptp(turned[:, 0])) * 1000, 1)],
+            [round(float(tape[:, 0].min()) * 1000, 1), round(float(tape[:, 0].max()) * 1000, 1)],
+            len(trimesh.graph.split(trimesh.Trimesh(points, finish_faces, process=False), only_watertight=True))]
 
 
 def sheet_bound_diffuse_toned():
@@ -6413,8 +6484,14 @@ def sheet_bound_diffuse_toned():
      [True, True]),
     ("a puffer's quilting keeps its depth, nothing of it under the sheet", sheet_bound_quilt_kept,
      [4.4, 0.9, True, 3.4]),
-    ("a puffer's small lumps are smoothed away, its channels kept", sheet_bound_quilt_lumps_smoothed,
-     [2.6, 0.61, 1.8, 0.04]),
+    ("a puffer's small lumps are smoothed away along its channels, its channels kept", sheet_bound_quilt_lumps_smoothed,
+     [2.6, 0.61, 2.3, 0.05]),
+    ("a cloth far under its sheet is bound from its place raised toward it, drawn smooth", sheet_bound_deep_raised,
+     [45.2, 0.6]),
+    ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
+     sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
+    ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",
+     sheet_bound_collar_and_edges, [[7.5, 7.5, 5.0, 5.0, 10.0], 1, 0.0, [7.6, 7.0], [-13.5, -3.5], 2]),
     ("an open front is cut down the garment's middle as wide as the photo's gap, nothing behind or beside it",
      sheet_bound_front_opened, [71, 12.0, 12.0, 0, 0, 0]),
     ("a glossy garment's colour is read on its diffuse pixels and carried through what the render does to it",
