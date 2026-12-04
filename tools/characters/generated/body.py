@@ -25,6 +25,8 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
 4. Soft tissue (`soft_tissue`): what the shape numbers cannot reach, along SOMA's normals, from skin and tight
    garments only (less their EASE), smoothed over TISSUE_SMOOTH rounds, clamped to TISSUE_MOST and never past any
    garment less LEAST_CLEAR; none at the hands, feet and head or under loose cloth.
+   Each shoulder's top over the upper arm's axis, short of GIRDLE_ALONG from its joint, rides the girdle
+   (`girdle_held`): the arm's weight there goes to the clavicle and the spine, so it stays up as the arms come down.
 5. The head model (head.glb's mended head, its eyeballs and corneas) is laid on the model's head by head_swap's
    scale-scanned two-way trimmed ICP (`head_laid`), its front (the photo's camera axis) laid level in the standing
    clip's first frame (`pitch_laid`, `standing_lift`); only its piece over the jaw and beard line counts (`head_piece`:
@@ -168,6 +170,12 @@ MATCH_MOST = 0.045  # a skin point is pulled to its closest place on the head wi
 MATCH_AGREE = 0.3  # where its normal and the head's face agree this much (either way round)
 PULL_WEIGHTS = (0.02, 0.2, 2.0)  # each round's pull against the move's smoothness (the Laplacian's)
 PIN_WEIGHT = 1e5  # the points the pull never reaches stay where they are
+GIRDLE_ALONG = (0.02, 0.10)  # m along the upper arm from its joint: the skin over the arm's axis nearer the joint than
+# the first is the shoulder girdle's (`girdle_held`), the arm's own again by the second
+GIRDLE_OVER = (-0.02, 0.04)  # m over the arm's axis (toward the trunk's up): the girdle's share eases in from the first
+# to the second (eased in over 0 to 2 cm, the edges round the front and back of the shoulder squashed to a fifth)
+GIRDLE_SPINE = 0.5  # of the arm's weight taken off the shoulder's top, this share to the spine (Chest), the rest to the
+# clavicle (Shoulder): the clip's clavicles turn 22 degrees from the pictured pose to its first frame
 OPENING_HALF = 0.022  # m either side of an eyeball's middle the lid opening is looked for
 OPENING_CELLS = 160
 NOSE_ACROSS = 0.012
@@ -1919,6 +1927,34 @@ def off_head(field, weights, names):
     return field * (1.0 - weights[:, head].sum(1))[:, None]
 
 
+def girdle_held(points, weights, bind, names, along=GIRDLE_ALONG, over=GIRDLE_OVER, spine=GIRDLE_SPINE):
+    """`weights` with the arm's share on each shoulder's top moved to the girdle: on the skin over the upper arm's axis
+    (toward the trunk's up, eased in from `over`'s first to its second) and short of `along` from its joint along the
+    arm (eased out from the first to the second), the arm's weight goes to the spine (`spine` of it, Chest) and the
+    clavicle (Shoulder). SOMA's weights gave the skin standing 3 to 5 cm over the arm joint 14 to 22 cm out from the
+    neck 0.3 to 0.6 to the arm: lowered from the photo's pose to her sides, that cap rolled down with the arm, the
+    stairwell woman's shoulder line 9 cm steep over 6 cm (4 on the r2 body, whose shoulders the head's fit had pulled
+    2 to 3 cm down) and her puffer's yoke slid off (#223 shoulders, 2026-12-04). A real shoulder's top rides the
+    girdle, not the arm."""
+    held = np.array(weights, float)
+    chest = names.index("Chest")
+    for side in ("Left", "Right"):
+        arm, clavicle, elbow = (names.index(side + joint) for joint in ("Arm", "Shoulder", "ForeArm"))
+        joint = bind[arm][:3, 3]
+        down_arm = bind[elbow][:3, 3] - joint
+        down_arm /= np.linalg.norm(down_arm)
+        up_arm = np.array([0.0, 1.0, 0.0]) - down_arm[1] * down_arm
+        up_arm /= np.linalg.norm(up_arm)
+        offsets = points - joint
+        share = smoothstep((offsets @ up_arm - over[0]) / (over[1] - over[0])) \
+            * (1.0 - smoothstep((offsets @ down_arm - along[0]) / (along[1] - along[0])))
+        moved = share * held[:, arm]
+        held[:, arm] -= moved
+        held[:, chest] += spine * moved
+        held[:, clavicle] += (1.0 - spine) * moved
+    return held
+
+
 def soma_fitted(names, bind, parents, body_low, low_weights, reference, sex=None):
     """SOMA's mid body laid on the bind, shaped and given soft tissue (module steps 2 to 4), from a woman's mean for
     `sex` "female": (points, faces, weights, record)."""
@@ -2007,6 +2043,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     reference = Reference(stood, labels["face_label"].astype(int), labels["label_names"])
     tissue, mid_faces, weights, fit_record = soma_fitted(names, bind, parents, body_low, low_weights, reference,
                                                          person.PEOPLE[name].get("sex"))
+    weights = girdle_held(tissue, weights, bind, names)
     template_points, joint_places, hand_weights = hands.template(SOMA_RIG)
     tissue, hand_joints, hand_moves = hands.relaxed(tissue, template_points, joint_places, hand_weights)
 

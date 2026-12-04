@@ -505,6 +505,11 @@ nose's or the lips' wherever they stand over the chin (the stairwell woman's hea
 `neck_lift` raised her head 0.5 cm for some 2; and the pull's move at the nape drew it 3 cm forward while the throat
 stayed (8.4 cm front to back for 11.1 across). Breaks (each applied once, seen red, reverted): the old menton (-0.075,
 the lower lip, for -0.11); `rings_kept` returning the carried points (a depth of 0.07 for 0.1).
+The shoulders (#223 shoulders, 2026-12-04; her puffer slid off as her arms came down): SOMA's weights gave the skin 3
+to 5 cm over the arm joint 0.3 to 0.6 to the arm, so that cap rolled down with the lowering arm; `body.girdle_held`
+moves the arm's weight on a shoulder's top over the arm's axis near its joint to the clavicle and the spine, the arm's
+own skin past GIRDLE_ALONG left. Break (applied once, seen red, reverted): `girdle_held` returning the weights as they
+were ([0.5, 0.0, 0.5, 1.0] for [0.0, 0.25, 0.75, 1.0]).
 The hair layer (#223 layer 3, 2026-12-01): the head is bared as the hair step left it (`body.bared_head`: the faces
 kept.glb lacks are hair, its points and the scalp and neck tube in the head's units, the tube in the skin's colour; a
 groom from another head refused), the pull matches skin over a hair place onto the bared head and over skin onto the
@@ -6240,6 +6245,25 @@ def body_neck_kept():
     return [round(body.menton(face, np.zeros(3), np.eye(3)), 3), round(float(np.ptp(kept[:, 2])), 3)]
 
 
+def body_girdle_held():
+    """[a shoulder-top point 8 cm over the left arm's joint, half the arm's and half the clavicle's: its arm, spine
+    and clavicle weights after `body.girdle_held`; the arm's weight of a point 15 cm down the arm, all the arm's]."""
+    names = ["Chest", "LeftShoulder", "LeftArm", "LeftForeArm", "RightShoulder", "RightArm", "RightForeArm"]
+    bind = np.tile(np.eye(4), (len(names), 1, 1))
+    for side, sign in (("Left", 1.0), ("Right", -1.0)):
+        bind[names.index(side + "Shoulder"), :3, 3] = [0.02 * sign, 1.43, 0.0]
+        bind[names.index(side + "Arm"), :3, 3] = [0.16 * sign, 1.40, 0.0]
+        bind[names.index(side + "ForeArm"), :3, 3] = [0.31 * sign, 1.15, 0.0]
+    joint, elbow = bind[2, :3, 3], bind[3, :3, 3]
+    points = np.array([joint + [0.0, 0.08, 0.0], joint + 0.15 * (elbow - joint) / np.linalg.norm(elbow - joint)])
+    weights = np.zeros((2, len(names)))
+    weights[0, [1, 2]] = 0.5
+    weights[1, 2] = 1.0
+    held = body.girdle_held(points, weights, bind, names)
+    return [round(float(held[0, 2]), 3), round(float(held[0, 0]), 3), round(float(held[0, 1]), 3),
+            round(float(held[1, 2]), 3)]
+
+
 def swing_chain(count=8, link=0.02):
     """One guide chain hanging out sideways and curling down: K points `link` apart."""
     angles = np.linspace(0.0, 1.2, count)
@@ -7113,6 +7137,8 @@ def made_aside(request):
      swing_groom_framed, [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.5, 0.1], [0.0, 0.0, 0.0, 1.0]]),
     ("the menton is the chin's underside under lips and nose standing over it; the neck's ring shifts whole",
      body_neck_kept, [-0.11, 0.1]),
+    ("a shoulder's top over the arm joint rides the clavicle and spine; the arm's own skin stays the arm's",
+     body_girdle_held, [0.0, 0.25, 0.75, 1.0]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted, made_aside):
     made = made_aside[made_value].result() if made_value in made_aside else made_value()
