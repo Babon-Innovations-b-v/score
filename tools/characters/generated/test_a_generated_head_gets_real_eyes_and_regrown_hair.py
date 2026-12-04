@@ -931,6 +931,12 @@ RIM_WEIGHT, the neck's ratio is the menton over the jugular notch against the ey
 bag's every point its rim; a mark carried where either end holds it (a head-to-band point the head's); the band
 counted as held; the refusal dropped; the share left off the paint (the band whole); hair over bare skin never
 blocked.
+The man's and c's garments (#223 bind man and c): a hood, a skirt and a scarf's ends read as their own regions.
+Breaks (each applied once, seen red, reverted, 2026-12-04): the hood's rule off ([["torso_back", ...], ...]); the hood
+taking a sleeve's points in its band ([["hood", "hood"], ...]); the skirt's rule off (the thigh's point "left_leg", the
+skirt's legs still joined, its middle point bound to the left half only: [..., {"left_leg + right_leg": 76}, False,
+False]); the scarf's two ends one region, or beside each other (the left end moved with the right: [False, False,
+...]); a top's hem read without its skirt (inf).
 """
 import ast
 import concurrent.futures
@@ -8258,6 +8264,93 @@ def made_aside(request):
         yield {ASIDE[index]: pool.submit(made_at, index) for index in slow}
 
 
+def joints_at(places):
+    """4 x 4 joints standing at the given places ({name: (x, y, z)}): (joints, names)."""
+    names = list(places)
+    joints = np.tile(np.eye(4), (len(names), 1, 1))
+    for index, name in enumerate(names):
+        joints[index][:3, 3] = places[name]
+    return joints, names
+
+
+NECK_AND_ARMS = {"Neck1": (0.0, 1.45, 0.0), "LeftArm": (0.18, 1.40, 0.0), "RightArm": (-0.18, 1.40, 0.0)}
+
+
+def sheet_bound_ruled():
+    """Regions read with a garment's rules: [the hood's (a back point behind the neck over the shoulders, a sleeve's
+    point there), the skirt's (a thigh's point), the scarf's (points hanging under the shoulders on her left and right,
+    an arm's point, the ring's over the shoulders), the same seven with no rule]."""
+    joints, names = joints_at(NECK_AND_ARMS)
+    index = sheet_bound.REGIONS.index
+    points = np.array([[0.05, 1.42, -0.08], [0.15, 1.42, -0.06], [0.08, 0.6, 0.05], [0.06, 1.2, 0.1],
+                       [-0.06, 1.0, 0.1], [0.25, 1.3, 0.0], [0.0, 1.43, 0.06]])
+    regions = np.array([index(name) for name in ("torso_back", "left_sleeve", "left_leg", "torso_front", "pelvis",
+                                                 "left_sleeve", "torso_front")])
+    found = [sheet_bound.ruled(points[:2], regions[:2], ("hood",), joints, names),
+             sheet_bound.ruled(points[2:3], regions[2:3], ("skirt",), joints, names),
+             sheet_bound.ruled(points[3:], regions[3:], ("scarf",), joints, names),
+             sheet_bound.ruled(points, regions, (), joints, names)]
+    return [[sheet_bound.REGIONS[region] for region in regions] for regions in found]
+
+
+def sheet_bound_skirt_whole():
+    """[a coat's skirt (one tube round both legs, its halves read as the two legs): sheet faces joining the legs; none
+    read with the skirt's rule; its front's middle point, just left of the middle, bound to sheet faces of the right
+    half with the rule; bound as the left leg's]."""
+    sheet, faces = tube(0.2, 0.3, 0.9, count=64, rows=20)
+    index = sheet_bound.REGIONS.index
+    joints, names = joints_at(NECK_AND_ARMS)
+    legs = np.where(sheet[:, 0] >= 0.0, index("left_leg"), index("right_leg"))
+    skirt = sheet_bound.ruled(sheet, legs, ("skirt",), joints, names)
+    model = np.array([[0.004, 0.6, 0.205]])
+    across = []
+    for regions, rules in ((skirt, ("skirt",)), (legs, ())):
+        model_regions = sheet_bound.ruled(model, np.array([index("left_leg")]), rules, joints, names)
+        binding = sheet_bound.bound(model, model_regions, sheet, faces, regions)
+        used = binding["triangles"][0][binding["weights"][0] > 0]
+        across.append(bool((sheet_bound.triangle_regions(faces, legs)[used] == index("right_leg")).any()))
+    return [sheet_bound.regions_bridged(faces, legs), sheet_bound.regions_bridged(faces, skirt), *across]
+
+
+def sheet_bound_scarf_ends():
+    """[a scarf's end hanging on her left, its inner edge 1 cm from the right end's, keeps its place as the right end
+    swings forward 3 cm, read with the scarf's rule; read without it; points bound to the other end without it]."""
+    index = sheet_bound.REGIONS.index
+    joints, names = joints_at(NECK_AND_ARMS)
+    ticks = np.linspace(0.9, 1.35, 19)
+    left, left_faces = grid_mesh(np.linspace(0.005, 0.065, 7), ticks, lambda x, y: 0.1 + 0.0 * x)
+    right, right_faces = grid_mesh(np.linspace(-0.065, -0.005, 7), ticks, lambda x, y: 0.1 + 0.0 * x)
+    sheet, faces = np.concatenate([left, right]), np.concatenate([left_faces, right_faces + len(left)])
+    plain = np.full(len(sheet), index("torso_front"))
+    ends = sheet_bound.ruled(sheet, plain, ("scarf",), joints, names)
+    model = np.array([[0.006, 1.1, 0.104]])
+    moved = sheet + np.where(np.arange(len(sheet))[:, None] >= len(left), [0.0, 0.0, 0.03], 0.0)
+    found = []
+    for regions, rules in ((ends, ("scarf",)), (plain, ())):
+        model_regions = sheet_bound.ruled(model, np.array([index("torso_front")]), rules, joints, names)
+        binding = sheet_bound.bound(model, model_regions, sheet, faces, regions)
+        found.append(bool(np.allclose(sheet_bound.drawn(binding, moved, faces), model)))
+    model_ends = sheet_bound.ruled(model, np.array([index("torso_front")]), ("scarf",), joints, names)
+    across = sheet_bound.across_regions(binding, model_ends, faces, ends)
+    return [*found, across[1]]
+
+
+def sheet_bound_skirt_hem():
+    """[a coat's body (torso over the hips, its skirt under them) read 0 over its hem at the skirt's lowest edge all
+    round, mm most; every cloth's stacked edge at least the cloth and built of denim's keys, its walls told one of the
+    three ways; every fabric `tone` lays is the library's]."""
+    from tools.characters.garments import fabrics
+    index = sheet_bound.REGIONS.index
+    body = tube(0.2, 0.4, 1.45)[0]
+    regions = np.where(body[:, 1] < 0.9, index("skirt"), index("torso_front"))
+    skin = tube(0.15, 0.9, 1.5)[0]
+    over = sheet_bound.top_places(body, regions, skin, np.full(len(skin), index("torso_front")))[0]
+    hem = np.abs(body[:, 1] - 0.4) < 1e-9
+    built = all(fabric["stack"] >= fabric["cloth"] and set(fabric) == set(sheet_bound.FABRIC["denim"])
+                and fabric["walls"] in ("height", "facing", "seen") for fabric in sheet_bound.FABRIC.values())
+    return [round(float(np.abs(over[hem]).max()) * 1000, 1), built, set(sheet_bound.TONED) <= set(fabrics.FABRICS)]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -8893,6 +8986,14 @@ def made_aside(request):
      soma_head_marked, [True, True, True, True, True]),
     ("SOMA's marks become masks, the rims weigh most, the neck's ratio is read and a landmark off the head refused",
      head_marks_masked, [[False, False, False, True], [50, 50, 10, 10], 0.6, True]),
+    ("a hood, a skirt and a scarf's ends are read as their own regions", sheet_bound_ruled,
+     [["hood", "left_sleeve"], ["skirt"], ["scarf_left", "scarf_right", "left_shoulder", "torso_front"],
+      ["torso_back", "left_sleeve", "left_leg", "torso_front", "pelvis", "left_sleeve", "torso_front"]]),
+    ("a coat's skirt is one piece across both legs", sheet_bound_skirt_whole,
+     [{"left_leg + right_leg": 76}, {}, True, False]),
+    ("a scarf's end never moves with the other end", sheet_bound_scarf_ends, [True, False, 1]),
+    ("a top's hem is read at its skirt's lowest edge, every cloth is built whole", sheet_bound_skirt_hem,
+     [0.0, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted, made_aside):
     made = made_aside[made_value].result() if made_value in made_aside else made_value()

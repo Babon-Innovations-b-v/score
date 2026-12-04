@@ -145,13 +145,25 @@ selection sets):
    (`kept_out_of_skin`: at a cuff or hem the sheet's rim curls in and its triangles turn across her). The drawn rest
    and frame 0 report how many front rays first meet a face turned over from the model as made (`front_folded`: a
    crack line on the chest).
+13. The man's and c's garments (#223 bind man and c): a garment's own region rules (`RULES`, `ruled`, named on the
+   command line, the same rules on the model and its sheet). A top's skirt (`skirt`: what of a hoodie, jacket, coat
+   or roll-neck hangs off the hips onto the legs) is one region across both legs, beside only the pelvis, never a
+   leg's or a sleeve's (read as the two legs, c's coat's sheet had 218 faces joining them, its front cut down the
+   middle; none as one), and its hem is read at the skirt's lowest edge. A scarf's two ends hanging down her front (`scarf`: in front, under the shoulder joints) are each its
+   own side's, beside only the ring round the neck and the shoulder above it, never each other nor an arm (c's
+   scarf's sheet joins its two ends at their bottoms, 30 faces, reported). A hood (`hood`: the trunk's points in the
+   hood's band behind the neck, `worn.hood_band`) is one region over the back of the neck; on the man's hoodie it
+   changes no measure (its points were the back's already) and its band reaches the shoulders' seams (70 sheet
+   faces join it to a sleeve, reported). New cloths (`FABRIC`): fleece (the hoodie's), flannel (the overshirt's),
+   cotton and wool twill (trousers), melton (the coat's), a chunky knit (the scarf's) and a rib knit (the
+   roll-neck's).
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
-        npz> [<quilt json>]]] [under=<name>:<cloth> ...]: the model (carried into the body's frame by the matrix
-        npz's `matrix` when given) built
-        as <cloth> (`FABRIC`, denim when none; a puffer's tubes between the quilt json's lines, module docstring 10;
+        npz | -> [<quilt json>]]] [under=<name>:<cloth> ...] [--rules <rule>,...]: the model (carried into the
+        body's frame by the matrix npz's `matrix` when given) built
+        as <cloth> (`FABRIC`, denim when none; its regions read with its own `RULES`, module docstring 13; a puffer's tubes between the quilt json's lines, module docstring 10;
         kept off the sheet of each garment worn under it, in its cloth, by its drawn build and stack, `kept_off_under`;
         an open edge finished, module docstring 8, and the npz's `trim`: kind, way along, share across); the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
@@ -218,7 +230,7 @@ WEARER = "a_stairwell_woman"
 JEANS = record.garment(record.read(WEARER), "jeans")["construction"]
 PUFFER = record.garment(record.read(WEARER), "puffer")["front"]
 REGIONS = ("left_leg", "right_leg", "pelvis", "torso_front", "torso_back", "left_shoulder", "right_shoulder",
-           "left_sleeve", "right_sleeve")
+           "left_sleeve", "right_sleeve", "hood", "skirt", "scarf_left", "scarf_right")  # the last four by `RULES`
 BONE_REGION = {"Root": "pelvis", "Hips": "pelvis", "Spine1": "pelvis", "Spine2": "torso", "Chest": "torso",
                "Neck1": "torso", "Neck2": "torso", "Head": "torso", "HeadEnd": "torso", "LeftShoulder": "left_shoulder",
                "RightShoulder": "right_shoulder", "LeftArm": "left_sleeve", "LeftForeArm": "left_sleeve",
@@ -227,12 +239,17 @@ BONE_REGION = {"Root": "pelvis", "Hips": "pelvis", "Spine1": "pelvis", "Spine2":
 # parted into its front and back (`labelled`)
 FORWARD = np.array([0.0, 0.0, 1.0])  # the body's front in the bind (her toes and nose lie at +z)
 BESIDE = {"left_leg": {"pelvis"}, "right_leg": {"pelvis"},
-          "pelvis": {"left_leg", "right_leg", "torso_front", "torso_back"},
-          "torso_front": {"pelvis", "torso_back", "left_shoulder", "right_shoulder"},
-          "torso_back": {"pelvis", "torso_front", "left_shoulder", "right_shoulder"},
-          "left_shoulder": {"torso_front", "torso_back", "left_sleeve"},
-          "right_shoulder": {"torso_front", "torso_back", "right_sleeve"},
-          "left_sleeve": {"left_shoulder"}, "right_sleeve": {"right_shoulder"}}  # a sleeve meets the body only at its
+          "pelvis": {"left_leg", "right_leg", "torso_front", "torso_back", "skirt"},
+          "torso_front": {"pelvis", "torso_back", "left_shoulder", "right_shoulder", "hood", "scarf_left",
+                          "scarf_right"},
+          "torso_back": {"pelvis", "torso_front", "left_shoulder", "right_shoulder", "hood", "scarf_left",
+                         "scarf_right"},
+          "left_shoulder": {"torso_front", "torso_back", "left_sleeve", "hood", "scarf_left"},
+          "right_shoulder": {"torso_front", "torso_back", "right_sleeve", "hood", "scarf_right"},
+          "left_sleeve": {"left_shoulder"}, "right_sleeve": {"right_shoulder"},
+          "hood": {"torso_front", "torso_back", "left_shoulder", "right_shoulder"}, "skirt": {"pelvis"},
+          "scarf_left": {"torso_front", "torso_back", "left_shoulder"},
+          "scarf_right": {"torso_front", "torso_back", "right_shoulder"}}  # a sleeve meets the body only at its
 # shoulder: a sleeve hanging by the torso's side is never carried by the side's sheet, nor the two sleeves by each other
 K = 12  # sheet triangles per model point (a's jeans' knee over the walk, edge stretch p99.9 / most: one 3.9 / 15.4,
 # six 3.7 / 9.6, twelve 3.1 / 7.6)
@@ -370,7 +387,8 @@ FAR_BOX_M = 0.0006  # the denim's far tile, its twill seen from where a pixel is
 # raised what lay between the two, and a28's waist at 17.7 px/cm drew its 0.5 mm band 1.20 times the photo's there and
 # its 1 mm band 0.80 times: a salt and pepper speck over a missing heather)
 FINE_ERODE_M = 0.006  # the photo's garment read this far in from its mask's edge (denim_fit.picture_read)
-TONED = ("jersey_heather_grey", "nylon_taffeta_grey", "denim_indigo_twill")  # library fabrics `tone` lays on a photo
+TONED = ("jersey_heather_grey", "nylon_taffeta_grey", "denim_indigo_twill", "flannel_cotton_twill",
+         "twill_cotton_grey", "melton_wool_grey", "knit_chunky_grey")  # library fabrics `tone` lays on a photo
 GAP_JUMP = 1.5  # a photo row whose gap between the fronts is past this times the median so far is under the hem
 FRONT_REACH_M = 0.05  # the body's middle front to back read off the skin within this of its middle line; the model's
 # centre front's top and hem read within it too
@@ -442,6 +460,46 @@ FABRIC = {  # each cloth's drawn build (module docstring 7)
     "nylon": {"cloth": 0.003, "stack": 0.007, "relief": 0.006, "wall_reach": 0.04, "walls": "facing",
               "band": (0.0, QUILT_SMOOTH_M), "sheet_band": QUILT_SHEET_M, "hem_turn": 0.015, "neck_band": 0.01,
               "deep": None, "channels": True},
+    # The man's and c's (#223 bind man and c). Their models' walls lie 2.2 to 3.5 mm apart (median, to the nearest
+    # point facing the other way; trousers 2.2, the hoodie 2.7, the jacket 3.1, the coat 3.5, the scarf 3.0, the
+    # roll-neck 0.7). Told apart by facing, the lined jacket and coat drew thin (median 1.02 of 1 mm, its p10 0.47;
+    # 0.69 of 2.5: their linings face out too), by height 1.01 (p10 0.98) and 2.53 (p10 2.38); the hoodie and the
+    # scarf by facing 1.47 of 1.5 and 6.7 of 6. The roll-neck's walls lie too close for either (facing 0.36 of 1,
+    # height 0.19): open on #223. None is bound raised (`deep` None: no raised bind measured on them) and only the
+    # chunky knit's relief is its own (`channels`: its cables read across as the puffer's channels).
+    # A 300 g/m2 cotton fleece some 1.5 mm, its hem and cuffs a 1x1 rib folded double some 6 cm tall; its hood is sewn
+    # on, so no neckband (a band read under the hood's top would be laid on its crown).
+    "fleece": {"cloth": 0.0015, "stack": 0.003, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "facing",
+               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.06, "neck_band": None,
+               "deep": None, "channels": False},
+    # an overshirt's brushed cotton flannel some 1 mm (the library's FLANNEL), its shirt hem and cuffs turned twice
+    # (three layers, 1.5 cm); the collar's stand is no band read off a top edge on an open front
+    "flannel": {"cloth": 0.001, "stack": 0.003, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "height",
+                "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.015, "neck_band": None,
+                "deep": None, "channels": False},
+    # a cargo trousers' 8 oz cotton twill some 0.7 mm, its hem turned twice 2 cm; its pockets' flaps and edges are its
+    # own sharp relief (under 8 mm), so only the soft few-cm bumps are band-stopped (denim's band starts at 0)
+    "cotton_twill": {"cloth": 0.0007, "stack": 0.0025, "relief": RELIEF_M, "wall_reach": WALL_REACH_M,
+                     "walls": "height", "band": (0.008, 0.05), "sheet_band": SHEET_BAND_M, "hem_turn": 0.02,
+                     "neck_band": None, "deep": None, "channels": False},
+    # a wool trousers' suiting twill some 0.5 mm, its hem turned once 4 cm and blind stitched (two layers)
+    "wool_twill": {"cloth": 0.0005, "stack": 0.0012, "relief": RELIEF_M, "wall_reach": WALL_REACH_M,
+                   "walls": "height", "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.04,
+                   "neck_band": None, "deep": None, "channels": False},
+    # a coat's wool melton some 2.5 mm with its lining (a fulled felt: smooth, so its few-cm bumps are clay as the
+    # jeans' were), its hem turned 4.5 cm over the lining (two layers and the lining), its cuffs the same
+    "melton": {"cloth": 0.0025, "stack": 0.0055, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "height",
+               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.045, "neck_band": None,
+               "deep": None, "channels": False},
+    # a chunky hand knit some 6 mm, its cables its own relief (5 to 8 mm proud), so nothing of it is band-stopped and
+    # its lift reads over a cable's width (as the puffer's channels); its ribbed ends are not folded (no stack)
+    "chunky_knit": {"cloth": 0.006, "stack": 0.006, "relief": 0.005, "wall_reach": 0.03, "walls": "facing",
+                    "band": None, "sheet_band": None, "hem_turn": 0.0, "neck_band": None,
+                    "deep": None, "channels": True},
+    # a fine 1x1 rib knit some 1 mm, its welts not folded; its roll collar is folded double some 6 cm tall
+    "rib": {"cloth": 0.001, "stack": 0.002, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "facing",
+            "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.0, "neck_band": 0.06,
+            "deep": None, "channels": False},
 }
 OPEN_FINISH_M = FABRIC["nylon"]["stack"] + TAPE_M[0]  # an open front's cut widened by this each side: its finish is
 # drawn past the cut's line into the gap (`edge_finish`: the turned edge up to its fabric's stack, the zip's tape past
@@ -449,6 +507,7 @@ OPEN_FINISH_M = FABRIC["nylon"]["stack"] + TAPE_M[0]  # an open front's cut wide
 # cm each side past their cut (her chest opening 11.4 cm cut, 8.2 drawn at 1.35 m; the photo's 11.5; #223 sil26)
 OPEN_FINISH_EASE_M = 0.05  # ... eased out over this under the collar's base: the collar keeps its cut (cut as wide as
 # the photo's flared collar tops it lost its front half and lay folded, #223 bind puffer edges)
+RULES = ("hood", "skirt", "scarf")  # a garment's own region rules (module docstring 13)
 
 
 def region_of_bone(name):
@@ -474,6 +533,29 @@ def labelled(points, skin, weights, names):
         middle = skin[dominant == index].mean(axis=0)
         regions[mine] = np.where((points[mine] - middle) @ FORWARD >= 0.0, REGIONS.index("torso_front"),
                                  REGIONS.index("torso_back"))
+    return regions
+
+
+def ruled(points, regions, rules, posed, names):
+    """The regions with a garment's `rules` laid over them (module docstring 8; `posed` the joints the regions were
+    read in): "hood" the torso's and shoulders' points in the hood's band (`worn.hood_band`; a sleeve's stay its
+    own), "skirt" a leg's points, "scarf" the points of the torso's front and the pelvis under the shoulder joints each
+    its side's of the neck (and a sleeve's its shoulder's; the ring behind the neck stays one piece)."""
+    regions = regions.copy()
+    index = REGIONS.index
+    if "hood" in rules:
+        trunk = np.isin(regions, [index(name) for name in ("torso_front", "torso_back", "left_shoulder",
+                                                            "right_shoulder")])
+        regions[worn.hood_band(points, posed, names) & trunk] = index("hood")
+    if "skirt" in rules:
+        regions[np.isin(regions, [index("left_leg"), index("right_leg")])] = index("skirt")
+    if "scarf" in rules:
+        for side in ("left", "right"):
+            regions[regions == index(f"{side}_sleeve")] = index(f"{side}_shoulder")
+        shoulder = min(posed[names.index(bone)][1, 3] for bone in ("LeftArm", "RightArm"))
+        neck = posed[names.index("Neck1")][0, 3]
+        hanging = np.isin(regions, [index("pelvis"), index("torso_front")]) & (points[:, 1] < shoulder)
+        regions[hanging] = np.where(points[hanging, 0] >= neck, index("scarf_left"), index("scarf_right"))
     return regions
 
 
@@ -1061,7 +1143,8 @@ def top_places(points, regions, skin, skin_regions):
     depth under the neckline (the body's top edge): (heights, depths), inf where a point has none."""
     over, under = np.full(len(points), np.inf), np.full(len(points), np.inf)
     body = np.flatnonzero(np.isin(regions, [REGIONS.index(name) for name in ("pelvis", "torso_front", "torso_back",
-                                                                             "left_shoulder", "right_shoulder")]))
+                                                                             "left_shoulder", "right_shoulder",
+                                                                             "skirt", "scarf_left", "scarf_right")]))
     if len(body):
         over[body] = edge_over(points[body])[0]
         under[body] = edge_over(points[body], top=True)[0]
@@ -1635,7 +1718,7 @@ def across_regions(binding, point_regions, sheet_faces, sheet_regions):
     face_regions = triangle_regions(sheet_faces, sheet_regions)[binding["triangles"]]
     allowed = beside_matrix()
     opposite = {"left_leg": "right_leg", "right_leg": "left_leg", "left_sleeve": "right_sleeve",
-                "right_sleeve": "left_sleeve"}
+                "right_sleeve": "left_sleeve", "scarf_left": "scarf_right", "scarf_right": "scarf_left"}
     other = np.full(len(REGIONS), -1)
     for region, mirror in opposite.items():
         other[REGIONS.index(region)] = REGIONS.index(mirror)
@@ -1761,6 +1844,16 @@ def drawn_words_of(words):
             [word[len("drawn="):] for word in words if word.startswith("drawn=")])
 
 
+def rules_of(words):
+    """The draw's words without its `--rules <rule>,...` pair, and those rules (`RULES`): (words, rules)."""
+    if "--rules" not in words:
+        return words, ()
+    at = words.index("--rules")
+    if at + 1 >= len(words) or not set(words[at + 1].split(",")) <= set(RULES):
+        raise SystemExit(f"--rules takes <rule>,... of {RULES}, given {words[at + 1:at + 2]}")
+    return words[:at] + words[at + 2:], tuple(words[at + 1].split(","))
+
+
 def drawn_unders_of(paths, numbers, skin, skin_faces, weights):
     """Each garment worn under as it was drawn (`paths`: its bound npz): (its frames at the run frames `numbers`, its
     faces, its points' bones and its outer wall's faces: `drawn_inside.parts_of`, `drawn_inside.outer_walls`, on the
@@ -1837,13 +1930,14 @@ def unders_of(run, worn_under, numbers=None):
     return unders
 
 
-def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, worn_under=(), drawn_under=()):
+def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, worn_under=(), drawn_under=(),
+         rules=()):
     """`draw` (module docstring); `worn_under` the garments worn under it: (name, cloth) each; `drawn_under` their
-    bound npz as drawn, innermost first (`kept_off_drawn`)."""
+    bound npz as drawn, innermost first (`kept_off_drawn`); `rules` its own region rules (`RULES`, `ruled`)."""
     out.mkdir(parents=True, exist_ok=True)
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
-    points, model_faces, uv, paint = model_of(glb, matrix)
+    points, model_faces, uv, paint = model_of(glb, None if matrix == "-" else matrix)
     sheet, sheet_faces = np.asarray(run[f"{name}/rest"], float), run[f"{name}/faces"].astype(np.int64)
     skin, posed = layered.pictured_pose(body)
     names = [str(bone) for bone in body["names"]]
@@ -1852,8 +1946,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     made = smoothed(made, surface_laplacian(made, faces), MODEL_SMOOTH_M)  # the model as made, before its hang
     hang_turned = int(turned_over(made, rest, faces).sum())  # read before the raise moves `rest`
     skin_regions = labelled(skin, skin, body["weights"], names)
-    rest_regions = labelled(rest, skin, body["weights"], names)
-    sheet_regions = labelled(sheet, skin, body["weights"], names)
+    rest_regions = ruled(rest, labelled(rest, skin, body["weights"], names), rules, posed, names)
+    sheet_regions = ruled(sheet, labelled(sheet, skin, body["weights"], names), rules, posed, names)
     rest, binding, far, deep = bound_raised(rest, faces, rest_regions, sheet, sheet_faces, sheet_regions,
                                             lambda tied, place: far_of(tied, place, skin, body["faces"]),
                                             fabric["deep"])
@@ -1982,7 +2076,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                               ("waistband", (waist > HEM_ROUND_M)
                                                & (waist < (fabric["neck_band"] or WAIST_BAND_M))),
                                               ("seams", seams < SEAM_HALF_M))},
-             "fabric": cloth, "trousers": trousers(rest_regions),
+             "fabric": cloth, "rules": list(rules), "trousers": trousers(rest_regions),
              "sheet_faces_joining_legs": legs_joined(sheet_faces, sheet_regions),
              "sheet_faces_bridging_regions": regions_bridged(sheet_faces, sheet_regions),
              "mean_curvature_p50_p90": curvature,
@@ -2666,12 +2760,14 @@ def main():
     given = sys.argv[1:]
     unders = []
     drawn = []
+    rules = ()
     if given and given[0] == "draw":
         given, unders = worn_under_of(given)
         given, drawn = drawn_words_of(given)
+        given, rules = rules_of(given)
     if 6 <= len(given) <= 9 and given[0] == "draw":
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], worn_under=unders,
-                    drawn_under=drawn)
+                    drawn_under=drawn, rules=rules)
     if len(given) == 4 and given[0] == "join":
         return joined(given[1], given[2], int(given[3]))
     if len(given) == 3 and given[0] == "denim":

@@ -903,8 +903,14 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   down as one layered row (each layer sourced; the down's loft bending and the panel's damping unmeasured, named
   gaps); a raised point is drawn every frame no farther out of its sheet than its laid height (`drawn_held`: a's
   raised tee points stood 8 to 14 mm out of the tee's sheet under her left front's edge in the walk).
+  **The man's and c's garments** (#223 bind man and c, 2026-12-04): a garment names its own region rules
+  (`--rules`): a top's `skirt` (what hangs onto the legs is one region beside the pelvis alone; read as two legs, c's
+  coat's sheet had 218 faces joining them), a scarf's ends (`scarf`: each its side's, never each other's) and a
+  `hood` (measured no change on the man's hoodie). A lined jacket's and coat's walls are told by height (by facing
+  their linings counted as the outside: 0.69 mm drawn of 2.5); their cloths are in `FABRIC`.
   Run: `python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <led_in.npz> <out> [<cloth>
-  [<matrix npz> [<quilt json>]]]` (a python pod: some 3 minutes, under 3 GB each), `sheet_bound tone <photo> <mask>
+  [<matrix npz | -> [<quilt json>]]] [--rules <rule>,...]` (a python pod: some 3 minutes, under 3 GB each; the man's
+  and c's 300 to 540k point models some 10 minutes here), `sheet_bound tone <photo> <mask>
   <out> <library fabric> <name> [<render> <its mask> <the tone it drew>]` for a top's fabric toned to the photo,
   `sheet_bound open <glb> <matrix> <led_in.npz> <photo mask> <photo's person cut-out> <out glb>` for a front hanging
   open (the photo's pixels a metre her height in the cut-out over the body's standing height, `photo_scale`: typed
