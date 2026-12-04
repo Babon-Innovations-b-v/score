@@ -694,6 +694,10 @@ The puffer's zip (#223 zip9, a's round 19: her photo's open fronts carry taped t
 left, ours plain strips). Breaks (each applied once, seen red, reverted, 2026-12-04): the code before it (no pull, no
 library zip: `edge_finish` refused `pull`); the pull hung up (`pull_plate` given +y: [..., [-20.0, 30.0],
 ...]).
+Run 21 (#223, jeans9's waist beside her photo: the puffer's hem hides the belt loops, its opening 105 mm drawn
+against the photo's 141; the whiskers too strong; the loops flat grey strips). Breaks (each applied once, seen red,
+reverted, 2026-12-04): no drape allowance (`cut_half` with OPEN_DRAPE's 0: [7.0, 7.0, 7.0]); the whiskers' soft fade
+back at 0.18 ([0.108, 0.56]); the loop's pale sheen laid along its edges again ([0.22, ...]).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -5969,15 +5973,15 @@ def sheet_bound_quilt_lumps_smoothed():
 
 def sheet_bound_front_opened():
     """[the photo's gap read row by row down two fronts to their hem, the sleeves under it left out: rows read, the
-    first and last gap (px); the toy jacket cut open down its front as wide as that gap: kept faces in the gap, cut
-    faces behind the body's middle, cut faces beside the gap]."""
+    first and last gap (px); the toy jacket cut open down its front as wide as that gap (no drape allowance, its own
+    row): kept faces in the gap, cut faces behind the body's middle, cut faces beside the gap]."""
     mask = np.zeros((100, 60), bool)
     mask[10:81, 5:25] = mask[10:81, 36:56] = True
     mask[81:96, 0:11] = mask[81:96, 50:56] = True
     shares, gaps = sheet_bound.photo_gap(mask)
     skin = tube(0.12, 0.9, 1.6, count=64, rows=36)[0]
     model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
-    keep = sheet_bound.opened_front(model, faces, skin, 0.0, shares, gaps / 120.0)
+    keep = sheet_bound.opened_front(model, faces, skin, 0.0, shares, gaps / 120.0, drape=(0.6, 0.8, 0.0))
     centres = model[faces].mean(axis=1)
     front, gap = centres[:, 2] > 0.0, np.abs(centres[:, 0]) < 0.045
     return [len(gaps), float(gaps[0]), float(gaps[-1]), int((keep & front & gap).sum()), int((~keep & ~front).sum()),
@@ -6394,6 +6398,29 @@ def fly_edge_drawn():
     return [round(float(mark.cover[row, column]), 2) for column in columns] + [
         [round(float(value), 2) for value in mark.colour[row, columns[2]] / mark.cover[row, columns[2]]]]
 
+
+
+def sheet_bound_open_draped():
+    """[the open front's half width (cm) at 0.5, 0.7 and 0.9 of the front's height down, the photo's gap 14 cm all
+    the way]: the cut widened from the waist down by what the fronts drape in."""
+    halves = sheet_bound.cut_half(np.array([1.25, 1.15, 1.05]), 1.5, 1.0, np.array([0.0, 1.0]), np.array([0.14, 0.14]))
+    return [round(float(value) * 100, 2) for value in halves]
+
+
+def whiskers_faint():
+    """[the whiskers mark's mean cover over its patch, its most]: the creases alone, no soft fade under them."""
+    mark = fabrics.whiskers_mark()
+    return [round(float(mark.cover.mean()), 3), round(float(mark.cover.max()), 2)]
+
+
+def belt_loop_denim():
+    """[the belt loop mark's cover 0.3 mm inside its strip's edge and at its middle, halfway up; its stitch row's
+    colour there, linear, over its cover]: the strip shows the cloth under it, its rows the thread."""
+    mark = fabrics.belt_loop_mark(colour=(0.5, 0.35, 0.2))
+    row = mark.shape[0] // 2
+    columns = [int(np.argmin(np.abs(mark.u_mm[row] - way))) for way in (3.3, 9.0, 5.0)]
+    return [round(float(mark.cover[row, column]), 2) for column in columns[:2]] + [
+        [round(float(value), 2) for value in mark.colour[row, columns[2]] / mark.cover[row, columns[2]]]]
 
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
@@ -6876,6 +6903,10 @@ def fly_edge_drawn():
      sheet_bound_loops_by_photo, [0.49, 0.49, -1.0, -1.0]),
     ("the fly's lap edge over the zip is drawn: a dark crease down the centre front, a paler rubbed ridge beside it",
      fly_edge_drawn, [0.6, 0.28, 0.3, [0.3, 0.42, 0.62]]),
+    ("an open front's cut is widened from the waist down by what its fronts drape in as they hang",
+     sheet_bound_open_draped, [7.0, 7.9, 8.8]),
+    ("a pair of jeans' whiskers are faint creases, no fade lifting the hip under them", whiskers_faint, [0.037, 0.49]),
+    ("a belt loop is the cloth's own denim with its thread's rows, no pale sheen along its edges", belt_loop_denim, [0.0, 0.0, [0.35, 0.24, 0.14]]),
     ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",
      sheet_bound_thread_toned, [[0.36, 0.26, 0.15], [0.35, 0.25, 0.14], [0.47, 0.34, 0.15], 0.0]),
     ("a swinging lock hangs still in its groom under gravity, its bending the slope of its energy", swing_hangs_still,

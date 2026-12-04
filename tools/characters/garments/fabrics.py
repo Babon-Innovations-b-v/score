@@ -519,14 +519,15 @@ def fly_mark(colour=GOLD_THREAD, edge=FLY_EDGE):
 
 
 def belt_loop_mark(colour=GOLD_THREAD):
-    """A belt loop over the waistband (12 x 50 mm): its raised strip, its two edges' shadows and rows, bar tacks at
-    both ends."""
+    """A belt loop over the waistband (12 x 50 mm): its raised strip (the cloth's own denim, its folded edges' light
+    the render's on its relief), its two edges' shadows and rows, bar tacks at both ends. A white sheen laid along
+    its folded edges drew each loop as a flat grey strip at a waist's framing (#223 run 21, owner on jeans9's waist:
+    her photo's loops are denim with gold stitching, like the waistband)."""
     width, height, margin = 12.0, 50.0, 3.0
     mark = Mark(width + 2 * margin, height, PATCH_PX_PER_MM * 2)
     inside = (mark.u_mm > margin) & (mark.u_mm < margin + width)
     edge = np.minimum(np.abs(mark.u_mm - margin), np.abs(mark.u_mm - margin - width))
     mark.shadow(np.where(inside, np.inf, edge), 1.8, 0.5)
-    mark.laid(inside * np.exp(-(edge / 0.8) ** 2) * 0.25, (1.0, 1.0, 1.0))
     mark.height = inside * 0.6 * np.clip(edge / 2.0, 0.0, 1.0)
     for row in (margin + 2.0, margin + width - 2.0):
         mark.stitched([[row, 4.0], [row, height - 4.0]], colour)
@@ -650,19 +651,27 @@ def crease_fade(mark, centre_line, half_width_mm, strength):
         - 0.25 * taper * np.exp(-((distance - 1.2 * width) / (0.4 * width)) ** 2)
 
 
-def whiskers_mark():
+WHISKERS = (0.0, 0.3)  # the whiskers' soft fade under the creases and each crease's fade (#223 run 21, owner on
+# jeans9's waist beside her photo: "too strong"; read on that compare, CIELAB L: her photo's hip band lies 6.3 L under
+# her thighs, jeans9's 7.0 over them, a19's (no whiskers) 1.0, so the fade at 0.18 lifted the band 6 L the photo has
+# none of; the creases' own ridge, 2 mm less 6 mm blurred, stands 1.6 L over the thighs' cloth, under the photo's 2.8)
+
+
+def whiskers_mark(fade=WHISKERS):
     """Whiskers over a thigh's top (170 x 100 mm, u from the crotch side towards the side seam, v up): six creases
-    fanning from the crotch up and out over the thigh, the longest in the middle, a soft fade under them."""
+    fanning from the crotch up and out over the thigh, the longest in the middle, a soft fade under them (`fade`:
+    WHISKERS, the fade's and each crease's strength)."""
     width, height = 170.0, 100.0
     mark = Mark(width, height, PATCH_PX_PER_MM)
-    mark.laid(0.18 * np.exp(-(((mark.u_mm - 60.0) / 70.0) ** 2 + ((mark.v_mm - 55.0) / 40.0) ** 2)), FADED)
+    soft, crease = fade
+    mark.laid(soft * np.exp(-(((mark.u_mm - 60.0) / 70.0) ** 2 + ((mark.v_mm - 55.0) / 40.0) ** 2)), FADED)
     for number, (rise, length) in enumerate(((4.0, 90.0), (10.0, 120.0), (17.0, 140.0), (24.0, 130.0),
                                              (31.0, 105.0), (38.0, 80.0))):
         sweep = np.linspace(0.0, 1.0, 24)
         start = np.array([8.0 + 4.0 * number, 18.0 + 7.0 * number])
         line = start + np.stack([sweep * length, sweep * rise + 8.0 * np.sin(sweep * np.pi) * (number % 2 - 0.5)],
                                 axis=1)
-        crease_fade(mark, line, 3.0, 0.3)
+        crease_fade(mark, line, 3.0, crease)
     return mark
 
 

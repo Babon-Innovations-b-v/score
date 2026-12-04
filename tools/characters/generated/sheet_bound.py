@@ -74,7 +74,8 @@ selection sets):
    row by row down the garment's mask round its pixels' middle; `opened_front`), and its sheet made by `layered` on the
    cut model, which ends at its front opening; the two fronts are free edges, nothing ties them. Over its collar's base
    (the skin's shoulders' top) the cut keeps the gap read there (`cut_half`: the photo's collar halves flare out, and
-   cut as wide as their tops the collar lost its whole front half and lay folded), and the cut's edge points are moved
+   cut as wide as their tops the collar lost its whole front half and lay folded), from the waist down it is widened
+   by what the fronts drape in as they hang (OPEN_DRAPE), and the cut's edge points are moved
    across onto its line (`cut_snapped`: cut face by face its edge ran in a saw). Drawn, each open edge (`open_edges`,
    a boundary loop of the model) is turned as a hem is (`edge_away` into `stack_lift`) and finished (`finished`,
    `edge_finish`): a turned edge round its rims and the zip's tape past it, bound to the sheet as the model is, its
@@ -334,6 +335,11 @@ FRONT_REACH_M = 0.05  # the body's middle front to back read off the skin within
 GLOSSY = ("nylon_taffeta_grey",)  # fabrics `tone` reads on the photo's diffuse pixels alone (`diffuse`)
 DIFFUSE_TOP = 85  # a glossy garment's pixels over this lightness centile are its highlights
 HIGHLIGHT_GREY = 0.5  # ... and its bright ones (over the median lightness) greyer than this share of its median chroma
+OPEN_DRAPE = (0.6, 0.8, 0.036)  # the open front's cut widened by this much (m) from the first share of the front's
+# height down, fully by the second, to the hem: the fronts drape in toward each other as they hang, so a cut as wide as
+# the photo's gap drew narrower (#223 run 21, owner on a19's waist beside her photo: the puffer's hem hides the belt
+# loops; at the jeans' waistband top, read on the photo's masks at its 1325 px a metre and on the render's at 888,
+# the photo's gap 141 mm, a19's drawn 105 mm on a cut of 137 mm there; the waistband lies at the front's 0.78 share)
 FRONT_PAST = 0.05  # the open front's cut reaches this share of the front's height past its top and hem (the collar's
 # and the hem's turned edges)
 QUILT_OWN_M = 0.06  # a puffer's own relief finer than this taken off its body where the photo's tubes are drawn
@@ -1602,27 +1608,31 @@ def front_line(points, skin, middle_x, reach=FRONT_REACH_M):
     return levels, middles, points[line, 1].max(), points[line, 1].min()
 
 
-def cut_half(heights, top, hem, shares, gaps_m, collar_base=None):
+def cut_half(heights, top, hem, shares, gaps_m, collar_base=None, drape=OPEN_DRAPE):
     """The open front's half width (m) at each of `heights`: half the photo's gap (`gaps_m` at `shares` of the front's
-    height from its `top` to its `hem`); over `collar_base` (the collar, standing round the neck) the gap read at the
-    collar's base: the photo's collar halves flare out toward their tops (her photo's gap 19 cm at the collar's top
-    and 14 cm at its base, on a collar 19 cm across), and a cut that wide took the collar's whole front half, so what
-    was left of it fell open and lay folded (#223 bind puffer edges)."""
+    height from its `top` to its `hem`), plus half the `drape` allowance below its first share (OPEN_DRAPE); over
+    `collar_base` (the collar, standing round the neck) the gap read at the collar's base: the photo's collar halves
+    flare out toward their tops (her photo's gap 19 cm at the collar's top and 14 cm at its base, on a collar 19 cm
+    across), and a cut that wide took the collar's whole front half, so what was left of it fell open and lay folded
+    (#223 bind puffer edges)."""
     share = (top - np.asarray(heights, float)) / (top - hem)
+    allowance = drape[2] * np.clip((share - drape[0]) / (drape[1] - drape[0]), 0.0, 1.0)
     if collar_base is not None:
         share = np.maximum(share, (top - collar_base) / (top - hem))
-    return 0.5 * np.interp(share, shares, gaps_m)
+    return 0.5 * (np.interp(share, shares, gaps_m) + allowance)
 
 
-def opened_front(points, faces, skin, middle_x, shares, gaps_m, reach=FRONT_REACH_M, collar_base=None):
+def opened_front(points, faces, skin, middle_x, shares, gaps_m, reach=FRONT_REACH_M, collar_base=None,
+                 drape=OPEN_DRAPE):
     """Which of the placed model's `faces` the open front keeps: cut down its centre front (the body's middle line
     `middle_x`, on the body's front) from its collar's top to its hem there, as wide at each height as the photo's
     gap (`cut_half`: `gaps_m` at `shares` of the front's height from its top, held at the collar's base over
-    `collar_base`), so the two fronts end in free edges with the sheets under them between."""
+    `collar_base`, widened by `drape` from the waist down), so the two fronts end in free edges with the sheets under
+    them between."""
     levels, middles, top, hem = front_line(points, skin, middle_x, reach)
     centres = points[faces].mean(axis=1)
     share = (top - centres[:, 1]) / (top - hem)
-    half = cut_half(centres[:, 1], top, hem, shares, gaps_m, collar_base)
+    half = cut_half(centres[:, 1], top, hem, shares, gaps_m, collar_base, drape)
     cut = ((centres[:, 2] > np.interp(centres[:, 1], levels, middles)) & (np.abs(centres[:, 0] - middle_x) < half)
            & (share > -FRONT_PAST) & (share < 1.0 + FRONT_PAST))
     return ~cut
