@@ -727,8 +727,11 @@ each other); the style's hold dropped (`swing.HOLD_HZ` 0: a 2.5 cm head bob swun
 turning back over 120 degrees, where Newton's rod goes chaotic; #223 hair10).
 """
 import ast
+import concurrent.futures
 import functools
 import json
+import multiprocessing
+import os
 import pathlib
 import types
 
@@ -6564,6 +6567,35 @@ def sheet_bound_raised_held():
     return [found[0][0], found[1][0], found[1][1] == found[0][1]]
 
 
+WORKERS = 6  # the forked workers making the slow rows; more only fight the quick rows for the processor
+ASIDE = []  # the slow rows' made values (each 0.4 s or more alone), made in forked workers beside the other rows
+
+
+def aside(made_value):
+    """Mark a slow row's made value to be made in a worker beside the other rows; the row still compares it."""
+    ASIDE.append(made_value)
+    return made_value
+
+
+def made_at(index):
+    """The made value of the slow row at `index` in ASIDE (run in a forked worker, which holds the same table)."""
+    return ASIDE[index]()
+
+
+@pytest.fixture(scope="module")
+def made_aside(request):
+    """The selected slow rows' made values, all started at the file's start in forked workers, side by side with each
+    other and with the quick rows run here: {made value: its future}."""
+    chosen = [item.callspec.params["made_value"] for item in request.session.items if hasattr(item, "callspec")]
+    slow = [index for index, made_value in enumerate(ASIDE) if any(made_value is each for each in chosen)]
+    if not slow:
+        yield {}
+        return
+    with concurrent.futures.ProcessPoolExecutor(min(len(slow), WORKERS),
+                                                mp_context=multiprocessing.get_context("fork")) as pool:
+        yield {ASIDE[index]: pool.submit(made_at, index) for index in slow}
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -6580,11 +6612,11 @@ def sheet_bound_raised_held():
     ("the hair's labels cover the painted top and nothing else", lambda: bool(labels_hold()[0]), True),
     ("the scalp closes the hair's hole under its shell, flush with the skin", lambda: bool(scalp_closes()[0]), True),
     ("the strands root on the scalp, stay out of the head and reach into the shell",
-     lambda: bool(strands_fill()[0]), True),
+     aside(lambda: bool(strands_fill()[0])), True),
     ("the hair's skin is laid onto the scalp at the hole's edge, no lip standing", lambda: skin_laid() < 0.002, True),
     ("a strand's layer runs from the scalp's side to the shell's outer surface", shell_layers, (True, True)),
     ("the shell's grooves and paint streaks are read as its flow", groove_and_streak, (True, True)),
-    ("the photo's straight hair reads straight, its waves their size", photo_waves, (True, True)),
+    ("the photo's straight hair reads straight, its waves their size", aside(photo_waves), (True, True)),
     ("the roots fade in over the hairline, none on the chin, the beard fades down the neck", roots_and_beard_fade,
      (True, True, True)),
     ("the neck's back under a bob meets the scalp's foot behind it", neck_meets_nape, -0.0792),
@@ -6592,7 +6624,7 @@ def sheet_bound_raised_held():
     ("the neck runs all round under the jaw's skin, whichever side the swap gives the head", neck_under_jaw, 1.0),
     ("the scalp meets the jaw's corner standing out under the ear, never an ear", scalp_holds_jaw, (True, True)),
     ("a darker hair gets more melanin, a warm one its hue's redness, a grey head the white share, melanin and redness "
-     "whose swatch shows its colour and spread", lambda: bool(fibre_fitted()[0]), True),
+     "whose swatch shows its colour and spread", aside(lambda: bool(fibre_fitted()[0])), True),
     ("the photo's hair holds a silver bob as light as its backdrop and little else",
      lambda: (lambda found: (found[0] > 0.9, found[1] < 0.05))(silver_hair_read()), (True, True)),
     ("a hair-white bit on the forehead the clothes' colour claims is hair, the dark brows there never",
@@ -6609,7 +6641,7 @@ def sheet_bound_raised_held():
      (True, True)),
     ("the head-to-body matrix moves a glTF point as Blender's moves it", lambda: frames_agree() < 1e-12, True),
     ("the close-up photo is registered onto the model's front from a start off by pixels and scale",
-     lambda: skin_registered()[0], True),
+     aside(lambda: skin_registered()[0]), True),
     ("the photo's shading and gloss are taken off, plain skin kept", skin_light_off, [True, True, True]),
     ("plain skin between a brow and the lashes is no highlight, a cheek's highlight still is", skin_matte_beside_brows,
      [True, True]),
@@ -6674,7 +6706,7 @@ def sheet_bound_raised_held():
     ("a hidden layer never comes through the lid the move pulls forward", layers_kept, [True, True, True]),
     ("the lids' triangles split in four and closed round them with no crack", split_closed, [True, True, True]),
     ("the photo's opening is read round each eye and held inside the ball", photo_opening, [True] * 4),
-    ("the lids moved onto the photo's opening, thin over the eye and never inside it", lids_reshaped,
+    ("the lids moved onto the photo's opening, thin over the eye and never inside it", aside(lids_reshaped),
      [True, True, True]),
     ("upper lashes rise from the margin, lower ones fall, all leaving forward", lashes_grown, [True] * 6),
     ("a photo with dense lashes gets the full lashes, one with a few gets fewer", lashes_by_photo, [True, True]),
@@ -6724,7 +6756,7 @@ def sheet_bound_raised_held():
      "hair and a neck on a turtleneck keep their paint; a point behind the front one or seen edge on is on no place",
      colour_placed, [True, True, True, [7, 7, 7, -1, -1], [[True, False], [False, False]]]),
     ("tethered cloth: riding points on their targets, every point within its tether, never deeper than its target, "
-     "the loose cloth swinging, the edges held", tether_curtain, [True] * 5),
+     "the loose cloth swinging, the edges held", aside(tether_curtain), [True] * 5),
     ("tethered cloth feels only the gravity its turn adds to its rest hang", tether_gravity, [0.0, 13.87, 19.62]),
     ("a point is inside the body only where all its nearest body points' planes say so",
      lambda: (lambda found: (found[0] <= 5, found[1] <= 0.03 * found[2]))(tether_inside_read()), (True, True)),
@@ -6893,7 +6925,7 @@ def sheet_bound_raised_held():
     ("a shoe fitted under the floor is raised onto it, one over it stays", shoes_lifted, [0.01, 0.0, 0.0, 0.01]),
     ("a drawn shoe in the run's body moves with its foot, both shoes' faces on their own points", shoes_in_body,
      [[0.1, 0.0, 0.0], 0.0, True, 3]),
-    ("a picture's camera is found from the garment's silhouette", projected_camera_fitted, [True, True]),
+    ("a picture's camera is found from the garment's silhouette", aside(projected_camera_fitted), [True, True]),
     ("the clean check laid on unseen texels takes the phase the seen texels show", projected_phase_found, [0.5, 0.25]),
     ("a paint laid from the garment's own pictures is toned at contrast 1, any other up to 2", projected_toned_flat,
      [1.0, 2.0]),
@@ -6919,14 +6951,14 @@ def sheet_bound_raised_held():
      lambda: mannequin_photo_hem("rollneck"), [0.4, True]),
     ("a scarf's ends are gated against the photo's, a picture's 30 cm lower fails",
      lambda: mannequin_photo_hem("scarf"), [0.8, False]),
-    ("a picture drawn off its mannequin's framing is laid back on it", mannequin_registered, True),
+    ("a picture drawn off its mannequin's framing is laid back on it", aside(mannequin_registered), True),
     ("a model laid on the mannequin by its matrix lands as laid, its trunk's depth on the mannequin's",
      mannequin_placed, [True, 0.05]),
     ("the picture's wording dresses the mannequin and keeps it, never the person's A-pose", mannequin_worded,
      [True, False, True, False]),
     ("a dressed mannequin's magenta is keyed out, a glint on the garment and the garment kept", mannequin_keyed,
      [True, True, True, True]),
-    ("a scarf drawn off its mannequin's framing is laid back by the whole dressed figure", mannequin_scarf_laid,
+    ("a scarf drawn off its mannequin's framing is laid back by the whole dressed figure", aside(mannequin_scarf_laid),
      [True, False]),
     ("a face 10% too wide comes back within 3% of the photo's, its crown, back, neck and eyes' distance unmoved",
      face_narrowed, [True, 0.0, 0.0, 0.0, 0.0]),
@@ -6937,7 +6969,7 @@ def sheet_bound_raised_held():
      face_laws_searched, [True, True]),
     ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
     ("the close-up's side key and its nose's shadow come off the face, a mole, freckles and a red cheek kept",
-     face_delit, [True, True, True, True, True, True]),
+     aside(face_delit), [True, True, True, True, True, True]),
     ("the light from above stays on the face, the light from one side comes off", delit_keeps_even, [True, True]),
     ("the ears never wear the photo, the cheek and the jaw under them do", ears_kept_off, [True] * 4),
     ("a head's paint lit from one side comes back even over its skin, its hair's paint untouched", paint_delit_even,
@@ -6954,21 +6986,21 @@ def sheet_bound_raised_held():
      [2, True, 1, True]),
     ("a sheet's kept faces are opened at the cloth's scale: a strip narrower than twice it goes", layered_kept_opened,
      [0, True, 1.0, False]),
-    ("the walk's gate reads each frame's crossings between garments and its stretch", layered_walked,
+    ("the walk's gate reads each frame's crossings between garments and its stretch", aside(layered_walked),
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
-    ("a garment round the neck is closed behind it, never across a front opening", layered_closed_behind_neck,
+    ("a garment round the neck is closed behind it, never across a front opening", aside(layered_closed_behind_neck),
      [True, False, 0, True, 0]),
-    ("the walk's gate reads whether each garment's top stays where it stood, the body's bob aside", layered_stays_on,
+    ("the walk's gate reads whether each garment's top stays where it stood, the body's bob aside", aside(layered_stays_on),
      [[0.0, 0.0, 0.05], [0.0, 0.0, 0.0], False, [0.0, 0.02, 0.05], True]),
-    ("an outer garment's sheet is made outside the sheet under it, only where it is", layered_outer_over_inner,
+    ("an outer garment's sheet is made outside the sheet under it, only where it is", aside(layered_outer_over_inner),
      [True, 0, True, True, 0, True]),
-    ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", layered_lining_dropped,
+    ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", aside(layered_lining_dropped),
      [1, True]),
-    ("a pair of trousers' legs stay apart between the legs, never one tube round both", layered_legs_apart,
+    ("a pair of trousers' legs stay apart between the legs, never one tube round both", aside(layered_legs_apart),
      [1, 2, True, True, True]),
     ("a sleeve's cuff turned back over it is the one layer there, never the sleeve kept under it",
-     layered_cuff_over_sleeve, [0]),
-    ("the innermost sheet starts outside the skin where its model is drawn inside it", layered_waist_outside_skin,
+     aside(layered_cuff_over_sleeve), [0]),
+    ("the innermost sheet starts outside the skin where its model is drawn inside it", aside(layered_waist_outside_skin),
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
@@ -6989,7 +7021,7 @@ def sheet_bound_raised_held():
     ("a point bound under its sheet never lies under it once the sheet folds", sheet_bound_kept_out, [True, True]),
     ("a garment's two walls are drawn a cloth's thickness apart and its leg's hem turned up one more",
      sheet_bound_cloth_thick, [True, 1.0, 1.0, True, [0.0, 2.5, 0.0], True]),
-    ("a trousers' crotch drawn inside the body still gets its sheet, outside the skin", layered_crotch_in_flesh,
+    ("a trousers' crotch drawn inside the body still gets its sheet, outside the skin", aside(layered_crotch_in_flesh),
      [12, True]),
     ("a jacket's shoulders drawn inside the body under a top still get its sheet, outside the top",
      layered_shoulder_in_flesh, [12, True]),
@@ -7004,7 +7036,7 @@ def sheet_bound_raised_held():
     ("a garment's outer wall is what nothing of it covers, never what lies highest", sheet_bound_walls_seen,
      [1.0, 0.5, "seen"]),
     ("denim seen from a photo's distance keeps its twill's diagonal and its slubs' streaks up each end, its fine "
-     "texture's contrast alone raised to the photo's", sheet_bound_denim_twill_kept, [True, True, True, True]),
+     "texture's contrast alone raised to the photo's", aside(sheet_bound_denim_twill_kept), [True, True, True, True]),
     ("a pair of jeans' wash fades each thigh's front, never its sides, shins or back, nor a top",
      sheet_bound_washed, [[1.0, 0.01, 0.0, 0.0], 0.0]),
     ("a seam's sides are told apart", sheet_bound_seam_sides, [[15.7, -15.7], True]),
@@ -7020,12 +7052,12 @@ def sheet_bound_raised_held():
      [True, True]),
     ("a puffer's quilting keeps its depth, nothing of it under the sheet", sheet_bound_quilt_kept,
      [4.4, 0.9, True, 3.4]),
-    ("a puffer's small lumps are smoothed away along its channels, its channels kept", sheet_bound_quilt_lumps_smoothed,
+    ("a puffer's small lumps are smoothed away along its channels, its channels kept", aside(sheet_bound_quilt_lumps_smoothed),
      [2.6, 0.61, 2.3, 0.05]),
-    ("a cloth far under its sheet is bound from its place raised toward it, drawn smooth", sheet_bound_deep_raised,
+    ("a cloth far under its sheet is bound from its place raised toward it, drawn smooth", aside(sheet_bound_deep_raised),
      [45.2, 0.5]),
     ("a cloth far under its sheet is raised onto its sheet's place, never drawn out through it beside a curve",
-     sheet_bound_raised_onto_sheet, [True, 7.7]),
+     aside(sheet_bound_raised_onto_sheet), [True, 7.7]),
     ("a puffer's own channels and lumps are taken off where the photo's tubes are drawn, nowhere else",
      sheet_bound_relief_flattened, [3.5, 0.2, True, True]),
     ("a tee's neckline is made round and never left inside the neck", sheet_bound_neck_rounded,
@@ -7051,19 +7083,19 @@ def sheet_bound_raised_held():
      fly_edge_drawn, [0.6, 0.28, 0.3, [0.3, 0.42, 0.62]]),
     ("an open front's cut is widened from the waist down by what its fronts drape in as they hang",
      sheet_bound_open_draped, [7.0, 7.9, 8.8]),
-    ("a puffer's cloth is its shell, lining and down as one layered row, each layer sourced", puffer_down_layered,
+    ("a puffer's cloth is its shell, lining and down as one layered row, each layer sourced", aside(puffer_down_layered),
      [True, ["down", "lining", "shell"], True, 0.315]),
     ("an open front's photo is scaled by her height in it over the body's standing height", sheet_bound_photo_scale,
      1216.0),
     ("a raised point never stands out of its sheet past its laid height as the sheet bends", sheet_bound_raised_held,
      [7.0, 1.0, True]),
-    ("a pair of jeans' whiskers are faint creases, no fade lifting the hip under them", whiskers_faint, [0.037, 0.49]),
+    ("a pair of jeans' whiskers are faint creases, no fade lifting the hip under them", aside(whiskers_faint), [0.037, 0.49]),
     ("a belt loop is the cloth's own denim with its thread's rows, no pale sheen along its edges", belt_loop_denim, [0.0, 0.0, [0.35, 0.24, 0.14]]),
     ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",
      sheet_bound_thread_toned, [[0.36, 0.26, 0.15], [0.35, 0.25, 0.14], [0.47, 0.34, 0.15], 0.0]),
     ("a swinging lock hangs still in its groom under gravity, its bending the slope of its energy", swing_hangs_still,
      (True, True)),
-    ("a guide keeps its length and its groom standing, and a bobbing head swings its tip a few cm", swing_walks_sanely,
+    ("a guide keeps its length and its groom standing, and a bobbing head swings its tip a few cm", aside(swing_walks_sanely),
      (True, True, True, True)),
     ("a strand follows the guide by its root and way out, never across a parting, at its own arc length",
      swing_followed, (0, [0.0, 0.005, 0.01, 0.03])),
@@ -7074,7 +7106,7 @@ def sheet_bound_raised_held():
      strands_combed_back, [[0.707, 0.0, -0.707], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]),
     ("hair is kept a clearance off a surface from its own side, never where it lay at the start, across a fold or behind",
      swing_kept_off, [0.01, 0.004, -0.02, 0.03, -0.003]),
-    ("a push off a surface moves a lock but never throws it", swing_pushed_not_thrown, (True, True)),
+    ("a push off a surface moves a lock but never throws it", aside(swing_pushed_not_thrown), (True, True)),
     ("a lock folding back on itself is simulated up to its fold, a gentle curl kept whole", swing_unhooked,
      (6.0, False, 15.0)),
     ("the groom rides the Head from its bind through head_to_rig, shrunk by hair_scale, in Blender's axes",
@@ -7082,5 +7114,6 @@ def sheet_bound_raised_held():
     ("the menton is the chin's underside under lips and nose standing over it; the neck's ring shifts whole",
      body_neck_kept, [-0.11, 0.1]),
 ])
-def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
-    assert made_value() == wanted, case
+def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted, made_aside):
+    made = made_aside[made_value].result() if made_value in made_aside else made_value()
+    assert made == wanted, case
