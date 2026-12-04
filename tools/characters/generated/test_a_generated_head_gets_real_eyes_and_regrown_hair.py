@@ -669,6 +669,11 @@ Jeans round 7 (#223 bind round 7, round 6's denim a round granite a few mm acros
 down the thighs). Breaks (each applied once, seen red, reverted, 2026-12-04): `spectrum_matched`'s gain made alike up
 and across ([True, False, False, ...]); fitted at every scale, not only under SPECTRUM_LONGEST_M (the mottle raised:
 [..., False, True]); `washed_of` reading the facing off +x ([[0.01, 1.0, 0.0, 0.01], ...]).
+Jeans round 8 (#223 jeans8, owner on round 13: "It needs the zipper. It needs like the different stitching at the
+buckle"; no fly, waistband stitching, loops, pockets or rivets). Breaks (each applied once, seen red, reverted,
+2026-12-04): `front_arcs` taking the way round as turn times radius (4 loops, [..., 4, ...]); the fly laid both sides
+of the centre ([..., 0.44, 0.44, ...]); the scoop at the library's own size ([..., [0.95, 0.95, -1.0], ...]); the
+fly's patch not taken off the rise's topstitch ([..., [5.0, 8.0, 0.0]]); the loops' lift left out ([3.0, 0.0, 1.0]).
 """
 import ast
 import functools
@@ -6032,6 +6037,47 @@ def sheet_bound_diffuse_toned():
     return [int(cloth.sum()), int((~cloth).sum()), round(float(read[0])), round(float(read[1]), 1)]
 
 
+def sheet_bound_construction_placed():
+    """[an elliptic tube's (180 x 130 mm half axes, a's jeans' top) quarter way round, mm (Ramanujan's 245.9); the button's shares at
+    the centre front on the waistband's middle; the fly's u share 20 mm toward her left 100 mm under the waistband, and
+    20 mm toward her right; the scoop's u share 5 mm in front of each side seam 10 mm under the waistband and 5 mm past
+    its opening's start; the belt loops round the
+    top edge 10 mm under it; the lift at the button's middle, a loop's middle and the fly's placket 10 mm off the
+    centre, mm; the topstitch's way across 5 and 30 mm under the top edge, mm, and on a rise seam inside the fly's
+    patch]."""
+    turns = np.linspace(-np.pi, np.pi, 1440, endpoint=False)
+    heights = np.arange(0.0, 0.3, 0.0025)
+    turn, height = (grid.ravel() for grid in np.meshgrid(turns, heights))
+    points = np.stack([0.18 * np.sin(turn), height, 0.13 * np.cos(turn)], axis=1)
+    depth = 0.3 - height
+    arc, quarter, _ = sheet_bound.front_arcs(points, 0.0)
+    marks = sheet_bound.construction_places(points, depth, 0.0)
+    band = sheet_bound.WAIST_BAND_M
+
+    def nearest(way, down):
+        return int(np.argmin(np.abs(arc - way) + np.abs(depth - down)))
+    top = np.abs(depth - 0.01) < 0.002
+    order = np.argsort(arc[top])
+    on = marks["belt_loop_jeans_gold"][top][order, 0] >= 0.0
+    loops = int(np.sum(on & ~np.roll(on, 1)))
+    lift = sheet_bound.construction_lift(marks)
+    first = np.flatnonzero(on & ~np.roll(on, 1))[0]
+    run = first + np.flatnonzero(~on[first:])[0]  # the first loop's points along the top edge end here
+    loop_middle = int(np.flatnonzero(top)[order][(first + run) // 2])
+    across, _ = sheet_bound.waistband_stitched(arc, height, depth, arc, marks)  # a rise seam down the centre front
+    return [round(float(quarter[0, 0]) * 1000, 1),
+            [round(float(value), 2) for value in marks["button_jeans_brass"][nearest(0.0, band / 2.0)]],
+            round(float(marks["fly_jeans_gold"][nearest(0.02, band + 0.1), 0]), 2),
+            round(float(marks["fly_jeans_gold"][nearest(-0.02, band + 0.1), 0]), 2),
+            [round(float(marks["pocket_front_jeans_gold"][nearest(way, band + 0.01), 0]), 2)
+             for way in (*(quarter[0] - [0.005, -0.005]), sheet_bound.SCOOP_FROM_FRONT_M + 0.005)],
+            loops,
+            [round(float(lift[index]) * 1000, 1) for index in (nearest(0.0, band / 2.0), loop_middle,
+                                                                 nearest(0.01, band + 0.1))],
+            [round(float(across[nearest(0.0, down)]) * 1000, 1) for down in (0.005, 0.03)]
+            + [round(float(across[nearest(0.01, band + 0.1)]), 1)]]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -6496,6 +6542,9 @@ def sheet_bound_diffuse_toned():
      sheet_bound_front_opened, [71, 12.0, 12.0, 0, 0, 0]),
     ("a glossy garment's colour is read on its diffuse pixels and carried through what the render does to it",
      sheet_bound_diffuse_toned, [900, 0, 45, 13.6]),
+    ("a pair of jeans' fly, button, scoops and belt loops lie where its centre front, side seams and top edge put them",
+     sheet_bound_construction_placed, [242.9, [0.5, 0.45], 0.44, -1.0, [0.96, 0.96, 0.04], 5, [3.0, 2.0, 1.0],
+                                       [5.0, 8.0, 1.0]]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

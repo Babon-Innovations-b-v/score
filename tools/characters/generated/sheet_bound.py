@@ -87,6 +87,21 @@ selection sets):
    `across`). A cloth bound far under its sheet (a's tee's chest, 5 cm inside her body) is bound from its place raised
    toward the sheet (`bound_raised`, `raised_deep`, FABRIC's `deep`).
 
+11. A pair of jeans' construction (#223 jeans round 8, owner on round 13's jeans: "you kind of missed the exact color
+   now, and it misses its edges, seams ... It needs the zipper. It needs like the different stitching at the buckle"):
+   the TRELLIS.2 model has its waistband, front belt loops, button, a fly placket and the front pockets' openings in
+   its relief and paint, but its relief under 5 cm is band-stopped (module docstring 6) and its paint replaced by the
+   denim, and it has no coin pocket, rivets or J-stitch. So the library's jeans marks (fabrics.MARKS: the fly's
+   J-stitch, the front scoop and coin pocket, the belt loop, the tack button, the rivet) are laid from the pattern's
+   landmarks (`construction_places`): the garment's top edge, its centre front (the body's middle line,
+   `body_middle_x`) and its side seams, each point's way round its slice (`front_arcs`); the front loops and the
+   scoop's start read off her model (LOOPS_M, SCOOP_FROM_FRONT_M). Each point carries its (u, v) share of each mark's
+   patch to the npz (`mark/<surface>`) for the render; the loops, the button's dome and the fly's placket stand out
+   of the cloth (`construction_lift`), and the waistband's own two seams take the topstitch, its rows under the top
+   edge and over its lower seam, the rise's taken off inside the fly (`waistband_stitched`, the npz's `seam`).
+   The denim's colour is carried through the render that drew it (`denim` given that render, as `tone`'s, module
+   docstring 9: round 13 drew the photo's mid-blue darker and navier under the park light).
+
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
@@ -97,14 +112,17 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
         corner_uv, hem: each point's way round its leg and height over its hem, m; worn: raised and rubbed,
         `worn_of`, and washed, `washed_of`;
-        seam: each point's signed way across to its seam line and its height at rest, m, 1 across off the seams),
+        seam: each point's signed way across to its seam line and its height at rest (the waistband's: its way
+        round), m, 1 across off the seams; a pair of trousers' mark/<surface>: each point's u and v shares in that
+        library mark's patch, -1 off it, module docstring 11),
         <out>/<name>_paint.png
         (the model's own paint), <out>/<name>_shade.png (its broad light and dark, half the factor) and
         <out>/<name>_bound.json (points per region, points bound across regions, the drawn mesh's stretch over the walk
         against its rest and the sheet's beside it, the drawn thickness, the sheet faces joining the two legs).
-    python -m tools.characters.generated.sheet_bound denim <photo> <jeans mask> <out> [<jeans length m>]: fabrics.py's
-        denim tile, jeans hem mark and topstitch under <out>, <out>/denim_toned (the tile's colour toned onto the
-        photo's jeans in CIELAB) and its colour_far.png (`far_written`: the twill blurred off, its fine texture fitted
+    python -m tools.characters.generated.sheet_bound denim <photo> <jeans mask> <out> [<jeans length m> [<render>
+        <render's jeans mask> <the tone folder it drew>]]: fabrics.py's denim tile, jeans hem mark, topstitch and
+        construction marks (MARK_MM) under <out>, <out>/denim_toned (the tile's colour toned onto the photo's jeans in
+        CIELAB, carried through the render given as `tone`'s, module docstring 9) and its colour_far.png (`far_written`: the twill blurred off, its fine texture fitted
         to the photo's jeans at the photo's own pixels a metre when the jeans' length is given; far.json).
     python -m tools.characters.generated.sheet_bound tone <photo> <garment mask> <out> <library fabric> <name>
         [<render> <render's garment mask> <the tone folder it drew>]: the fabric's tile (`TONED`) under <out>/<library
@@ -183,6 +201,25 @@ SEAM_STACK_M = 0.003  # a seam's drawn thickness (the inseam's flat-felled seam 
 SEAM_HALF_M = 0.004  # a seam's raised band this far either side of its line (a flat-felled seam some 8 mm wide)
 SEAM_BIN_M = 0.02  # a region's middle read in slices this tall, up its height
 WAIST_BAND_M = 0.038  # a waistband this tall under the garment's top edge (1.5 inches)
+MARK_MM = {"fly_jeans_gold": (45.0, 190.0), "pocket_front_jeans_gold": (110.0, 90.0),
+           "belt_loop_jeans_gold": (18.0, 50.0), "button_jeans_brass": (22.0, 22.0),
+           "rivet_copper": (12.0, 12.0)}  # the library's jeans construction marks laid on a pair of trousers' front
+# (fabrics.MARKS, each patch's width along the waist and height, mm, as fabrics.py draws it; #223 jeans round 8, owner
+# on round 13: "It needs the zipper. It needs like the different stitching at the buckle")
+FLY_SIDE = 1.0  # the fly's J-stitch lies on her left (+x): her photo's
+SCOOP_FROM_FRONT_M = 0.105  # the front scoop's opening starts this far round from the centre front, the library's
+# scoop scaled to reach from there to the side seam (a's jeans model's own openings start 100 to 110 mm off its centre
+# front at the waistband, her front's way round to each side seam 250 mm: the library's 110 mm scoop laid as drawn
+# began 140 mm off the centre)
+LOOPS_M = (0.08, -0.07)  # a belt loop this far round from the centre front (a's model's front loops 73 and 83 mm off
+# its centre front) and this far behind each side seam; one more at the centre back
+RIVETS_MM = ((14.0, 84.0), (104.0, 17.0))  # the scoop's rivets in its patch (u from 100 mm in, v up): the opening's
+# two ends (fabrics.front_scoop_mark's curve from (10, 90) to (110, 15))
+LOOP_M = 0.002  # a belt loop stands this far over the waistband (a folded strip, three layers of 0.7 mm)
+BUTTON_M = 0.003  # the tack button's dome over the waistband
+FLY_LIFT_M = CLOTH_M  # the fly's placket (its facing under the front) one cloth over the panel inside its J-stitch
+ARC_SLICE_M = 0.01  # a pair of trousers' way round read in slices this tall (`front_arcs`)
+ARC_BINS = 72  # ... each slice's outline in this many turns
 HEM_ROUND_M = 0.0015  # the turn's fold rounded over this much from the edge (a quarter round)
 HEM_EDGE_M = 0.002  # the turned layer's top edge eased out over this
 HEM_BINS = 36  # each leg's lowest edge read in this many turns round its axis
@@ -761,6 +798,131 @@ def seam_places(points, regions, signed=False):
     return across
 
 
+def front_arcs(points, middle, step=ARC_SLICE_M, bins=ARC_BINS):
+    """Each point's way round the garment from its centre front at its own height (m of arc, + toward +x, her left),
+    and that slice's way from the centre front to each side seam (a quarter turn, +x then -x) and to the centre back
+    (a half turn, the +x way then the -x way): points x 1, x 2, x 2. Read in slices `step` tall, each round its own
+    middle (x the body's middle line `middle`, `body_middle_x`; z halfway between its front and back), its outline the
+    farthest point in each of `bins` turns (an empty turn's read between its neighbours), its arc summed out from the
+    front both ways (turn times radius alone: a's flat front lay 6 to 15 cm off a slice's median, and a belt loop's
+    window took in the whole front)."""
+    level = np.floor((points[:, 1] - points[:, 1].min()) / step).astype(int)
+    grid = (np.arange(bins) + 0.5) / bins * 2.0 * np.pi - np.pi
+    arc, quarter, half = np.zeros(len(points)), np.zeros((len(points), 2)), np.zeros((len(points), 2))
+    for slice_index in np.unique(level):
+        mine = np.flatnonzero(level == slice_index)
+        place = points[mine]
+        centre = 0.5 * (place[:, 2].min() + place[:, 2].max())
+        turn = np.arctan2(place[:, 0] - middle, place[:, 2] - centre)
+        radius = np.hypot(place[:, 0] - middle, place[:, 2] - centre)
+        which = np.minimum(((turn + np.pi) / (2.0 * np.pi) * bins).astype(int), bins - 1)
+        outline = np.full(bins, np.nan)
+        np.fmax.at(outline, which, radius)
+        held = np.isfinite(outline)
+        outline = np.interp(grid, grid[held], outline[held], period=2.0 * np.pi)
+        width = 2.0 * np.pi / bins
+        ahead = np.cumsum(outline[grid > 0.0]) * width - 0.5 * outline[grid > 0.0][0] * width  # 0 to pi
+        behind = -(np.cumsum(outline[grid < 0.0][::-1]) * width - 0.5 * outline[grid < 0.0][-1] * width)[::-1]
+        way = np.r_[behind, ahead]
+        arc[mine] = np.interp(turn, grid, way)
+        quarter[mine] = np.interp([np.pi / 2.0, -np.pi / 2.0], grid, way)
+        half[mine] = [ahead[-1] + 0.5 * outline[-1] * width, behind[0] - 0.5 * outline[0] * width]
+    return arc, quarter, half
+
+
+def patch_shares(across_m, down_m, size_mm, top_m):
+    """A patch mark's (u, v) shares at points `across_m` along it and `down_m` under the garment's top edge, the patch's
+    top `top_m` under that edge: -1 off the patch."""
+    shares = np.stack([across_m * 1000.0 / size_mm[0], 1.0 - (down_m - top_m) * 1000.0 / size_mm[1]], axis=1)
+    return np.where(((shares >= 0.0) & (shares <= 1.0)).all(axis=1)[:, None], shares, -1.0)
+
+
+def body_middle_x(skin, skin_regions):
+    """The body's middle line, x: the median of its torso's skin (a's: -17.5 mm; between her two legs' medians -33
+    mm, her stride's, and her jeans model's own fly 13 mm and button 3 mm off it)."""
+    return float(np.median(skin[np.isin(skin_regions, [REGIONS.index("torso_front"), REGIONS.index("torso_back")]), 0]))
+
+
+def construction_places(points, depth, middle, band=WAIST_BAND_M):
+    """Where the library's jeans construction marks (MARK_MM) lie on a pair of trousers (#223 jeans round 8: the
+    photo's fly, waistband, belt loops, pockets and rivets, the denim's bind none of them): each point's (u, v) shares
+    in each mark's patch, -1 off it, from the pattern's landmarks, the garment's top edge (each point's `depth` under
+    it), its centre front and its side seams (`front_arcs`: the seams at a quarter turn): the fly's J-stitch from the
+    centre front toward FLY_SIDE under the waistband, the front scoop and coin pocket from each side seam toward the
+    front under it (scaled to start SCOOP_FROM_FRONT_M off the centre front), the belt loops from the top edge
+    (LOOPS_M and the centre back), the tack button on the
+    waistband's middle at the centre front, a rivet at each end of each scoop's opening (RIVETS_MM):
+    {surface: points x 2}. `middle`: the body's middle line (`body_middle_x`)."""
+    arc, quarter, half = front_arcs(points, middle)
+    front = (arc < quarter[:, 0]) & (arc > quarter[:, 1])
+    marks = {"fly_jeans_gold": np.where(front[:, None], patch_shares(FLY_SIDE * arc, depth,
+                                                                      MARK_MM["fly_jeans_gold"], band), -1.0),
+             "button_jeans_brass": np.where(front[:, None], patch_shares(
+                 arc + MARK_MM["button_jeans_brass"][0] / 2000.0, depth, MARK_MM["button_jeans_brass"],
+                 (band - MARK_MM["button_jeans_brass"][1] / 1000.0) / 2.0), -1.0)}
+    scoop, rivet, loop = (np.full((len(points), 2), -1.0) for _ in range(3))
+    width, height = MARK_MM["pocket_front_jeans_gold"]
+    for side, seam in ((1.0, 0), (-1.0, 1)):
+        to_side = side * (quarter[:, seam] - arc)  # + in front of this side seam
+        scale = np.maximum(side * quarter[:, seam] - SCOOP_FROM_FRONT_M, 0.01) * 1000.0 / width  # the scoop's size
+        mine = (side * arc > 0.0) & front
+        scoop = np.where(mine[:, None] & (scoop < 0.0), patch_shares(
+            (width / 1000.0 - to_side / scale), depth / scale, (width, height), band / scale), scoop)
+        for u_mm, v_mm in RIVETS_MM:  # each rivet at its place in the scaled scoop, at its own size
+            rivet = np.where(mine[:, None] & (rivet < 0.0), patch_shares(
+                (width - u_mm) * scale / 1000.0 - to_side + MARK_MM["rivet_copper"][0] / 2000.0, depth,
+                MARK_MM["rivet_copper"], band + ((height - v_mm) * scale - MARK_MM["rivet_copper"][1] / 2.0) / 1000.0),
+                rivet)
+        for ahead in (side * quarter[:, seam] - LOOPS_M[0], LOOPS_M[1]):
+            loop = np.where((side * arc > 0.0)[:, None] & (loop < 0.0), patch_shares(
+                to_side - ahead + MARK_MM["belt_loop_jeans_gold"][0] / 2000.0, depth,
+                MARK_MM["belt_loop_jeans_gold"], 0.0), loop)
+    back = np.where(arc > 0.0, arc - half[:, 0], arc - half[:, 1])  # from the centre back
+    loop = np.where((loop < 0.0) & ~front[:, None], patch_shares(back + MARK_MM["belt_loop_jeans_gold"][0] / 2000.0,
+                                                                  depth, MARK_MM["belt_loop_jeans_gold"], 0.0), loop)
+    marks.update({"pocket_front_jeans_gold": scoop, "rivet_copper": rivet, "belt_loop_jeans_gold": loop})
+    return marks
+
+
+def construction_lift(marks, loop=LOOP_M, button=BUTTON_M, fly=FLY_LIFT_M, edge=HEM_EDGE_M):
+    """How far out each point is lifted by the construction under it (`construction_places`' marks), over the
+    waistband's own: a belt loop's strip `loop` (its 12 mm between its 3 mm margins, eased over `edge` at its long
+    edges), the tack button's dome `button` (8.5 mm round), the fly's placket `fly` inside its J-stitch's inner row (32
+    mm off the centre front, its hook's quarter ellipse to the centre 6 mm over its foot), eased over `edge`."""
+    def eased(away):
+        share = np.clip(away / edge, 0.0, 1.0)
+        return share * share * (3.0 - 2.0 * share)
+    lift = np.zeros(len(next(iter(marks.values()))))
+    on = marks["belt_loop_jeans_gold"][:, 0] >= 0.0
+    width = MARK_MM["belt_loop_jeans_gold"][0]
+    u_mm = marks["belt_loop_jeans_gold"][:, 0] * width
+    lift += np.where(on, loop * eased(np.minimum(u_mm - 3.0, width - 3.0 - u_mm) / 1000.0), 0.0)
+    on = marks["button_jeans_brass"][:, 0] >= 0.0
+    size = np.asarray(MARK_MM["button_jeans_brass"])
+    off = np.linalg.norm((marks["button_jeans_brass"] - 0.5) * size, axis=1) / 8.5
+    lift += np.where(on, button * np.sqrt(np.clip(1.0 - off * off, 0.0, 1.0)), 0.0)
+    on = marks["fly_jeans_gold"][:, 0] >= 0.0
+    u_mm, v_mm = (marks["fly_jeans_gold"] * MARK_MM["fly_jeans_gold"]).T
+    hook = np.clip((40.0 - v_mm) / 34.0, 0.0, None)
+    inner = 32.0 * np.sqrt(np.clip(1.0 - hook * hook, 0.0, 1.0))  # the inner row's way off the centre at this height
+    lift += np.where(on, fly * eased((inner - u_mm) / 1000.0), 0.0)
+    return lift
+
+
+def waistband_stitched(sides, height, depth, arc, marks, band=WAIST_BAND_M):
+    """The topstitch's line per point (the npz's `seam`: signed way across and way along, m): the waistband's own two
+    seams within the waistband and SEAM_HALF_M under it (the top edge's, `depth` under it, and its lower seam's,
+    across upward), along its way round (`arc`, `front_arcs`), else the side seams' (`sides`, along the `height`);
+    none (1 across) along the front rise inside the fly's patch (the fly's J-stitch is its own)."""
+    across = np.where(np.isfinite(sides), sides, 1.0)
+    along = np.asarray(height, float).copy()
+    waist = depth < band + SEAM_HALF_M
+    across = np.where(waist, np.where(depth < band / 2.0, depth, band - depth), across)
+    along = np.where(waist, arc, along)
+    fly = (marks["fly_jeans_gold"][:, 0] >= 0.0) & ~waist
+    return np.where(fly, 1.0, across), along
+
+
 def hem_turn(over, lift=STACK_M - CLOTH_M, turn=HEM_TURN_M, rounded=HEM_ROUND_M, edge=HEM_EDGE_M):
     """How far out a point `over` an edge (a leg's lowest, a waistband's top) is lifted by the folded layers over it:
     `lift` over the turn, rounded as a quarter round within `rounded` of the edge, eased out (smoothstep) over `edge`
@@ -1117,6 +1279,12 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]))  # turned as a hem is
     lift = stack_lift(over, waist, seams, lift=fabric["stack"] - fabric["cloth"], turn=fabric["hem_turn"],
                       band=fabric["neck_band"] or WAIST_BAND_M)
+    marks = {}
+    if trousers(rest_regions):  # the fly, waistband, loops, pockets and rivets (#223 jeans round 8)
+        depth = edge_over(rest, top=True)[0]
+        middle = body_middle_x(skin, skin_regions)
+        marks = construction_places(rest, depth, middle)
+        lift = lift + construction_lift(marks)
     rise = np.zeros(len(rest))
     if quilt is not None:
         rise = quilt_rise(rest, rest_regions, json.loads(pathlib.Path(quilt).read_text())["lines_m"],
@@ -1147,6 +1315,9 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                              seams)
     washed = washed_of(laid, outward, trousers(rest_regions))
     sides = seam_places(rest, rest_regions, signed=True) if trousers(rest_regions) else np.full(len(rest), np.inf)
+    stitch = (np.where(np.isfinite(sides), sides, 1.0), laid[:, 1])
+    if marks:
+        stitch = waistband_stitched(sides, laid[:, 1], depth, front_arcs(rest, middle)[0], marks)
     frames = np.stack([filled(drawn(binding, frame, sheet_faces), rest, fill) for frame in sheet_frames]).astype(
         np.float32)
     wall = outer & ~far
@@ -1159,7 +1330,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     saved = {"frames": frames, "rest": laid, "faces": faces, "corner_uv": uv[model_faces],
              "hem": np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1),
              "worn": np.stack([raised, rubbed, washed], axis=1),
-             "seam": np.stack([np.where(np.isfinite(sides), sides, 1.0), laid[:, 1]], axis=1)}
+             "seam": np.stack(stitch, axis=1), **{f"mark/{surface}": shares for surface, shares in marks.items()}}
     finish = {}
     if loops:
         saved, finish = finished(saved, loops, laid, outward, rest_regions, fabric["stack"], sheet_rest, sheet_faces,
@@ -1355,8 +1526,7 @@ def opened(glb, matrix, body_path, mask_path, px_per_m, out):
     skin = layered.pictured_pose(body)[0]
     names = [str(bone) for bone in body["names"]]
     skin_regions = labelled(skin, skin, body["weights"], names)
-    middle_x = float(np.median(skin[np.isin(skin_regions, [REGIONS.index("torso_front"),
-                                                            REGIONS.index("torso_back")]), 0]))
+    middle_x = body_middle_x(skin, skin_regions)
     shares, gaps = photo_gap(np.asarray(Image.open(mask_path).convert("L")) > 127)
     gaps_m = gaps / float(px_per_m)
     points = model_of(glb, matrix)[0]
@@ -1656,14 +1826,15 @@ def far_written(folder, photo=None, mask=None, length_m=None):
     return record
 
 
-def denim(photo, mask, out, length_m=None):
-    """`denim` (module docstring): the library denim toned onto the photo's jeans (`fabric_toned`, <out>/denim_toned),
-    its far tile (`far_written`, fitted to the photo's fine texture when the jeans' `length_m` is given) and its hem
-    and seam marks drawn by fabrics.py."""
+def denim(photo, mask, out, length_m=None, render=None):
+    """`denim` (module docstring): the library denim toned onto the photo's jeans (`fabric_toned`, <out>/denim_toned;
+    given `render`, <picture> <its jeans mask> <the tone folder it drew>, carried through what that render did to the
+    colour it was given, `through_render`), its far tile (`far_written`, fitted to the photo's fine texture when the
+    jeans' `length_m` is given) and its hem, seam and construction marks drawn by fabrics.py (MARK_MM)."""
     from tools.characters.garments import fabrics
-    fabric_toned(photo, mask, out, "denim_indigo_twill", "denim_toned")
+    fabric_toned(photo, mask, out, "denim_indigo_twill", "denim_toned", render)
     far_written(out / "denim_toned", photo, mask, None if length_m is None else float(length_m))
-    for mark in ("hem_jeans_gold", "topstitch_jeans_gold"):
+    for mark in ("hem_jeans_gold", "topstitch_jeans_gold", *MARK_MM):
         (out / mark).mkdir(parents=True, exist_ok=True)
         fabrics.mark_written(out / mark, mark, fabrics.MARKS[mark])
 
@@ -1674,6 +1845,8 @@ def main():
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:])
     if len(given) in (4, 5) and given[0] == "denim":
         return denim(given[1], given[2], pathlib.Path(given[3]), *given[4:])
+    if len(given) == 8 and given[0] == "denim":
+        return denim(given[1], given[2], pathlib.Path(given[3]), given[4], given[5:])
     if len(given) in (6, 9) and given[0] == "tone" and given[4] in TONED:
         return fabric_toned(given[1], given[2], pathlib.Path(given[3]), given[4], given[5], given[6:] or None)
     if len(given) == 7 and given[0] == "open":
