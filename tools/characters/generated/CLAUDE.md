@@ -670,7 +670,15 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   7.45 to 5.71 at 1 cm, 4 cm kept), the model's points are smoothed over 3 mm before binding (MODEL_SMOOTH_M: its
   surface folded over itself, 3759 face pairs past 90 degrees at her knees, drawn as dark specks; 903 after), and
   `worn_of` writes where a worn pair fades (folds' tops and rubbed places
-  lighter, creases darker) for the render to tone in place of TRELLIS.2's paint shade. **Tops** (#223 bind tops,
+  lighter, creases darker) for the render to tone in place of TRELLIS.2's paint shade. **Round 6** (owner's four
+  faults at full size): the walls are told by what covers them along the sheet's outward way (`seen_out`, embree):
+  by height the front panel by each inner leg, 4 to 8 mm under the side wall round it, was taken for the inner wall
+  and laid a cloth under its neighbours (24278 inner points seen from outside, 360 now; the cloth's drawn thickness
+  p10 0.41 to 0.99 mm), drawn as black nicks; a crease is a fold's narrow valley only (`worn_of` over 5 mm and 2 cm
+  past its 90th centile: the darkening's pieces 44 and 89 mm wide, p50 and p90 by area, to 9 and 11); each seam's
+  ridge is worn lighter and the npz's `seam` (signed way across, height) lays the library topstitch; the denim's
+  floats each carry their own shade (fabrics.py `yarn_floats`) and the far tile's fine texture is fitted to the
+  photo's at its own pixels a metre over what a render keeps (`far_written`, DRAWN_FINE_KEPT: 5.67 L the photo's). **Tops** (#223 bind tops,
   2026-12-04: a's puffer and tee): the torso is parted front and back and each shoulder is its own region, a sleeve
   beside its shoulder only (hanging by her side it is never carried by the torso's side); each cloth draws its own
   build (`FABRIC`): a top's stacked edges are its hems (the body's lowest edge, each cuff read along its arm) and its
