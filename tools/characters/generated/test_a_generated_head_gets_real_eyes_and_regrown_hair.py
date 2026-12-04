@@ -186,8 +186,10 @@ collapsed and two triangles meeting at a point are made two fans; points bound o
 exactly at rest and are carried rigidly when it turns and moves, and a piece of mesh with no riding point rides
 whole. Breaks that turn their rows red (each applied once, seen red, reverted, 2026-11-26): the last hit taken for
 the first (`laid_over`'s `first`: the outer wall); no collapse rounds (`slivers_collapsed` rounds 0); no extra fan
-(`fans_split`'s `extra` empty); the offset added unturned (`carried` without its frame); `anchored` returning
-`riding` alone. Round 4 (2026-11-27), each applied once, seen red, reverted: the normals unturned (`skinned_normals`
+(`fans_split`'s `extra` empty); a point that kept one collapse free to take another in the same round
+(`slivers_collapsed` marking only the merged-away end used: [1], #223 hoodie sheet, seen red 2026-12-04); the offset
+added unturned (`carried` without its frame); `anchored` returning `riding` alone.
+Round 4 (2026-11-27), each applied once, seen red, reverted: the normals unturned (`skinned_normals`
 returning its normals: the cloth shaded as it stood); the drawn surface not moved off its skinned place (`displaced`
 returning zeros); the jacket allowed on a leg (`allowed` without `LEGS`: the shards
 at the hem). Round 5 (2026-11-27), each applied once, seen red, reverted: a long coat's hem read off every face of a
@@ -2227,6 +2229,19 @@ def cloth_mesh_mended():
                                       np.array([[0, 1, 2], [0, 3, 4]]))
     return [bool(cloth.cloth_mesh.corner_angles(mended_points, mended_faces).min() >= cloth.cloth_mesh.ANGLE_LEAST),
             len(mended_faces) >= len(faces) - 3, len(bow[0]), sorted(bow[1].ravel().tolist())]
+
+
+def cloth_mesh_collapsed_once():
+    """[how many points of a jittered grid's one collapse round lie neither at a grid point nor at the middle of a grid
+    edge]: a point takes one collapse a round, as either end (a point kept by one collapse and taking another was
+    moved twice, and merged away into a third it left the faces merged into it on a point that had gone: the man's
+    hoodie's back crossed itself round a 5 cm hole, #223)."""
+    points, faces = cloth_grid(24, 24)
+    points[:, :2] += np.random.default_rng(1).uniform(-0.0049, 0.0049, (len(points), 2))
+    made, _ = cloth.cloth_mesh.slivers_collapsed(points, faces, rounds=1)
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    allowed = np.concatenate([points, 0.5 * (points[edges[:, 0]] + points[edges[:, 1]])])
+    return [int((cKDTree(allowed).query(made)[0] > 1e-9).sum())]
 
 
 def cloth_drawn_rides():
@@ -8485,6 +8500,7 @@ def sheet_bound_skirt_hem():
      "the sliver and the speck gone", cloth_tube_laid, [2, 1, 2, True]),
     ("a remeshed needle is collapsed and a bow tie split into two fans", cloth_mesh_mended,
      [True, True, 6, [0, 1, 2, 3, 4, 5]]),
+    ("a point takes one sliver collapse a round, as either end", cloth_mesh_collapsed_once, [0]),
     ("the drawn surface rides its sim mesh exactly at rest and rigidly when it moves; a piece hung by nothing rides "
      "whole; its own normals turn with its skinning", cloth_drawn_rides, [True, True, 1, True, True, True]),
     ("a face hanging from a leg is jacket only above a long coat's hem, never a hand's under its wrist",

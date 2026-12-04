@@ -345,7 +345,10 @@ def edge_lengths(points, faces):
 def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * EDGE_M, rounds=5):
     """Each face with a corner under `least` degrees or an edge under `shortest` metres has its shortest edge
     collapsed to its middle (the faces that closed up dropped, made manifold again), up to `rounds` times: (points,
-    faces)."""
+    faces). A point takes one collapse a round, as either end: a point that had taken one as the kept end was free to
+    take another, moved again or merged away into a third, and the faces of the points merged into it were left on a
+    point that had gone (the man's hoodie's thinned back, #223: one point kept three collapses in a round, its faces
+    crossed themselves twice round a 5 cm hole)."""
     points = points.copy()
     for _ in range(rounds):
         thin = np.flatnonzero((corner_angles(points, faces).min(1) < least)
@@ -353,11 +356,13 @@ def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * E
         if not len(thin):
             break
         into = np.arange(len(points))
+        used = np.zeros(len(points), bool)
         for face in faces[thin]:
             lengths = [np.linalg.norm(points[face[(corner + 1) % 3]] - points[face[corner]]) for corner in range(3)]
             start, end = face[int(np.argmin(lengths))], face[(int(np.argmin(lengths)) + 1) % 3]
-            if into[start] != start or into[end] != end:
-                continue  # one collapse a point a round
+            if used[start] or used[end]:
+                continue
+            used[[start, end]] = True
             points[start] = (points[start] + points[end]) / 2.0
             into[end] = start
         faces = into[faces]
