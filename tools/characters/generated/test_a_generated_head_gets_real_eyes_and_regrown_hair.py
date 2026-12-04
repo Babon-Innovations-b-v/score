@@ -706,7 +706,8 @@ sideways); a guide's move read at the strand's point index (`swing.offsets_on` b
 took the guide's tip); a garment's faces left as wound (`swing.oriented` flipping nothing: two faces wound against
 each other); the style's hold dropped (`swing.HOLD_HZ` 0: a 2.5 cm head bob swung the 20 cm tip
 10 cm, the walk's 20 to 35 cm drift on the pod) or left undamped (`HOLD_DAMPING` 0: 12 cm); the links never projected
-(`swing.swung` with no passes: stretched 31%).
+(`swing.swung` with no passes: stretched 31%); a hook kept (`swing.hook_cut` cutting nothing: the hairpin kept 7.4 cm,
+turning back over 120 degrees, where Newton's rod goes chaotic; #223 hair10).
 """
 import ast
 import functools
@@ -6273,6 +6274,21 @@ def swing_kept_off():
     return np.round(kept(later, 1, 0.5)[:, 2], 4).tolist()
 
 
+def swing_unhooked():
+    """A lock hanging 6 cm and folding back up 3 cm (a hairpin, its end curled into the volume) is simulated up to its
+    fold, at its own root and way; a gently curled lock (`swing_chain`'s 70 degrees) is kept whole: (the hairpin's kept
+    length in cm, its most turn after the cut over 120 degrees, the curl's kept length in cm)."""
+    down = np.stack([np.zeros(13), np.zeros(13), -np.linspace(0.0, 0.06, 13)], axis=1)
+    up = np.stack([np.full(6, 0.002), np.zeros(6), np.linspace(-0.055, -0.03, 6)], axis=1)
+    hairpin = np.concatenate([down, up])[None]
+    kept, lengths = swing.unhooked(hairpin, 8)
+    ways = np.diff(kept, axis=1)
+    ways = ways / np.linalg.norm(ways, axis=2, keepdims=True)
+    turned = np.degrees(np.arccos(np.clip(np.sum(ways[:, 1:] * ways[:, :-1], axis=2), -1.0, 1.0))).max()
+    _, curl = swing.unhooked(swing_chain(16, 0.01), 8)
+    return round(float(lengths[0]) * 100, 1), bool(turned > swing.HOOK_DEG), round(float(curl[0]) * 100, 1)
+
+
 def swing_pushed_not_thrown():
     """A push off a surface moves a hanging guide's points but never gives them its length as speed: a still head's
     curling lock held up off a shelf 5 cm under its root lies on it (taken as speed, the pushes threw it 15 cm above
@@ -6923,6 +6939,8 @@ def belt_loop_denim():
     ("hair is kept a clearance off a surface from its own side, never where it lay at the start, across a fold or behind",
      swing_kept_off, [0.01, 0.004, -0.02, 0.03, -0.003]),
     ("a push off a surface moves a lock but never throws it", swing_pushed_not_thrown, (True, True)),
+    ("a lock folding back on itself is simulated up to its fold, a gentle curl kept whole", swing_unhooked,
+     (6.0, False, 15.0)),
     ("the groom rides the Head from its bind through head_to_rig, shrunk by hair_scale, in Blender's axes",
      swing_groom_framed, [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.5, 0.1], [0.0, 0.0, 0.0, 1.0]]),
 ])
