@@ -3,7 +3,7 @@ of the cloth and skin each frame (`blender_body.hair_over`), so a bob or long wa
 
 Guide strands are chosen from the hair step's strands (`guides_of`: the longest strand of each GUIDE_SPACING_M cell
 of the roots), each made a chain of GUIDE_POINTS particles even in arc (`arc_resampled`) and simulated on Newton
-(`hair_swing.py`, the newton-mj4 image): its root and the point after it ride the head (the follicle clamps the
+(numpy here, `swung`; Newton rods in `hair_swing.py`): its root and the point after it ride the head (the follicle clamps the
 strand's way out of the scalp), the links are stretch-stiff, the chain bends with a hair fibre's stiffness and the air
 drags it. Every render strand then follows the guides nearest its root (`weights_of`, `offsets_on`): their move off
 the head-carried rest, in the head's own frame, at the strand's own arc length.
@@ -45,10 +45,12 @@ AIR_DENSITY = 1.2  # kg/m3
 DRAG_COEFFICIENT = 1.4  # a cylinder across the flow at Re 30 to 100 (White, Fluid Mechanics, fig. 7.16)
 DRAG_ALONG = 0.1  # the drag along a lock, a share of the drag across it
 GRAVITY = 9.81
-PASSES = 12  # the links' projection passes a substep (hair_swing.py's XPBD iterations)
+PASSES = 12  # the links' projection passes a substep
 STABLE_SHARE = 0.5  # a substep is at most this share of the explicit bending's stable step (2 / its top frequency)
 HOLD_HZ = 1.5  # the style's hold: a free point's spring toward its groom place (a lock's sway in a walk, a few cm)
 HOLD_DAMPING = 0.5  # its damping, a share of critical: the lock swings and settles within a stride
+HOOK_DEG = 120.0  # a guide turning back by more than this is simulated only up to the turn (`unhooked`)
+HELD_RAD = 0.1  # the most a rod joint bends under the weight past it (the hair's mass carries a lock near the scalp)
 NEIGHBOURS = 3  # a render strand follows this many guides
 PARTING_M = 0.02  # a guide whose way out differs counts this much farther per unit of (1 - cosine)
 
@@ -64,6 +66,30 @@ def arc_resampled(strands, count):
         out[:, :, axis] = [np.interp(row, arc, strand[:, axis]) for row, arc, strand in
                            zip(wanted, arcs, strands)]
     return out, lengths
+
+
+def unhooked(strands, count, most=HOOK_DEG, rounds=4):
+    """`strands` (S x P x 3) up to the first point where they turn back by more than `most` degrees (a hook: the
+    groom's ends curled back into the hair's volume), resampled to `count` points even in arc; (resampled, each one's
+    length). Read again on the resampled chain `rounds` times (resampled coarser, a wave's two bends can fold into one
+    hook). A rod cannot bend round a hairpin (its curvature binormal is singular at 180 degrees) and a render strand
+    past it follows the guide's end (`offsets_on`), so the hook rides the lock it ends."""
+    kept = strands
+    for _ in range(rounds):
+        kept = hook_cut(kept)
+        kept, lengths = arc_resampled(kept, count)
+    return kept, lengths
+
+
+def hook_cut(strands, most=HOOK_DEG):
+    """`strands` (S x P x 3) with every point past its first turn over `most` degrees laid on that turn's point."""
+    ways = np.diff(strands, axis=1)
+    ways = ways / np.maximum(np.linalg.norm(ways, axis=2, keepdims=True), 1e-12)
+    turns = np.degrees(np.arccos(np.clip(np.sum(ways[:, 1:] * ways[:, :-1], axis=2), -1.0, 1.0)))
+    hooked = turns > most
+    ends = np.maximum(np.where(hooked.any(axis=1), hooked.argmax(axis=1) + 1, strands.shape[1] - 1), 2)
+    after = np.arange(strands.shape[1])[None, :] > ends[:, None]
+    return np.where(after[:, :, None], strands[np.arange(len(strands)), ends][:, None], strands)
 
 
 def guides_of(strands, spacing=GUIDE_SPACING_M):
@@ -145,7 +171,7 @@ def hold_forces(points, velocities, targets, target_velocities, mass):
 
 def swung(rest, matrices, fps, coefficient, mass, drag, substeps, iterations=PASSES, kept=None):
     """The chains `rest` (G x K x 3 in the head's frame) swung through the head's `matrices` (F x 4 x 4) at `fps` in
-    numpy, as hair_swing.py's run does: the first CLAMPED carried, the bending toward the sag-free rest turned by the
+    numpy: the first CLAMPED carried, the bending toward the sag-free rest turned by the
     head, the hold, the drag and gravity laid on the rest, the links held to their length by `iterations`
     Gauss-Seidel passes a substep, then the free points kept off the surfaces by `kept` (`kept_off`'s, given the
     frame and the substep's share of the way to the next; none: no surfaces), the push moving them but never setting
@@ -193,6 +219,50 @@ def swung(rest, matrices, fps, coefficient, mass, drag, substeps, iterations=PAS
                 points[:, CLAMPED:] = kept(points[:, CLAMPED:], frame, (number + 1) / substeps)
         out.append(points.copy())
     return np.array(out)
+
+
+def transported_frames(chains):
+    """Each segment's material frame of the chains `chains` (G x K x 3) as xyzw quaternions (G x (K-1) x 4): local +Z
+    along the segment, the first frame the shortest turn of +Z onto it, each next carried by parallel transport (the
+    shortest turn of the segment before onto the next), as Newton's rods take them."""
+    from scipy.spatial.transform import Rotation
+    ways = np.diff(chains, axis=1)
+    ways = ways / np.maximum(np.linalg.norm(ways, axis=2, keepdims=True), 1e-12)
+    up = np.array([0.0, 0.0, 1.0])
+    frames = [shortest_turn(np.broadcast_to(up, ways[:, 0].shape), ways[:, 0])]
+    for segment in range(1, ways.shape[1]):
+        frames.append(shortest_turn(ways[:, segment - 1], ways[:, segment]) * frames[-1])
+    return np.stack([Rotation.as_quat(frame) for frame in frames], axis=1)
+
+
+def shortest_turn(before, after):
+    """The shortest rotations (scipy) turning the unit vectors `before` onto `after` (N x 3 each)."""
+    from scipy.spatial.transform import Rotation
+    axes = np.cross(before, after)
+    sines = np.linalg.norm(axes, axis=1)
+    angles = np.arctan2(sines, np.sum(before * after, axis=1))
+    lone = sines < 1e-12  # parallel: no turn (a reversal never happens along a hair)
+    axes[lone] = 0.0
+    axes[~lone] /= sines[~lone, None]
+    return Rotation.from_rotvec(axes * angles[:, None])
+
+
+def held_bending(chains, masses, stiffness, held=None):
+    """Each rod joint's bending stiffness (G x (K-2), N m/rad) for the chains `chains` (G x K x 3 at the walk's first
+    frame, the first segment carried) with `masses` (G x (K-1), kg a segment): the lock's own `stiffness` (G, N m/rad),
+    or where the weight past a joint would bend it more than `held` (rad) at that, the stiffness that holds it to
+    `held` (HELD_RAD when None, read at the call). A lock lies in the mass of the hair, which carries its weight near the scalp (a single fibre holds itself
+    out some 5 cm, (EI / (rho A g))^(1/3) with Robbins' numbers); its tip, carrying almost nothing, keeps the lock's
+    own and swings free. The weight's moment about each inner node: sum over the segments past it of (their middle -
+    the node) x (their mass) g."""
+    held = HELD_RAD if held is None else held
+    middles = 0.5 * (chains[:, 1:] + chains[:, :-1])
+    weights = masses[:, :, None] * np.array([0.0, 0.0, -GRAVITY])
+    moments = np.zeros((len(chains), chains.shape[1] - 2))
+    for joint in range(1, chains.shape[1] - 1):
+        arms = middles[:, joint:] - chains[:, joint, None]
+        moments[:, joint - 1] = np.linalg.norm(np.cross(arms, weights[:, joint:]).sum(axis=1), axis=1)
+    return np.maximum(np.asarray(stiffness, float)[:, None], moments / held)
 
 
 def top_frequency(coefficient, mass):
@@ -387,11 +457,27 @@ def kept_off(surfaces):
 
 def guide_numbers(first):
     """The lock's numbers for the chains `first` (G x K x 3 in the scene at the first frame): (links, mass, bending
-    coefficient, drag coefficient) per guide, as hair_swing.py's `setup` sets them."""
+    coefficient, drag coefficient) per guide."""
     links = np.linalg.norm(np.diff(first, axis=1), axis=2).mean(axis=1)
     _, stiffness, per_metre, diameter = lock_of(len(first))
     return (links, per_metre * links, bending_coefficient(stiffness, links),
             0.5 * AIR_DENSITY * DRAG_COEFFICIENT * diameter * links)
+
+
+def crossing(chains, places, triangles, centre, reach=REACH_M, passed=PASSED_M):
+    """Which of the chains `chains` (G x K x 3, the walk's first frame) pass through the sheet `places` (V x 3,
+    `triangles`): a node within `reach` of the sheet's nearest point and more than `passed` behind it, its outward side
+    the one most of its faces turn away from `centre` (a garment is wound either way). A lock the groom laid through
+    the collar is never pushed out of it by a solver that takes the sheet's far side for its inside."""
+    from scipy.spatial import cKDTree
+    wound = oriented(triangles)
+    normals = point_normals(places[None], wound)[0]
+    outward = np.sign(np.sum(normals * (places - centre), axis=1).sum()) or 1.0
+    flat = chains.reshape(-1, 3)
+    distance, nearest = cKDTree(places).query(flat)
+    signed = np.einsum("pi,pi->p", flat - places[nearest], normals[nearest] * outward)
+    behind = (distance < reach) & (signed < -passed)
+    return behind.reshape(chains.shape[:2]).any(axis=1)
 
 
 def stretch_of(points, rest_lengths):

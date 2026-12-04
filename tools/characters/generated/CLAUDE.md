@@ -386,17 +386,23 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   `blender_sheet.strand_pieces` riding the Head (score_lib's `hair_strands_ash_brown` fitted by `fibre.py`), and at
   every drawn frame the head hair is laid on and over the worn garments and the skin under its roots
   (`blender_body.hair_over`, `over_cloth`, the design's fallback). **The hair swings** in the walking film
-  (`swing.py`, #223 hairswing, 2026-12-02): guide chains (the longest strand of each 7 mm cell of the roots, 16 points
-  even in arc) run on Newton's XPBD on a newton-mj4 pod (`hair_swing.py`): roots and the next point carried by the
-  head, stretch-stiff links, a lock's bending from a fibre's cited stiffness toward a sag-free rest carried by the
-  head's turn, the air's drag, each point kept 3 mm off the skin and the garments near the head on the side it was on;
-  every render strand follows its three nearest guides by root and way out at its own arc length, then is laid over
-  the clothes as before. **Each free point is held toward its head-carried groom** (`swing.hold_forces`,
-  HOLD_HZ 1.5 at half critical, TressFX's global shape): the sag-free rest held the groom by bending alone, its links
-  carried no tension, so the chain had no pendulum stiffness and the walk drifted the tips 20 to 35 cm into a puff
-  (numpy `swing.swung` reproduces it: 29 cm without the hold, 2.7 cm with it). Open after the fix's pod run (a, c):
-  swing p95 9.2 and 4.0 cm, jitter p99 27 and 29 mm, stretch 11 and 13%: the gate (stretch < 1%, p95 < 8 cm,
-  jitter < 5 mm) still fails. **Its numpy run is the one used** (`python -m tools.characters.generated.swing <body> <groom>
+  (`swing.py`, #223 hairswing, 2026-12-02): the numpy run below swings it as one shell (hair10, 2026-12-04, judged on renders_a21's film: one affine map of the
+head explains a median 68% of the long guides' tip moves, tips move 0.3 cm about their mean pose over 40 frames, the
+uniform hold spring pulls every point to the head-carried groom). **The Newton rod route** (`hair_swing.py`, run
+locally on this PC's card or a newton-mj4 pod) is its replacement under test: each guide a `newton.Rod` (capsules
+joined by ROD joints that resist stretch, bend and twist) on SolverVBD, its first segment kinematic on the head; a
+joint's bending the lock's cited stiffness or the weight past it over HELD_RAD (`swing.held_bending`: a lock's own
+EI sags a 30 cm lock flat), twist bending over 1 + Poisson; the rest made sag-free by a fixed point on Newton itself
+with gravity raised over the rounds and no surface met (`sag_freed`); the skin (clustered to 6 mm: the dense skin
+crashed the mesh mid phase) and the named garments its contact meshes, a lock the groom laid through a garment
+(`swing.crossing`) meeting the skin alone; guides that turn back over HOOK_DEG simulated up to the turn
+(`swing.unhooked`: 57% of guides end in a hairpin curled back into the volume, the groom's cut-shell outline, and a
+rod there goes chaotic). Every mass, stiffness and drag is scaled by SCALED (milligram segments fell under the
+solver's floors), contacts are looked for GAP_M out (Newton's 0.1 m default overflowed the mid phase and dropped
+contacts) with CONTACTS_A_BODY room. Every 8th guide, 40 frames: shell share 0.16, tips 0.7 cm median and 3.1 cm p95
+about their mean pose, stretch p99 0.2% (most 8.7%), sag-free drift 1.1 cm p95 without contacts and 3.8 cm with them
+(locks the groom laid inside the puffer's 15 mm clearance pushed out; 31 of 406 guides over 5 cm, a few pop out as
+straight strays): open until the whole groom's 96 frames are run and drawn. **Its numpy run is the one drawn so far** (`python -m tools.characters.generated.swing <body> <groom>
   <led_in.npz> <run.npz> <out> puffer=0.015 tee=0.004`, a python pod; #223 head8, 2026-12-04): the guides swung by
   `swung` through the run's Head (`groom_frames`), kept off the skin and the named garments' sheets by `kept_off`
   (each point held only from the side it came within reach on; a push moves a point but never sets its speed), the

@@ -1,24 +1,32 @@
-"""On a cluster pod (the newton-mj4 image): the hair's guide strands swung through a walk on Newton (#223 hairswing;
-swing.py has the model and its sources).
+"""On a card (the newton-mj4 image, or Newton's wheel in a `uv run` on this PC): the hair's guides simulated through the
+walk as Newton rods (#223 hair10, 2026-12-04; owner on a's film: the hair "feels a bit like a wig", "the hair is just
+not hairing"). swing.py has the lock's numbers and the render strands' following.
 
-    python hair_swing.py <export.npz> <out folder>
+    python hair_swing.py <body folder> <groom folder> <led_in.npz> <run.npz> <out folder> [<garment>=<clear m> ...]
+        [--every N] [--frames N]
 
-<export.npz> (`blender_swing.py export`): `guides` (G x K x 3, the guide chains in the head's own frame, even in
-arc), `matrices` (F x 4 x 4, the head's frame in the scene at each drawn frame), `times` (F, s), the skin near the
-head (`skin_points` F x S x 3, `skin_triangles`) and the worn garments near it (`cloth_points`, `cloth_triangles`).
+The inputs are swing.main's: the guides (`swing.guides_of`, `swing.arc_resampled`) carried by the run's Head
+(`swing.groom_frames`), the body's skin and the named garments' sheets near the head. `--every` keeps every N-th guide
+and `--frames` the first N frames (a short local look; the film's run takes them all).
 
-Newton's XPBD holds the links stretch-stiff (springs at STRETCH_KE) and integrates the chains under gravity; each
-substep first keeps every free point CLEAR_M off the skin and the garments on the side it was on (a garment's faces
-wound one way first, `swing.oriented`; across a rim the side may change, through a face never; a point farther past
-than PASSED_M is left), then lays the forces swing.py derives (the style's hold toward the groom carried by the head,
-the lock's bending toward its sag-free rest carried by the head's turn, its damping and the air's drag) and steps, so
-the links' projection has the last word. stretch_most is each link against its own rest length (against the guide's
-mean link, a kinked guide's short links read as 300% stretched). The run holds the first frame SETTLE_S, then plays
-the frames.
+Each guide is a Newton rod (`newton.Rod`, `ModelBuilder.add_rod`: one capsule body a segment joined by rod joints
+that resist stretch, shear, bend and twist) on SolverVBD. Its first segment is kinematic and rides the head (the
+follicle holds the strand's way out of the scalp); the others are free under gravity. A joint's bending is the lock's
+own (`swing.lock_of`'s EI over the segment's length) or, nearer the root where the weight past it would bend it more,
+held to `swing.HELD_RAD` (`swing.held_bending`): the root holds the groom, the tip swings free. Twist is EI over
+(1 + Poisson's ratio) (HAIR_POISSON). The rest shape is sag-free, found by Newton itself (`sag_freed`: the head held
+at the walk's first frame, each joint's rest turned by what the settled lock lacks of the groom, SAG_ROUNDS times;
+Twigg and Kacic-Alesic, Optimization for Sag-Free Simulations, SCA 2011), so the groom stands still where it was made
+and moves off it only as the head moves. The guides' capsules touch the skin and the garments (the body's skin and
+each garment's sheet a Newton mesh at every substep, its clearance its shape's margin; a capsule is the lock's own
+thickness; a lock the groom laid through a garment meets the skin alone) and the locks of one kind each other. The air
+drags each segment as a cylinder across its flow (`dragged`, swing.py's drag on the lock's diameter).
 
-Writes <out>/swing.npz (`offsets`: F x G x K x 3, each guide point's move off the head-carried rest in the head's own
-frame; `guides`, `lengths` in that frame) and <out>/swing.json (the measures). Last line "HAIR SWING DONE".
+Writes <out>/swing.npz as swing.py's (`offsets` F x G x K x 3 off the head-carried groom in the groom's space,
+`guides`, `lengths`) and <out>/swing.json (the measures: swing.swing_measures, the links' stretch, the free tips' lag
+behind the head, the guides' share moved as one with the head). Last line "HAIR SWING DONE".
 """
+import argparse
 import json
 import pathlib
 import sys
@@ -28,328 +36,442 @@ import numpy as np
 import warp as wp
 
 import newton
-import swing
 
-SETTLE_S = 1.0  # the first frame held this long before the walk plays
-STRETCH_KE = 1.0e6  # the links' spring stiffness (N/m): stiff against a lock's weight of millinewtons
-ITERATIONS = swing.PASSES  # XPBD's passes a substep
-CLEAR_M = 0.003  # a guide point stays this far off the skin and the garments (a lock is a millimetre thick)
-REACH_M = 0.05  # how far a point looks for the skin or a garment
-FRICTION = 0.3  # the share of a touching point's speed along the surface it loses each substep
-PASSED_M = 0.005  # a point past a surface by more than this was never pushed through it in one substep (#223
-# hairswing: kept off by the far wall's normal, points leapt up to REACH_M through ears and folds, links to 2.6 times)
-RIM_EPS = 1e-4  # a closest place within this (barycentric) of a rim edge is on the rim
-SHORT_M = 0.06  # a guide shorter than this rides the head whole (short hair barely swings, and its fine links would
-# need a hundred times the substeps)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import swing  # noqa: E402
+
+SUBSTEPS = 80  # VBD substeps a frame: its block descent reaches a 15-segment lock's balance only in small steps (an
+# 8-segment chain sagged 36 times its stiffness's allowance at 1/240 s with 16 passes, 1.5 times at 1/2400 s with 4)
+ITERATIONS = 4  # VBD's passes a substep
+SETTLE_S = 0.5  # the walk's first frame held this long before it plays
+SAG_SHARES = (0.25, 0.5, 0.75, 1.0, 1.0, 1.0)  # gravity's share in each round the rest is turned toward the groom
+SAG_STEPS = 1200  # substeps each round settles with the head held
+SAG_DAMPING_S = 0.3  # each joint's bending damped as its stiffness times this (s) while it settles
+STRETCH_KE = 50.0  # N/m: a 2 cm segment of a 3 mg lock stretches some 0.1% under the lock's weight
+HAIR_POISSON = 0.35  # a hair fibre's Poisson's ratio (keratin; the twist's G = E / (2 (1 + nu)), J = 2 I)
+BEND_DAMPING_S = 0.02  # each joint's bending damped as its stiffness times this (s): a lock's inner friction
+HAIR_FRICTION = 0.3  # hair on hair and on cloth (Robbins: 0.2 to 0.4 dry)
+WORN_GROUP = 2  # the locks that meet the garments, and the garments (Newton: a positive group meets itself and -1)
+THROUGH_GROUP = 3  # the locks the groom laid through a garment: they meet the skin (-1) alone
+SKIN_CLEAR_M = swing.SKIN_CLEAR_M
+CONTACT_KE = 50.0  # N/m: the contacts' stiffness (a lock of a few mg settles some 0.1 mm into what it rests on)
+SCALED = 1000.0  # every mass, stiffness, damping and drag is this many times the lock's: the motion is the same, and
+# Newton's solver keeps absolute floors a milligram lock falls under (a 5-segment chain at a lock's numbers sagged 33
+# times what its stiffness allows; at a thousand times both, as it allows)
+INERTIA_FLOOR = 1e-20  # kg m2: a 2 cm segment of a lock turns about its axis with some 1e-13 (Newton's default floor,
+# 1e-10 plus a 1e-6 shift, gave each segment a thousand times its own and the locks turned as if in syrup)
+CELL_M = 0.006  # the skin's collision mesh is no finer than this (`clustered`)
+TRIANGLE_PAIRS = 1 << 22  # the mid phase's room for capsule and triangle pairs (its default overflowed on the skin)
+GAP_M = 0.004  # how far past touching a contact is looked for: a substep moves a lock under 2 mm (Newton's 0.1 m
+# default put every triangle within 10 cm of a capsule in the mid phase: 29.6M pairs, contacts dropped)
+CONTACTS_A_BODY = 512  # a capsule's contact room in the solver (its default 64 dropped a lock's contacts by the skin)
+REACH_M = 0.08  # the skin and garments kept reach this far past the farthest guide point from the head
 
 
 @wp.kernel
-def carried(rest: wp.array2d[wp.vec3], before: wp.mat44, after: wp.mat44, share: float, ahead: float, dt: float,
-            count: int, clamped: wp.array[int], q: wp.array[wp.vec3], qd: wp.array[wp.vec3]):
-    """The clamped points of each chain set where the head carries them now and moving to where it carries them a
-    substep on (`ahead` the share then)."""
-    guide, point = wp.tid()
-    if point >= clamped[guide]:
-        return
-    local = rest[guide, point]
-    now = wp.transform_point(before * (1.0 - share) + after * share, local)
-    then = wp.transform_point(before * (1.0 - ahead) + after * ahead, local)
-    index = guide * count + point
-    q[index] = now
-    qd[index] = (then - now) / dt
-
-
-@wp.kernel
-def forces(q: wp.array[wp.vec3], qd: wp.array[wp.vec3], rest: wp.array2d[wp.vec3], turn: wp.mat33,
-           coefficient: wp.array[float], damping: wp.array[float], drag: wp.array[float], count: int,
-           along: float, groom: wp.array2d[wp.vec3], before: wp.mat44, after: wp.mat44, share: float, ahead: float,
-           dt: float, mass: wp.array[float], hold_rate: float, hold_damping: float, f: wp.array[wp.vec3]):
-    """Each chain's style hold (toward its groom carried by the head between `before` and `after`), its bending
-    (toward its rest second differences turned by the head, `turn`), its damping and the air's drag, laid on its points
-    (swing.hold_forces, swing.bending_forces, swing.drag_forces)."""
+def carried(local: wp.array[wp.transform], before: wp.mat44, after: wp.mat44, share: float, ahead: float,
+            dt: float, scale: float, bodies: wp.array[int], body_q: wp.array[wp.transform],
+            body_qd: wp.array[wp.spatial_vector]):
+    """Each guide's first segment set where the head carries it now, moving to where it carries it a substep on."""
     guide = wp.tid()
-    first = guide * count
     now = before * (1.0 - share) + after * share
     then = before * (1.0 - ahead) + after * ahead
-    for point in range(count):
-        target = wp.transform_point(now, groom[guide, point])
-        moving = (wp.transform_point(then, groom[guide, point]) - target) / dt
-        f[first + point] = mass[guide] * (hold_rate * hold_rate * (target - q[first + point])
-                                          + 2.0 * hold_damping * hold_rate * (moving - qd[first + point]))
-    scale = 2.0 * coefficient[guide]
-    slow = 2.0 * coefficient[guide] * damping[guide]
-    for inner in range(count - 2):
-        low = first + inner
-        off = q[low + 2] - 2.0 * q[low + 1] + q[low] - turn * rest[guide, inner]
-        rate = qd[low + 2] - 2.0 * qd[low + 1] + qd[low]
-        push = scale * off + slow * rate
-        f[low] = f[low] - push
-        f[low + 1] = f[low + 1] + 2.0 * push
-        f[low + 2] = f[low + 2] - push
-    for point in range(count):
-        low = wp.max(point - 1, 0)
-        high = wp.min(point + 1, count - 1)
-        way = wp.normalize(q[first + high] - q[first + low])
-        speed = qd[first + point]
-        tangent = wp.dot(speed, way) * way
-        across = speed - tangent
-        f[first + point] = f[first + point] - drag[guide] * (wp.length(across) * across
-                                                             + along * wp.length(tangent) * tangent)
+    held = local[guide]
+    here = wp.transform_point(now, wp.transform_get_translation(held))
+    there = wp.transform_point(then, wp.transform_get_translation(held))
+    turn = wp.quat_from_matrix(wp.mat33(now[0, 0], now[0, 1], now[0, 2], now[1, 0], now[1, 1], now[1, 2],
+                                        now[2, 0], now[2, 1], now[2, 2]) / scale)
+    turned = wp.quat_from_matrix(wp.mat33(then[0, 0], then[0, 1], then[0, 2], then[1, 0], then[1, 1], then[1, 2],
+                                          then[2, 0], then[2, 1], then[2, 2]) / scale)
+    spin = turned * wp.quat_inverse(turn)
+    axis = wp.vec3(0.0)
+    angle = float(0.0)
+    wp.quat_to_axis_angle(spin, axis, angle)
+    body = bodies[guide]
+    body_q[body] = wp.transform(here, turn * wp.transform_get_rotation(held))
+    body_qd[body] = wp.spatial_vector((there - here) / dt, axis * angle / dt)
 
 
 @wp.kernel
-def lerped(before: wp.array[wp.vec3], after: wp.array[wp.vec3], share: float, rate: float,
-           points: wp.array[wp.vec3], speeds: wp.array[wp.vec3]):
-    """A surface's points between two drawn frames, and their speed."""
+def lerped(before: wp.array[wp.vec3], after: wp.array[wp.vec3], share: float, points: wp.array[wp.vec3]):
+    """A surface's points between two drawn frames."""
     index = wp.tid()
     points[index] = before[index] * (1.0 - share) + after[index] * share
-    speeds[index] = (after[index] - before[index]) * rate
-
-
-@wp.func
-def face_normal(points: wp.array[wp.vec3], triangles: wp.array[wp.int32], face: int):
-    first = points[triangles[face * 3]]
-    return wp.normalize(wp.cross(points[triangles[face * 3 + 1]] - first, points[triangles[face * 3 + 2]] - first))
 
 
 @wp.kernel
-def kept_off(mesh: wp.uint64, points: wp.array[wp.vec3], speeds: wp.array[wp.vec3], triangles: wp.array[wp.int32],
-             rims: wp.array[wp.int32], count: int, clamped: wp.array[int], clear: float, reach: float, friction: float,
-             eps: float, passed: float, side: wp.array[float], q: wp.array[wp.vec3], qd: wp.array[wp.vec3],
-             touched: wp.array[int]):
-    """Each free point kept `clear` off the surface on its `side` (+1 or -1 of its closest face's normal; 0 not yet
-    read): a point past a face by less than `passed` is put back on its side, one at a rim only kept off the rim, its
-    side read again. A point farther past is left: across a thin part (an ear, a fold) its closest face turns to the
-    far wall, whose normal reads the point's own side as the other, and put back there it leapt through the part."""
-    index = wp.tid()
-    if index % count < clamped[index // count]:
+def dragged(body_q: wp.array[wp.transform], body_qd: wp.array[wp.spatial_vector], across: wp.array[float],
+            along: float, body_f: wp.array[wp.spatial_vector]):
+    """The air's drag on each free segment moving through still air: quadratic, `across` (1/2 rho Cd D l) across its
+    axis and `along` of that along it (swing.drag_forces)."""
+    body = wp.tid()
+    if across[body] == 0.0:
         return
-    x = q[index]
-    found = wp.mesh_query_point_no_sign(mesh, x, reach)
-    if not found.result:
-        return
-    face = found.face
-    at = wp.mesh_eval_position(mesh, face, found.u, found.v)
-    w = 1.0 - found.u - found.v
-    rim = rims[face]
-    on_rim = ((rim & 1) != 0 and w < eps) or ((rim & 2) != 0 and found.u < eps) or ((rim & 4) != 0 and found.v < eps)
-    normal = face_normal(points, triangles, face)
-    away = x - at
-    push = wp.vec3(0.0)
-    signed = wp.dot(away, normal)
-    if on_rim:
-        gap = wp.length(away)
-        if gap >= clear:
-            side[index] = wp.sign(signed)
-            return
-        way = normal * side[index]
-        if gap > 1e-9:
-            way = away / gap
-        q[index] = at + way * clear
-        push = way
-    else:
-        if side[index] == 0.0:
-            side[index] = wp.sign(signed)
-        depth = signed * side[index]
-        if depth >= clear or depth < -passed:  # deeper than a substep's pass: the closest face's side misread
-            return
-        push = normal * side[index]
-        q[index] = x + push * (clear - depth)
-    surface = speeds[triangles[face * 3]] * found.u + speeds[triangles[face * 3 + 1]] * found.v \
-        + speeds[triangles[face * 3 + 2]] * w
-    relative = qd[index] - surface
-    into = wp.dot(relative, push)
-    if into < 0.0:
-        relative = relative - into * push
-    normal_part = wp.dot(relative, push) * push
-    qd[index] = surface + normal_part + (relative - normal_part) * (1.0 - friction)
-    wp.atomic_add(touched, 0, 1)
+    way = wp.quat_rotate(wp.transform_get_rotation(body_q[body]), wp.vec3(0.0, 0.0, 1.0))
+    speed = wp.spatial_top(body_qd[body])
+    tangent = wp.dot(speed, way) * way
+    side = speed - tangent
+    force = -across[body] * (wp.length(side) * side + along * wp.length(tangent) * tangent)
+    body_f[body] = wp.spatial_vector(force, wp.vec3(0.0))
 
 
 class Surface:
-    """A moving surface the hair is kept off: its points at every drawn frame, as a Warp mesh refitted each substep."""
+    """The skin or a garment near the head as a Newton mesh, its points laid at each substep from its drawn frames."""
 
-    def __init__(self, frames, triangles, wind):
+    def __init__(self, frames, triangles, clear):
         self.frames = [wp.array(frame.astype(np.float32), dtype=wp.vec3) for frame in frames]
-        triangles = swing.oriented(triangles) if wind else np.asarray(triangles, np.int64)
-        self.flat = wp.array(triangles.astype(np.int32).ravel(), dtype=wp.int32)
-        self.rims = wp.array(swing.rim_edges(triangles), dtype=wp.int32)
-        self.speeds = wp.zeros(len(frames[0]), dtype=wp.vec3)
-        self.mesh = wp.Mesh(points=wp.array(frames[0].astype(np.float32), dtype=wp.vec3), indices=self.flat,
-                            velocities=self.speeds)
+        self.mesh = newton.Mesh(frames[0].astype(np.float32), np.asarray(triangles, np.int32).ravel(),
+                                compute_inertia=False)
+        self.clear = clear
+        self.lowest, self.highest = frames.min(axis=(0, 1)), frames.max(axis=(0, 1))
 
-    def at(self, frame, share, rate):
+    def at(self, frame, share):
         after = min(frame + 1, len(self.frames) - 1)
-        wp.launch(lerped, dim=len(self.speeds), inputs=[self.frames[frame], self.frames[after], share, rate,
-                                                         self.mesh.points, self.speeds])
-        self.mesh.refit()
+        wp.launch(lerped, dim=len(self.frames[0]), inputs=[self.frames[frame], self.frames[after], share,
+                                                            self.mesh.mesh.points])
+        self.mesh.mesh.refit()
 
 
-def world_of(matrix, local):
-    return local @ matrix[:3, :3].T + matrix[:3, 3]
+def near_part(places, triangles, centre, reach):
+    """The faces of a surface (`places` F x V x 3) with every corner within `reach` of `centre` at the first frame,
+    and their points: (places F x V' x 3, triangles reindexed)."""
+    near = np.linalg.norm(places[0] - centre, axis=1) < reach
+    kept = near[triangles].all(axis=1)
+    used = np.unique(triangles[kept])
+    index = np.full(len(places[0]), -1, np.int64)
+    index[used] = np.arange(len(used))
+    return places[:, used], index[triangles[kept]]
 
 
-def setup(export):
-    """The chains in the scene at the first frame and the lock's numbers per guide."""
-    guides, matrices = export["guides"].astype(np.float64), export["matrices"].astype(np.float64)
-    first = world_of(matrices[0], guides.reshape(-1, 3)).reshape(guides.shape)
-    links = np.linalg.norm(np.diff(first, axis=1), axis=2).mean(axis=1)
-    short = links * (first.shape[1] - 1) < SHORT_M
-    clamped = np.where(short, first.shape[1], swing.CLAMPED).astype(np.int32)
-    fibres, stiffness, per_metre, diameter = swing.lock_of(len(guides))
-    mass = per_metre * links
-    coefficient = swing.bending_coefficient(stiffness, links)
-    frequency = swing.top_frequency(coefficient, mass)
-    frequency[short] = 0.0  # carried whole: never integrated
-    gravity = np.array([0.0, 0.0, -swing.GRAVITY])
-    rest_world = swing.sag_free_rest(first, coefficient, mass, gravity)
-    turn = matrices[0][:3, :3]
-    rest_local = rest_world @ np.linalg.inv(turn).T
+def clustered(places, triangles, cell=CELL_M):
+    """A surface (`places` F x V x 3, `triangles`) made coarser by vertex clustering (Rossignac and Borrel, 1993): its
+    points at the first frame binned in `cell` cubes, each bin one point at its members' mean in every frame, the
+    triangles left with three bins. The body's refined neck and head (1 to 2 mm) put hundreds of triangles in each
+    capsule's box and overran Newton's mid phase (an illegal memory access in its mesh triangle overlaps); a lock
+    needs the skin no finer than its own thickness. (places F x B x 3, triangles)."""
+    bins = np.floor(places[0] / cell).astype(np.int64)
+    _, member = np.unique(bins, axis=0, return_inverse=True)
+    member = member.ravel()
+    count = member.max() + 1
+    sums = np.zeros((len(places), count, 3))
+    np.add.at(sums, (slice(None), member), places)
+    means = sums / np.bincount(member, minlength=count)[None, :, None]
+    faces = member[triangles]
+    whole = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])
+    faces = np.unique(np.sort(faces[whole], axis=1), axis=0, return_index=True)[1]
+    return means, member[triangles][whole][np.sort(faces)]
+
+
+def inputs(given):
+    """The guides (G x K x 3 in the groom's space), their lengths, the groom's space at each frame (F x 4 x 4) and the
+    surfaces [(places F x V x 3 in the scene, triangles, clearance)], as swing.main reads them."""
+    record = np.load(pathlib.Path(given.body) / "body.npz")
+    groom = np.load(pathlib.Path(given.groom) / "groom.npz")
+    led, run = np.load(given.led_in), np.load(given.run)
+    start = int(led["clip_start"])
+    count = min(len(run[item.split("=")[0]]) for item in given.garments) if given.garments \
+        else len(led["frames"]) - start
+    count = min(count, given.frames or count)
+    names = [str(name) for name in led["names"]]
+    matrices = swing.groom_frames(led["worlds"][start:start + count], led["joints"], names.index("Head"),
+                                  record["head_to_rig"], float(record["hair_scale"]))
+    strands = groom["points"].astype(np.float64).reshape(len(groom["counts"]), -1, 3) @ swing.TO_BLENDER[:3, :3].T
+    picked = swing.guides_of(strands)[::given.every]
+    guides, lengths = swing.unhooked(strands[picked], swing.GUIDE_POINTS)
+    placed = guides @ matrices[0][:3, :3].T + matrices[0][:3, 3]
+    centre = matrices[0][:3, 3]
+    reach = float(np.linalg.norm(placed - centre, axis=2).max()) + REACH_M
+    to_scene = swing.TO_BLENDER[:3, :3].T
+    surfaces = [clustered(*near_part(led["frames"][start:start + count].astype(np.float64) @ to_scene, led["faces"],
+                                     centre, reach)) + (SKIN_CLEAR_M,)]
+    for item in given.garments:
+        name, clear = item.split("=")
+        surfaces.append(near_part(run[name][:count].astype(np.float64) @ to_scene, run[f"{name}/faces"], centre,
+                                  reach) + (float(clear),))
+    return guides, lengths, matrices, surfaces
+
+
+def lock_numbers(first, count):
+    """Per guide of the chains `first` (G x K x 3 in metres at the first frame), with `count` guides on the head:
+    (segment lengths G x S, segment masses G x S, bending G x (S-1) N m/rad, twist G x (S-1), drag across G x S)."""
+    links = np.linalg.norm(np.diff(first, axis=1), axis=2)
+    _, stiffness, per_metre, diameter = swing.lock_of(count)
+    masses = per_metre * links
+    mean = links.mean(axis=1)
+    bending = swing.held_bending(first, masses, stiffness / mean)
+    twist = bending / (1.0 + HAIR_POISSON)  # a round fibre's G J = E I / (1 + nu), held as its bending is
     drag = 0.5 * swing.AIR_DENSITY * swing.DRAG_COEFFICIENT * diameter * links
-    return {"first": first, "links": links, "clamped": clamped, "mass": mass, "coefficient": coefficient, "frequency": frequency,
-            "rest_local": rest_local, "drag": drag,
-            "damping": np.divide(1.0, frequency, out=np.zeros_like(frequency), where=frequency > 0), "gravity": gravity,
-            "lock": {"fibres": float(fibres), "bending_N_m2": float(stiffness), "kg_per_m": float(per_metre),
-                     "diameter_m": float(diameter)}}
+    return links, masses, bending, twist, drag
 
 
-def built(numbers, device):
-    """The chains as Newton particles and stretch springs (the first CLAMPED of each massless: the head moves them)."""
-    first = numbers["first"]
-    count = first.shape[1]
+def built(first, numbers, surfaces, radius, centre):
+    """The model: a rod a guide (its first segment kinematic), the surfaces' meshes, the first the skin. Every lock
+    meets the skin; a lock meets the garments unless the groom laid it through one (`swing.crossing`): those ride
+    over them as the drawing lays them (`blender_body.hair_over`). Locks of one kind may touch each other. (model,
+    the rods' bodies G x S, their joints G x (S-1), the surfaces)."""
+    links, masses, bending, twist, _ = numbers
     builder = newton.ModelBuilder(up_axis=newton.Axis.Z, gravity=(0.0, 0.0, -swing.GRAVITY))
-    masses = np.repeat(numbers["mass"][:, None], count, axis=1)
-    masses[np.arange(count)[None, :] < numbers["clamped"][:, None]] = 0.0
-    places = first.reshape(-1, 3)
-    builder.add_particles([tuple(float(value) for value in place) for place in places], [(0.0, 0.0, 0.0)] * len(places),
-                          masses.ravel().tolist(), radius=[0.0] * len(places))  # radius 0: no hair-hair contact
+    builder.inertia_absolute_tolerance, builder.inertia_correction = INERTIA_FLOOR, 0.0
+    builder.rigid_gap = GAP_M
+    frames = swing.transported_frames(first)
+    through = np.zeros(len(first), bool)
+    for places, triangles, _ in surfaces[1:]:
+        through |= swing.crossing(first, places[0], triangles, centre)
+    rods, joints = [], []
     for guide in range(len(first)):
-        for point in range(count - 1):
-            builder.add_spring(guide * count + point, guide * count + point + 1, STRETCH_KE, 0.0, 0.0)
-    return builder.finalize(device=device)
+        cfg = builder.default_shape_cfg.copy()
+        cfg.collision_group = THROUGH_GROUP if through[guide] else WORN_GROUP
+        cfg.mu, cfg.ke, cfg.kd = HAIR_FRICTION, CONTACT_KE * SCALED, 0.0
+        rod = newton.Rod(first[guide], quaternions=frames[guide], radius=radius)
+        bodies, linked = builder.add_rod(rod=rod, cfg=cfg, total_mass=float(masses[guide].sum() * SCALED),
+                                         stretch_stiffness=STRETCH_KE * SCALED, bend_stiffness=1.0,
+                                         twist_stiffness=1.0, label=f"guide{guide}")
+        for number, joint in enumerate(linked):
+            dof = builder.joint_qd_start[joint]
+            for axis, value in ((3, bending[guide, number]), (4, bending[guide, number]), (5, twist[guide, number])):
+                builder.joint_target_ke[dof + axis] = float(value * SCALED)
+                builder.joint_target_kd[dof + axis] = float(value * SCALED * BEND_DAMPING_S)
+        root = bodies[0]
+        builder.body_flags[root] = int(newton.BodyFlags.KINEMATIC)
+        builder.body_mass[root], builder.body_inv_mass[root] = 0.0, 0.0
+        builder.body_inv_inertia[root] = wp.mat33(0.0)
+        rods.append(bodies)
+        joints.append(linked)
+    meshes = []
+    for number, (places, triangles, clear) in enumerate(surfaces):
+        surface = Surface(places, triangles, clear)
+        cfg = builder.default_shape_cfg.copy()
+        cfg.collision_group = -1 if number == 0 else WORN_GROUP  # the skin meets every lock, a garment only its own
+        cfg.mu, cfg.ke, cfg.kd, cfg.margin = HAIR_FRICTION, CONTACT_KE * SCALED, 0.0, clear
+        cfg.has_particle_collision = False
+        builder.add_shape_mesh(body=-1, mesh=surface.mesh, cfg=cfg)
+        meshes.append(surface)
+    builder.color()
+    model = builder.finalize()
+    lower, upper = model.shape_collision_aabb_lower.numpy(), model.shape_collision_aabb_upper.numpy()
+    for number, surface in enumerate(meshes):  # a moving surface's room is everywhere its frames go
+        shape = model.shape_count - len(meshes) + number
+        lower[shape], upper[shape] = surface.lowest - REACH_M, surface.highest + REACH_M
+    model.shape_collision_aabb_lower.assign(lower)
+    model.shape_collision_aabb_upper.assign(upper)
+    return model, np.array(rods), np.array(joints), meshes
 
 
-def bending_checked(numbers, guides, matrix, device):
-    """The kernel's forces on the first frame's chains pushed off their groom (`guides` in the head's frame carried by
-    `matrix`), still, against swing.py's own bending and hold (they must agree)."""
-    first = numbers["first"]
-    count = first.shape[1]
-    pushed = first + np.random.default_rng(0).normal(0.0, 1e-3, first.shape)
-    q = wp.array(pushed.reshape(-1, 3).astype(np.float32), dtype=wp.vec3, device=device)
-    qd = wp.zeros(len(q), dtype=wp.vec3, device=device)
-    f = wp.zeros(len(q), dtype=wp.vec3, device=device)
-    rest = wp.array(numbers["rest_local"].astype(np.float32), dtype=wp.vec3, device=device)
-    turn = wp.mat33(*np.eye(3).ravel())  # the rest as given: the check compares the kernel's arithmetic alone
-    held = wp.mat44(*matrix.astype(np.float32).ravel())
-    wp.launch(forces, dim=len(first), inputs=[q, qd, rest, turn, wp.array(numbers["coefficient"], dtype=float),
-                                              wp.array(numbers["damping"], dtype=float),
-                                              wp.array(numbers["drag"], dtype=float), count, swing.DRAG_ALONG,
-                                              wp.array(guides.astype(np.float32), dtype=wp.vec3), held, held, 0.0,
-                                              0.0, 1.0, wp.array(numbers["mass"], dtype=float),
-                                              2.0 * np.pi * swing.HOLD_HZ, swing.HOLD_DAMPING, f],
-              device=device)
-    still = np.zeros_like(first)
-    wanted = (swing.bending_forces(pushed, numbers["rest_local"], numbers["coefficient"])
-              + swing.hold_forces(pushed, still, first, still, numbers["mass"]))
-    got = f.numpy().reshape(first.shape)[numbers["frequency"] > 0]  # a guide carried whole feels no force
-    wanted = wanted[numbers["frequency"] > 0]
-    scale = np.abs(wanted).max()
-    return float(np.abs(got - wanted).max() / max(scale, 1e-30))
+def model_through(model, rods):
+    """How many locks meet the skin alone (their shapes in THROUGH_GROUP)."""
+    groups = model.shape_collision_group.numpy()
+    bodies = model.shape_body.numpy()
+    by_body = np.zeros(model.body_count, np.int64)
+    by_body[bodies[bodies >= 0]] = groups[bodies >= 0]
+    return (by_body[rods[:, 1]] == THROUGH_GROUP).sum()
 
 
-def run(export, out):
-    device = wp.get_device()
-    numbers = setup(export)
-    matrices, times = export["matrices"].astype(np.float64), export["times"].astype(np.float64)
-    fps = 1.0 / float(np.median(np.diff(times)))
-    substeps = swing.substeps_for(1.0 / fps, numbers["frequency"])
-    dt = 1.0 / fps / substeps
-    agree = bending_checked(numbers, export["guides"].astype(np.float64), matrices[0], device)
-    print(f"guides {numbers['first'].shape}, lock {numbers['lock']}, top frequency "
-          f"{numbers['frequency'].max():.0f} rad/s, {substeps} substeps a frame at {fps:.1f} fps, "
-          f"kernel against swing.py {agree:.2e}", flush=True)
-    if not agree <= 1e-3:  # a NaN disagrees too
-        raise SystemExit(f"the bending kernel disagrees with swing.bending_forces ({agree:.2e})")
-    model = built(numbers, device)
-    solver = newton.solvers.SolverXPBD(model, iterations=ITERATIONS)
-    now, after = model.state(), model.state()
-    count = numbers["first"].shape[1]
-    guides = len(numbers["first"])
-    rest_points = wp.array(export["guides"].astype(np.float32), dtype=wp.vec3)
-    rest_bend = wp.array(numbers["rest_local"].astype(np.float32), dtype=wp.vec3)
-    coefficient = wp.array(numbers["coefficient"].astype(np.float32), dtype=float)
-    damping = wp.array(numbers["damping"].astype(np.float32), dtype=float)
-    drag = wp.array(numbers["drag"].astype(np.float32), dtype=float)
-    clamped = wp.array(numbers["clamped"], dtype=int)
-    masses = wp.array(numbers["mass"].astype(np.float32), dtype=float)
-    surfaces = [Surface(export["skin_points"], export["skin_triangles"], False)]
-    if len(export["cloth_triangles"]):
-        surfaces.append(Surface(export["cloth_points"], export["cloth_triangles"], True))
-    sides = [wp.zeros(model.particle_count, dtype=float) for _ in surfaces]
-    touched = wp.zeros(1, dtype=int)
+def nodes_of(body_q, rods, links):
+    """The chains' nodes (G x K x 3) from the rods' capsule poses (G x S bodies; a body's origin is its segment's
+    middle, its +Z the segment's way): each inner node the mean of the two segment ends meeting there."""
+    poses = body_q[rods]
+    middles, quaternions = poses[..., :3].astype(np.float64), poses[..., 3:].astype(np.float64)
+    from scipy.spatial.transform import Rotation
+    ways = Rotation.from_quat(quaternions.reshape(-1, 4)).apply([0.0, 0.0, 1.0]).reshape(middles.shape)
+    half = 0.5 * links[..., None] * ways
+    starts, ends = middles - half, middles + half
+    nodes = np.empty((len(rods), rods.shape[1] + 1, 3))
+    nodes[:, 0], nodes[:, -1] = starts[:, 0], ends[:, -1]
+    nodes[:, 1:-1] = 0.5 * (ends[:, :-1] + starts[:, 1:])
+    return nodes
+
+
+def relative_turns(body_q, rods):
+    """Each joint's child segment turned in its parent's frame (scipy Rotations, G x (S-1) flat)."""
+    from scipy.spatial.transform import Rotation
+    quaternions = body_q[rods][..., 3:].astype(np.float64)
+    parents = Rotation.from_quat(quaternions[:, :-1].reshape(-1, 4))
+    children = Rotation.from_quat(quaternions[:, 1:].reshape(-1, 4))
+    return parents.inv() * children
+
+
+def collision_pipeline(model):
+    """The contacts' pipeline: the kinematic roots never meet the skin they grow from (static against kinematic pairs
+    left out), and room for every triangle a lock's capsules may near (TRIANGLE_PAIRS)."""
+    return newton.CollisionPipeline(model, include_static_kinematic_pairs=False, max_triangle_pairs=TRIANGLE_PAIRS)
+
+
+def settled(model, meshes, steps, dt, touching=True):
+    """The model's bodies after `steps` substeps with every kinematic segment and surface held where it starts; the
+    surfaces met only when `touching`."""
+    solver = newton.solvers.SolverVBD(model, iterations=ITERATIONS, rigid_body_contact_buffer_size=CONTACTS_A_BODY)
+    pipeline = collision_pipeline(model)
+    contacts = pipeline.contacts()
+    now, after, control = model.state(), model.state(), model.control()
+    for surface in meshes:
+        surface.at(0, 0.0)
+    for _ in range(steps):
+        now.clear_forces()
+        if touching:
+            pipeline.collide(now, contacts)
+        solver.step(now, after, control, contacts if touching else None, dt)
+        now, after = after, now
+    return now.body_q.numpy()
+
+
+def sag_freed(model, meshes, rods, joints, dt):
+    """The rods' rest turned until each lock, settled with the head held, stands in its groom: each round every
+    joint's rest is turned by what its settled turn lacks of the groom's, under gravity raised to its whole over the
+    rounds (SAG_SHARES: turned at once under the whole weight, the soft locks' fixed point ran away), each settle
+    damped SAG_DAMPING_S (its equilibrium is the same, reached sooner) and meeting no surface (met, a lock the groom
+    laid inside a garment's clearance had the push out turned into its rest, and fought it the whole walk: 3.8 cm
+    drift, links stretched 10%). Each round's node drift off the groom (m, its 95th centile and most), the last
+    settled touching the surfaces."""
+    from scipy.spatial.transform import Rotation
+    groom = relative_turns(model.body_q.numpy(), rods)
+    starts = np.array([[model.joint_q_start.numpy()[joint] for joint in row] for row in joints]).ravel()
+    slots = starts[:, None] + np.arange(3, 7)
+    rest = model.joint_rest_q.numpy()
+    links = link_lengths(model, rods)
+    first = nodes_of(model.body_q.numpy(), rods, links)
+    walking_kd = model.joint_target_kd.numpy()
+    angular = np.zeros(len(walking_kd), bool)
+    for dof in model.joint_qd_start.numpy()[joints.ravel()]:
+        angular[dof + 3:dof + 6] = True
+    damped = walking_kd.copy()
+    damped[angular] = model.joint_target_ke.numpy()[angular] * SAG_DAMPING_S
+    model.joint_target_kd.assign(damped)
+    drifts = []
+    for share in SAG_SHARES:
+        model.set_gravity((0.0, 0.0, -swing.GRAVITY * share))
+        body_q = settled(model, meshes, SAG_STEPS, dt, touching=False)
+        drift = np.linalg.norm(nodes_of(body_q, rods, links) - first, axis=2)
+        drifts.append([float(np.percentile(drift, 95)), float(drift.max())])
+        lacking = groom * relative_turns(body_q, rods).inv()
+        rest[slots] = (lacking * Rotation.from_quat(rest[slots])).as_quat()
+        model.joint_rest_q.assign(rest)
+    model.set_gravity((0.0, 0.0, -swing.GRAVITY))
+    model.joint_target_kd.assign(walking_kd)
+    body_q = settled(model, meshes, SAG_STEPS, dt)
+    drift = np.linalg.norm(nodes_of(body_q, rods, links) - first, axis=2)
+    drifts.append([float(np.percentile(drift, 95)), float(drift.max())])
+    return drifts
+
+
+def link_lengths(model, rods):
+    """Each rod segment's length (G x S): its capsule's full length, half heights read off the shapes."""
+    heights = model.shape_scale.numpy()[:, 1]  # a capsule's (radius, half height, 0)
+    bodies = model.shape_body.numpy()
+    by_body = np.zeros(model.body_count)
+    by_body[bodies[bodies >= 0]] = heights[bodies >= 0]
+    return 2.0 * by_body[rods]
+
+
+def walked(model, meshes, rods, numbers, matrices, fps):
+    """The rods through the walk: the head's frame held SETTLE_S, then each frame's to the next in SUBSTEPS. The
+    chains' nodes at each walk frame (F x G x K x 3 in the scene)."""
+    links = link_lengths(model, rods)
+    scale = float(np.linalg.norm(matrices[0][:3, 0]))
+    roots = model.body_q.numpy()[rods[:, 0]].astype(np.float64)
+    inverse = np.linalg.inv(matrices[0])
+    turn = matrices[0][:3, :3] / scale
+    from scipy.spatial.transform import Rotation
+    local = np.concatenate([roots[:, :3] @ inverse[:3, :3].T + inverse[:3, 3],
+                            (Rotation.from_matrix(turn).inv() * Rotation.from_quat(roots[:, 3:])).as_quat()], axis=1)
+    local = wp.array(local.astype(np.float32), dtype=wp.transform)
+    root_bodies = wp.array(rods[:, 0].astype(np.int32), dtype=int)
+    across = np.zeros(model.body_count, np.float32)
+    across[rods[:, 1:]] = numbers[4][:, 1:] * SCALED
+    across = wp.array(across, dtype=float)
+    solver = newton.solvers.SolverVBD(model, iterations=ITERATIONS, rigid_body_contact_buffer_size=CONTACTS_A_BODY)
+    pipeline = collision_pipeline(model)
+    contacts = pipeline.contacts()
+    now, after, control = model.state(), model.state(), model.control()
     mats = [wp.mat44(*matrix.astype(np.float32).ravel()) for matrix in matrices]
-    settle = int(round(SETTLE_S * fps))
-    plan = [0] * settle + list(range(len(times) - 1))  # held, then each frame to the next
-    record = []
-    stretch = 0.0
-    rest_lengths = np.maximum(np.linalg.norm(np.diff(numbers["first"], axis=1), axis=2), 1e-9)
-    started = time.time()
+    dt = 1.0 / fps / SUBSTEPS
+    held = int(round(SETTLE_S * fps))
+    plan = [0] * held + list(range(len(matrices) - 1))
+    out = []
     for step, frame in enumerate(plan):
-        moving = step >= settle
-        after_frame = min(frame + 1, len(times) - 1) if moving else frame
-        for number in range(substeps):
-            share, ahead = number / substeps, (number + 1) / substeps
-            turn_matrix = matrices[frame] * (1.0 - share) + matrices[after_frame] * share
-            wp.launch(carried, dim=(guides, count), inputs=[rest_points, mats[frame], mats[after_frame], share,
-                                                            ahead, dt, count, clamped, now.particle_q,
-                                                            now.particle_qd])
-            for surface, side in zip(surfaces, sides):  # before the step: its link projection has the last word
-                surface.at(frame, share if moving else 0.0, fps if moving else 0.0)
-                wp.launch(kept_off, dim=model.particle_count,
-                          inputs=[surface.mesh.id, surface.mesh.points, surface.speeds, surface.flat, surface.rims,
-                                  count, clamped, CLEAR_M, REACH_M, FRICTION, RIM_EPS, PASSED_M, side, now.particle_q,
-                                  now.particle_qd, touched])
-            wp.launch(forces, dim=guides, inputs=[now.particle_q, now.particle_qd, rest_bend,
-                                                  wp.mat33(*turn_matrix[:3, :3].astype(np.float32).ravel()),
-                                                  coefficient, damping, drag, count, swing.DRAG_ALONG,
-                                                  rest_points, mats[frame], mats[after_frame], share, ahead, dt,
-                                                  masses, 2.0 * np.pi * swing.HOLD_HZ, swing.HOLD_DAMPING,
-                                                  now.particle_f])
-            solver.step(now, after, None, None, dt)
+        moving = step >= held
+        following = frame + 1 if moving else frame
+        for number in range(SUBSTEPS):
+            share, ahead = (number / SUBSTEPS, (number + 1) / SUBSTEPS) if moving else (0.0, 0.0)
+            wp.launch(carried, dim=len(rods), inputs=[local, mats[frame], mats[following], share, ahead, dt, scale,
+                                                      root_bodies, now.body_q, now.body_qd])
+            for surface in meshes:
+                surface.at(frame, share if moving else 0.0)
+            now.clear_forces()
+            wp.launch(dragged, dim=model.body_count, inputs=[now.body_q, now.body_qd, across, swing.DRAG_ALONG,
+                                                             now.body_f])
+            pipeline.collide(now, contacts)
+            solver.step(now, after, control, contacts, dt)
             now, after = after, now
-        wp.launch(carried, dim=(guides, count), inputs=[rest_points, mats[after_frame], mats[after_frame], 0.0, 0.0,
-                                                        dt, count, clamped, now.particle_q, now.particle_qd])
-        if not moving and step != settle - 1:
-            continue
-        placed = now.particle_q.numpy().astype(np.float64).reshape(guides, count, 3)
-        if not np.isfinite(placed).all():
-            raise SystemExit(f"the hair blew up at frame {frame}")
-        held = matrices[after_frame]
-        local = (placed - held[:3, 3]) @ np.linalg.inv(held[:3, :3]).T
-        record.append(local - export["guides"])
-        lengths = np.linalg.norm(np.diff(placed, axis=1), axis=2)
-        stretch = max(stretch, float(np.abs(lengths / rest_lengths - 1.0).max()))  # each link against its own
-    offsets = np.array(record, np.float32)
-    scale = float(np.linalg.norm(matrices[0][:3, 0]))  # the head frame's unit in metres
-    local_lengths = np.linalg.norm(np.diff(export["guides"], axis=1), axis=2).sum(axis=1)
-    measures = swing.swing_measures(offsets * scale, local_lengths * scale, fps, 0)
-    measures.update({"guides": guides, "points": count, "substeps": substeps, "fps": fps, "settle_s": SETTLE_S,
-                     "stretch_most": stretch, "touches": int(touched.numpy()[0]),
-                     "carried_whole": int((numbers["clamped"] == count).sum()), "lock": numbers["lock"],
-                     "kernel_agrees": agree, "seconds": time.time() - started,
-                     "engine": f"newton {newton.__version__} SolverXPBD on warp {wp.__version__}"})
+        wp.launch(carried, dim=len(rods), inputs=[local, mats[frame], mats[following], 1.0, 1.0, dt, scale,
+                                                  root_bodies, now.body_q, now.body_qd])
+        if step >= held - 1:  # the settled first frame, then each frame the walk reaches
+            body_q = now.body_q.numpy()
+            if not np.isfinite(body_q).all():
+                raise SystemExit(f"the hair blew up at frame {frame}")
+            out.append(nodes_of(body_q, rods, links))
+    return np.array(out)
+
+
+def measured(points, guides, matrices, lengths, rest_links, fps):
+    """The offsets off the head-carried groom (F x G x K x 3 in the groom's space) and the run's measures."""
+    carried_points = np.einsum("fij,gkj->fgki", matrices[:, :3, :3], guides) + matrices[:, None, None, :3, 3]
+    inverse = np.linalg.inv(matrices[:, :3, :3])
+    offsets = np.einsum("fij,fgkj->fgki", inverse, points - carried_points)
+    scale = float(np.linalg.norm(matrices[0][:3, 0]))
+    measures = swing.swing_measures(offsets * scale, lengths * scale, fps, 0)
+    measures.update(zip(("stretch_p99", "stretch_most"), swing.stretch_of(points, rest_links)))
+    measures["shell_share"] = shell_share(offsets, guides, lengths)
+    return offsets, measures
+
+
+def shell_share(offsets, guides, lengths):
+    """The median share over frames of the long guides' tip moves (off the head-carried groom) that one affine map of
+    their groom places explains: near 1, the hair moves as one shell; a real head of hair moves lock by lock."""
+    long = lengths > 0.5 * lengths.max()
+    places = np.c_[guides[long, -1], np.ones(long.sum())]
+    shares = []
+    for frame in offsets[:, long, -1]:
+        fitted, *_ = np.linalg.lstsq(places, frame, rcond=None)
+        left = frame - places @ fitted
+        shares.append(1.0 - float((left ** 2).sum()) / max(float((frame ** 2).sum()), 1e-20))
+    return float(np.median(shares[1:])) if len(shares) > 1 else 0.0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    for name in ("body", "groom", "led_in", "run", "out"):
+        parser.add_argument(name)
+    parser.add_argument("garments", nargs="*")
+    parser.add_argument("--every", type=int, default=1)
+    parser.add_argument("--frames", type=int, default=0)
+    given = parser.parse_args(argv)
+    started = time.time()
+    guides, lengths, matrices, surfaces = inputs(given)
+    first = guides @ matrices[0][:3, :3].T + matrices[0][:3, 3]
+    scale = float(np.linalg.norm(matrices[0][:3, 0]))
+    long = lengths * scale >= swing.SHORT_M
+    count = int(len(guides) * given.every)  # the head's whole count: a lock is its share of the hair
+    numbers = lock_numbers(first[long], count)
+    model, rods, joints, meshes = built(first[long], numbers, surfaces, 0.5 * swing.lock_of(count)[3],
+                                        matrices[0][:3, 3])
+    print(f"locks laid through a garment (meeting the skin alone): {int(model_through(model, rods))}", flush=True)
+    print(f"guides {int(long.sum())} rods of {rods.shape[1]} segments, {model.body_count} bodies, "
+          f"{sum(len(surface.frames[0]) for surface in meshes)} surface points, {len(matrices)} frames", flush=True)
+    drifts = sag_freed(model, meshes, rods, joints, 1.0 / swing.FPS / SUBSTEPS)
+    print(f"sag-free rounds' worst drift (m): {np.round(drifts, 4).tolist()}", flush=True)
+    points = np.repeat(first[None], len(matrices), axis=0)
+    points[:, long] = walked(model, meshes, rods, numbers, matrices, swing.FPS)
+    rest_links = np.linalg.norm(np.diff(first, axis=1), axis=2)
+    offsets, measures = measured(points, guides, matrices, lengths, rest_links, swing.FPS)
+    measures.update(guides_all=int(len(guides)), swinging=int(long.sum()), frames=int(len(matrices)),
+                    sag_drift_m=drifts, seconds=time.time() - started,
+                    engine=f"newton {newton.__version__} SolverVBD rods on warp {wp.__version__}")
+    out = pathlib.Path(given.out)
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / "swing.npz", offsets=offsets, guides=export["guides"].astype(np.float32),
-                        lengths=local_lengths.astype(np.float32))
+    np.savez_compressed(out / "swing.npz", offsets=offsets.astype(np.float32), guides=guides.astype(np.float32),
+                        lengths=lengths.astype(np.float32))
     (out / "swing.json").write_text(json.dumps(measures, indent=1))
-    print(json.dumps(measures), flush=True)
-
-
-def main():
-    if len(sys.argv) != 3:
-        raise SystemExit(__doc__)
-    export = dict(np.load(sys.argv[1]))
-    run(export, pathlib.Path(sys.argv[2]))
+    print(f"swing: {json.dumps(measures)}", flush=True)
     print("HAIR SWING DONE", flush=True)
 
 
