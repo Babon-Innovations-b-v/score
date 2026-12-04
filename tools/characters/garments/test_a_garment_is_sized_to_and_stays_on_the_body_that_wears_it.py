@@ -980,7 +980,7 @@ def worn_run_fastest():
     (1.0, "fabrics drawn to repeat cleanly", 0.05),
     (1.0, "fabric thicknesses sourced and in range",
      ({"cloth": 0.61, "denim": 0.68, "flannel": 0.5, "jersey": 0.786, "twill": 0.7, "puffer_shell": 0.03,
-       "melton": 1.45, "cable_knit": 1.8, "rib_knit": 0.688},
+       "melton": 1.45, "cable_knit": 1.8, "rib_knit": 0.688, "puffer_down": 0.06},
       {"sourced": 0.0007, "unsourced": "refused", "none": "refused", "in mm": "outside"})),
     (1.0, "woven rows' membranes within a real woven swatch's measured range",
      {"twill": True, "flannel": True, "melton": True, "puffer_shell": True}),

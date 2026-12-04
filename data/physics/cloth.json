@@ -99,6 +99,42 @@
    "source": "Wang H., O'Brien J. F., Ramamoorthi R. 2011, Data-Driven Elastic Models for Cloth: Modeling and Measurement, ACM TOG 30(4) 71: the authors' supplemental document (graphics.berkeley.edu/papers/Wang-DDE-2011-08/material_parameters.pdf, read 2026-12-01), 'Ivory Rib Knit' (underwear, 95% cotton 5% spandex): the database's rib knit, the nearest to a fine wool roll-neck's (it holds no wool). Density 0.276 kg/m2; c11 at 0 degrees 52.42, c22 at 90 degrees 254.59, c12 and c22 at 0 degrees 7.22 and 245.34 N/m; bending b0 46.24, 30.02, 32.24 e-6. Read as the jersey row's: young the mean of c11 along 0 degrees and c22 along 90 degrees (a knit's origin is its toe region), poisson c12 / c22 at 0 degrees, shear E / (2 (1 + nu)), bending 2 sqrt(3) B with B = k / 2, k the mean of the three biases. Licence as the flannel row's.",
    "thickness_m": 0.000688,
    "thickness_source": "Manonmani G., Vigneswaran C., Ramachandran T. 2010, Suitability of Compact Yarn for Manufacturing of Eco-Friendly Processed Weft Knitted Fabrics, J. Textile and Apparel Technology and Management 6(3) (jtatm.textiles.ncsu.edu, read 2026-12-01), Table 3 (ring-spun 40s Ne 100% cotton, thickness on a Shirley thickness gauge): S4, 100% cotton 1x1 rib, 160.54 g/m2 measured, 0.688 mm, the heaviest measured rib (the row's Ivory Rib Knit weighs 0.276 kg/m2, so a heavier rib stands somewhat thicker; a gap named here)."
+  },
+  "puffer_down": {
+   "is": "a down puffer jacket's quilted panel: its shell, its lining and the down between them, one layered cloth (#223 puff10: the run's puffer was its bare shell)",
+   "density": 0.315,
+   "young": 4029.6,
+   "shear": 2014.4,
+   "poisson": 0.00017,
+   "bending": 0.0001428,
+   "source": "Its layers (`layers`, each with its source) as one cloth: areal density their sum; the shell and lining stitched together at every quilting line carry tension side by side, so the membrane's young and shear are their sum (Poisson's ratio the shell's); unbonded between the lines, each bends about its own middle, so the bending stiffness is their sum (a stack of unbonded plates). Read as the flannel row's (young, shear in N/m; bending in J). Damping: no measured bending or membrane damping for a down panel was found (searched 2026-12-04): none is given, the gap named here.",
+   "layers": {
+    "shell": {
+     "density": 0.128,
+     "young": 2014.8,
+     "shear": 1007.2,
+     "bending": 7.14e-05,
+     "thickness_m": 3e-05,
+     "source": "the puffer_shell row (Wang, O'Brien and Ramamoorthi 2011, 'White Dots on Blk', the database's closest measured woven synthetic; thickness Ripstop by the Roll's MEMBRANE 10 down-proof taffeta sheet)"
+    },
+    "lining": {
+     "density": 0.022,
+     "young": 2014.8,
+     "shear": 1007.2,
+     "bending": 7.14e-05,
+     "thickness_m": 3e-05,
+     "source": "mass and thickness: Ripstop by the Roll, MEMBRANE 10 Nylon Taffeta customer information sheet (cdn.shopify.com/s/files/1/0261/6507/files/RBTR_Data_Sheet_-_MEMBRANE_10_Taffeta_Nylon.pdf, read 2026-12-01): 100% nylon 10D taffeta, calendered, downproof, for down jackets, 22 g/m2, 0.03 mm. Its membrane and bending are not measured: the shell's stand-in (Wang 2011's woven synthetic) is taken, the same gap the shell's row names; a 10D taffeta bends less than that 128 g/m2 polyester, so this overstates the lining's bending, never invents a down's."
+    },
+    "down": {
+     "density": 0.165,
+     "young": 0.0,
+     "shear": 0.0,
+     "bending": 0.0,
+     "source": "Liu H.-X., Yang X.-X., Liu S.-Q., Guo J. 2025, Down Wadding Thermal Insulation Performance in Different Placement Conditions, J. Fiber Bioengineering and Informatics 18(1) 15-28, DOI 10.3993/jfbim03237 (abstract read 2026-12-04 at global-sci.com; its market-research figures as the search index quotes the text, the full text not opened): 'the stitching spacing of thickened products is 12-23 cm, with a unit filling amount of 130-200 g/m2' (thick 11-15 cm, 116-125 g/m2; ordinary 8-11 cm, 84-130); goose down, 90% velvet. Her photo's stitch lines lie 19 and 18 cm apart (a13 quilt.json: 1.37, 1.18, 1.00 m), a thickened product's spacing: the class's middle, 0.165 kg/m2. The down carries no membrane. Its loft's bending (a quilted down panel's body) has no measurement found (searched 2026-12-04: KES-FB2 and cantilever studies of down-filled, padded and quilted assemblies, English, Chinese, Japanese): a gap named here, not made up, so the down adds weight and no bending."
+    }
+   },
+   "thickness_m": 6e-05,
+   "thickness_source": "the shell's and the lining's measured thickness together (each Ripstop by the Roll's MEMBRANE 10 sheet, 0.03 mm); the down's loft between them is not a fabric thickness and no measurement of it was found for a thickened product's fill: a gap named here."
   }
  }
 }

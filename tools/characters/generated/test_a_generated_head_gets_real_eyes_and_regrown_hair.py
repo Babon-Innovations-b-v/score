@@ -698,6 +698,9 @@ Run 21 (#223, jeans9's waist beside her photo: the puffer's hem hides the belt l
 against the photo's 141; the whiskers too strong; the loops flat grey strips). Breaks (each applied once, seen red,
 reverted, 2026-12-04): no drape allowance (`cut_half` with OPEN_DRAPE's 0: [7.0, 7.0, 7.0]); the whiskers' soft fade
 back at 0.18 ([0.108, 0.56]); the loop's pale sheen laid along its edges again ([0.22, ...]).
+Puffer 10 (#223, run 21's puffer: the hem dropped, the sleeves slid, the panels swam, the tee stood through its left
+front's edge). Breaks (each applied once, seen red, reverted, 2026-12-04): the puffer's row its bare shell (no
+`puffer_down`: KeyError; its density the shell's alone: [False, ..., 0.128]).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -6422,6 +6425,22 @@ def belt_loop_denim():
     return [round(float(mark.cover[row, column]), 2) for column in columns[:2]] + [
         [round(float(value), 2) for value in mark.colour[row, columns[2]] / mark.cover[row, columns[2]]]]
 
+def puffer_down_layered():
+    """[the puffer_down row's areal density, membrane young (N/m) and bending (J) against its layers' sums; its layers'
+    names; whether every layer names its source; Newton's density from it (`material_of`)]: the puffer's cloth is its
+    shell, lining and down together, not its bare shell (#223 puff10: the run's 0.128 kg/m2 shell alone)."""
+    from score.stages.people_cloth import material_of
+    from tools.characters import garments
+    row = json.loads(garments.CLOTH_TABLE.read_text())["recipes"]["puffer_down"]
+    layers = row["layers"]
+    sums = [round(sum(layer[key] for layer in layers.values()), 9) for key in ("density", "young", "bending")]
+    points = np.array([[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.01, 0.0]])
+    return [[row["density"], row["young"], row["bending"]] == sums, sorted(layers),
+            all(len(layer["source"]) > 40 for layer in layers.values()),
+            material_of(row, points, np.array([[0, 1, 2]]), 0.003)["density"]]
+
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -6905,6 +6924,8 @@ def belt_loop_denim():
      fly_edge_drawn, [0.6, 0.28, 0.3, [0.3, 0.42, 0.62]]),
     ("an open front's cut is widened from the waist down by what its fronts drape in as they hang",
      sheet_bound_open_draped, [7.0, 7.9, 8.8]),
+    ("a puffer's cloth is its shell, lining and down as one layered row, each layer sourced", puffer_down_layered,
+     [True, ["down", "lining", "shell"], True, 0.315]),
     ("a pair of jeans' whiskers are faint creases, no fade lifting the hip under them", whiskers_faint, [0.037, 0.49]),
     ("a belt loop is the cloth's own denim with its thread's rows, no pale sheen along its edges", belt_loop_denim, [0.0, 0.0, [0.35, 0.24, 0.14]]),
     ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",
