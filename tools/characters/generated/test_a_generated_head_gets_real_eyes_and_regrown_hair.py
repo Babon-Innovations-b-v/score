@@ -654,6 +654,11 @@ parted front and back (FORWARD zero: [..., "torso_front", ...]); a sleeve beside
 point moved with the torso's side, [False, ...]); a sleeve's cuff read along +y (`sleeve_up`: [70.7, ...]); the walls
 told by facing without the winding's turn (`facing_out`: [True, False]); nylon's top read within WALL_REACH_M and its
 relief eased over RELIEF_M (the channels pressed flat: [2.1, ...], [1.0, ...]).
+The puffer as her photo's (#223 bind puffer, round 11). Breaks (each applied once, seen red, reverted, 2026-12-04): the
+photo's middle column read as its columns' median (`photo_gap`: inside a front, [71, 0.0, 0.0, 702, ...]); the cut
+not held to the body's front (`opened_front`: [..., 780, 0]); the highlights kept (`diffuse` returning every pixel:
+[900, 500, ...]); the render's chroma loss not carried (`through_render`: [..., 8.6]); nylon not band-stopped
+(FABRIC's band None: [2.6, 0.61, 2.6, 0.61]).
 """
 import ast
 import functools
@@ -5818,6 +5823,62 @@ def sheet_bound_walls_facing():
             bool((sheet_bound.facing_out(-normals, outward, heights) == truth).all())]
 
 
+def sheet_bound_quilt_lumps_smoothed():
+    """[a puffer's shell (8 mm deep channels 10 cm apart, 1.5 mm lumps every 1.5 cm across them) laid out as nylon
+    with no band and with its own: the channels' depth kept, mm; the lumps left (their spread along each channel),
+    mm]."""
+    ticks = np.linspace(-0.15, 0.15, 61)
+    sheet, faces = grid_mesh(ticks, ticks, lambda x, y: 0.0 * x)
+    xs, ys = np.linspace(-0.1, 0.1, 161), np.linspace(-0.06, 0.06, 97)
+    shell, shell_faces = grid_mesh(xs, ys, lambda x, y: -0.012 - 0.004 * np.cos(2.0 * np.pi * x / 0.1)
+                                   - 0.0015 * np.sin(2.0 * np.pi * y / 0.015))
+    binding = sheet_bound.bound(shell, np.zeros(len(shell), int), sheet, faces, np.zeros(len(sheet), int))
+    found = []
+    for band in (None, sheet_bound.FABRIC["nylon"]["band"]):
+        fabric = sheet_bound.FABRIC["nylon"]
+        laid = sheet_bound.laid_out(binding, shell, np.zeros(len(shell), bool), cloth=fabric["cloth"],
+                                    faces=shell_faces, band=band, relief=fabric["relief"],
+                                    wall_reach=fabric["wall_reach"], facing=np.ones(len(shell), bool))[0]
+        heights = sheet_bound.heights_of(laid).reshape(len(ys), len(xs))[20:-20, 30:-30]
+        profile = heights.mean(axis=0)
+        found += [round(float(profile.max() - profile.min()) * 1000, 1), round(float(heights.std(axis=0).mean()) * 1000,
+                                                                               2)]
+    return found
+
+
+def sheet_bound_front_opened():
+    """[the photo's gap read row by row down two fronts to their hem, the sleeves under it left out: rows read, the
+    first and last gap (px); the toy jacket cut open down its front as wide as that gap: kept faces in the gap, cut
+    faces behind the body's middle, cut faces beside the gap]."""
+    mask = np.zeros((100, 60), bool)
+    mask[10:81, 5:25] = mask[10:81, 36:56] = True
+    mask[81:96, 0:11] = mask[81:96, 50:56] = True
+    shares, gaps = sheet_bound.photo_gap(mask)
+    skin = tube(0.12, 0.9, 1.6, count=64, rows=36)[0]
+    model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
+    keep = sheet_bound.opened_front(model, faces, skin, 0.0, shares, gaps / 120.0)
+    centres = model[faces].mean(axis=1)
+    front, gap = centres[:, 2] > 0.0, np.abs(centres[:, 0]) < 0.045
+    return [len(gaps), float(gaps[0]), float(gaps[-1]), int((keep & front & gap).sum()), int((~keep & ~front).sum()),
+            int((~keep & (np.abs(centres[:, 0]) > 0.055)).sum())]
+
+
+def sheet_bound_diffuse_toned():
+    """[of a glossy sage's 900 cloth pixels, 300 white highlights and 200 bright greyed ones, the cloth's kept and the
+    highlights' kept by `diffuse`; a sage at chroma 8.6 carried through a render that drew chroma 8.2 as 5.2 and added 6 L:
+    its median L and chroma]."""
+    from skimage.color import lab2rgb
+    rng = np.random.default_rng(0)
+    sage = np.c_[rng.uniform(35.0, 65.0, 900), np.tile([-5.0, 7.0], (900, 1))]
+    glints = np.r_[np.tile([95.0, 0.5, 0.5], (300, 1)), np.tile([66.0, -1.0, 1.0], (200, 1))]
+    pixels = np.clip(lab2rgb(np.r_[sage, glints][None])[0], 0.0, 1.0)
+    moved = sheet_bound.through_render(pixels[:900], np.array([53.0, 8.2, 2.2]), np.array([59.0, 5.2, 2.2]))
+    read = sheet_bound.lab_medians(moved)
+    kept = sheet_bound.diffuse(pixels)
+    cloth = np.isin(kept.view([("", kept.dtype)] * 3), pixels[:900].view([("", pixels.dtype)] * 3)).ravel()
+    return [int(cloth.sum()), int((~cloth).sum()), round(float(read[0])), round(float(read[1]), 1)]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -6263,6 +6324,12 @@ def sheet_bound_walls_facing():
      [True, True]),
     ("a puffer's quilting keeps its depth, nothing of it under the sheet", sheet_bound_quilt_kept,
      [4.4, 0.9, True, 3.4]),
+    ("a puffer's small lumps are smoothed away, its channels kept", sheet_bound_quilt_lumps_smoothed,
+     [2.6, 0.61, 1.8, 0.04]),
+    ("an open front is cut down the garment's middle as wide as the photo's gap, nothing behind or beside it",
+     sheet_bound_front_opened, [71, 12.0, 12.0, 0, 0, 0]),
+    ("a glossy garment's colour is read on its diffuse pixels and carried through what the render does to it",
+     sheet_bound_diffuse_toned, [900, 0, 45, 13.6]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

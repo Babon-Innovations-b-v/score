@@ -678,9 +678,19 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   (`facing_out`; by height half of them swapped, 0.21 mm drawn of 0.6), the puffer's (3 mm apart, its points 0.7 to
   9 mm under their top over 4 cm) too; the puffer's quilting is its own relief, so nothing of it is band-stopped and
   its lift reads its top over a channel's width (4 cm) and eases what lies under it over a channel's depth (6 mm).
+  **The puffer as her photo's** (#223 bind puffer, round 11, judged on round 9's full person): her puffer hangs open
+  (TRELLIS.2 and the sheet made it zipped), so its model is cut down its centre front as wide as the photo's gap row
+  by row (`open`: 10 to 19 cm, collar widest) and `layered` makes its sheet on the cut model (it ends at the front
+  opening: one 3.1 m rim round hem, fronts and neck); the 11-29 person's open puffer is no garment model (a labelled
+  patch of one fused whole-person surface on another body, one wall). Its small lumps are band-stopped (QUILT_SMOOTH_M,
+  QUILT_SHEET_M) while its channels are not: the gloss drew them as broken highlights. A glossy fabric is toned on the
+  photo's diffuse pixels (`diffuse`) and, given the render that drew the last tone, through what that render did to
+  it (`through_render`; in the park light round 9 drew diffuse L 49.1 C 8.0 hue 122 for the photo's 50.8, 8.3, 125;
+  its quick look after, 50.7, 8.2, 125). The studio render's C 5.2 was that render's light, not the tone.
   Run: `python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <led_in.npz> <out> [<cloth>
   [<matrix npz>]]` (a python pod: some 3 minutes, under 3 GB each), `sheet_bound tone <photo> <mask> <out> <library
-  fabric> <name>` for a top's fabric toned to the photo.
+  fabric> <name> [<render> <its mask> <the tone it drew>]` for a top's fabric toned to the photo, `sheet_bound open
+  <glb> <matrix> <led_in.npz> <photo mask> <photo px per m> <out glb>` for a front hanging open.
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

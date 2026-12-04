@@ -50,8 +50,18 @@ selection sets):
    read along its arm (`top_places`, `sleeve_up`), and its neckline (`edges_of`; a pair of trousers is told by most
    of its points lying on the legs, `trousers`); jersey is built as denim is, at its own thickness; a thin top's two
    walls are told apart by the way they face (`facing_out`), not by height; a puffer's quilting is its own relief, so
-   nothing of it is band-stopped and its lift is read over a channel's width.
+   its channels are never band-stopped (only its lumps under QUILT_SMOOTH_M) and its lift is read over a channel's
+   width.
    Sheet faces joining regions not beside each other are reported (`regions_bridged`).
+8. An open front (#223 bind puffer, a's puffer: TRELLIS.2 made it zipped, her photo's hangs open, the tee showing
+   neck to waist): the model is cut down its centre front (the body's middle line, on the body's front), from its
+   collar's top to its hem there, as wide at each height as the photo's gap between the two fronts (`photo_gap`, read
+   row by row down the garment's mask round its pixels' middle; `opened_front`), and its sheet made by `layered` on the
+   cut model, which ends at its front opening; the two fronts are free edges, nothing ties them.
+9. A glossy garment's colour (`tone`, GLOSSY): read on the photo's diffuse pixels alone (`diffuse`: its highlights are
+   the light's colour), and given the render that drew the last tone, carried through what that render did to it
+   (`through_render`: a's puffer, toned to its photo at chroma 8.2, drew 5.2 at L 59 under the park sky, its gloss
+   laying the sky's grey over the whole shell).
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
@@ -67,9 +77,12 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         against its rest and the sheet's beside it, the drawn thickness, the sheet faces joining the two legs).
     python -m tools.characters.generated.sheet_bound denim <photo> <jeans mask> <out>: fabrics.py's denim tile and
         jeans hem mark under <out>, and <out>/denim_toned (the tile's colour toned onto the photo's jeans in CIELAB).
-    python -m tools.characters.generated.sheet_bound tone <photo> <garment mask> <out> <library fabric> <name>: the
-        fabric's tile (`TONED`) under <out>/<library fabric> and <out>/<name>, its colour toned onto the photo's garment
-        in CIELAB.
+    python -m tools.characters.generated.sheet_bound tone <photo> <garment mask> <out> <library fabric> <name>
+        [<render> <render's garment mask> <the tone folder it drew>]: the fabric's tile (`TONED`) under <out>/<library
+        fabric> and <out>/<name>, its colour toned onto the photo's garment in CIELAB (module docstring 9).
+    python -m tools.characters.generated.sheet_bound open <glb> <matrix npz> <body npz> <photo's garment mask> <photo
+        px per m> <out glb>: the model cut open down its front as the photo's garment hangs (module docstring 8), its
+        own frame, paint and UV kept, and <out>.json (the gap read, the faces cut).
 """
 import json
 import pathlib
@@ -149,7 +162,17 @@ RUB_M = (0.004, 0.025)  # cloth this near the skin is rubbed fully, this far not
 CURVE_SCALE_M = (0.01, 0.04)  # the drawn surface's mean curvature reported smoothed over each of these
 SHADE_SIGMA_PX = 4.0  # the paint's light and dark kept blurred over this many texels (of its 2048)
 SHADE_RANGE = (0.4, 1.8)  # ... and at most this far from its median
+QUILT_SMOOTH_M = 0.015  # a puffer's outer wall's offset smoothed over this (its lumps; its 8 to 12 cm channels kept)
+QUILT_SHEET_M = 0.01  # ... and its sheet's own bumps finer than this taken off at every frame
 TONED = ("jersey_heather_grey", "nylon_taffeta_grey", "denim_indigo_twill")  # library fabrics `tone` lays on a photo
+GAP_JUMP = 1.5  # a photo row whose gap between the fronts is past this times the median so far is under the hem
+FRONT_REACH_M = 0.05  # the body's middle front to back read off the skin within this of its middle line; the model's
+# centre front's top and hem read within it too
+GLOSSY = ("nylon_taffeta_grey",)  # fabrics `tone` reads on the photo's diffuse pixels alone (`diffuse`)
+DIFFUSE_TOP = 85  # a glossy garment's pixels over this lightness centile are its highlights
+HIGHLIGHT_GREY = 0.5  # ... and its bright ones (over the median lightness) greyer than this share of its median chroma
+FRONT_PAST = 0.05  # the open front's cut reaches this share of the front's height past its top and hem (the collar's
+# and the hem's turned edges)
 FABRIC = {  # each cloth's drawn build (module docstring 7)
     "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "height",
               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None},
@@ -163,13 +186,18 @@ FABRIC = {  # each cloth's drawn build (module docstring 7)
     # a puffer: its shell and lining pressed together at a sewn edge some 3 mm (a's model's walls 2.95 mm apart, median,
     # to the nearest point facing the other way), its bound hem, cuffs and collar edge 7 mm over 1.5 and 1 cm; its
     # quilting is its own relief, channels 5 to 12 mm deep every 8 to 15 cm (its relief off itself smoothed over 2 and
-    # 4 cm, p5 to p95, -5.2 to 5.3 and -11.7 to 12.0 mm; its sheet's -1.9 to 4.2 and -2.2 to 12.0), so none of it is
-    # band-stopped, its lift reads its top over a channel's width and eases what lies under it over a channel's depth
+    # 4 cm, p5 to p95, -5.2 to 5.3 and -11.7 to 12.0 mm; its sheet's -1.9 to 4.2 and -2.2 to 12.0), so its channels are
+    # never band-stopped, its lift reads its top over a channel's width and eases what lies under it over a channel's depth
     # (`outer_lift` over 4 cm, `kept_out` over 6 mm: over 1.5 cm and 1 mm the channels were laid flat on the sheet), and
     # its walls are told apart by the way they face (by height within 2.5 mm of the top over 4 cm, a channel's floor
     # read as the lining and the walls drew 1.8 mm apart of 4; its points lie 0.7 to 9 mm under that top, p10 to p90)
-    "nylon": {"cloth": 0.003, "stack": 0.007, "relief": 0.006, "wall_reach": 0.04, "walls": "facing", "band": None,
-              "sheet_band": None, "hem_turn": 0.015, "neck_band": 0.01},
+    # Its own small lumps are taken off though (#223 bind puffer, round 9 judged at full size: the gloss drew TRELLIS.2's
+    # lumps a cm or two across as wobbly broken highlights where the photo's run in long streaks down each channel):
+    # the outer wall's offset smoothed over QUILT_SMOOTH_M and the sheet over QUILT_SHEET_M (a's puffer's drawn rest
+    # |H| p50 at 1 cm 7.83 to 5.54 /m, at 4 cm 2.83 to 2.99: the channels kept; over 2 and 2.5 cm 4.86 and 4.44, the
+    # channels' own depth halved on a 10 cm quilt)
+    "nylon": {"cloth": 0.003, "stack": 0.007, "relief": 0.006, "wall_reach": 0.04, "walls": "facing",
+              "band": (0.0, QUILT_SMOOTH_M), "sheet_band": QUILT_SHEET_M, "hem_turn": 0.015, "neck_band": 0.01},
 }
 
 
@@ -828,6 +856,86 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
     print(json.dumps(found), flush=True)
 
 
+def photo_gap(mask):
+    """The photo's open front (module docstring 8): from the garment `mask`'s top row down, the gap (px) round its
+    middle column (its pixels' mean: the gap's own columns hold none, so their columns' median is off it) between its
+    two fronts, to the last row both fronts hold (a gap past GAP_JUMP times the median so
+    far is the hem passed, the sleeves alone either side; a row the garment closes across reads 0): (each row's share
+    of that height from the top, its gap)."""
+    rows = np.flatnonzero(mask.any(axis=1))
+    middle = int(round(float(np.nonzero(mask)[1].mean())))
+    gaps = []
+    for row in range(rows[0], rows[-1] + 1):
+        line = mask[row]
+        left, right = np.flatnonzero(line[:middle]), np.flatnonzero(line[middle:])
+        if not len(left) or not len(right):
+            break
+        gap = 0 if line[middle] else middle + right[0] - left[-1]
+        if gaps and gap > GAP_JUMP * max(float(np.median(gaps)), 1.0):
+            break
+        gaps.append(gap)
+    return np.linspace(0.0, 1.0, len(gaps)), np.array(gaps, float)
+
+
+def body_middle(skin, low, high, middle_x, reach=FRONT_REACH_M, step=SEAM_BIN_M):
+    """The body's middle front to back (z) at each height from `low` to `high` (m), read in slices `step` tall off the
+    skin within `reach` of its middle line `middle_x`: (heights, middles)."""
+    near = np.abs(skin[:, 0] - middle_x) < reach
+    levels, middles = [], []
+    for level in np.arange(low, high + step, step):
+        mine = near & (np.abs(skin[:, 1] - level) < step)
+        if mine.any():
+            levels.append(level)
+            middles.append(0.5 * (skin[mine, 2].min() + skin[mine, 2].max()))
+    return np.array(levels), np.array(middles)
+
+
+def opened_front(points, faces, skin, middle_x, shares, gaps_m, reach=FRONT_REACH_M):
+    """Which of the placed model's `faces` the open front keeps: cut down its centre front (the body's middle line
+    `middle_x`, on the body's front) from its collar's top to its hem there, as wide at each height as the photo's
+    gap (`gaps_m` at `shares` of the front's height from its top), so the two fronts end in free edges with the
+    sheets under them between."""
+    low_skin, high_skin = skin[:, 1].min(), skin[:, 1].max()
+    levels, middles = body_middle(skin, low_skin, high_skin, middle_x)
+    front = points[:, 2] > np.interp(points[:, 1], levels, middles)
+    line = front & (np.abs(points[:, 0] - middle_x) < reach)
+    top, hem = points[line, 1].max(), points[line, 1].min()
+    centres = points[faces].mean(axis=1)
+    share = (top - centres[:, 1]) / (top - hem)
+    half = 0.5 * np.interp(share, shares, gaps_m)
+    cut = ((centres[:, 2] > np.interp(centres[:, 1], levels, middles)) & (np.abs(centres[:, 0] - middle_x) < half)
+           & (share > -FRONT_PAST) & (share < 1.0 + FRONT_PAST))
+    return ~cut
+
+
+def opened(glb, matrix, body_path, mask_path, px_per_m, out):
+    """`open` (module docstring): the model cut open down its front as the photo's garment hangs open, written as a
+    glb (its own frame, paint and UV kept) beside a record of the gap and the faces cut."""
+    from PIL import Image
+    body = np.load(body_path)
+    skin = layered.pictured_pose(body)[0]
+    names = [str(bone) for bone in body["names"]]
+    skin_regions = labelled(skin, skin, body["weights"], names)
+    middle_x = float(np.median(skin[np.isin(skin_regions, [REGIONS.index("torso_front"),
+                                                            REGIONS.index("torso_back")]), 0]))
+    shares, gaps = photo_gap(np.asarray(Image.open(mask_path).convert("L")) > 127)
+    points = model_of(glb, matrix)[0]
+    mesh = trimesh.load(glb, force="mesh", process=False)
+    keep = opened_front(points, np.asarray(mesh.faces), skin, middle_x, shares, gaps / float(px_per_m))
+    mesh.update_faces(keep)
+    mesh.remove_unreferenced_vertices()
+    out = pathlib.Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    mesh.export(out)
+    found = {"middle_x_m": round(middle_x, 4), "faces_cut": int((~keep).sum()), "faces_kept": int(keep.sum()),
+             "gap_cm_at_share": {f"{share:.1f}": round(float(np.interp(share, shares, gaps)) / float(px_per_m) * 100,
+                                                       1) for share in np.linspace(0.0, 1.0, 11)},
+             "photo_rows": int(len(gaps))}
+    out.with_suffix(".json").write_text(json.dumps(found, indent=1))
+    print(json.dumps(found), flush=True)
+    return found
+
+
 def broad_shade(paint, sigma=SHADE_SIGMA_PX):
     """The paint's broad light and dark (its fading and creases, never its colour): its linear luminance blurred over
     `sigma` texels over its median, clipped to SHADE_RANGE (TRELLIS.2's paint is a blurred print with no weave, #223
@@ -844,18 +952,75 @@ def saved_shade(shade, path):
     Image.fromarray(np.round(np.clip(shade / 2.0, 0.0, 1.0) * 255).astype(np.uint8), "L").save(path)
 
 
-def fabric_toned(photo, mask, out, surface, toned_name):
+def masked_pixels(picture, mask):
+    """A picture's pixels (sRGB 0..1) under its `mask` (a grey or alpha picture, over half)."""
+    from PIL import Image
+    shade = Image.open(mask)
+    shade = shade.getchannel("A") if shade.mode == "RGBA" else shade.convert("L")
+    return np.asarray(Image.open(picture).convert("RGB"), float)[np.asarray(shade) > 127] / 255.0
+
+
+def diffuse(pixels, top=DIFFUSE_TOP, grey=HIGHLIGHT_GREY):
+    """A glossy garment's diffuse pixels (sRGB 0..1): its specular highlights left out, every pixel over its `top`
+    lightness centile and every bright greyed one (over the median lightness, its chroma under `grey` of the median's):
+    a highlight is the light's colour, not the cloth's."""
+    from skimage.color import rgb2lab
+    lab = rgb2lab(pixels[None])[0]
+    lightness, chroma = lab[:, 0], np.hypot(lab[:, 1], lab[:, 2])
+    highlight = (lightness > np.percentile(lightness, top)) | (
+        (lightness > np.median(lightness)) & (chroma < grey * np.median(chroma)))
+    return pixels[~highlight]
+
+
+def lab_medians(pixels):
+    """Pixels' (sRGB 0..1) CIELAB medians: lightness, chroma, hue (radians, off the medians of a and b)."""
+    from skimage.color import rgb2lab
+    lab = rgb2lab(pixels[None])[0]
+    return np.array([np.median(lab[:, 0]), np.median(np.hypot(lab[:, 1], lab[:, 2])),
+                     np.arctan2(np.median(lab[:, 2]), np.median(lab[:, 1]))])
+
+
+def through_render(pixels, drawn, seen):
+    """The photo's `pixels` (sRGB 0..1) moved by what the render did to the colour it was given: `drawn` the medians
+    (`lab_medians`) of the tile it drew, `seen` those of its diffuse pixels. Lightness shifted by what the render added,
+    chroma scaled by what it kept, hue turned back by its turn, so the tile toned to them draws as the photo's colour
+    (its gloss adds the sky's grey over the whole shell; a puffer toned to its photo at chroma 8.2 drew 5.2)."""
+    from skimage.color import lab2rgb, rgb2lab
+    lab = rgb2lab(pixels[None])[0]
+    chroma = np.hypot(lab[:, 1], lab[:, 2]) * drawn[1] / max(seen[1], 1e-6)
+    hue = np.arctan2(lab[:, 2], lab[:, 1]) + np.angle(np.exp(1j * (drawn[2] - seen[2])))
+    moved = np.stack([lab[:, 0] + drawn[0] - seen[0], chroma * np.cos(hue), chroma * np.sin(hue)], axis=1)
+    return np.clip(lab2rgb(moved[None])[0], 0.0, 1.0)
+
+
+def fabric_toned(photo, mask, out, surface, toned_name, render=None):
     """The library fabric `surface`'s tile drawn by fabrics.py under <out>/<surface> and its colour toned onto the
-    photo's garment (its `mask`'s pixels) in CIELAB under <out>/<toned_name> (worn.toned_paint, the tile's own spread
-    kept): the toning's record."""
+    photo's garment (its `mask`'s pixels; a GLOSSY fabric's diffuse ones alone) in CIELAB under <out>/<toned_name>
+    (worn.toned_paint, the tile's own spread kept); given `render` (<picture> <its mask> <the tone folder it drew>), the
+    photo's colour carried through what that render did to the tone it drew (`through_render`): the toning's
+    record."""
     from PIL import Image
     from tools.characters.garments import fabrics
     (out / surface).mkdir(parents=True, exist_ok=True)
     fabrics.fabric_written(out / surface, surface, fabrics.FABRICS[surface])
     tile = np.asarray(Image.open(out / surface / "colour.png").convert("RGB"), float) / 255.0
-    pixels = np.asarray(Image.open(photo).convert("RGB"), float)[np.asarray(Image.open(mask).convert("L")) > 127]
-    toned, stats = worn.toned_paint(tile.reshape(-1, 3), np.ones(tile.shape[0] * tile.shape[1], bool), pixels / 255.0,
+    pixels = masked_pixels(photo, mask)
+    glossy = surface in GLOSSY
+    if glossy:
+        pixels = diffuse(pixels)
+    record = {"photo_read": [round(float(value), 1) for value in lab_medians(pixels) * [1, 1, 180 / np.pi]]}
+    if render is not None:
+        picture, picture_mask, drawn_tone = render
+        seen = masked_pixels(picture, picture_mask)
+        seen = lab_medians(diffuse(seen) if glossy else seen)
+        drawn = lab_medians(np.asarray(Image.open(pathlib.Path(drawn_tone) / "colour.png").convert("RGB"),
+                                       float).reshape(-1, 3) / 255.0)
+        pixels = through_render(pixels, drawn, seen)
+        record["render_drawn"] = [round(float(value), 1) for value in drawn * [1, 1, 180 / np.pi]]
+        record["render_seen"] = [round(float(value), 1) for value in seen * [1, 1, 180 / np.pi]]
+    toned, stats = worn.toned_paint(tile.reshape(-1, 3), np.ones(tile.shape[0] * tile.shape[1], bool), pixels,
                                     most=1.0)
+    stats = {**record, **stats}
     own = out / toned_name
     own.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.round(np.clip(toned.reshape(tile.shape), 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(
@@ -882,8 +1047,10 @@ def main():
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:])
     if len(given) == 4 and given[0] == "denim":
         return denim(given[1], given[2], pathlib.Path(given[3]))
-    if len(given) == 6 and given[0] == "tone" and given[4] in TONED:
-        return fabric_toned(given[1], given[2], pathlib.Path(given[3]), given[4], given[5])
+    if len(given) in (6, 9) and given[0] == "tone" and given[4] in TONED:
+        return fabric_toned(given[1], given[2], pathlib.Path(given[3]), given[4], given[5], given[6:] or None)
+    if len(given) == 7 and given[0] == "open":
+        return opened(*given[1:])
     raise SystemExit(__doc__)
 
 
