@@ -78,7 +78,11 @@ selection sets):
    across onto its line (`cut_snapped`: cut face by face its edge ran in a saw). Drawn, each open edge (`open_edges`,
    a boundary loop of the model) is turned as a hem is (`edge_away` into `stack_lift`) and finished (`finished`,
    `edge_finish`): a turned edge round its rims and the zip's tape past it, bound to the sheet as the model is, its
-   kind and way along in the npz's `trim` for the render (#223 bind puffer edges, round 11's fronts drew torn).
+   kind and way along in the npz's `trim` for the render (#223 bind puffer edges, round 11's fronts drew torn). Her
+   left front's tape (+x) also carries the zip's slider and pull tab, a thin plate from the tape's foot hanging past
+   the hem (`pull_plate`); the render lays the library's zip marks (`trims`: the teeth along each tape, the slider and
+   pull on the plate, its shape cut by the decal's transparency) on them (#223 zip9: her photo's tapes carry teeth and
+   a pull, round 19's were plain strips).
 9. A glossy garment's colour (`tone`, GLOSSY): read on the photo's diffuse pixels alone (`diffuse`: its highlights are
    the light's colour), and given the render that drew the last tone, carried through what that render did to it
    (`through_render`: a's puffer, toned to its photo at chroma 8.2, drew 5.2 at L 59 under the park sky, its gloss
@@ -139,6 +143,9 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
     python -m tools.characters.generated.sheet_bound open <glb> <matrix npz> <body npz> <photo's garment mask> <photo
         px per m> <out glb>: the model cut open down its front as the photo's garment hangs (module docstring 8), its
         own frame, paint and UV kept, and <out>.json (the gap read, the faces cut).
+    python -m tools.characters.generated.sheet_bound trims <out>: the library's zip marks (ZIP_MARKS: one half's teeth
+        along a tape, the slider and pull tab) drawn by fabrics.py under <out>/<mark> for the render (module docstring
+        8).
     python -m tools.characters.generated.sheet_bound quilt <glb> <matrix npz> <body npz> <photo> <photo's garment
         mask> <out json>: the photo's stitch lines across the body as heights on the whole model's front (module
         docstring 10).
@@ -297,6 +304,12 @@ EDGE_SMOOTH = 3  # ... smoothed over this many slices
 EDGE_ROUND = 10  # an open edge's finish and zip tape drawn round this many points of their section
 TAPE_M = (0.01, 0.0025)  # a zip tape's width and thickness (each half of an open zip: its tape and teeth, a few mm
 # proud of the front, her photo's), past the front's turned edge
+ZIP_MARKS = ("zip_moulded_grey", "zip_pull_grey")  # the library's zip marks (fabrics.MARKS) an open front's tape and its
+# pull take (`trims`)
+PULL_ON_M = 0.02  # a zip's slider lies on its tape's last this much, its pull tab hanging under it past the hem (her
+# photo's pull hangs at the hem on her left front)
+PULL_THICK_M = 0.002  # the slider and pull's plate's thickness, laid on the tape's face
+PULL_GRID = (3, 11)  # ... its points across and down
 QUILT_SHEET_M = 0.01  # ... and its sheet's own bumps finer than this taken off at every frame
 FAR_BOX_M = 0.0006  # the denim's far tile, its twill seen from where a pixel is wider than it: its linear colour
 # averaged over squares this wide (the render's footprint past which only the far tile is drawn, render_bound's
@@ -1097,14 +1110,16 @@ def edge_away(points, lines):
     return cKDTree(np.concatenate(lines)).query(points)[0]
 
 
-def edge_finish(line, cloth, outward, thickness, rim, tape=TAPE_M, count=EDGE_ROUND):
+def edge_finish(line, cloth, outward, thickness, rim, tape=TAPE_M, count=EDGE_ROUND, pull=False):
     """An open edge's finish (module docstring 8): a turned edge centred on its centre `line`, as wide and thick as its
     `rim`'s points (both walls' cut ends) lie from the line (their 90th centile across it and out of the cloth, at
     least half the `thickness` and at most all of it, so the raw ends lie inside it), and past it the zip's tape `tape`
     wide and thick (its tape and teeth, a few mm proud of the front), each a closed tube of `count` points round its
-    section along the line, its ends closed: (points, faces, kind per point: 1 the turned edge, 2 the tape; way along
-    the line, m; share across the tape, -1 at the cloth to 1 at the teeth). The way across points from the `cloth`
-    beside the line (its points) to the line, the front's way `outward`."""
+    section along the line, its ends closed; with `pull`, the zip's slider and pull tab at the tape's foot, hanging
+    straight down along the tape's face (`pull_plate`): (points, faces, kind per point: 1 the turned edge, 2 the tape, 3 the pull; way along the line, m,
+    the pull's u share across its patch; share across the tape, -1 at the cloth to 1 at the teeth, the pull's v share
+    up its patch). The way across points from the `cloth` beside the line (its points) to the line, the front's way
+    `outward`."""
     tangent = np.gradient(line, axis=0)
     tangent /= np.maximum(np.linalg.norm(tangent, axis=1, keepdims=True), 1e-12)
     beside = cloth[cKDTree(cloth).query(line, k=min(64, len(cloth)))[1]].mean(axis=1)
@@ -1141,8 +1156,37 @@ def edge_finish(line, cloth, outward, thickness, rim, tape=TAPE_M, count=EDGE_RO
         ways.append(np.r_[np.repeat(along, count), along[0], along[-1]])
         shares.append(np.r_[np.tile(np.cos(turns), rows), 0.0, 0.0])
         start += len(ring) + 2
+    if pull:
+        foot = pieces[1][0][0] + normal[0] * 0.5 * (tape[1] + PULL_THICK_M)  # on the tape's face at its foot
+        hang = np.array([0.0, -1.0, 0.0]) - normal[0] * -normal[0, 1]  # straight down (-y) along the tape's face
+        hang /= np.linalg.norm(hang)
+        side = np.cross(normal[0], hang)
+        side *= np.sign(side @ across[0]) or 1.0
+        plate_points, plate_faces, plate_u, plate_v = pull_plate(foot, hang, side, normal[0])
+        points.append(plate_points)
+        faces.append(plate_faces + start)
+        kinds.append(np.full(len(plate_points), 3))
+        ways.append(plate_u)
+        shares.append(plate_v)
     return (np.concatenate(points), np.concatenate(faces), np.concatenate(kinds), np.concatenate(ways),
             np.concatenate(shares))
+
+
+def pull_plate(foot, down, across, normal, size=None, on=PULL_ON_M, thick=PULL_THICK_M, grid=PULL_GRID):
+    """A zip's slider and pull tab as a thin plate (the library's zip_pull_grey patch, `size` mm across and down, its
+    shape cut by the decal's transparency in the render) centred across the tape's foot `foot` on its face, its top
+    `on` up the tape and the rest hanging `down` past it, `thick` through along `normal`, its front and back each a
+    `grid` of points: (points, faces, u share across the patch, v share up it)."""
+    from tools.characters.garments import fabrics
+    width, height = np.asarray(fabrics.ZIP_PULL_MM if size is None else size, float) / 1000.0
+    u, v = np.meshgrid(np.linspace(0.0, 1.0, grid[0]), np.linspace(0.0, 1.0, grid[1]))
+    u, v = u.ravel(), v.ravel()
+    face = foot + np.outer(u - 0.5, across) * width + np.outer(height * (1.0 - v) - on, down)
+    index = np.arange(grid[0] * grid[1]).reshape(grid[1], grid[0])
+    quads = np.stack([index[:-1, :-1], index[:-1, 1:], index[1:, 1:], index[1:, :-1]], axis=-1).reshape(-1, 4)
+    sheet = np.r_[quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]]
+    points = np.r_[face + 0.5 * thick * normal, face - 0.5 * thick * normal]
+    return points, np.r_[sheet, sheet[:, ::-1] + len(face)], np.r_[u, u], np.r_[v, v]
 
 
 def stacked(binding, lift, outer):
@@ -1291,18 +1335,21 @@ def edges_of(rest, regions, skin, skin_regions, fabric):
 def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_faces, sheet_regions, sheet_frames,
              reach=(0.008, 0.03)):
     """The drawn garment with each open edge finished (`edge_finish`, the turned edge `thickness` across and its zip
-    tape) on the drawn rest's edge `loops` (`edge_line`), the finish bound to the sheet at rest as a model's points are
-    (`bound`, of its nearest point's region) and drawn every frame; `saved`'s arrays carried over (the finish's corner
-    UV 0, hem 1 over, worn 0, its seam 1 across) and `trim` added (each point's kind, 0 the cloth, 1 the turned edge, 2
-    the tape; its way along the edge, m; its share across the tape): (saved, record: loops, their lengths, the rims'
-    way across from their centre lines, mm, p50 and p90, the finish's points)."""
+    tape, and on her left front's (+x) the zip's pull) on the drawn rest's edge `loops` (`edge_line`), the finish bound
+    to the sheet at rest as a model's points are (`bound`, of its nearest point's region) and drawn every frame;
+    `saved`'s arrays carried over (the finish's corner UV 0, hem 1 over, worn 0, its seam 1 across) and `trim` added
+    (each point's kind, 0 the cloth, 1 the turned edge, 2 the tape, 3 the pull; its way along the edge, m, or the
+    pull's u share; its share across the tape, or the pull's v share): (saved, record: loops, their lengths, the rims'
+    way across from their centre lines, mm, p50 and p90, the finish's points, the loop carrying the pull)."""
     pieces, ragged = [], []
-    for loop in loops:
+    left = int(np.argmax([laid[loop, 0].mean() for loop in loops]))  # her left front (+x) carries the zip's pull
+    for index, loop in enumerate(loops):
         line, across = edge_line(laid, loop)
         ragged.append(across)
         away = cKDTree(line).query(laid)[0]
         cloth = laid[(away > reach[0]) & (away < reach[1])]
-        pieces.append(edge_finish(line, cloth, outward[cKDTree(laid).query(line)[1]], thickness, laid[loop]))
+        pieces.append(edge_finish(line, cloth, outward[cKDTree(laid).query(line)[1]], thickness, laid[loop],
+                                  pull=index == left))
     count = len(laid)
     points, faces, kinds, ways, shares = [], [], [], [], []
     start = count
@@ -1330,7 +1377,7 @@ def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_
     ragged = np.concatenate(ragged)
     return out, {"loops": len(loops), "length_m": [round(float(np.ptp(laid[loop, 1])), 3) for loop in loops],
                  "rim_across_mm_p50_p90": [round(float(value) * 1000, 2) for value in np.quantile(ragged, [0.5, 0.9])],
-                 "finish_points": int(added)}
+                 "finish_points": int(added), "pull_loop": left}
 
 
 def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None):
@@ -2013,6 +2060,15 @@ def denim(photo, mask, out, length_m=None, render=None):
         fabrics.mark_written(out / mark, mark, entry)
 
 
+def trims(out, names=ZIP_MARKS):
+    """`trims` (module docstring): the library's zip marks `names` (fabrics.MARKS) drawn by fabrics.py under
+    <out>/<name>."""
+    from tools.characters.garments import fabrics
+    for name in names:
+        (out / name).mkdir(parents=True, exist_ok=True)
+        fabrics.mark_written(out / name, name, fabrics.MARKS[name])
+
+
 def thread_marks(names, thread=THREAD):
     """The library marks `names` (fabrics.MARKS entries) with their thread drawn in `thread` where their maker takes a
     colour (the stitches; a button's or rivet's metal stays the library's): {name: entry}."""
@@ -2038,6 +2094,8 @@ def main():
         return denim(given[1], given[2], pathlib.Path(given[3]), given[4], given[5:])
     if len(given) in (6, 9) and given[0] == "tone" and given[4] in TONED:
         return fabric_toned(given[1], given[2], pathlib.Path(given[3]), given[4], given[5], given[6:] or None)
+    if len(given) == 2 and given[0] == "trims":
+        return trims(pathlib.Path(given[1]))
     if len(given) == 7 and given[0] == "open":
         return opened(*given[1:])
     if len(given) == 7 and given[0] == "quilt":
