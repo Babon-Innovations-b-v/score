@@ -674,6 +674,10 @@ buckle"; no fly, waistband stitching, loops, pockets or rivets). Breaks (each ap
 2026-12-04): `front_arcs` taking the way round as turn times radius (4 loops, [..., 4, ...]); the fly laid both sides
 of the centre ([..., 0.44, 0.44, ...]); the scoop at the library's own size ([..., [0.95, 0.95, -1.0], ...]); the
 fly's patch not taken off the rise's topstitch ([..., [5.0, 8.0, 0.0]]); the loops' lift left out ([3.0, 0.0, 1.0]).
+Jeans round 8's judged quick look (coordinator: an orange squiggle on her front, the stitches orange, a crease down the
+fly). Breaks (each applied once, seen red, reverted, 2026-12-04): the library's own gold thread kept (`thread_marks`:
+[[0.43, 0.19, 0.03], ...]); `seam_places` reading a slice's middle as its points' median (79.3); the fly only on the
+J-stitch's side (`fly_zone`: [..., [5.0, 8.0, 1.0, -0.0]]).
 """
 import ast
 import functools
@@ -6043,8 +6047,8 @@ def sheet_bound_construction_placed():
     20 mm toward her right; the scoop's u share 5 mm in front of each side seam 10 mm under the waistband and 5 mm past
     its opening's start; the belt loops round the
     top edge 10 mm under it; the lift at the button's middle, a loop's middle and the fly's placket 10 mm off the
-    centre, mm; the topstitch's way across 5 and 30 mm under the top edge, mm, and on a rise seam inside the fly's
-    patch]."""
+    centre, mm; the topstitch's way across 5 and 30 mm under the top edge, mm, and on a rise seam 10 mm either side of
+    the centre on the fly]."""
     turns = np.linspace(-np.pi, np.pi, 1440, endpoint=False)
     heights = np.arange(0.0, 0.3, 0.0025)
     turn, height = (grid.ravel() for grid in np.meshgrid(turns, heights))
@@ -6064,7 +6068,8 @@ def sheet_bound_construction_placed():
     first = np.flatnonzero(on & ~np.roll(on, 1))[0]
     run = first + np.flatnonzero(~on[first:])[0]  # the first loop's points along the top edge end here
     loop_middle = int(np.flatnonzero(top)[order][(first + run) // 2])
-    across, _ = sheet_bound.waistband_stitched(arc, height, depth, arc, marks)  # a rise seam down the centre front
+    fly = sheet_bound.fly_zone(sheet_bound.front_arcs(points, 0.0), depth)
+    across, _ = sheet_bound.waistband_stitched(arc, height, depth, arc, fly)  # a rise seam down the centre front
     return [round(float(quarter[0, 0]) * 1000, 1),
             [round(float(value), 2) for value in marks["button_jeans_brass"][nearest(0.0, band / 2.0)]],
             round(float(marks["fly_jeans_gold"][nearest(0.02, band + 0.1), 0]), 2),
@@ -6075,7 +6080,25 @@ def sheet_bound_construction_placed():
             [round(float(lift[index]) * 1000, 1) for index in (nearest(0.0, band / 2.0), loop_middle,
                                                                  nearest(0.01, band + 0.1))],
             [round(float(across[nearest(0.0, down)]) * 1000, 1) for down in (0.005, 0.03)]
-            + [round(float(across[nearest(0.01, band + 0.1)]), 1)]]
+            + [round(float(across[nearest(way, band + 0.1)]), 1) for way in (0.01, -0.01)]]
+
+
+def sheet_bound_thread_toned():
+    """[the topstitch's, the fly's and the button's colour where their cover is fullest, linear (the thread shaded by
+    its round); the way across to its side seam of a ring's point at its side (+x), mm, its front holding three times
+    the ring's points]."""
+    marks = sheet_bound.thread_marks(("topstitch_jeans_gold", "fly_jeans_gold", "button_jeans_brass"))
+    drawn = {name: entry[1]() for name, entry in marks.items()}
+
+    def fullest(mark):
+        return [round(float(value), 2) for value in mark.colour[np.unravel_index(np.argmax(mark.cover), mark.cover.shape)]]
+    turns = np.linspace(-np.pi, np.pi, 72, endpoint=False)
+    ring = np.stack([0.15 * np.sin(turns), np.zeros(72), 0.12 * np.cos(turns)], axis=1)
+    front = ring[np.cos(turns) > 0.5] * [1.0, 1.0, 0.99]
+    points = np.r_[ring, front, front * [1.0, 1.0, 0.98]]
+    across = sheet_bound.seam_places(points, np.full(len(points), sheet_bound.REGIONS.index("pelvis")))
+    return [fullest(drawn["topstitch_jeans_gold"]), fullest(drawn["fly_jeans_gold"]),
+            fullest(drawn["button_jeans_brass"]), round(float(across[54]) * 1000, 1)]
 
 
 @pytest.mark.parametrize("case, made_value, wanted", [
@@ -6544,7 +6567,9 @@ def sheet_bound_construction_placed():
      sheet_bound_diffuse_toned, [900, 0, 45, 13.6]),
     ("a pair of jeans' fly, button, scoops and belt loops lie where its centre front, side seams and top edge put them",
      sheet_bound_construction_placed, [242.9, [0.5, 0.45], 0.44, -1.0, [0.96, 0.96, 0.04], 5, [3.0, 2.0, 1.0],
-                                       [5.0, 8.0, 1.0]]),
+                                       [5.0, 8.0, 1.0, 1.0]]),
+    ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",
+     sheet_bound_thread_toned, [[0.36, 0.26, 0.15], [0.35, 0.25, 0.14], [0.47, 0.34, 0.15], 0.0]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case

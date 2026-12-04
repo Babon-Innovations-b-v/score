@@ -206,6 +206,9 @@ MARK_MM = {"fly_jeans_gold": (45.0, 190.0), "pocket_front_jeans_gold": (110.0, 9
            "rivet_copper": (12.0, 12.0)}  # the library's jeans construction marks laid on a pair of trousers' front
 # (fabrics.MARKS, each patch's width along the waist and height, mm, as fabrics.py draws it; #223 jeans round 8, owner
 # on round 13: "It needs the zipper. It needs like the different stitching at the buckle")
+THREAD = (0.491, 0.352, 0.202)  # the jeans marks' thread, linear (sRGB 186, 160, 124): her photo's worn pale tan
+# (#223 jeans round 8: the library's tobacco gold, sRGB 200, 140, 60, drew orange beside it; its stitches' least blue
+# pixels at the waistband read L 59, near grey, the denim round them mixed in)
 FLY_SIDE = 1.0  # the fly's J-stitch lies on her left (+x): her photo's
 SCOOP_FROM_FRONT_M = 0.105  # the front scoop's opening starts this far round from the centre front, the library's
 # scoop scaled to reach from there to the side seam (a's jeans model's own openings start 100 to 110 mm off its centre
@@ -768,8 +771,8 @@ def trousers(regions):
 
 
 def seam_places(points, regions, signed=False):
-    """Each point's way across to its nearest seam line (m of arc round its region's middle, read slice by slice up
-    its height, SEAM_BIN_M): a trouser leg's inseam facing the middle between the two legs and its side seam facing
+    """Each point's way across to its nearest seam line (m of arc round its region's middle, halfway across each
+    slice SEAM_BIN_M tall, up its height): a trouser leg's inseam facing the middle between the two legs and its side seam facing
     away, the pelvis's side seams (+x, -x) and its rise down its front and back (+z, -z); inf off the legs and
     pelvis. `signed`: which side of its line a point lies, as its turn round the middle from the line."""
     across = np.full(len(points), np.inf)
@@ -782,7 +785,10 @@ def seam_places(points, regions, signed=False):
         place = points[mine]
         slices = np.floor((place[:, 1] - place[:, 1].min()) / SEAM_BIN_M).astype(int)
         held = np.unique(slices)
-        centres = np.array([np.median(place[slices == level][:, [0, 2]], axis=0) for level in held])
+        centres = np.array([0.5 * (place[slices == level][:, [0, 2]].min(axis=0) + place[slices == level][:, [0, 2]]
+                                   .max(axis=0)) for level in held])  # halfway across, not the points' median: a's
+        # pelvis's median lay 11 to 13 cm forward of its middle, by her front's two walls and folds, so its rise line's
+        # way across was a few mm over her whole lower front and drew an orange squiggle (#223 jeans round 8)
         heights = np.array([np.median(place[slices == level, 1]) for level in held])
         centre = np.stack([np.interp(place[:, 1], heights, centres[:, axis]) for axis in (0, 1)], axis=1)
         off = place[:, [0, 2]] - centre
@@ -909,18 +915,27 @@ def construction_lift(marks, loop=LOOP_M, button=BUTTON_M, fly=FLY_LIFT_M, edge=
     return lift
 
 
-def waistband_stitched(sides, height, depth, arc, marks, band=WAIST_BAND_M):
+def fly_zone(arcs, depth, band=WAIST_BAND_M):
+    """Which points lie on the fly (#223 jeans round 8: its placket flat, its fold the J-stitch's, not the rise's): on
+    the front (`arcs`: `front_arcs`' three), within the fly mark's width of the centre front either side, from the
+    waistband's lower seam (`depth` under the top edge) to the fly's foot."""
+    arc, quarter, _ = arcs
+    width, height = MARK_MM["fly_jeans_gold"]
+    return ((arc < quarter[:, 0]) & (arc > quarter[:, 1]) & (np.abs(arc) < width / 1000.0) & (depth >= band)
+            & (depth < band + height / 1000.0))
+
+
+def waistband_stitched(sides, height, depth, arc, fly, band=WAIST_BAND_M):
     """The topstitch's line per point (the npz's `seam`: signed way across and way along, m): the waistband's own two
     seams within the waistband and SEAM_HALF_M under it (the top edge's, `depth` under it, and its lower seam's,
     across upward), along its way round (`arc`, `front_arcs`), else the side seams' (`sides`, along the `height`);
-    none (1 across) along the front rise inside the fly's patch (the fly's J-stitch is its own)."""
+    none (1 across) on the `fly` (`fly_zone`: the rise's stitch drew a second line beside the J-stitch)."""
     across = np.where(np.isfinite(sides), sides, 1.0)
     along = np.asarray(height, float).copy()
     waist = depth < band + SEAM_HALF_M
     across = np.where(waist, np.where(depth < band / 2.0, depth, band - depth), across)
     along = np.where(waist, arc, along)
-    fly = (marks["fly_jeans_gold"][:, 0] >= 0.0) & ~waist
-    return np.where(fly, 1.0, across), along
+    return np.where(fly & ~waist, 1.0, across), along
 
 
 def hem_turn(over, lift=STACK_M - CLOTH_M, turn=HEM_TURN_M, rounded=HEM_ROUND_M, edge=HEM_EDGE_M):
@@ -1277,13 +1292,17 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     over, waist, seams, arc = edges_of(rest, rest_regions, skin, skin_regions, fabric)
     loops = open_edges(rest, faces)
     over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]))  # turned as a hem is
-    lift = stack_lift(over, waist, seams, lift=fabric["stack"] - fabric["cloth"], turn=fabric["hem_turn"],
-                      band=fabric["neck_band"] or WAIST_BAND_M)
     marks = {}
     if trousers(rest_regions):  # the fly, waistband, loops, pockets and rivets (#223 jeans round 8)
         depth = edge_over(rest, top=True)[0]
         middle = body_middle_x(skin, skin_regions)
         marks = construction_places(rest, depth, middle)
+        arcs = front_arcs(rest, middle)
+        fly = fly_zone(arcs, depth)
+        seams = np.where(fly, np.inf, seams)  # the fly lies flat: no rise ridge, worn line or stitch down it
+    lift = stack_lift(over, waist, seams, lift=fabric["stack"] - fabric["cloth"], turn=fabric["hem_turn"],
+                      band=fabric["neck_band"] or WAIST_BAND_M)
+    if marks:
         lift = lift + construction_lift(marks)
     rise = np.zeros(len(rest))
     if quilt is not None:
@@ -1317,7 +1336,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     sides = seam_places(rest, rest_regions, signed=True) if trousers(rest_regions) else np.full(len(rest), np.inf)
     stitch = (np.where(np.isfinite(sides), sides, 1.0), laid[:, 1])
     if marks:
-        stitch = waistband_stitched(sides, laid[:, 1], depth, front_arcs(rest, middle)[0], marks)
+        stitch = waistband_stitched(sides, laid[:, 1], depth, arcs[0], fly)
     frames = np.stack([filled(drawn(binding, frame, sheet_faces), rest, fill) for frame in sheet_frames]).astype(
         np.float32)
     wall = outer & ~far
@@ -1830,13 +1849,29 @@ def denim(photo, mask, out, length_m=None, render=None):
     """`denim` (module docstring): the library denim toned onto the photo's jeans (`fabric_toned`, <out>/denim_toned;
     given `render`, <picture> <its jeans mask> <the tone folder it drew>, carried through what that render did to the
     colour it was given, `through_render`), its far tile (`far_written`, fitted to the photo's fine texture when the
-    jeans' `length_m` is given) and its hem, seam and construction marks drawn by fabrics.py (MARK_MM)."""
+    jeans' `length_m` is given) and its hem, seam and construction marks drawn by fabrics.py (MARK_MM), their thread
+    the photo's (`thread_marks`)."""
     from tools.characters.garments import fabrics
     fabric_toned(photo, mask, out, "denim_indigo_twill", "denim_toned", render)
     far_written(out / "denim_toned", photo, mask, None if length_m is None else float(length_m))
-    for mark in ("hem_jeans_gold", "topstitch_jeans_gold", *MARK_MM):
+    for mark, entry in thread_marks(("hem_jeans_gold", "topstitch_jeans_gold", *MARK_MM)).items():
         (out / mark).mkdir(parents=True, exist_ok=True)
-        fabrics.mark_written(out / mark, mark, fabrics.MARKS[mark])
+        fabrics.mark_written(out / mark, mark, entry)
+
+
+def thread_marks(names, thread=THREAD):
+    """The library marks `names` (fabrics.MARKS entries) with their thread drawn in `thread` where their maker takes a
+    colour (the stitches; a button's or rivet's metal stays the library's): {name: entry}."""
+    import functools
+    import inspect
+    from tools.characters.garments import fabrics
+    made = {}
+    for name in names:
+        title, drawn, *rest = fabrics.MARKS[name]
+        if "colour" in inspect.signature(drawn).parameters:
+            drawn = functools.partial(drawn, colour=thread)
+        made[name] = (title, drawn, *rest)
+    return made
 
 
 def main():
