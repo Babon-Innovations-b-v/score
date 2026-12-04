@@ -660,6 +660,10 @@ height ([0.5, 0.5, ...]); denim built with its walls by height ([..., "height"])
 over 3 and 12 cm through tanh (the whisker 0.91, the broad hollow darkened); the seams' worn ridge left out (the seam's
 line 0.0); `yarn_floats` drawing no float's own shade ([False, ...]); `speckle_gained` ignoring its gain ([..., 2.4,
 ...]); its median luminance not kept ([..., False]); `seam_places` ignoring `signed` ([[15.7, 15.7], ...]).
+Jeans round 7 (#223 bind round 7, round 6's denim a round granite a few mm across, as long across as up; no wash fade
+down the thighs). Breaks (each applied once, seen red, reverted, 2026-12-04): `spectrum_matched`'s gain made alike up
+and across ([True, False, False, ...]); fitted at every scale, not only under SPECTRUM_LONGEST_M (the mottle raised:
+[..., False, True]); `washed_of` reading the facing off +x ([[0.01, 1.0, 0.0, 0.01], ...]).
 """
 import ast
 import functools
@@ -5737,16 +5741,43 @@ def sheet_bound_walls_seen():
 
 def sheet_bound_denim_speckle():
     """[the denim tile seen from a photo's 1159 pixels a metre (its far tile) holds over 1.8 times the fine texture of
-    the same tile with no float's own shade; the far tile fitted to a fine texture of 6 L, its median luminance
-    kept]."""
+    the same tile with no float's own shade; the far tile fitted to a photo's fine texture whose features run up
+    twice as long as across, over a mottle 1 cm across (`spectrum_matched`): its bands at 0.5, 1 and 2 mm within 15%
+    of the photo's, its gradients' across over up within 10% of the photo's, its 4 mm band within 15% of the tile's
+    own (the mottle not raised in a 10 cm tile), its median luminance kept]."""
     plain = {key: value for key, value in fabrics.DENIM.items() if key not in ("float_shade", "weft_show")}
     far = [sheet_bound.far_tile(fabrics.denim_maps(spec, 512)[0], fabrics.TILE_M) for spec in (fabrics.DENIM, plain)]
     seen = [sheet_bound.fine_texture(sheet_bound.lightness_of(sheet_bound.tile_seen(tile, fabrics.TILE_M, 1159.0)),
                                      1159.0) for tile in far]
-    fitted, _, _, after = sheet_bound.speckle_matched(far[0], fabrics.TILE_M, 1159.0, 6.0)
+    from scipy.ndimage import gaussian_filter
+    rng = np.random.default_rng(3)
+    streaks = gaussian_filter(rng.standard_normal((320, 320)), (0.7, 0.35), mode="wrap")
+    mottle = gaussian_filter(rng.standard_normal((320, 320)), 12.0, mode="wrap")
+    photo = 36.0 + 6.0 * streaks / streaks.std() + 4.0 * mottle / mottle.std()
+    fitted, _ = sheet_bound.spectrum_matched(far[0], fabrics.TILE_M, 1159.0, sheet_bound.power_spectrum(photo))
+    wanted = sheet_bound.texture_read(photo, 1159.0)
+    made = sheet_bound.texture_read(sheet_bound.lightness_of(sheet_bound.tile_seen(fitted, fabrics.TILE_M, 1159.0)),
+                                    1159.0)
+    own = sheet_bound.texture_read(sheet_bound.lightness_of(sheet_bound.tile_seen(far[0], fabrics.TILE_M, 1159.0)),
+                                   1159.0)
     luminance = np.array([0.2126, 0.7152, 0.0722])
-    return [bool(seen[0] > 1.8 * seen[1]), round(after, 1),
+    return [bool(seen[0] > 1.8 * seen[1]),
+            all(abs(made[band] / wanted[band] - 1.0) < 0.15 for band in ("band_0.5mm", "band_1mm", "band_2mm")),
+            bool(abs(made["across_over_up"] / wanted["across_over_up"] - 1.0) < 0.1),
+            bool(abs(made["band_4mm"] / own["band_4mm"] - 1.0) < 0.15),
             bool(abs(np.median(fitted @ luminance) / np.median(far[0] @ luminance) - 1.0) < 0.01)]
+
+
+def sheet_bound_washed():
+    """[a leg's wash share on its thigh's front, its thigh's outer side, its shin's front, its thigh's back; a top's
+    thigh's front]."""
+    turns = np.array([0.0, np.pi / 2.0, 0.0, np.pi])
+    outward = np.stack([np.sin(turns), np.zeros(4), np.cos(turns)], axis=1)
+    points = np.c_[0.1 + 0.06 * outward[:, 0], [0.6, 0.6, 0.1, 0.6], 0.06 * outward[:, 2]]
+    points = np.vstack([points, [0.1, 0.0, 0.0]])
+    outward = np.vstack([outward, [0.0, 0.0, 1.0]])
+    return [[round(float(value), 2) for value in sheet_bound.washed_of(points, outward, True)[:4]],
+            round(float(sheet_bound.washed_of(points, outward, False)[0]), 2)]
 
 
 def sheet_bound_seam_sides():
@@ -6304,8 +6335,10 @@ def sheet_bound_walls_facing():
      sheet_bound_worn, [1.0, [1.0, -1.0, 0.0, 1.0, 0.0], [1.0, 0.0]]),
     ("a garment's outer wall is what nothing of it covers, never what lies highest", sheet_bound_walls_seen,
      [1.0, 0.5, "seen"]),
-    ("denim seen from a photo's distance keeps its floats' salt and pepper, fitted to the photo's",
-     sheet_bound_denim_speckle, [True, 6.0, True]),
+    ("denim seen from a photo's distance keeps its floats' salt and pepper, its size and its run up fitted to the "
+     "photo's", sheet_bound_denim_speckle, [True, True, True, True, True]),
+    ("a pair of jeans' wash fades each thigh's front, never its sides, shins or back, nor a top",
+     sheet_bound_washed, [[1.0, 0.01, 0.0, 0.0], 0.0]),
     ("a seam's sides are told apart", sheet_bound_seam_sides, [[15.7, -15.7], True]),
     ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
      ["left_leg", "right_leg", "pelvis"]),

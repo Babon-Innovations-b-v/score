@@ -678,7 +678,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   past its 90th centile: the darkening's pieces 44 and 89 mm wide, p50 and p90 by area, to 9 and 11); each seam's
   ridge is worn lighter and the npz's `seam` (signed way across, height) lays the library topstitch; the denim's
   floats each carry their own shade (fabrics.py `yarn_floats`) and the far tile's fine texture is fitted to the
-  photo's at its own pixels a metre over what a render keeps (`far_written`, DRAWN_FINE_KEPT: 5.67 L the photo's). **Tops** (#223 bind tops,
+  photo's at its own pixels a metre over what a render keeps (`far_written`, DRAWN_FINE_KEPT: 5.67 L the photo's).
+  Round 7 (2026-12-04): one gain under 2 mm drew a round granite, so the far tile's spectrum is fitted to the photo's,
+  frequency by frequency, up and across apart, finer than 6 mm only (`spectrum_matched`; a 10 cm tile raised at cm
+  scale repeats as a cross-hatch), and each thigh's front carries a wash share (`washed_of`, the npz's third `worn`
+  column) for the render to lighten. **Tops** (#223 bind tops,
   2026-12-04: a's puffer and tee): the torso is parted front and back and each shoulder is its own region, a sleeve
   beside its shoulder only (hanging by her side it is never carried by the torso's side); each cloth draws its own
   build (`FABRIC`): a top's stacked edges are its hems (the body's lowest edge, each cuff read along its arm) and its

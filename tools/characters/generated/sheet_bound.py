@@ -51,6 +51,11 @@ selection sets):
    past its 90th centile; broad hollows drew as stains), each seam's ridge is worn lighter and its signed way across
    and height go to the npz for the render's topstitch (`seam`), and the denim's far tile keeps its floats' salt and
    pepper fitted to the photo's fine texture (`far_written`).
+   Round 7 (round 6's fit, one gain under 2 mm, raised the tile's own round slubs into a granite as long across as
+   up, 1.06 of the photo's 1.47): the far tile's spectrum is fitted to the photo's frequency by frequency, up and
+   across apart, finer than SPECTRUM_LONGEST_M only (`power_spectrum`, `spectrum_matched`, reported by
+   `texture_read`), and each thigh's front carries where a pair of jeans' wash fades it (`washed_of`; the legs drew
+   one flat shade, the photo's thighs 4.8 L lighter in their middle than their lighter side).
 7. Tops (#223 bind tops, a's puffer and tee): each cloth draws its own build (`FABRIC`: its thickness, its stacked
    edges, how its relief is kept): a top's stacked edges are its hems, the body's lowest edge and each sleeve's cuff
    read along its arm (`top_places`, `sleeve_up`), and its neckline (`edges_of`; a pair of trousers is told by most
@@ -66,7 +71,8 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         (`FABRIC`, denim when none); the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
         (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
-        corner_uv, hem: each point's way round its leg and height over its hem, m; worn: raised and rubbed, `worn_of`;
+        corner_uv, hem: each point's way round its leg and height over its hem, m; worn: raised and rubbed,
+        `worn_of`, and washed, `washed_of`;
         seam: each point's signed way across to its seam line and its height at rest, m, 1 across off the seams),
         <out>/<name>_paint.png
         (the model's own paint), <out>/<name>_shade.png (its broad light and dark, half the factor) and
@@ -166,17 +172,26 @@ WORN_SHARE = 0.9
 SEAM_WORN_M = 0.003  # a seam's ridge worn lighter over this either side of its line (the photo's outseam: a pale line
 # some 5 mm wide down the stitch line)
 RUB_M = (0.004, 0.025)  # cloth this near the skin is rubbed fully, this far not at all (a thigh's front, a knee)
+WASH_TURN = 0.5  # a pair of jeans' wash fade down each leg's front: its share falls as a Gaussian over this many
+# radians of the way the cloth faces off her front (the photo's jeans: their legs' middle 3 to 4 L over the leg, its
+# sides 1 to 3 under, the light band some 0.35 to 0.65 of the leg's width seen from the front)
+WASH_HEIGHT_M = (0.32, 0.48)  # ... none under the first height over the garment's lowest point, all over the second
+# (smoothstep): the photo's thighs 8.3 L their middle over their sides, its shins none (-0.1)
 CURVE_SCALE_M = (0.01, 0.04)  # the drawn surface's mean curvature reported smoothed over each of these
 SHADE_SIGMA_PX = 4.0  # the paint's light and dark kept blurred over this many texels (of its 2048)
 SHADE_RANGE = (0.4, 1.8)  # ... and at most this far from its median
 FAR_SIGMA_M = 0.0004  # the denim's far tile, its twill seen from where a pixel is wider than it: its linear colour
 # blurred over this (a third of a twill line's 1.1 to 1.3 mm: the line 90% gone, the floats' own shades kept)
 FINE_M = 0.001  # the cloth's fine texture: CIELAB L less its blur over this, robust sd (1.4826 MAD)
-FINE_BAND_M = 0.002  # the far tile's fine texture fitted to the photo's is what lies under this (`speckle_matched`;
-# over 4 mm the slubs' and heather's few-mm streaks rose with it and drew a coarse granite: 7.3 L at 2 mm, the photo's
-# 6.4)
+SPECTRUM_PATCH = 32  # the fine texture's power spectrum read on squares this many pixels a side (27.6 mm at the
+# photo's 1159 pixels a metre), half overlapping, each wholly inside the garment, less its mean plane, Hann windowed,
+# the median square's at each frequency (`power_spectrum`; a seam's or an edge's squares are few)
+SPECTRUM_GAIN_MOST = 8.0  # the far tile's fine texture is never raised or lowered past this at any frequency
+SPECTRUM_ROUNDS = 4  # the far tile's spectrum fitted in this many rounds (each read again through `tile_seen`)
+SPECTRUM_LONGEST_M = 0.006  # ... only what is finer than this (eased in from twice it): the photo's longer light and
+# dark (its folds, its fade, a cloth's mottle) raised in a 10 cm tile drew a cross-hatch repeating every tile
+TEXTURE_BANDS_M = (0.0005, 0.001, 0.002, 0.004)  # the fine texture's size bands reported (`texture_read`)
 FINE_ERODE_M = 0.006  # the photo's garment read this far in from its mask's edge
-SPECKLE_GAIN_MOST = 8.0  # the far tile's fine texture is never fitted past this gain (log domain)
 DRAWN_FINE_KEPT = 0.554  # the share of the far tile's fine texture (seen at the photo's pixels a metre) a Cycles
 # render of the bound jeans keeps: the specular and the sheen lie over the albedo's light and dark (a's 50 cm close-up,
 # round 6: 3.14 drawn of 5.67 fitted; denoised at 256 samples 3.14, undenoised at 1024 3.23), so the tile is fitted to
@@ -473,6 +488,18 @@ def worn_of(points, laplacian, outward, skin_height, seams=None, scale=WORN_SCAL
         raised = np.clip(raised + ridge, -1.0, 1.0)
     share = np.clip((rub[1] - skin_height) / (rub[1] - rub[0]), 0.0, 1.0)
     return raised, share * share * (3.0 - 2.0 * share)
+
+
+def washed_of(points, outward, legs, turn=WASH_TURN, height=WASH_HEIGHT_M):
+    """Where a pair of trousers' wash fades it, 0 to 1 (none when not `legs`): each thigh's front, the cloth facing
+    FORWARD round +y by its `outward` way's turn (a Gaussian over `turn`) and by how level that way is, over the
+    garment's lowest point by `height` (smoothstep; round 6 had no fade and the legs drew one flat shade)."""
+    if not legs:
+        return np.zeros(len(points))
+    facing = np.arctan2(outward[:, 0], outward[:, 2])
+    level = np.hypot(outward[:, 0], outward[:, 2])
+    share = np.clip((points[:, 1] - points[:, 1].min() - height[0]) / (height[1] - height[0]), 0.0, 1.0)
+    return np.exp(-0.5 * (facing / turn) ** 2) * level * share * share * (3.0 - 2.0 * share)
 
 
 def outward_of(binding, sheet, faces):
@@ -830,8 +857,10 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
         sheets = sheet_banded(sheets, sheet, sheet_faces, fabric["sheet_band"])
     sheet_rest, *sheet_frames = sheets
     laid = filled(drawn(binding, sheet_rest, sheet_faces), rest, fill)
-    raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward_of(binding, sheet_rest, sheet_faces),
-                             worn.signed_off(laid, skin, body["faces"])[0], seams)
+    outward = outward_of(binding, sheet_rest, sheet_faces)
+    raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward, worn.signed_off(laid, skin, body["faces"])[0],
+                             seams)
+    washed = washed_of(laid, outward, trousers(rest_regions))
     sides = seam_places(rest, rest_regions, signed=True) if trousers(rest_regions) else np.full(len(rest), np.inf)
     frames = np.stack([filled(drawn(binding, frame, sheet_faces), rest, fill) for frame in sheet_frames]).astype(
         np.float32)
@@ -845,7 +874,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
     np.savez(out / f"{name}_bound.npz", frames=frames, rest=laid.astype(np.float32), faces=faces.astype(np.int32),
              corner_uv=uv[model_faces].astype(np.float32),
              hem=np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1).astype(np.float32),
-             worn=np.stack([raised, rubbed], axis=1).astype(np.float32),
+             worn=np.stack([raised, rubbed, washed], axis=1).astype(np.float32),
              seam=np.stack([np.where(np.isfinite(sides), sides, 1.0), laid[:, 1]], axis=1).astype(np.float32))
     paint.save(out / f"{name}_paint.png")
     saved_shade(broad_shade(np.asarray(paint.convert("RGB"), float) / 255.0), out / f"{name}_shade.png")
@@ -870,7 +899,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None):
              "sheet_faces_bridging_regions": regions_bridged(sheet_faces, sheet_regions),
              "mean_curvature_p50_p90": curvature,
              "worn": {"raised_p10_p50_p90": [round(float(value), 3) for value in np.quantile(raised, [0.1, 0.5, 0.9])],
-                      "rubbed_share": round(float((rubbed > 0.5).mean()), 3)},
+                      "rubbed_share": round(float((rubbed > 0.5).mean()), 3),
+                      "washed_share": round(float((washed > 0.5).mean()), 3)},
              "drawn_stretch_p99": max(stretch[0] for stretch in stretches),
              "drawn_stretch_p999_most": max(stretch[1] for stretch in stretches),
              "drawn_stretch_most": max(stretch[2] for stretch in stretches),
@@ -936,9 +966,9 @@ def fine_texture(lightness, per_m, cover=None, scale=FINE_M):
     return float(1.4826 * np.median(np.abs(values - np.median(values))))
 
 
-def photo_fine(photo, mask, length_m):
-    """The photo's garment's fine texture (`fine_texture`) on its mask eroded by FINE_ERODE_M, at the photo's own
-    pixels a metre (the mask's height over the garment's `length_m`): (texture, pixels a metre)."""
+def photo_read(photo, mask, length_m):
+    """The photo's garment's CIELAB L, its mask eroded by FINE_ERODE_M and the photo's own pixels a metre (the mask's
+    height over the garment's `length_m`)."""
     from PIL import Image
     from scipy.ndimage import binary_erosion
     cover = np.asarray(Image.open(mask).convert("L")) > 127
@@ -946,7 +976,30 @@ def photo_fine(photo, mask, length_m):
     per_m = (rows.max() - rows.min()) / float(length_m)
     kept = binary_erosion(cover, iterations=max(int(round(FINE_ERODE_M * per_m)), 1))
     rgb = np.asarray(Image.open(photo).convert("RGB"), float) / 255.0
-    return fine_texture(lightness_of(rgb), per_m, kept), per_m
+    return lightness_of(rgb), kept, per_m
+
+
+def texture_read(lightness, per_m, cover=None, bands=TEXTURE_BANDS_M):
+    """A picture's fine texture at `per_m` pixels a metre over `cover` (every pixel when None; a tile's blur wraps):
+    `fine_texture`; each band's robust sd (L blurred over half its size less over its size); and its run up the
+    picture: the energy of the fine texture's (L less its blur over 2 mm, clipped at 3 robust sd) gradients across
+    over up (over 1, its features run up: a warp's slubs up the leg)."""
+    from scipy.ndimage import binary_erosion, gaussian_filter, sobel
+    mode = "reflect" if cover is not None else "wrap"
+    held = np.ones(lightness.shape, bool) if cover is None else cover
+    read = {"fine_L": round(fine_texture(lightness, per_m, cover), 2)}
+    for size in bands:
+        band = gaussian_filter(lightness, size * per_m / 2.0, mode=mode) - gaussian_filter(lightness, size * per_m,
+                                                                                            mode=mode)
+        read[f"band_{size * 1000:g}mm"] = round(float(1.4826 * np.median(np.abs(band[held] - np.median(band[held])))),
+                                                2)
+    fine = lightness - gaussian_filter(lightness, 0.002 * per_m, mode=mode)
+    spread = 1.4826 * np.median(np.abs(fine[held] - np.median(fine[held])))
+    fine = np.clip(fine - np.median(fine[held]), -3.0 * spread, 3.0 * spread)
+    inner = held if cover is None else binary_erosion(held, iterations=2)
+    across, up = sobel(fine, axis=1, mode=mode), sobel(fine, axis=0, mode=mode)
+    read["across_over_up"] = round(float(np.mean(across[inner] ** 2) / np.mean(up[inner] ** 2)), 3)
+    return read
 
 
 def tile_seen(linear, tile_m, per_m):
@@ -969,36 +1022,65 @@ def far_tile(linear, tile_m, sigma=FAR_SIGMA_M):
     return np.stack([gaussian_filter(linear[..., channel], pixels, mode="wrap") for channel in range(3)], axis=-1)
 
 
-def speckle_gained(linear, tile_m, gain, band=FINE_BAND_M):
-    """The tile's light and dark finer than `band` raised to `gain` (log domain, over its own blur over `band`), its
-    median luminance kept (the colour is toned onto the photo's median; kept by its mean, the fitted tile drew 2.5 L
-    darker)."""
-    from scipy.ndimage import gaussian_filter
-    pixels = band / tile_m * linear.shape[0]
+def power_spectrum(lightness, cover=None, patch=SPECTRUM_PATCH):
+    """The median power spectrum (patch by patch, unshifted) of `lightness` over its half overlapping patch-pixel
+    squares wholly inside `cover` (every square when None), each less its mean plane and Hann windowed."""
+    rows, columns = np.mgrid[0:patch, 0:patch] / (patch - 1.0) - 0.5
+    plane = np.stack([np.ones(patch * patch), rows.ravel(), columns.ravel()], axis=1)
+    flatten = np.eye(patch * patch) - plane @ np.linalg.pinv(plane)
+    window = np.outer(np.hanning(patch), np.hanning(patch))
+    squares = [lightness[row:row + patch, column:column + patch].ravel()
+               for row in range(0, lightness.shape[0] - patch + 1, patch // 2)
+               for column in range(0, lightness.shape[1] - patch + 1, patch // 2)
+               if cover is None or cover[row:row + patch, column:column + patch].all()]
+    flat = (np.asarray(squares) @ flatten.T).reshape(-1, patch, patch) * window
+    return np.median(np.abs(np.fft.fft2(flat)) ** 2, axis=0)
+
+
+def spectrum_shaped(linear, tile_m, gain, per_m):
+    """The tile (linear colour) with its log luminance's spectrum multiplied by `gain` (a `power_spectrum` grid at
+    `per_m` pixels a metre, read at each of the tile's frequencies; under its lowest frequency eased to 1 at none, and
+    to 1 over one more step past its highest: the photo never saw finer, and the twill's lines held there drew a
+    moire), each pixel's colour scaled by its luminance's change, the median luminance kept (the colour is toned onto
+    the photo's median)."""
+    from scipy.interpolate import RegularGridInterpolator
+    size, patch = linear.shape[0], gain.shape[0]
+    step = per_m / patch
+    grid = np.concatenate([[-(patch // 2 + 1) * step], np.fft.fftshift(np.fft.fftfreq(patch)) * per_m,
+                           [(patch // 2) * step]])
+    read = RegularGridInterpolator((grid, grid), np.pad(np.fft.fftshift(np.log(gain)), 1))
+    frequency = np.clip(np.fft.fftfreq(size) * size / tile_m, grid[0], grid[-1])
+    up, across = np.meshgrid(frequency, frequency, indexing="ij")
     luminance = np.maximum(linear @ np.array([0.2126, 0.7152, 0.0722]), 1e-6)
-    broad = np.maximum(gaussian_filter(luminance, pixels, mode="wrap"), 1e-6)
-    factor = (luminance / broad) ** (gain - 1.0)
+    logged = np.log(luminance)
+    shaped = np.real(np.fft.ifft2(np.fft.fft2(logged) * np.exp(read(np.stack([up, across], axis=-1)))))
+    factor = np.exp(shaped - logged)
     return linear * (factor * np.median(luminance) / np.median(factor * luminance))[..., None]
 
 
-def speckle_matched(linear, tile_m, per_m, wanted, most=SPECKLE_GAIN_MOST):
-    """The far tile with its fine texture seen at `per_m` (`tile_seen`, `fine_texture`) fitted to `wanted` by one gain
-    (`speckle_gained`, bisected within 1 / `most` and `most`): (tile, gain, its texture before, after)."""
-    def texture(gain):
-        return fine_texture(lightness_of(tile_seen(speckle_gained(linear, tile_m, gain), tile_m, per_m)), per_m)
-    low, high = 1.0 / most, most
-    before = texture(1.0)
-    for _ in range(14):
-        middle = np.sqrt(low * high)
-        low, high = (middle, high) if texture(middle) < wanted else (low, middle)
-    gain = float(np.sqrt(low * high))
-    return speckle_gained(linear, tile_m, gain), gain, before, texture(gain)
+def spectrum_matched(linear, tile_m, per_m, wanted, most=SPECTRUM_GAIN_MOST, rounds=SPECTRUM_ROUNDS,
+                     longest=SPECTRUM_LONGEST_M):
+    """The far tile with its fine texture seen at `per_m` (`tile_seen`) given the `wanted` power spectrum (a
+    `power_spectrum` at `per_m`): its size and its way both (round 6's one gain under 2 mm raised the tile's own round
+    slubs a few mm across into a granite, 3.1 L at 1 mm and 2.1 at 2 mm of the photo's 2.7 and 1.2, its features as
+    long across as up of the photo's 1.5 times up), one gain a frequency within 1 / `most` and `most`, only finer
+    than `longest` (smoothstep from twice it), fitted in `rounds` (each the gain times the root of wanted over seen):
+    (tile, gain)."""
+    frequency = np.fft.fftfreq(wanted.shape[0]) * per_m
+    share = np.clip((np.hypot(*np.meshgrid(frequency, frequency, indexing="ij")) * longest - 0.5) / 0.5, 0.0, 1.0)
+    share = share * share * (3.0 - 2.0 * share)
+    gain = np.ones_like(wanted)
+    for _ in range(rounds):
+        seen = power_spectrum(lightness_of(tile_seen(spectrum_shaped(linear, tile_m, gain, per_m), tile_m, per_m)))
+        gain = np.clip(gain * np.sqrt(wanted / np.maximum(seen, 1e-12)), 1.0 / most, most) ** share
+    return spectrum_shaped(linear, tile_m, gain, per_m), gain
 
 
 def far_written(folder, photo=None, mask=None, length_m=None):
     """<folder>/colour_far.png: the toned tile (<folder>/colour.png) as seen from where its twill is finer than a pixel
-    (`far_tile`), its fine texture fitted to the photo's garment over what a render keeps of it (`speckle_matched`,
-    DRAWN_FINE_KEPT) when the garment's `length_m` is given; the fit's record (far.json)."""
+    (`far_tile`), its fine texture's spectrum fitted to the photo's garment's over what a render keeps of it
+    (`spectrum_matched`, DRAWN_FINE_KEPT) when the garment's `length_m` is given; the fit's record (far.json: the
+    photo's and the fitted tile's `texture_read`, the render's expected)."""
     from PIL import Image
     from tools.characters.garments import fabrics
     tile_m = float(json.loads((folder / "surface.json").read_text())["tile_m"])
@@ -1006,11 +1088,13 @@ def far_written(folder, photo=None, mask=None, length_m=None):
     far = far_tile(np.where(coded <= 0.04045, coded / 12.92, ((coded + 0.055) / 1.055) ** 2.4), tile_m)
     record = {"sigma_m": FAR_SIGMA_M}
     if length_m is not None:
-        wanted, per_m = photo_fine(photo, mask, length_m)
-        far, gain, before, after = speckle_matched(far, tile_m, per_m, wanted / DRAWN_FINE_KEPT)
-        record.update({"px_per_m": round(per_m, 1), "photo_fine_L": round(wanted, 2), "tile_fine_L": round(before, 2),
-                       "gain": round(gain, 3), "fitted_fine_L": round(after, 2),
-                       "drawn_fine_L_expected": round(after * DRAWN_FINE_KEPT, 2)})
+        lightness, cover, per_m = photo_read(photo, mask, length_m)
+        before = texture_read(lightness_of(tile_seen(far, tile_m, per_m)), per_m)
+        far, gain = spectrum_matched(far, tile_m, per_m, power_spectrum(lightness, cover) / DRAWN_FINE_KEPT ** 2)
+        record.update({"px_per_m": round(per_m, 1), "photo": texture_read(lightness, per_m, cover), "tile": before,
+                       "fitted": texture_read(lightness_of(tile_seen(far, tile_m, per_m)), per_m),
+                       "gain_p5_p50_p95": [round(float(value), 2) for value in np.quantile(gain, [0.05, 0.5, 0.95])],
+                       "kept_by_render": DRAWN_FINE_KEPT})
     Image.fromarray(np.round(np.clip(fabrics.encoded(far), 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(
         folder / "colour_far.png")
     (folder / "far.json").write_text(json.dumps(record, indent=1))
