@@ -43,7 +43,8 @@ import swing  # noqa: E402
 SUBSTEPS = 80  # VBD substeps a frame: its block descent reaches a 15-segment lock's balance only in small steps (an
 # 8-segment chain sagged 36 times its stiffness's allowance at 1/240 s with 16 passes, 1.5 times at 1/2400 s with 4)
 ITERATIONS = 4  # VBD's passes a substep
-SETTLE_S = 0.5  # the walk's first frame held this long before it plays
+SETTLE_S = 2.0  # the walk's first frame held this long before it plays (at 0.5 s the long tips still settled
+# until about the walk's frame 30, a second in: the hold is 1.5 s of settling with room to spare)
 SAG_SHARES = (0.25, 0.5, 0.75, 1.0, 1.0, 1.0)  # gravity's share in each round the rest is turned toward the groom
 SAG_STEPS = 1200  # substeps each round settles with the head held
 SAG_DAMPING_S = 0.3  # each joint's bending damped as its stiffness times this (s) while it settles
