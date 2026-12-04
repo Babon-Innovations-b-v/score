@@ -707,6 +707,23 @@ def rest_near_filters(points, triangles, edges, owners, margin):
     return points_to, edges_to
 
 
+def contact_edges(hinges, faces, first):
+    """A garment's edges as Newton's rows (o0, o1, v0, v1), numbered from its `first` particle: its bending `hinges`
+    (drape.bending_edges' corners, its own numbering) and then each rim edge (one triangle on it) with that triangle's
+    far corner and -1, as Newton's own cloth registers them (MeshAdjacency: o1 -1 on a boundary edge, its bending
+    skipped). VBD's edge-edge self contact reads only these rows, so with hinges alone no rim edge had any: two rim
+    edges of a's tee's 2 cm hole under her right arm, 5.9 mm apart at rest, closed as the arm swung and passed through
+    each other at walk frame 69, no point through any triangle (#223 check25b): rows (int64)."""
+    faces = np.asarray(faces, np.int64)
+    sides = faces[:, [[0, 1, 2], [1, 2, 0], [2, 0, 1]]].reshape(-1, 3)
+    keys = np.sort(sides[:, :2], axis=1)
+    _, where, counts = np.unique(keys, axis=0, return_index=True, return_counts=True)
+    rim = np.sort(where[counts == 1])
+    rims = np.c_[sides[rim, 2], np.full(len(rim), -1), keys[rim]]
+    joined = np.concatenate([np.asarray(hinges, np.int64).reshape(-1, 4), rims])
+    return np.where(joined >= 0, joined + first, -1)
+
+
 def filters_joined(*maps):
     """Newton's external filter maps ({primitive: primitives}) joined into one."""
     joined = {}

@@ -114,8 +114,8 @@ class Worn:
                                   tri_drag=[0.0] * len(faces), tri_lift=[0.0] * len(faces))
             if builder.tri_count - before != len(faces):
                 raise RuntimeError(f"{spec['name']}: a degenerate triangle left out by Newton")
-            hinges = np.array([corners for corners, _ in drape.bending_edges(faces)], dtype=np.int64) + first
-            # rest None: each hinge rests at its worn angle
+            hinges = laying.contact_edges([corners for corners, _ in drape.bending_edges(faces)], faces, first)
+            # rest None: each hinge rests at its worn angle; a rim edge's row (o1 -1) is contact only, never bent
             builder.add_edges(hinges[:, 0].tolist(), hinges[:, 1].tolist(), hinges[:, 2].tolist(),
                               hinges[:, 3].tolist(), rest=None, edge_ke=[material["bending"]] * len(hinges),
                               edge_kd=[material.get("bending_damping", 0.0)] * len(hinges))

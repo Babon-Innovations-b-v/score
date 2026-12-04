@@ -62,7 +62,10 @@ asked for; a layer's room left past its reach (a hood point put where the next l
 points without the widest face's room taken off, a room within the reach cut; a blown run's fastest points read off
 their places rather than their moves, or slowest first. A worn run's self contact left at Newton's default 2-ring filter (a
 fold sharper than an edge closes through itself unseen, #223 fixself), leaving out a garment's own pairs farther at
-rest than its margin, or leaving out two garments' pairs near at rest (a jacket through the hoodie under it, #223). In inside/pattern.py: a waistband laid where
+rest than its margin, or leaving out two garments' pairs near at rest (a jacket through the hoodie under it, #223);
+its rim edges left out of Newton's edge rows (`laying.contact_edges` returning the hinges alone: VBD's edge-edge
+contact never sees a rim, and two rim edges of a's tee's hole under her arm passed through each other at walk frame 69,
+#223 check25c), or a rim's missing far corner numbered from the garment's first particle rather than kept -1. In inside/pattern.py: a waistband laid where
 GarmentCode lays it rather than at the level it is cut for, moved up rather than down, its flat copies left behind its
 points, or a garment with no worn top moved. In fabrics.py: a strip mark's pattern not a whole number of times in its
 repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its tile, or a fabric's roughness range
@@ -882,6 +885,17 @@ def worn_run_self_contact():
             sum(len(others) for others in edges_to.values()), int(across))
 
 
+def worn_run_rim_edges():
+    """A garment of two triangles (a square, one inner edge), numbered from particle 10 (`laying.contact_edges` on its
+    one hinge): how many edge rows Newton gets, whether they are every edge of the garment, and each rim row's two far
+    corners (its triangle's far corner, then -1)."""
+    faces = np.array([[0, 1, 2], [0, 2, 3]])
+    rows = laying.contact_edges([[1, 3, 0, 2]], faces, 10)
+    covered = sorted(map(tuple, np.sort(rows[:, 2:], axis=1).tolist())) == \
+        list(map(tuple, (laying.edges_of(faces) + 10).tolist()))
+    return len(rows), covered, sorted(map(tuple, rows[rows[:, 1] == -1][:, :2].tolist()))
+
+
 def worn_run_boxes():
     """A two-triangle skin whose far corner swings 0.5 m back behind the bind over the run, and a one-triangle shoe:
     each of `laying.collision_boxes`' boxes (lower, upper, rounded)."""
@@ -990,6 +1004,7 @@ def worn_run_fastest():
     (1.0, "a worn run's colliders each closed, the shoes as their hulls", ([(True, True)] * 3, True)),
     (1.0, "a worn run's self contact keeps a point off its neighbours' triangles and other garments'",
      (1, 0.0, True, {0: [1], 1: [1], 2: [1], 3: [0], 4: [0], 5: [0]}, 18, 0)),
+    (1.0, "a worn run's rim edges are in its self contact", (5, True, [(10, -1), (10, -1), (12, -1), (12, -1)])),
     (1.0, "a worn run's collider boxes round every frame", [([0.0, 0.0, -0.5], [1.0, 1.0, 0.0]),
                                                           ([2.0, 0.0, 0.0], [3.0, 0.5, 0.0])]),
     (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
@@ -1071,6 +1086,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # Newton's filter at 1 ring, not its default 2 (a fold sharper than an edge closed through itself unseen),
         # and only a garment's own pairs nearer than the contact margin at rest left out, never two garments' pairs
         assert worn_run_self_contact() == failed
+        return
+    if wear.startswith("a worn run's rim edges"):
+        # every rim edge in Newton's edge rows, its missing far corner -1: VBD's edge-edge contact reads only these
+        assert worn_run_rim_edges() == failed
         return
     if wear.startswith("a worn run's collider boxes"):
         # each shape's box round its own points at the bind and every frame, not the bind's alone
