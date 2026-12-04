@@ -465,8 +465,9 @@ FABRIC = {  # each cloth's drawn build (module docstring 7)
     # roll-neck 0.7). Told apart by facing, the lined jacket and coat drew thin (median 1.02 of 1 mm, its p10 0.47;
     # 0.69 of 2.5: their linings face out too), by height 1.01 (p10 0.98) and 2.53 (p10 2.38); the hoodie and the
     # scarf by facing 1.47 of 1.5 and 6.7 of 6. The roll-neck's walls lie too close for either (facing 0.36 of 1,
-    # height 0.19): open on #223. None is bound raised (`deep` None: no raised bind measured on them) and only the
-    # chunky knit's relief is its own (`channels`: its cables read across as the puffer's channels).
+    # height 0.19): open on #223. None is bound raised (`deep` None: no raised bind measured on them) and none has a
+    # puffer's channels (`channels` False: the chunky knit's cables are its own relief through `band` None, never read
+    # across, and its build is kept under what is worn over it, as the scarf lies under c's coat).
     # A 300 g/m2 cotton fleece some 1.5 mm, its hem and cuffs a 1x1 rib folded double some 6 cm tall; its hood is sewn
     # on, so no neckband (a band read under the hood's top would be laid on its crown).
     "fleece": {"cloth": 0.0015, "stack": 0.003, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "facing",
@@ -495,7 +496,7 @@ FABRIC = {  # each cloth's drawn build (module docstring 7)
     # its lift reads over a cable's width (as the puffer's channels); its ribbed ends are not folded (no stack)
     "chunky_knit": {"cloth": 0.006, "stack": 0.006, "relief": 0.005, "wall_reach": 0.03, "walls": "facing",
                     "band": None, "sheet_band": None, "hem_turn": 0.0, "neck_band": None,
-                    "deep": None, "channels": True},
+                    "deep": None, "channels": False},
     # a fine 1x1 rib knit some 1 mm, its welts not folded; its roll collar is folded double some 6 cm tall
     "rib": {"cloth": 0.001, "stack": 0.002, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "facing",
             "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.0, "neck_band": 0.06,
@@ -537,7 +538,7 @@ def labelled(points, skin, weights, names):
 
 
 def ruled(points, regions, rules, posed, names):
-    """The regions with a garment's `rules` laid over them (module docstring 8; `posed` the joints the regions were
+    """The regions with a garment's `rules` laid over them (module docstring 13; `posed` the joints the regions were
     read in): "hood" the torso's and shoulders' points in the hood's band (`worn.hood_band`; a sleeve's stay its
     own), "skirt" a leg's points, "scarf" the points of the torso's front and the pelvis under the shoulder joints each
     its side's of the neck (and a sleeve's its shoulder's; the ring behind the neck stays one piece)."""
