@@ -152,6 +152,11 @@ TURN_BAND = 0.15  # the neck from the jaw and beard line down to this under the 
 # the head's pull and the shoulders held under it (`neck_carried`): eased over the pull's own band, the fit's 4.6 cm
 # move sheared the nape into a 4 cm notch (2026-11-30); the fit itself carried down by height drew the throat 5 cm
 # forward and the shoulders down (#223 neck, 2026-12-01)
+MENTON_SEARCH = (0.05, 0.13)  # the chin's most forward point is looked for this far under the eyes' middle
+MENTON_BACK = 0.015  # the chin's underside: the lowest midline point within this behind the chin's most forward
+MENTON_DROP = 0.03  # ... and at most this under it (lower, the chest stands as far forward: SOMA's lifted the head
+# 12.6 cm down, #223 head8)
+MIDLINE_M = 0.006  # a point this near the face's midline (either side) is on it
 THROAT_BAND = 0.01  # the fit bringing SOMA's head onto the model's is eased out over this under SOMA's own chin
 # (`own_chin`): the throat under it keeps its place and is laid on the head's chin's underside from there
 PULL_BAND = 0.05  # and not at all this far under that (smoothstep): several cm of neck, never an edge
@@ -1894,6 +1899,35 @@ def soma_fitted(names, bind, parents, body_low, low_weights, reference, sex=None
 
 
 
+def menton(points, eyes_middle, frame):
+    """The chin's underside's level (the menton): the lowest point on the face's midline (`frame`: across, up, front)
+    within MENTON_BACK behind the chin's most forward point and MENTON_DROP under it, the point looked for
+    MENTON_SEARCH under `eyes_middle`."""
+    across, up, front = frame
+    offsets = points - eyes_middle
+    on_line = np.abs(offsets @ across) < MIDLINE_M
+    under, ahead = -(offsets @ up), offsets @ front
+    band = on_line & (under > MENTON_SEARCH[0]) & (under < MENTON_SEARCH[1])
+    tip = int(np.argmax(np.where(band, ahead, -np.inf)))
+    underside = on_line & (ahead > ahead[tip] - MENTON_BACK) & (under >= under[tip]) & (under < under[tip] + MENTON_DROP)
+    return float(points[underside, 1].min())
+
+
+def neck_lift(head, head_out, placement, tissue, eye_bag):
+    """How far the head model, laid on the full model's head (`placement`), must rise for its chin's underside to stand
+    where SOMA's own does (`menton` of each, about its own eyes: the head's eyeballs, SOMA's `eye_bag` points of
+    `tissue`): the head on SOMA's own neck. Laid by the full model's head, whose neck sinks into its collar, the
+    stairwell woman's chin stood 3.3 cm under SOMA's own and her neck was 5.1 cm from chin to sternal notch, 0.48 of
+    her eyes to chin, where her photo's chin to the tee's neckline is 0.63 (#223 head8, 2026-12-04); pulling the
+    shoulders down to the head instead (before 33acdad0a) made it 9.2 cm and slanted."""
+    laid, balls, _ = head_parts(head, head_out, placement)
+    frame = face_frame(placement[1])
+    head_chin = menton(np.asarray(laid.vertices), (balls[0][0] + balls[1][0]) / 2.0, frame)
+    soma_chin = menton(tissue, tissue[eye_bag].mean(0), frame)
+    print(f"neck lift: the head's chin at {head_chin:.4f} m, SOMA's at {soma_chin:.4f} m", flush=True)
+    return soma_chin - head_chin
+
+
 def head_parts(head, head_out, placement):
     """The head model (`head`, head.glb's) and its eyes laid on the body (`placement`): (the head's mesh as laid,
     each eyeball's (middle, radius, front), the balls and corneas as one mesh)."""
@@ -1924,6 +1958,12 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     lift = standing_lift(document, blob, names, parents, bind)
     (scale, rotation, translation, rms), chin, axis = head_laid(np.asarray(head.vertices, float), reference, height,
                                                                 -lift)
+    model = np.load(SOMA)
+    bags = np.zeros((len(tissue), 2), bool)
+    bags[model["segment_eye_bags"], 0] = True
+    bags[model["segment_mouth_bag"], 1] = True
+    lifted = neck_lift(head, head_out, (scale, rotation, translation), tissue, bags[:, 0])
+    translation, chin = translation + np.array([0.0, lifted, 0.0]), chin + lifted
     placement = (scale, rotation, translation)
     front = face_frame(rotation)[2]
     laid_head, balls, eye_mesh = head_parts(head, head_out, placement)
@@ -1933,10 +1973,6 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     folder = groom_of(head_out)
     bare = None if folder is None else bared_head(head_out / "head.glb", head.vertices, head.faces, folder)
     pulled_onto = laid_head if bare is None else bared_laid(bare, kept, placement)
-    model = np.load(SOMA)
-    bags = np.zeros((len(tissue), 2), bool)
-    bags[model["segment_eye_bags"], 0] = True
-    bags[model["segment_mouth_bag"], 1] = True
     points, faces, places, point_weights, bags = soma_head(tissue, mid_faces, corner_places(model), weights, bags,
                                                            chin)
     points, pull_record = head_pulled(points, faces, bags, laid_head, balls, eye_mesh, placement, chin, axis,
@@ -1975,7 +2011,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     record = {"person": name, "model": str(model_path), "dressed": str(dressed), "height_m": height,
               "arm_turns_degrees": arm_turns, **fit_record,
               "head": {"scale": round(float(scale), 4), "rms_m": round(float(rms), 4), "chin_m": round(chin, 4),
-                       "standing_lift_degrees": round(lift, 2),
+                       "standing_lift_degrees": round(lift, 2), "neck_lift_m": round(float(lifted), 4),
                        "piece_faces": int(kept.sum()),
                        **pull_record},
               "skin": {"points": int(len(points)), "faces": int(len(faces)),
