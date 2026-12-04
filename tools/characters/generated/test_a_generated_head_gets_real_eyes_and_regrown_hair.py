@@ -6722,12 +6722,14 @@ def sheet_bound_quilt_lumps_smoothed():
 
 
 def sheet_bound_front_opened():
-    """[the photo's gap read row by row down two fronts to their hem, the sleeves under it left out: rows read, the
-    first and last gap (px); the toy jacket cut open down its front as wide as that gap (no drape allowance, its own
-    row, nor the finish's): kept faces in the gap, cut faces behind the body's middle, cut faces beside the gap]."""
+    """[the photo's gap read row by row down two fronts to their hem from the first row both hold (one collar's tip
+    over it), the sleeves under it left out: rows read, the first and last gap (px); the toy jacket cut open down its
+    front as wide as that gap (no drape allowance, its own row, nor the finish's): kept faces in the gap, cut faces
+    behind the body's middle, cut faces beside the gap]."""
     mask = np.zeros((100, 60), bool)
     mask[10:81, 5:25] = mask[10:81, 36:56] = True
     mask[81:96, 0:11] = mask[81:96, 50:56] = True
+    mask[7:10, 36:40] = True  # one collar's tip over the other's
     shares, gaps = sheet_bound.photo_gap(mask)
     skin = tube(0.12, 0.9, 1.6, count=64, rows=36)[0]
     model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)

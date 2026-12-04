@@ -2133,11 +2133,12 @@ def joined(out, name, parts):
 
 
 def photo_gap(mask):
-    """The photo's open front (module docstring 8): from the garment `mask`'s top row down, the gap (px) round its
-    middle column (its pixels' mean: the gap's own columns hold none, so their columns' median is off it) between its
-    two fronts, to the last row both fronts hold (a gap past GAP_JUMP times the median so
-    far is the hem passed, the sleeves alone either side; a row the garment closes across reads 0): (each row's share
-    of that height from the top, its gap)."""
+    """The photo's open front (module docstring 8): from the first row both fronts hold down (over it one collar's tip
+    alone: the man's jacket's right collar 4 rows over his left, and read from the top row it read none), the gap (px)
+    round its middle column (its pixels' mean: the gap's own columns hold none, so their columns' median is off it)
+    between its two fronts, to the last row both fronts hold (a gap past GAP_JUMP times the median so far is the hem
+    passed, the sleeves alone either side; a row the garment closes across reads 0): (each row's share of that height
+    from the top, its gap)."""
     rows = np.flatnonzero(mask.any(axis=1))
     middle = int(round(float(np.nonzero(mask)[1].mean())))
     gaps = []
@@ -2145,6 +2146,8 @@ def photo_gap(mask):
         line = mask[row]
         left, right = np.flatnonzero(line[:middle]), np.flatnonzero(line[middle:])
         if not len(left) or not len(right):
+            if not gaps:  # over the first row both fronts hold: one collar's tip alone
+                continue
             break
         gap = 0 if line[middle] else middle + right[0] - left[-1]
         if gaps and gap > GAP_JUMP * max(float(np.median(gaps)), 1.0):
@@ -2163,6 +2166,8 @@ def front_edges(mask):
         line = mask[row]
         left, right = np.flatnonzero(line[:middle]), np.flatnonzero(line[middle:])
         if not len(left) or not len(right):
+            if not read:
+                continue
             break
         gap = 0 if line[middle] else middle + right[0] - left[-1]
         if read and gap > GAP_JUMP * max(float(np.median([b - a for a, b in zip(lefts, rights)])), 1.0):
