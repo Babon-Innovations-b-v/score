@@ -39,7 +39,9 @@ invariant with the break that turns it red (each applied once and seen red):
   input file is keyed by its sha256 (a checkout's from its listing) and goes up once: a second run of one input
   uploads nothing; an input whose store blob is evicted is copied inside the object storage (one copy), never
   fetched back here. Break: drop the `store.exists` ask in `send_input` (each
-  run sends again). Break: `fetched` then upload in place of `offload.copy_blob` in `send_input`. A path named
+  run sends again). Runs started together send a shared input once (2026-12-04: four runs sent one run.npz at
+  once and the store aborted one). Break: drop the `inputs.held` lock in `send_input`.
+  Break: `fetched` then upload in place of `offload.copy_blob` in `send_input`. A path named
   through a link (a frozen run's `<copy>.home/store`) lands up there and comes back at the path as named, the path
   the command's arguments give, since the pod holds no link, each output's folder made there first. Break:
   `.resolve()` the path up there in `placed`. A folder linked inside an input folder goes up at the link's path,
@@ -110,6 +112,7 @@ import pathlib
 import signal
 import subprocess
 import sys
+import threading
 import time
 import types
 
@@ -118,6 +121,7 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import cluster_jobs  # noqa: E402
+import inputs  # noqa: E402
 import keyed_jobs  # noqa: E402
 import gpu_operator  # noqa: E402
 import manifests  # noqa: E402
@@ -357,6 +361,7 @@ def test_jobs_take_their_classes_in_order(tmp_path, monkeypatch):
     assert asked == [26.0, 26.0] and said == ["stock: l4-z2: held at 0"] * 2, (asked, said)
     helper = Helper(tmp_path / "store")
     monkeypatch.setattr(cluster_jobs.submitter, "runtime", lambda: helper)
+    monkeypatch.setattr(inputs, "FOLDER", tmp_path / "locks")  # the inputs' locks, never the home's
     seen, uploads, fetches = {}, [], []
     real_upload = helper.store.upload
     real_submit = cluster_jobs.submitter.submit
@@ -429,6 +434,20 @@ def test_jobs_take_their_classes_in_order(tmp_path, monkeypatch):
     assert helper.store.read_bytes(f"inputs/{sha}") == b"lamp"  # copied inside the object storage
     assert CountedCopies.copies == 1 and not fetches and not (kept.objects.root / "blobs" / sha).exists()
     assert out_file.read_text() == "made by 0" and (out_folder / "part" / "a.txt").read_text() == "made by 0"
+    # two runs started together, one shared input: it goes up once, the second waiting on the first's lock
+    shared = tmp_path / "in" / "run.npz"
+    shared.write_text("run")
+    sent_together = []
+    with monkeypatch.context() as slow:
+        slow.setattr(helper.store, "upload", lambda source, key: (sent_together.append(key), time.sleep(0.2),
+                                                                  real_upload(source, key)))
+        together = [threading.Thread(target=cluster_jobs.send_input, args=(helper.store, kept, "f" * 64, shared))
+                    for _ in range(3)]
+        for thread in together:
+            thread.start()
+        for thread in together:
+            thread.join()
+    assert sent_together == ["inputs/" + "f" * 64], sent_together
     assert (making / "folder" / "part" / "a.txt").read_text() == "made by 0"
 
     # one tenant cluster under every run from here (SCORE_K8S_PROVIDER=scaleway/tenant, its module loaded as submit

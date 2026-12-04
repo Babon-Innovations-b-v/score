@@ -157,18 +157,25 @@ def hashed_files(local):
 def send_input(store, kept, sha, file):
     """One input's bytes in the job store under inputs/<sha256>, once for every run (asked first): from this machine
     when it holds them (the store's blob, else `file`), else copied inside the object storage from the store bucket
-    (an evicted blob, never fetched back here); its key."""
+    (an evicted blob, never fetched back here); its key. The key's lock on this PC (inputs.held) makes runs started
+    together send a shared input once: the store aborts a second multipart upload of a key one is still completing
+    (OperationAborted, 2026-12-04: three binds and the hair, started together, each sent the same run.npz)."""
+    import inputs
+
     key = f"inputs/{sha}"
     if store.exists(key):
         return key
-    blob = kept.objects.root / "blobs" / sha
-    source = blob if blob.is_file() else file if file.is_file() else None
-    if source is None:
-        from score.store import offload
+    with inputs.held(key):
+        if store.exists(key):
+            return key
+        blob = kept.objects.root / "blobs" / sha
+        source = blob if blob.is_file() else file if file.is_file() else None
+        if source is None:
+            from score.store import offload
 
-        offload.copy_blob(sha, store, key)
-    else:
-        store.upload(source, key)
+            offload.copy_blob(sha, store, key)
+        else:
+            store.upload(source, key)
     return key
 
 
