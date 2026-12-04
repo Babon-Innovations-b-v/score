@@ -701,7 +701,7 @@ back at 0.18 ([0.108, 0.56]); the loop's pale sheen laid along its edges again (
 Puffer 10 (#223, run 21's puffer: the hem dropped, the sleeves slid, the panels swam, the tee stood through its left
 front's edge). Breaks (each applied once, seen red, reverted, 2026-12-04): the puffer's row its bare shell (no
 `puffer_down`: KeyError; its density the shell's alone: [False, ..., 0.128]); the photo's scale typed (`photo_scale`
-returning the open cut's 1325: 1325.0).
+returning the open cut's 1325: 1325.0); a raised point drawn free (`drawn_held` returning `drawn`: [7.0, 7.0, True]).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -6451,6 +6451,35 @@ def sheet_bound_photo_scale():
     return round(sheet_bound.photo_scale(person, body), 1)
 
 
+def sheet_bound_raised_held():
+    """[a raised point bound 4 cm beside its triangle on a flat sheet, 1 mm over it, as the sheet bends down under it
+    (z = -8 x^2 past x = 0): how far it stands out of the sheet along its nearest point's normal, drawn free and held
+    (`drawn_held`), mm; a point not raised left as drawn]."""
+    ticks = np.linspace(-0.05, 0.05, 11)
+    sheet, faces = grid_mesh(ticks, ticks, lambda x, y: 0.0 * x)
+    normals = sheet_bound.cloth_tether.vertex_normals(sheet, faces)
+    if normals[:, 2].mean() < 0:
+        faces = faces[:, ::-1]
+        normals = sheet_bound.cloth_tether.vertex_normals(sheet, faces)
+    centres = sheet[faces].mean(axis=1)
+    triangle = int(np.argmin(np.linalg.norm(centres - [-0.01, 0.0, 0.0], axis=1)))
+    bary = np.full((2, 1, 3), 1.0 / 3.0)
+    triangles = np.full((2, 1), triangle)
+    origin, across, along, normal = sheet_bound.frames_at(sheet, faces, normals, triangles, bary)
+    points = np.array([[0.03, 0.0, 0.001], [0.03, 0.0, 0.001]])
+    offsets = np.stack([np.sum((points[:, None] - origin) * axis, axis=-1) for axis in (across, along, normal)], -1)
+    binding = {"triangles": triangles, "bary": bary, "offsets": offsets, "weights": np.ones((2, 1))}
+    bent = sheet.copy()
+    bent[:, 2] = -8.0 * np.maximum(bent[:, 0], 0.0) ** 2
+    bent_normals = sheet_bound.cloth_tether.vertex_normals(bent, faces)
+    found = []
+    for placed in (sheet_bound.drawn(binding, bent, faces),
+                   sheet_bound.drawn_held(binding, bent, faces, np.array([True, False]))):
+        nearest = cKDTree(bent).query(placed)[1]
+        found.append([round(float(value) * 1000, 1)
+                      for value in np.sum((placed - bent[nearest]) * bent_normals[nearest], axis=1)])
+    return [found[0][0], found[1][0], found[1][1] == found[0][1]]
+
 
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
@@ -6939,6 +6968,8 @@ def sheet_bound_photo_scale():
      [True, ["down", "lining", "shell"], True, 0.315]),
     ("an open front's photo is scaled by her height in it over the body's standing height", sheet_bound_photo_scale,
      1216.0),
+    ("a raised point never stands out of its sheet past its laid height as the sheet bends", sheet_bound_raised_held,
+     [7.0, 1.0, True]),
     ("a pair of jeans' whiskers are faint creases, no fade lifting the hip under them", whiskers_faint, [0.037, 0.49]),
     ("a belt loop is the cloth's own denim with its thread's rows, no pale sheen along its edges", belt_loop_denim, [0.0, 0.0, [0.35, 0.24, 0.14]]),
     ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",

@@ -98,7 +98,9 @@ selection sets):
 11. Fit (#223 puffer fit, owner on round 13): a deep point is moved onto its sheet's place (`raised_deep`), never
    raised along the normal past its own depth; a top's neckline is made round and never inside the neck before its
    sheet is made (`neck`, `neck_rounded`); where a puffer's tubes are drawn its own channels and lumps under
-   QUILT_OWN_M are taken off (`relief_flattened`).
+   QUILT_OWN_M are taken off (`relief_flattened`). A raised point is drawn every frame no farther out of its sheet
+   than its laid height (`drawn_held`: its offsets across its triangles turned outward as the sheet turned, 8 to 14 mm,
+   #223 run 21).
 
 11. A pair of jeans' construction (#223 jeans round 8, owner on round 13's jeans: "you kind of missed the exact color
    now, and it misses its edges, seams ... It needs the zipper. It needs like the different stitching at the buckle"):
@@ -354,6 +356,7 @@ NECK_SHIFT_FADE_M = 0.15  # ... its mean move eased out over this (a's neckline 
 NECK_SEAT_M = 0.003  # the neckline's top laid this far off the neck's skin (the band's two walls lie inside it)
 NECK_ROUNDS = 3  # ... read and moved again this many times (moved once, a's tee's rim's highest point per turn was a
 # point the fade had moved only part way: 6.7 mm between turns where the rounded rim holds none)
+RAISED_LEAST_M = 1e-4  # a point `raised_deep` moved more than this is held to its sheet's side (`drawn_held`)
 FABRIC = {  # each cloth's drawn build (module docstring 7)
     "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "seen",
               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None,
@@ -551,6 +554,24 @@ def raised_deep(points, faces, binding, far, sheet, sheet_faces, deep, sigma=RAI
     outward = outward_of(binding, sheet, sheet_faces)
     move -= np.maximum(np.sum(move * outward, axis=1) - depth, 0.0)[:, None] * outward  # never raised past `deep`
     return points + move, np.linalg.norm(move, axis=1)
+
+
+def drawn_held(binding, sheet, faces, held):
+    """The bound points rebuilt on the sheet as it now lies (`drawn`), each `held` point (one `raised_deep` moved)
+    never farther out of its sheet than its own laid height (`heights_of`, at least CLEAR_M: the cloth's build) along
+    the outward normal of its nearest sheet point as the sheet now lies. Bound beside its triangles, a raised point
+    keeps cm of offset across them, and as the sheet turns and slides in the walk those cm stand out of it: a's raised
+    tee points under her left front's edge stood 8 to 14 mm out of the tee's sheet, a white lump through the puffer's
+    edge (#223 run 21, film frame 36)."""
+    placed = drawn(binding, sheet, faces)
+    if not held.any():
+        return placed
+    normals = cloth_tether.vertex_normals(sheet, faces)
+    nearest = cKDTree(sheet).query(placed[held])[1]
+    out = np.sum((placed[held] - sheet[nearest]) * normals[nearest], axis=1)
+    over = np.maximum(out - np.maximum(heights_of(binding)[held], CLEAR_M), 0.0)
+    placed[held] -= over[:, None] * normals[nearest]
+    return placed
 
 
 def bound_raised(points, faces, regions, sheet, sheet_faces, sheet_regions, far_of_binding, deep,
@@ -1448,7 +1469,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     if fabric["sheet_band"]:
         sheets = sheet_banded(sheets, sheet, sheet_faces, fabric["sheet_band"])
     sheet_rest, *sheet_frames = sheets
-    laid = filled(drawn(binding, sheet_rest, sheet_faces), rest, fill)
+    held = deep > RAISED_LEAST_M
+    laid = filled(drawn_held(binding, sheet_rest, sheet_faces, held), rest, fill)
     outward = outward_of(binding, sheet_rest, sheet_faces)
     raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward, worn.signed_off(laid, skin, body["faces"])[0],
                              seams)
@@ -1457,8 +1479,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     stitch = (np.where(np.isfinite(sides), sides, 1.0), laid[:, 1])
     if marks:
         stitch = waistband_stitched(sides, laid[:, 1], depth, arcs[0], fly)
-    frames = np.stack([filled(drawn(binding, frame, sheet_faces), rest, fill) for frame in sheet_frames]).astype(
-        np.float32)
+    frames = np.stack([filled(drawn_held(binding, frame, sheet_faces, held), rest, fill)
+                       for frame in sheet_frames]).astype(np.float32)
     wall = outer & ~far
     curvature = {"before": {key: curvature_measure(points, faces, wall) for key, points in plain.items()},
                  "after": {"rest": curvature_measure(laid, faces, wall),
@@ -1484,7 +1506,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
              "sheet_points_per_region": {REGIONS[region]: int((sheet_regions == region).sum())
                                          for region in np.unique(sheet_regions)},
              "filled_far": int(len(fill["far"])), "bound_across_regions": across, "bound_to_other_side": other,
-             "raised_deep": {"points": int((deep > 1e-4).sum()), "most_m": round(float(deep.max()), 4)},
+             "raised_deep": {"points": int(held.sum()), "most_m": round(float(deep.max()), 4)},
              "open_edges": finish, "quilt_rise_mm_p50_p90_most": [round(float(value) * 1000, 2) for value in
                                                                np.quantile(rise[rise > 0], [0.5, 0.9, 1.0])]
              if (rise > 0).any() else [],

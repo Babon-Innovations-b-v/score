@@ -746,6 +746,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   are taken off (`relief_flattened` over QUILT_OWN_M). The puffer's flapping and its fronts' droop (its front hem 7.5 cm
   under its rest by frame 0, its front panels 5 mm a frame against her, p50) are the run's cloth, not the drawing (the
   drawn surface turns as its sheet does): the shell's measured bending without its lining and down.
+  **Puffer 10** (#223, run 21): the run's puffer is data/physics/cloth.json's `puffer_down`, its shell, lining and
+  down as one layered row (each layer sourced; the down's loft bending and the panel's damping unmeasured, named
+  gaps); a raised point is drawn every frame no farther out of its sheet than its laid height (`drawn_held`: a's
+  raised tee points stood 8 to 14 mm out of the tee's sheet under her left front's edge in the walk).
   Run: `python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <led_in.npz> <out> [<cloth>
   [<matrix npz> [<quilt json>]]]` (a python pod: some 3 minutes, under 3 GB each), `sheet_bound tone <photo> <mask>
   <out> <library fabric> <name> [<render> <its mask> <the tone it drew>]` for a top's fabric toned to the photo,
