@@ -763,7 +763,11 @@ straight strays): open until the whole groom's 96 frames are run and drawn. **It
   open (the photo's pixels a metre her height in the cut-out over the body's standing height, `photo_scale`: typed
   1325 from a gap read drew her opening 8% narrow; her height reads 1216),
   `sheet_bound quilt <glb> <matrix> <led_in.npz> <photo> <photo mask> <out json>` for a puffer's stitch lines,
-  `sheet_bound neck <glb> <led_in.npz> <out glb>` for a top's neckline made round and seated.
+  `sheet_bound neck <glb> <led_in.npz> <out glb>` for a top's neckline made round and seated,
+  `sheet_bound seat <glb> <matrix npz> <led_in.npz> <out glb>` for an outer garment's model lifted onto its wearer's
+  shoulders (`seat_lift`: the least lift leaving none of its shoulders past the neck inside her skin, eased out down
+  its sleeves, `seat_moved`; a's puffer, placed on her earlier body, lay up to 26 mm inside her new body's higher,
+  steeper shoulders and slid off them as each arm swung back), the open cut and quilt then taking the seated model.
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

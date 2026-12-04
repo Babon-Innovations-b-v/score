@@ -724,6 +724,11 @@ Run 25 (#223, a's jeans' hems drawn into her shoes' openings, 64 start points up
 collides with: the first settle tore one edge through its neighbour). Breaks (each applied once, seen red, reverted,
 2026-12-04): `out_of_shoes` returning the points as given ([30, False, True, 1.0, 0]); pushed out through each point's
 nearest hull face (the hem's sides went out sideways and stretched: [30, True, False, 1.63, 0]).
+Run 25's puffer (#223, a's puffer placed on her earlier body slid off her new body's higher, steeper shoulders in
+the walk, its top 39 mm down). Breaks (each applied once, seen red, reverted, 2026-12-04): `seat_lift` returning 0
+([0.0, 0.0, 0.0, ...]); read on every shoulder point, the collar front drawn into the throat too (SEAT_PAST_M 0:
+[9.0, 5.0, 9.0, ...]); the sleeves lifted whole (`seat_moved` without the ease: [..., [3.0, 3.0, 3.0]]: run 25's
+first seat put a's cuffs 4.6 cm up into her forearms, 10 self-crossings as her arms came down).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -6165,6 +6170,31 @@ def sheet_bound_neck_rounded():
     return [found["height_jump_range_mm"], found["inside_neck_mm"], bool(np.allclose(moved[low], points[low]))]
 
 
+def sheet_bound_seated():
+    """[how far (cm) an outer garment's model is lifted onto a box body's top (its shoulders, 1.5 m): its shoulders
+    2.9 cm inside it, its shoulders already 1 cm over it, and the first again with its collar front (within 8 cm of
+    the middle line, 6 cm inside the throat) counted as shoulder; a 3 cm lift's move (cm) on a shoulder point, a sleeve
+    point 5.4 cm down its sleeve and one 32 cm down it]."""
+    skin = trimesh.creation.box(extents=[0.4, 0.3, 0.2])
+    skin.apply_translation([0.0, 1.35, 0.0])
+    skin = skin.subdivide_to_size(0.01)
+    across, deep = np.meshgrid(np.linspace(-0.18, 0.18, 19), np.linspace(-0.08, 0.08, 9))
+    top = np.c_[across.ravel(), np.zeros(across.size), deep.ravel()]
+    shoulder = sheet_bound.REGIONS.index("left_shoulder")
+    regions = np.full(len(top), shoulder)
+
+    def lift(height, past=sheet_bound.SEAT_PAST_M):
+        model = top + [0.0, height, 0.0]
+        model[np.abs(model[:, 0]) < 0.05, 1] -= 0.06
+        return round(sheet_bound.seat_lift(model, np.asarray(skin.vertices), np.asarray(skin.faces), regions, 0.0,
+                                           past) * 100, 1)
+    shoulder_and_sleeve = np.array([[0.15, 1.5, 0.0], [0.2, 1.48, 0.0], [0.4, 1.3, 0.0]])
+    moved = sheet_bound.seat_moved(shoulder_and_sleeve, np.array([shoulder] + [
+        sheet_bound.REGIONS.index("left_sleeve")] * 2), 0.03)
+    return [lift(1.5 - 0.029), lift(1.51), lift(1.5 - 0.029, past=0.0),
+            [round(float(value) * 100, 2) for value in moved[:, 1] - shoulder_and_sleeve[:, 1]]]
+
+
 def sheet_bound_quilt_risen():
     """[a puffer's tube's rise, mm: on a stitch line at 1.2 m, 4 and 8 cm over it, on its collar (over its base at
     1.45 m), on its hem's edge, on a sleeve, on a shoulder 6 cm off the sleeve; the photo's stitch lines (a dark row
@@ -7116,6 +7146,8 @@ def made_aside(request):
      sheet_bound_relief_flattened, [3.5, 0.2, True, True]),
     ("a tee's neckline is made round and never left inside the neck", sheet_bound_neck_rounded,
      [[[7.1, 8.3], [3.2, 3.6]], [37.6, 1.4], True]),
+    ("an outer garment's model is lifted onto its wearer's shoulders, never into them, read past the neck",
+     sheet_bound_seated, [3.0, 0.0, 9.0, [3.0, 1.33, 0.0]]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",

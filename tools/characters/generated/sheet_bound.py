@@ -157,6 +157,11 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
     python -m tools.characters.generated.sheet_bound neck <glb> <body npz> <out glb>: the top's neckline made round
         and seated on the neck (module docstring 11), its frame, paint and UV kept, and <out>.json (its jumps and
         reach inside the neck before and after).
+    python -m tools.characters.generated.sheet_bound seat <glb> <matrix npz> <body npz> <out glb>: an outer garment's
+        model lifted straight up the least way that leaves none of its shoulders inside the wearer's skin
+        (`seat_lift`), eased out down its sleeves (`seat_moved`), so a model placed on another body rests on this
+        one's shoulders; written in its own frame (the same matrix places it), and <out>.json (the lift). The open
+        cut and the quilt lines then take <out glb> as the model.
 """
 import json
 import pathlib
@@ -349,6 +354,10 @@ FRONT_PAST = 0.05  # the open front's cut reaches this share of the front's heig
 QUILT_OWN_M = 0.06  # a puffer's own relief finer than this taken off its body where the photo's tubes are drawn
 # (`relief_flattened`): TRELLIS.2's own channels (a's: 8 to 15 cm apart, none at the photo's lines) drew beside the
 # photo's three tubes as extra creases and lopsided bulges (#223 puffer fit, owner: "the seams are a bit weird")
+SEAT_STEP_M = 0.002  # an outer garment's model lifted onto its wearer's shoulders in steps of this (`seat_lift`)
+SEAT_PAST_M = 0.08  # ... read on its shoulders past this across from the body's middle line (a's neck 11 cm across)
+SEAT_SLEEVE_FADE_M = 0.10  # ... the lift eased out down each sleeve over this from its armhole (`seat_moved`)
+SEAT_MOST_M = 0.10  # ... never more than this (past it the model is refused: it is not this body's garment)
 NECK_BINS = 36  # a neckline read in this many turns round the neck (`neckline_of`)
 NECK_WAVES = 2  # ... and kept to this many waves round it (`low_passed`: a crew neck's oval, lower in front than behind)
 NECK_FADE_M = 0.05  # the neckline's move eased out over this way off it (`neck_rounded`)
@@ -1683,6 +1692,66 @@ def collar_base_of(skin, skin_regions):
                           for name in ("left_shoulder", "right_shoulder")]))
 
 
+def seat_lift(points, skin, skin_faces, regions, middle_x, past=SEAT_PAST_M, step=SEAT_STEP_M, most=SEAT_MOST_M):
+    """How far (m, a multiple of `step`, never past `most`) an outer garment's placed model is lifted straight up to
+    rest on its wearer's shoulders: the least lift that leaves none of its shoulders' points (`regions`, labelled
+    against the skin, farther than `past` across from the body's middle line `middle_x`: past the neck, where a
+    zipped model's collar front drawn into the throat is no shoulder) inside the `skin`; none when none is. A model
+    placed on another body is drawn into a wearer whose shoulders stand higher (#223 run 24: a's puffer placed on her
+    earlier body, her new body's shoulders 3.5 to 4.5 cm higher by the neck; 6829 of its shoulder points up to 26 mm
+    inside her, its front hem 3 cm under her photo's over the floor), its yoke sat on the slopes under the shoulders'
+    top (their slope under the touching puffer 52 degrees median at the walk's first frame, 44 on her earlier body,
+    none under 20) and with nothing round the neck to hold it at friction 0.2 it slid off them through the walk (its
+    top part 39 mm down, the gate's 30)."""
+    shoulders = points[np.isin(regions, [REGIONS.index("left_shoulder"), REGIONS.index("right_shoulder")])
+                       & (np.abs(points[:, 0] - middle_x) > past)]
+    if not len(shoulders):
+        return 0.0
+    for count in range(int(round(most / step)) + 1):
+        lift = count * step
+        if worn.signed_off(shoulders + [0.0, lift, 0.0], skin, skin_faces)[0].min() >= 0.0:
+            return lift
+    raise ValueError(f"the model's shoulders stay inside the wearer's skin lifted {most} m")
+
+
+def seat_moved(points, regions, lift, fade=SEAT_SLEEVE_FADE_M):
+    """The placed model's `points` lifted by `lift` (m) on its trunk and shoulders and down each sleeve eased out
+    (smoothstep) over `fade` of a sleeve point's way from the nearest point off the sleeves: the upper arm's joint
+    is where it was, so the sleeve stays on the arm (lifted whole, a's puffer's cuffs lay 4.6 cm up into her
+    forearms in the arms-out pose and crumpled through each other as the arms came down, 10 self-crossings)."""
+    sleeve = np.isin(regions, [REGIONS.index("left_sleeve"), REGIONS.index("right_sleeve")])
+    share = np.ones(len(points))
+    if sleeve.any() and (~sleeve).any():
+        way = np.clip(cKDTree(points[~sleeve]).query(points[sleeve], workers=-1)[0] / fade, 0.0, 1.0)
+        share[sleeve] = 1.0 - way * way * (3.0 - 2.0 * way)
+    moved = points.copy()
+    moved[:, 1] += lift * share
+    return moved
+
+
+def seated(glb, matrix, body_path, out):
+    """`seat` (module docstring): the model lifted to rest on the wearer's shoulders (`seat_lift`, `seat_moved`), the
+    body's skin as the sheets are made on it (`layered.pictured_pose`), written as a glb in its own frame (its paint
+    and UV kept) beside its record."""
+    body = np.load(body_path)
+    skin = layered.pictured_pose(body)[0]
+    names = [str(bone) for bone in body["names"]]
+    points = model_of(glb, matrix)[0]
+    middle_x = body_middle_x(skin, labelled(skin, skin, body["weights"], names))
+    regions = labelled(points, skin, body["weights"], names)
+    lift = seat_lift(points, skin, body["faces"], regions, middle_x)
+    mesh = trimesh.load(glb, force="mesh", process=False)
+    placing = np.load(matrix)["matrix"]
+    mesh.vertices = trimesh.transform_points(seat_moved(points, regions, lift), np.linalg.inv(placing))
+    out = pathlib.Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    mesh.export(out)
+    found = {"lift_m": round(lift, 4), "sleeve_fade_m": SEAT_SLEEVE_FADE_M}
+    out.with_suffix(".json").write_text(json.dumps(found, indent=1))
+    print(json.dumps(found), flush=True)
+    return found
+
+
 def low_passed(values, waves=NECK_WAVES):
     """Values read round a loop (evenly, periodic) kept to their mean and their first `waves` waves round it."""
     spectrum = np.fft.rfft(values)
@@ -2157,6 +2226,8 @@ def main():
         return quilted(*given[1:])
     if len(given) == 4 and given[0] == "neck":
         return necked(*given[1:])
+    if len(given) == 5 and given[0] == "seat":
+        return seated(*given[1:])
     raise SystemExit(__doc__)
 
 
