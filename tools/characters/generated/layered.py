@@ -610,7 +610,10 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
     those points jumped as far, and her trousers started their walk stretched (the start over the rest p99 1.064, the
     walk 1.174 against 1.161); along the closest face's normal, a point by a face's edge read that face's side, the
     man's ankle points met and an edge of his trousers' rest came out 33 times shorter than the start's (#223
-    rest223)."""
+    rest223). A closed skin says inside or out itself (`trimesh.Trimesh.contains`), the normal only an open one: read
+    off the normal, a's jeans' hem point 24 mm off her inner ankle, its closest skin point a vertex in a hollow whose
+    normal faced away from it, read 24 mm inside and was thrown through the ankle to 3 mm under its far side, alone; its
+    six rest edges 2 to 3.5 times their start's, the walk folded the hem through itself there at 2 frames (#223 r25)."""
     mesh = trimesh.Trimesh(skin, skin_faces, process=False)
     normals = np.asarray(mesh.vertex_normals)
     points = np.array(points, float)
@@ -619,7 +622,8 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
         weights = trimesh.triangles.points_to_barycentric(mesh.triangles[triangles], closest)
         smooth = np.einsum("ij,ijk->ik", weights, normals[np.asarray(skin_faces)[triangles]])
         away = points - closest
-        side = np.where(np.einsum("ij,ij->i", away, smooth) < 0.0, -1.0, 1.0)
+        inside = mesh.contains(points) if mesh.is_watertight else np.einsum("ij,ij->i", away, smooth) < 0.0
+        side = np.where(inside, -1.0, 1.0)
         out = np.where((distance > 1e-9)[:, None], side[:, None] * away / np.maximum(distance, 1e-9)[:, None],
                        smooth / np.linalg.norm(smooth, axis=1)[:, None])
         short = side * distance < thickness

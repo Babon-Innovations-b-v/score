@@ -637,7 +637,10 @@ foot's far side: [True, False]). A rest point still short is topped up straight 
 her feet where they lay outside and jumped as far, her trousers started their walk stretched; along the closest face's
 normal, the man's ankle points met, an edge 33 times shorter). Breaks (each applied once, seen red, reverted,
 2026-12-03): the nearest skin vertex's normal (`worn.signed_off`: [False, False, False]); the closest face's normal
-([True, True, False]).
+([True, True, False]). A closed skin says inside or out itself (`trimesh.Trimesh.contains`; #223 r25: a's jeans' hem
+point 24 mm off a fold of her inner ankle's skin, every face round its closest place facing away, read inside and
+thrown through the ankle). Break (applied once, seen red, reverted, 2026-12-04): inside read off the normal on a
+closed skin too ([15.7, True]).
 A garment's detailed model is carried on its clean sheet (`sheet_bound.py`, #223 garment foundation, 2026-12-03:
 every earlier tie bound a point to whatever lay nearest, across the two legs). Breaks (each applied once, seen red,
 reverted, 2026-12-03): the regions ignored (`bound` given every triangle: the left leg's point between the legs moved
@@ -5636,6 +5639,21 @@ def layered_topped_up_off_closest():
     return [bool(np.abs(off[:-1]).max() < 1e-6), bool(np.abs(moves - moves[0]).max() < 1e-9), bool(abs(off[-1]) < 1e-6)]
 
 
+def layered_topped_up_off_folded_skin():
+    """[how far (mm) a point 1 cm under a closed skin's fold is moved (a box's top's middle pushed down through its
+    bottom: the point's closest skin place is that tip, every face round it facing away from the point, and the point
+    outside), and whether a point 2 mm inside the box's bottom is topped up to the cloth's thickness under it]."""
+    from tools.characters import garments
+    box = trimesh.creation.box(extents=(0.1, 0.1, 0.1)).subdivide()
+    points = box.vertices.copy()
+    points[np.flatnonzero(np.isclose(points, [0.0, 0.05, 0.0]).all(axis=1)), 1] = -0.08
+    skin = trimesh.Trimesh(points, box.faces, process=False)
+    given = np.array([[0.0, -0.09, 0.0], [0.03, -0.048, 0.03]])
+    lifted = layered.topped_up(given, skin.vertices, skin.faces, garments.THICKNESS_M)
+    off = -trimesh.proximity.signed_distance(skin, lifted[1:])[0]
+    return [round(float(np.linalg.norm(lifted[0] - given[0])) * 1000.0, 1),
+            bool(abs(off - garments.THICKNESS_M) < 1e-6)]
+
 def layered_waist_held():
     """[a pair of trousers' sheet (a tube, its top opening at 0.25 m, its hem at 0.05 m, resting 1 cm in from its
     start) on a trunk's skin: a lower garment, an arm's skin under it not; its top opening's points alone held (every
@@ -7092,6 +7110,8 @@ def made_aside(request):
      [True, True]),
     ("a rest point still short is topped up straight away from its closest skin point", layered_topped_up_off_closest,
      [True, True, True]),
+    ("a closed skin says inside or out itself: a point outside its fold is never topped up through it",
+     layered_topped_up_off_folded_skin, [0.0, True]),
     ("a sheet standing in a drawn shoe's hull is lifted straight up out of it, its edges kept", layered_out_of_shoes,
      [30, True, True, 1.07, 0]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
