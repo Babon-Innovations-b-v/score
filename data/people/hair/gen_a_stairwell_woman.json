@@ -2,12 +2,13 @@
  "look": "a_stairwell_woman",
  "read_from": "the generated person's head close-up (a_stairwell_woman, gen2 close-ups, 2026-11-26)",
  "read_by": "Claude (claude-opus-5-5), looking at the close-up, 2026-11-26 (#223)",
- "length": "shoulder-length loose waves, dark brown, a soft side parting a little to her right, no fringe",
+ "length": "shoulder-length loose waves, dark brown, a side parting on her left, no fringe, the front combed back off the face",
  "length_m": 0.55,
  "reach_m": 0.45,
  "parting": "side",
- "parting_m": 0.012,
- "parting_side": "right",
+ "parting_m": 0.015,
+ "parting_side": "left",
  "fringe_side": "none",
- "beard": false
+ "beard": false,
+ "parting_read": "measured on the gen2 close-up (#223 head8, 2026-12-04): the parting meets the hairline 68 px to the image's right of the pupils' middle (1032 px; pupils 292 px apart, 63 mm), 14.7 mm on her left, 23 mm at the crown; read 2026-11-26 as 12 mm on her right"
 }

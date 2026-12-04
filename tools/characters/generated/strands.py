@@ -72,6 +72,8 @@ LOWEST_UNDER_EYES_M = 0.04
 FOREHEAD = {"deg": 25.0, "under_table_m": 0.02}
 SEED = 223
 BEHIND_BLEND_M = 0.03
+BACK_ACROSS = 1.0  # a front hairline combed back without a fringe runs this far across to its sweep for each back
+# (her photo's front hair rises off the hairline and turns to its side within a few cm: about half and half)
 SHORT_M = 0.02  # a full hair's guide ending this near its root is dropped, unless grown against the comb it reaches
 CANDIDATES = 400000  # places on the scalp a root is drawn from
 SKIN_HELD_POINTS = 2  # a strand's root and its first point are the scalp's (a root lies on or just under the skin)
@@ -166,11 +168,12 @@ def from_crown(places, normals, whorl, middle):
     return hair.unit(hair.tangent(hair.unit(out) * (1.0 - fall) + down * fall, normals))
 
 
-def wanted_way(places, normals, line, sweep, frame, whorl, back):
+def wanted_way(places, normals, line, sweep, frame, whorl, back, fringed=True):
     """Each strand's wanted direction (before it is laid on the volume's layers): behind the whorl straight out of it
     and down (`from_crown`); in front of it the comb away from the parting (hair.py's `comb`), or for a style swept
     `back` towards the whorl; blended over BEHIND_BLEND_M (combed away from the parting behind the whorl too, the back
-    of the head parted bare down its middle, 2026-11-26)."""
+    of the head parted bare down its middle, 2026-11-26). Without a fringe (`fringed` False) the front hairline is
+    combed back off the face (`combed_back`)."""
     middle, centre = frame["eyes_middle"], frame["centre"]
     crown = from_crown(places, normals, whorl, middle)
     if line is None and not back:
@@ -182,8 +185,26 @@ def wanted_way(places, normals, line, sweep, frame, whorl, back):
     else:
         hanging = places[:, 1] < middle[1] + hair.HUG_OVER_EYES_M
         front = hair.comb(places, normals, line, sweep, middle, centre, hanging)
+        if not fringed:
+            front = combed_back(places, normals, sweep, frame, hanging, front)
     behind = np.clip((whorl[2] - places[:, 2]) / BEHIND_BLEND_M + 0.5, 0.0, 1.0)[:, None]
     return hair.unit(front * (1.0 - behind) + crown * behind)
+
+
+def combed_back(places, normals, sweep, frame, hanging, combed):
+    """`combed` with the front hairline of a style without a fringe combed back off the face: over the face's width in
+    front (hair.py's FACE_FRONT_M, FACE_HALF_M), never hanging, back over the head and across to the parting's
+    `sweep` (BACK_ACROSS of a unit across for each back). hair.comb lays the front across the forehead and a little
+    down, a fringe's sweep: on the stairwell woman (no fringe, #223 head8, 2026-12-04) her front roots ran forward and
+    down (way out of the scalp 0.46 forward, 0.24 down, median) and the hair sat on the forehead as a wig's edge,
+    where her photo's hairline rises up and back off the face from the parting."""
+    middle, centre = frame["eyes_middle"], frame["centre"]
+    front = ((places[:, 2] - centre[2] > hair.FACE_FRONT_M) & (np.abs(places[:, 0] - middle[0]) < hair.FACE_HALF_M)
+             & ~hanging)
+    back = np.stack([sweep * BACK_ACROSS, np.zeros(len(places)), -np.ones(len(places))], axis=1)
+    out = combed.copy()
+    out[front] = hair.unit(hair.tangent(back[front], normals[front]))
+    return out
 
 
 def depths_of(rooted, lock, rng):
@@ -300,7 +321,8 @@ def guides_grown(space, field, rooted, inner, line, frame, style, rng, against):
     path, alive, travelled = [place.copy()], np.ones(len(place), dtype=bool), np.zeros(len(place))
     for _ in range(int(style["length_m"] / hair.STEP_M)):
         across = across_at(space, place)
-        prior = wanted_way(place, across, line, sweep, frame, whorl, style.get("parting") == "back")
+        prior = wanted_way(place, across, line, sweep, frame, whorl, style.get("parting") == "back",
+                           fringe != "none")
         wanted = hair.unit(hair.tangent(flow_way(space, field, place, prior, direction, against) + lean, across))
         rising = np.clip(1.0 - travelled / ROOT_RISE_M, 0.0, 1.0)[:, None]
         wanted = hair.unit(wanted + across * ROOT_OUT * rising * (inner > 0)[:, None])

@@ -141,6 +141,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
 - **Styles**: `data/people/hair/gen_<look>.json`, read off the close-up: `length_m` (the strands' cap), `reach_m`
   (how far under the top hair is labelled), `parting` side/none/back, `parting_m`,
   `parting_side`, `fringe_side` none/left/right/down, `beard` and its `beard_length_m`, `beard_stubble_m`.
+  Read the parting's side off the close-up's top, in her own left and right, and write the measure in the style
+  (`parting_read`): the stairwell woman's was set on her right and her hair combed against her photo's (#223 head8,
+  2026-12-04; the photo's parting 14.7 mm to her left). Without a fringe the front hairline over the face is combed
+  up and back to the parting's sweep (`strands.combed_back`): hair.py's comb laid it forward and down over the
+  forehead, a wig's edge.
 - **Look at the sheet.** The labels picture says the split follows the paint; only the photographs say whether the
   hair reads as hair, the hairline as skin and the beard as a beard.
 - **Head swap** (`head_swap.py`, inside Blender, CPU): the detailed head-and-shoulders model (made from a head
@@ -380,8 +385,27 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   moves each beard strand whole so its root lies on the skin along its way (half buried they drew as black blots). The strands are
   `blender_sheet.strand_pieces` riding the Head (score_lib's `hair_strands_ash_brown` fitted by `fibre.py`), and at
   every drawn frame the head hair is laid on and over the worn garments and the skin under its roots
-  (`blender_body.hair_over`, `over_cloth`, the design's fallback): the strands do not swing yet (no strand solver in
-  this repo's Newton use; Newton cables would be new work). Judge the hair at 256 samples undenoised: denoised at 16
+  (`blender_body.hair_over`, `over_cloth`, the design's fallback). **The hair swings** in the walking film
+  (`swing.py`, #223 hairswing, 2026-12-02): guide chains (the longest strand of each 7 mm cell of the roots, 16 points
+  even in arc) run on Newton's XPBD on a newton-mj4 pod (`hair_swing.py`): roots and the next point carried by the
+  head, stretch-stiff links, a lock's bending from a fibre's cited stiffness toward a sag-free rest carried by the
+  head's turn, the air's drag, each point kept 3 mm off the skin and the garments near the head on the side it was on;
+  every render strand follows its three nearest guides by root and way out at its own arc length, then is laid over
+  the clothes as before. **Each free point is held toward its head-carried groom** (`swing.hold_forces`,
+  HOLD_HZ 1.5 at half critical, TressFX's global shape): the sag-free rest held the groom by bending alone, its links
+  carried no tension, so the chain had no pendulum stiffness and the walk drifted the tips 20 to 35 cm into a puff
+  (numpy `swing.swung` reproduces it: 29 cm without the hold, 2.7 cm with it). Open after the fix's pod run (a, c):
+  swing p95 9.2 and 4.0 cm, jitter p99 27 and 29 mm, stretch 11 and 13%: the gate (stretch < 1%, p95 < 8 cm,
+  jitter < 5 mm) still fails. **Its numpy run is the one used** (`python -m tools.characters.generated.swing <body> <groom>
+  <led_in.npz> <run.npz> <out> puffer=0.015 tee=0.004`, a python pod; #223 head8, 2026-12-04): the guides swung by
+  `swung` through the run's Head (`groom_frames`), kept off the skin and the named garments' sheets by `kept_off`
+  (each point held only from the side it came within reach on; a push moves a point but never sets its speed), the
+  offsets to swing.npz as `blender_swing.py draw` reads them; a render follows them per drawn frame by
+  `swing.strands_swung`. On the stairwell woman's 70 walk frames (every 4th guide): swing p95 1.9 cm, jitter p99
+  6 mm, stretch p99 0.2%, 7 of 811 guides over 8 cm (the long locks on the puffer's shoulders), one 8 cm lock
+  held against the collar stretched 160%. `blender_swing.py export` writes the head's frame and the surfaces at the garment run's film
+  frames, `draw` draws the head close from three quarters and the side. Only that film swings: the stills still ride
+  the Head (they have no history). Judge the hair at 256 samples undenoised: denoised at 16
   the strands read as clay. Quick look: `blender_body.py ... <garment folder | none> preview` with
   PREVIEW_CLOSE=face_front,face_three_quarter,face_side,face_back (PREVIEW_DENOISE=0 for strands as drawn).
 - **The hands** (`hands.py`, run by body.py, drawn by `blender_body.hand_detail`; #223, 2026-12-01: the hoodie man's

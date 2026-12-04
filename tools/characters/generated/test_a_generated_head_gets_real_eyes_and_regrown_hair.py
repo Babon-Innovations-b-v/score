@@ -685,6 +685,15 @@ Breaks (each applied once, seen red, reverted, 2026-12-04): `raised_deep` raisin
 its raise not held to its own depth ([False, 7.5]); RAISE_ROUNDS 4 ([True, 10.6]); `relief_flattened` cutting
 nothing ([3.5, 3.5, ...]); `neck_rounded`'s radius not held off the neck ([..., [37.6, 38.6], ...]) and its height not
 low-passed ([[[7.1, 8.3], [7.1, 8.3]], ...]); its shift eased over the whole top ([..., False]); `sheet_bound_deep_raised`'s smoothness moved 0.6 to 0.5 mm.
+
+The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
+sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
+first free point); a guide across a parting followed (`swing.PARTING_M` 0: the strand took the guide standing out
+sideways); a guide's move read at the strand's point index (`swing.offsets_on` by index: the long strand's middle
+took the guide's tip); a garment's faces left as wound (`swing.oriented` flipping nothing: two faces wound against
+each other); the style's hold dropped (`swing.HOLD_HZ` 0: a 2.5 cm head bob swung the 20 cm tip
+10 cm, the walk's 20 to 35 cm drift on the pod) or left undamped (`HOLD_DAMPING` 0: 12 cm); the links never projected
+(`swing.swung` with no passes: stretched 31%).
 """
 import ast
 import functools
@@ -700,7 +709,7 @@ from scipy.spatial import cKDTree
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         fibre, flow, hands, head, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
                                         patterned, projected, proportion, sex_field, sheet_bound, shoes, skin, strands,
-                                        volume, worn)
+                                        swing, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.garments import fabrics
 from tools.characters.whole import hair
@@ -6106,6 +6115,145 @@ def sheet_bound_diffuse_toned():
     kept = sheet_bound.diffuse(pixels)
     cloth = np.isin(kept.view([("", kept.dtype)] * 3), pixels[:900].view([("", pixels.dtype)] * 3)).ravel()
     return [int(cloth.sum()), int((~cloth).sum()), round(float(read[0])), round(float(read[1]), 1)]
+def body_menton():
+    """The chin's underside is the lowest midline point just behind the chin's most forward one: not the throat
+    further back and lower, not a point off the midline, not the lips over the chin, not the chest far under it."""
+    profile = np.array([[0.0, -0.03, 0.12], [0.0, -0.10, 0.10], [0.0, -0.112, 0.092], [0.0, -0.125, 0.07],
+                        [0.0, -0.16, 0.04], [0.03, -0.2, 0.1], [0.0, -0.25, 0.1]])
+    return round(body.menton(profile, np.zeros(3), np.eye(3)), 3)
+
+
+def swing_chain(count=8, link=0.02):
+    """One guide chain hanging out sideways and curling down: K points `link` apart."""
+    angles = np.linspace(0.0, 1.2, count)
+    steps = np.stack([np.cos(angles), np.zeros(count), -np.sin(angles)], axis=1) * link
+    return np.cumsum(steps, axis=0)[None] - steps[:1][None]
+
+
+def swing_hangs_still():
+    """The sag-free rest holds a chain still under gravity; its bending is -dE/dx of its energy."""
+    chain = swing_chain()
+    mass, coefficient = np.array([2e-6]), np.array([1e-6])
+    gravity = np.array([0.0, 0.0, -9.81])
+    rest = swing.sag_free_rest(chain, coefficient, mass, gravity)
+    left = swing.bending_forces(chain, rest, coefficient)[0, swing.CLAMPED:] + mass[0] * gravity
+    still = float(np.abs(left).max()) < 1e-12
+    pushed = chain + np.random.default_rng(3).normal(0.0, 1e-3, chain.shape)
+    energy = lambda points: float(coefficient[0] * np.sum((swing.second_differences(points) - rest) ** 2))
+    probe = np.zeros_like(pushed)
+    probe[0, 4, 2] = 1e-7
+    slope = (energy(pushed + probe) - energy(pushed - probe)) / 2e-7
+    gradient = bool(abs(-slope - swing.bending_forces(pushed, rest, coefficient)[0, 4, 2]) < 1e-4 * max(abs(slope), 1e-9))
+    return still, gradient
+
+
+def swing_walked(bob_m, steps=48):
+    """A 20 cm guide (swing_chain's curl, 16 points, a 1500-guide head's lock) swung in numpy over a second still and
+    a second of a head bobbing `bob_m` up and down at 1.8 Hz and swaying half that sideways at 0.9 Hz, at 24 fps:
+    (its links' most stretch, its tip's swing off the head-carried groom over the moving second, in m)."""
+    rest = swing_chain(16, 0.0125)
+    fps, frames = 24.0, 48
+    times = np.arange(frames) / fps
+    moving = np.clip(times - 1.0, 0.0, None)
+    matrices = np.repeat(np.eye(4)[None], frames, axis=0)
+    matrices[:, 2, 3] = bob_m * np.sin(2.0 * np.pi * 1.8 * moving)
+    matrices[:, 1, 3] = 0.5 * bob_m * np.sin(2.0 * np.pi * 0.9 * moving)
+    _, stiffness, per_metre, diameter = swing.lock_of(1500)
+    links = np.array([0.0125])
+    mass, coefficient = per_metre * links, swing.bending_coefficient(stiffness, links)
+    drag = 0.5 * swing.AIR_DENSITY * swing.DRAG_COEFFICIENT * diameter * links
+    substeps = swing.substeps_for(1.0 / fps, swing.top_frequency(coefficient, mass))
+    points = swing.swung(rest, matrices, fps, coefficient, mass, drag, substeps)
+    lengths = np.linalg.norm(np.diff(points, axis=2), axis=3)
+    stretch = float(np.abs(lengths / lengths[0] - 1.0).max())
+    tips = points[steps // 2:, 0, -1] - (rest[0, -1] + matrices[steps // 2:, :3, 3])
+    return stretch, float(np.linalg.norm(tips, axis=1).max())
+
+
+def swing_walks_sanely():
+    """A hanging guide keeps its length within 1% and its groom when the head is still; a head bobbing 2.5 cm swings
+    its tip a few cm, never decimetres."""
+    still_stretch, still_swing = swing_walked(0.0)
+    stretch, swing_m = swing_walked(0.025)
+    return still_stretch < 0.01, still_swing < 0.002, stretch < 0.01, 0.003 < swing_m < 0.08
+
+
+def swing_followed():
+    """A strand follows the guides by its root and way out, never across a parting, and each point takes its guide's
+    move at its own arc length (past the guide's tip, the tip's)."""
+    guides = np.array([[[0.0, 0.0, 0.0], [0.0, 0.0, -0.1], [0.0, 0.0, -0.2]],
+                       [[0.002, 0.0, 0.0], [0.1, 0.0, 0.0], [0.2, 0.0, 0.0]]])
+    strand = np.array([[[0.0015, 0.0, 0.0], [0.0015, 0.0, -0.05], [0.0015, 0.0, -0.1], [0.0015, 0.0, -0.3]]])
+    indices, weights = swing.weights_of(strand[:, 0], swing.ways_of(strand), guides[:, 0], swing.ways_of(guides),
+                                        count=1)
+    moves = np.zeros_like(guides)
+    moves[0] = [[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.03, 0.0, 0.0]]
+    moved = swing.offsets_on(strand, moves, np.array([0.2, 0.2]), indices, weights)[0, :, 0]
+    return int(indices[0, 0]), np.round(moved, 4).tolist()
+
+
+def swing_faces_kept():
+    """A garment's faces are wound one way, its rims found, a guide picked per cell as the longest there."""
+    triangles = np.array([[0, 1, 2], [1, 2, 3], [2, 3, 4]])  # the second wound against the first
+    wound = swing.oriented(triangles)
+    edges = [{(int(face[step]), int(face[(step + 1) % 3])) for step in range(3)} for face in wound]
+    one_way = not (edges[0] & edges[1]) and not (edges[1] & edges[2])
+    rims = swing.rim_edges(triangles).tolist()
+    strands = np.zeros((3, 2, 3))
+    strands[:, 1, 2] = [-0.1, -0.3, -0.2]
+    strands[2, :, 0] += 0.05
+    return one_way, rims, swing.guides_of(strands, 0.01).tolist()
+
+
+def strands_combed_back():
+    """Without a fringe the front hairline over the face is combed up and back to its parting's sweep; a root at the
+    side, one hanging and one behind the face keep their comb."""
+    frame = {"eyes_middle": np.array([0.0, 0.0, 0.08]), "centre": np.array([0.0, 0.0, 0.0])}
+    places = np.array([[0.01, 0.1, 0.06], [0.09, 0.1, 0.06], [0.01, 0.1, 0.06], [0.01, 0.1, 0.0]])
+    normals = np.tile([0.0, 1.0, 0.0], (4, 1))
+    combed = np.tile([0.0, 0.0, 1.0], (4, 1))
+    hanging = np.array([False, False, True, False])
+    out = strands.combed_back(places, normals, np.ones(4), frame, hanging, combed)
+    return np.round(out, 3).tolist()
+
+
+def swing_kept_off():
+    """A point coming within a surface's clearance is set the clearance in front of it; one that lay within it at the
+    start (hair lying on the scalp), one far behind its plane (across a fold), one clear of it and one that came up
+    from behind it (a collar rising behind a lock) are never moved."""
+    grid = np.stack(np.meshgrid(np.linspace(-0.05, 0.05, 11), np.linspace(-0.05, 0.05, 11)), axis=-1).reshape(-1, 2)
+    places = np.repeat(np.concatenate([grid, np.zeros((len(grid), 1))], axis=1)[None], 2, axis=0)
+    normals = np.tile([0.0, 0.0, 1.0], places.shape[:2] + (1,))
+    kept = swing.kept_off([(places, normals, 0.01)])
+    first = np.array([[0.0, 0.0, 0.02], [0.01, 0.0, 0.005], [0.02, 0.0, 0.02], [0.0, 0.01, 0.03], [0.0, 0.0, 0.2]])
+    kept(first, 0, 1.0)
+    later = np.array([[0.0, 0.0, 0.004], [0.01, 0.0, 0.004], [0.02, 0.0, -0.02], [0.0, 0.01, 0.03], [0.0, 0.02, -0.003]])
+    return np.round(kept(later, 1, 0.5)[:, 2], 4).tolist()
+
+
+def swing_pushed_not_thrown():
+    """A push off a surface moves a hanging guide's points but never gives them its length as speed: a still head's
+    curling lock held up off a shelf 5 cm under its root lies on it (taken as speed, the pushes threw it 15 cm above
+    its root and 33 cm off its rest; a puffer's collar threw locks 38 cm, #223 head8)."""
+    rest = swing_chain(16, 0.0125)
+    matrices = np.repeat(np.eye(4)[None], 30, axis=0)
+    _, stiffness, per_metre, diameter = swing.lock_of(1500)
+    links = np.array([0.0125])
+    mass, coefficient = per_metre * links, swing.bending_coefficient(stiffness, links)
+    drag = 0.5 * swing.AIR_DENSITY * swing.DRAG_COEFFICIENT * diameter * links
+    shelf = lambda points, frame, share: np.concatenate([points[..., :2], np.maximum(points[..., 2:], -0.05)], axis=-1)
+    points = swing.swung(rest, matrices, 30.0, coefficient, mass, drag, 26, kept=shelf)
+    return float(np.linalg.norm(points - rest[None], axis=3).max()) < 0.1, float(points[..., 2].max()) < 0.001
+
+
+def swing_groom_framed():
+    """The groom's space follows the Head's move from its bind, through head_to_rig, shrunk by hair_scale, in Blender's
+    axes: a head raised 10 cm (glTF y) lifts the groom 10 cm in Blender's z, its size halved for a hair_scale of 2."""
+    joints = np.repeat(np.eye(4)[None], 2, axis=0)
+    worlds = np.repeat(joints[None], 1, axis=0).copy()
+    worlds[0, 1, 1, 3] = 0.1
+    matrix = swing.groom_frames(worlds, joints, 1, np.eye(4), 2.0)[0]
+    return np.round(matrix, 3).tolist()
 
 
 def sheet_bound_construction_placed():
@@ -6644,6 +6792,22 @@ def sheet_bound_thread_toned():
                                        [3.0, 2.0, 1.0, 1.5, 0.0], [5.0, 8.0, 1.0, 1.0]]),
     ("a jeans mark's thread is the photo's pale tan, its metal the library's; a seam's middle is halfway across",
      sheet_bound_thread_toned, [[0.36, 0.26, 0.15], [0.35, 0.25, 0.14], [0.47, 0.34, 0.15], 0.0]),
+    ("a swinging lock hangs still in its groom under gravity, its bending the slope of its energy", swing_hangs_still,
+     (True, True)),
+    ("a guide keeps its length and its groom standing, and a bobbing head swings its tip a few cm", swing_walks_sanely,
+     (True, True, True, True)),
+    ("a strand follows the guide by its root and way out, never across a parting, at its own arc length",
+     swing_followed, (0, [0.0, 0.005, 0.01, 0.03])),
+    ("a garment's faces are wound one way, its rims found, the longest strand of a cell its guide", swing_faces_kept,
+     (True, [5, 4, 6], [1, 2])),
+    ("the chin's underside is the lowest midline point just behind its most forward", body_menton, -0.112),
+    ("a front hairline without a fringe is combed up and back to its parting, the side, hanging and back kept",
+     strands_combed_back, [[0.707, 0.0, -0.707], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]),
+    ("hair is kept a clearance off a surface from its own side, never where it lay at the start, across a fold or behind",
+     swing_kept_off, [0.01, 0.004, -0.02, 0.03, -0.003]),
+    ("a push off a surface moves a lock but never throws it", swing_pushed_not_thrown, (True, True)),
+    ("the groom rides the Head from its bind through head_to_rig, shrunk by hair_scale, in Blender's axes",
+     swing_groom_framed, [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.5, 0.1], [0.0, 0.0, 0.0, 1.0]]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted):
     assert made_value() == wanted, case
