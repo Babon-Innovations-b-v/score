@@ -625,6 +625,13 @@ def steps_of(here, name, steps):
     return here / name
 
 
+def program_of(here, name, program):
+    """A character folder `name` whose spec names `program`."""
+    (here / name / "in").mkdir(parents=True, exist_ok=True)
+    (here / name / "in" / "spec.json").write_text(json.dumps({"program": program}))
+    return here / name
+
+
 def encoder_sent(here, patch):
     """make_one of a scene-clips character on this PC's card, then on a rented one: whether each run's command holds
     the encoder on the processor."""
@@ -1106,6 +1113,11 @@ CASES = [
     case("held-run-asks-4gb", lambda here, patch: characters.card_need([steps_of(here, "hold", [])])["card_gb"], 4),
     case("unmeasured-step-asks-the-kinds", lambda here, patch: characters.card_need(
         [steps_of(here, "b", ["build"]), steps_of(here, "new", ["build", "unmeasured"])]), None),
+    # --- a run sets up only the environments its programs need: the case set Kimodo's, never SAM3DBody-cpp ---
+    case("case-set-run-sets-up-motion-only", lambda here, patch: characters.set_up_steps(
+        [program_of(here, "a", "level1_cases.py"), program_of(here, "b", "level1_cases.py")]), ("motion",)),
+    case("mixed-run-sets-up-everything", lambda here, patch: characters.set_up_steps(
+        [program_of(here, "a", "level1_cases.py"), steps_of(here, "b", ["build"])]), ()),
     case("encoder-on-this-pcs-processor-only", lambda here, patch: encoder_sent(here, patch), [True, False],
          ((batch, "copy", lambda *_, **__: None), (characters, "exit_code", lambda *_: 0),
           (characters, "bring_back", lambda *_: None))),
