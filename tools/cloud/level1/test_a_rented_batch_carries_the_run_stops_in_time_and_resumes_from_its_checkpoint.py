@@ -26,6 +26,9 @@ Breaks, each seen red once (2026-11-02):
   the tuned segment end shifts never come back.
 - (2026-12-03) `job`'s `"image": MOTOR_IMAGE` dropped, or `cluster_image`'s `job.get("image") or` -> a MOTOR run on
   the cluster lands in the newton image (Newton 1.7) and builds MOTOR's env there, which fails on a pod without git.
+- (2026-12-04) `job`'s cluster outputs left as BROUGHT's names, or on_machine's `gathered` dropped -> every
+  cluster batch fails at its end on "the command made no check.jsonl" and nothing comes back; `unpacked` dropped ->
+  the gathered checkpoint never reaches the run, so the next batch starts over.
 - (2026-11-03) `job`'s outputs without the slice (run/home) -> what the machine kept never comes back; on_machine's
   SCORE_LEVEL1_STORE dropped -> the machine keeps its pieces outside the slice; `sliced`'s `exported` dropped -> the
   machine is given none of the seeds' marks and makes them again; `brought_back`'s merge dropped -> the pieces the
@@ -217,3 +220,14 @@ def test_a_rented_batch_carries_the_run_stops_in_time_and_resumes_from_its_check
         motor_job = cloud.job(run, seeds, 230, 3, 20)
         assert cloud.blender_cloud.cluster_image(motor_job) == image, motor_job
         assert ("/opt/newton/bin/python" in motor_job["args"]) == cluster, motor_job["args"]
+        gathering = [str(run / cloud.GATHERED), str(seeds)]  # the cluster fails a job on any declared output not made
+        assert (motor_job["outputs"] == gathering) == cluster and ("--gather" in motor_job["args"]) == cluster
+
+    # a cluster batch's outputs: what the machine made of BROUGHT and the slice, gathered, then put back in the run
+    (run / "home" / "store").mkdir(parents=True)
+    (run / "home" / "store" / "piece").write_text("p")
+    assert on_machine.gathered(run, run / cloud.GATHERED, [*cloud.BROUGHT, cloud.SLICE]) == [
+        "checkpoint.jsonl", "level1.log", "home"]  # no check, steps nor results made yet: none asked for
+    (run / "checkpoint.jsonl").write_text("older\n")
+    assert cloud.unpacked(run) == 3 and not (run / cloud.GATHERED).exists() and cloud.unpacked(run) == 0
+    assert (run / "checkpoint.jsonl").read_text() != "older\n" and (run / "home" / "store" / "piece").read_text() == "p"

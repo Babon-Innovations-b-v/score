@@ -26,6 +26,8 @@ names, newton_env.sh: numpy and scipy for level 1 itself, Newton, Warp and MuJoC
 - At --minutes its process group is stopped (SIGTERM, SIGKILL after STOP_SECONDS) and this exits 0: the checkpoint
   holds every evaluation, and the next batch resumes from its best (tuning.resumed). A level 1 that ended by itself
   (settled: held_out.json written) gives its own exit code. A signal here stops level 1 the same way first.
+- On the cluster (--gather) the --bring names the run folder holds are copied at the end into the batch's one
+  output folder (cloud.GATHERED): the cluster's runtime fails a job on any declared output it did not make.
 """
 import argparse
 import json
@@ -188,6 +190,20 @@ def stamp():
     return time.strftime('%Y-%m-%dT%H:%M:%S%z')
 
 
+def gathered(run, folder, names):
+    """Each of `names` the run folder holds copied into `folder`, a cluster batch's one output (cloud.GATHERED: the
+    cluster's runtime fails a job on a declared output it did not make, and level 1 writes its check and results only
+    as it goes); the names copied."""
+    folder.mkdir(parents=True, exist_ok=True)
+    found = [name for name in names if (run / name).exists()]
+    for name in found:
+        if (run / name).is_dir():
+            shutil.copytree(run / name, folder / name, dirs_exist_ok=True)
+        else:
+            shutil.copy2(run / name, folder / name)
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("run", type=pathlib.Path)
@@ -196,7 +212,17 @@ def main():
     parser.add_argument("--every", type=int, default=3)
     parser.add_argument("--processes", type=int, help="bodies' card processes side by side (level1.py --processes)")
     parser.add_argument("--python", help="a MOTOR run's Python already holding MOTOR's pins (the cluster image's)")
+    parser.add_argument("--gather", type=pathlib.Path, help="a folder to copy the --bring names into at the end")
+    parser.add_argument("--bring", action="append", default=[], help="a run folder name --gather copies")
     given = parser.parse_args()
+    code = batch(given)
+    if given.gather:
+        gathered(given.run.resolve(), given.gather, given.bring)
+    return code
+
+
+def batch(given):
+    """The seeds when missing, then level 1 until its --minutes; the batch's exit code."""
     run, seeds = given.run.resolve(), given.seeds.resolve()
     ends = time.time() + given.minutes * 60
     environment = {**os.environ, "PATH": scope_path(), "SCORE_CARD_BUDGET_GB": str(card_gb()),
