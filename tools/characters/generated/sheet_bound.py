@@ -2180,14 +2180,20 @@ def fine_gained(linear, tile_m, per_m, wanted, rounds=FINE_GAIN_ROUNDS, longest=
     its twill and streaks keep their shapes and only their contrast is fitted (a gain a frequency made them a
     granite of the photo's pixel's size, module docstring), each pixel's colour scaled by its luminance's change, the
     tile's mean colour kept channel by channel (a pixel holds the near tile's mean: kept at the median luminance, the
-    raised speck's bright tail lit round 7's far tile 3.6 L over its near tile's mean colour): (tile, gain)."""
+    raised speck's bright tail lit round 7's far tile 3.6 L over its near tile's mean colour), and each pixel's
+    luminance blurred over `longest` kept (a raised log lifts a patch's mean with its specks' spread: a's a29 waist drew
+    its 2 mm band 1.39 times the photo's, a coarse salt and pepper): (tile, gain)."""
     from scipy.ndimage import gaussian_filter
-    luminance = np.maximum(linear @ np.array([0.2126, 0.7152, 0.0722]), 1e-6)
+    weights = np.array([0.2126, 0.7152, 0.0722])
+    width = longest / tile_m * linear.shape[0]
+    luminance = np.maximum(linear @ weights, 1e-6)
     logged = np.log(luminance)
-    fine = logged - gaussian_filter(logged, longest / tile_m * linear.shape[0], mode="wrap")
+    fine = logged - gaussian_filter(logged, width, mode="wrap")
+    broad = gaussian_filter(luminance, width, mode="wrap")
 
     def raised(gain):
         made = linear * np.exp(fine * (gain - 1.0))[..., None]
+        made = made * (broad / np.maximum(gaussian_filter(made @ weights, width, mode="wrap"), 1e-12))[..., None]
         return made * linear.mean(axis=(0, 1)) / np.maximum(made.mean(axis=(0, 1)), 1e-12)
     gain = 1.0
     for _ in range(rounds):

@@ -716,6 +716,9 @@ run over 6 floats, each weft crossing's at 0.5, no wash: [False, False, True, Tr
 True, False]); FINE_LONGEST_M 6 mm again ([1.0, 1.0], the far fit's mottle share now 0.2: the washed tile holds its
 own mottle, so the gain raises it less); the wash's blur over `wash_longest_mm` left on (the garments test's fabrics
 row: 0.066 over a centimetre).
+Denim34 (#223, a's a29 waist coarser, a salt and pepper beside a28: its 2 mm band 1.75 L at the photo's pixels, the
+photo's 1.26). Break (applied once, seen red, reverted, 2026-12-05): `fine_gained` without each pixel's luminance blur
+kept ([1.0, 0.2, 0.6]).
 Jeans round 8 (#223 jeans8, owner on round 13: "It needs the zipper. It needs like the different stitching at the
 buckle"; no fly, waistband stitching, loops, pockets or rivets). Breaks (each applied once, seen red, reverted,
 2026-12-04): `front_arcs` taking the way round as turn times radius (4 loops, [..., 4, ...]); the fly laid both sides
@@ -6146,8 +6149,8 @@ def sheet_bound_denim_washed():
 def sheet_bound_denim_far_fitted():
     """[the far tile fitted to a photo averaged over the photo's own pixel (far.json's box over the photo's pixel); how
     much the gain raised the cloth's coarser mottle (texture_read's 4 mm band) over how much it raised the fine texture
-    it is fitted on (each fitted over unfitted at the photo's pixels, less 1)]: a library denim tile (256 px) and a
-    small photo of a noisy jeans, 1000 pixels a metre."""
+    it is fitted on (each fitted over unfitted at the photo's pixels, less 1); the same for its 2 mm band]: a library
+    denim tile (256 px) and a small photo of a noisy jeans, 1000 pixels a metre."""
     import tempfile
     from PIL import Image
     rng = np.random.default_rng(3)
@@ -6163,9 +6166,10 @@ def sheet_bound_denim_far_fitted():
         mask[10:110, 10:70] = 255
         Image.fromarray(mask, "L").save(pathlib.Path(held) / "mask.png")
         record = sheet_bound.far_written(folder, pathlib.Path(held) / "photo.png", pathlib.Path(held) / "mask.png", 0.1)
-    raised = {band: record["fitted"][band] / record["tile"][band] for band in ("fine_L", "band_4mm")}
+    raised = {band: record["fitted"][band] / record["tile"][band] for band in ("fine_L", "band_4mm", "band_2mm")}
     return [round(record["box_m"] * record["px_per_m"], 2),
-            round((raised["band_4mm"] - 1.0) / (raised["fine_L"] - 1.0), 1)]
+            round((raised["band_4mm"] - 1.0) / (raised["fine_L"] - 1.0), 1),
+            round((raised["band_2mm"] - 1.0) / (raised["fine_L"] - 1.0), 1)]
 
 
 def sheet_bound_washed():
@@ -7479,7 +7483,7 @@ def made_aside(request):
     ("denim seen from a photo's distance keeps its twill's diagonal and its slubs' streaks up each end, its fine "
      "texture's contrast alone raised to the photo's", aside(sheet_bound_denim_twill_kept), [True, True, True, True]),
     ("denim fitted to a photo is seen over the photo's own pixel, its gain raising only the fine band its fit reads, "
-     "not the cloth's coarser mottle", aside(sheet_bound_denim_far_fitted), [1.0, 0.2]),
+     "not the cloth's coarser mottle", aside(sheet_bound_denim_far_fitted), [1.0, 0.1, 0.4]),
     ("the library denim's face is washed in soft patches over warp and weft alike: no streak up the warp from a "
      "photo's distance, its twill kept close, its mean colour jeans9's", aside(sheet_bound_denim_washed),
      [True, True, True, True]),
