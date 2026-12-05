@@ -1,5 +1,5 @@
 {
- "about": "b, the hoodie man (#223, outfit58): black slim cargo trousers, a grey pullover hoodie and an open olive plaid flannel shirt-jacket over it, as GarmentCode patterns sized to his own body, cut from photo reads (photo.py, scaled from his nose tip). His arms hang against the jacket in the photo, so its sleeves are read off the generated A-pose front view; the hoodie's sleeves are hidden under the jacket and cut by its set. Gaps (GarmentCode has none of them): the jacket's turned shirt collar, button placket, chest pockets with flaps and the cargo pockets (decals at most, details.py), the hoodie's drawstrings and their channel, its kangaroo pocket and ribbed hem band. The fabrics' library finishes are not made yet (address '-'): the drape reads only the recipe.",
+ "about": "b, the hoodie man (#223, outfit58): black slim cargo trousers, a grey pullover hoodie and an open olive plaid flannel shirt-jacket over it, as GarmentCode patterns (the hood GarmentCode's Hood2Panels, at the one width, depth and length its panels do not cross themselves on his body: collar.width 0.6, hood_depth 1.5, hood_length 1.5; the jacket's sleeves at a 40 degree angle: at 45 its read sleeves' front panels cross themselves) sized to his own body, cut from photo reads (photo.py, scaled from his nose tip). His arms hang against the jacket in the photo, so its sleeves are read off the generated A-pose front view; the hoodie's sleeves are hidden under the jacket and cut by its set. Gaps (GarmentCode has none of them): the jacket's turned shirt collar, button placket, chest pockets with flaps and the cargo pockets (decals at most, details.py), the hoodie's drawstrings and their channel, its kangaroo pocket and ribbed hem band. The fabrics' library finishes are not made yet (address '-'): the drape reads only the recipe.",
  "photo": {
   "picture": "cleanscan/gate1/src/photo.png",
   "cutout": "cleanscan/gate1/src/cutout.png"
@@ -61,11 +61,11 @@
     "sleeve.cuff.cuff_len": 0.08,
     "collar.f_collar": "CircleNeckHalf",
     "collar.b_collar": "CircleNeckHalf",
-    "collar.width": 0.4,
+    "collar.width": 0.6,
     "collar.fc_depth": 0.3,
     "collar.component.style": "Hood2Panels",
     "collar.bc_depth": 0,
-    "collar.component.hood_depth": 1,
+    "collar.component.hood_depth": 1.5,
     "collar.component.hood_length": 1.5
    },
    "read": {
@@ -89,7 +89,7 @@
     "meta.bottom": null,
     "shirt.width": 1.2,
     "sleeve.sleeveless": false,
-    "sleeve.sleeve_angle": 45,
+    "sleeve.sleeve_angle": 40,
     "sleeve.cuff.type": "CuffBand",
     "sleeve.cuff.cuff_len": 0.06,
     "collar.f_collar": "VNeckHalf",
