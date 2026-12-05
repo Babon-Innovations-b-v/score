@@ -503,6 +503,11 @@ def iris_lab(photo, marks, keep=IRIS_KEEP):
     return np.median(lab[(lab[:, 0] >= low) & (lab[:, 0] <= high)], axis=0)
 
 
+def iris_linear(lab):
+    """A CIELAB iris colour (`iris_lab`'s) as the linear colour `blender_eyes.iris_toned` takes."""
+    return head_swap.linear_of(head_swap.srgb_of(lab))
+
+
 def iris_picture_toned(picture, wanted, keep=IRIS_KEEP):
     """The iris picture (`eyes.iris_picture`'s, on the eyeball's UV) moved in CIELAB so its iris (between the pupil's
     and the iris's UV rings, `keep`'s lightness quantiles as `iris_lab`) has the `wanted` median: (the picture, its
@@ -525,7 +530,7 @@ def made(head_out, photo_path, marks_path, overlay_path=None):
     """The face solved on the close-up and laid in the head model's frame (its units): {points (every ICT point),
     placement (scale, rotation, translation from ICT's metres), camera, fit, marks (`face_marks`), eyes (the joined
     eyes), balls (each eye's middle, gaze, radius), lashes and wet (lids.npz's moved onto the fitted margins), iris
-    (iris.png toned to the photo's iris), record}."""
+    (the photo's iris colour, linear, as `eyes.made`'s), iris_picture (iris.png toned to the photo's iris), record}."""
     head_out = pathlib.Path(head_out)
     model = ict.load()
     marks = np.asarray(json.loads(pathlib.Path(marks_path).read_text())["points"], float)
@@ -543,7 +548,7 @@ def made(head_out, photo_path, marks_path, overlay_path=None):
     marks_laid = face_marks(points, basis.chains, model["landmarks"])
     joined, balls = fitted_eyes(points, basis.eyes, {side: eyes_step.ict_eye(model, side) for side in SIDES})
     photo_iris = iris_lab(photo, marks)
-    iris, picture_iris = iris_picture_toned(Image.open(head_out / "iris.png").convert("RGB"), photo_iris)
+    iris_picture, picture_iris = iris_picture_toned(Image.open(head_out / "iris.png").convert("RGB"), photo_iris)
     unit = float(eyes_npz["scale"])  # the head's units to metres
     record = {"contour_px": contour_errors(seen, basis.chains, rings, marks),
               "focal_px": round(fit["camera"]["focal"], 1),
@@ -559,10 +564,22 @@ def made(head_out, photo_path, marks_path, overlay_path=None):
     triangles = model["triangles"]
     return {"points": points, "placement": placement, "camera": fit["camera"], "fit": fit, "marks": marks_laid,
             "narrow_triangles": triangles[(triangles <= ict.NARROW_FACE).all(1)],
-            "eyes": joined, "balls": balls, "iris": iris, "record": record,
+            "eyes": joined, "balls": balls, "iris": iris_linear(photo_iris),
+            "iris_picture": iris_picture, "record": record,
             "lashes": lashes_moved(lids["lashes.counts"], lids["lashes.points"], marks_laid["margins"]),
             "lids": lids, "wet": wet_moved(lids["wet.points"], marks_laid["margins"], WET_REACH_M / unit),
             "unit": unit}
+
+
+def eyes_arrays(result, cornea):
+    """eyes.npz's arrays as `eyes.written` writes them (what `blender_eyes.laid` reads): the fitted eyes, their
+    `cornea`, the cornea apexes, the wet line, the photo's iris colour (linear) and the head's unit."""
+    apexes = np.array([middle + gaze * radius * (1.0 + eyes_step.CORNEA_RISE) for middle, gaze, radius in
+                       result["balls"]])
+    return {"scale": np.array(result["unit"]), "cornea_apex": apexes, "iris": np.asarray(result["iris"], np.float64),
+            **{f"eyes.{field}": values for field, values in result["eyes"].items()},
+            **{f"cornea.{field}": values for field, values in cornea.items()},
+            "wet.points": result["wet"], "wet.triangles": result["lids"]["wet.triangles"]}
 
 
 def written(result, out):
@@ -579,18 +596,12 @@ def written(result, out):
                         nose=marks["nose"], menton=marks["menton"], narrow_triangles=result["narrow_triangles"],
                         **{f"chain.{name}": chain for name, chain in fit["basis"].chains.items()},
                         **{f"ring.{side}": eye["ring"] for side, eye in zip(SIDES, fit["basis"].eyes)})
-    lids, joined = result["lids"], result["eyes"]
-    cornea = eyes_step.cornea_of(joined)
-    apexes = np.array([middle + gaze * radius * (1.0 + eyes_step.CORNEA_RISE) for middle, gaze, radius in
-                       result["balls"]])
-    np.savez_compressed(out / "eyes.npz", scale=np.array(result["unit"]), cornea_apex=apexes,
-                        **{f"eyes.{field}": values for field, values in joined.items()},
-                        **{f"cornea.{field}": values for field, values in cornea.items()},
-                        **{"wet.points": result["wet"], "wet.triangles": lids["wet.triangles"]})
+    lids = result["lids"]
+    np.savez_compressed(out / "eyes.npz", **eyes_arrays(result, eyes_step.cornea_of(result["eyes"])))
     np.savez_compressed(out / "lids.npz", **{name: lids[name] for name in ("lashes.counts", "lashes.radius",
                                                                             "wet.triangles")},
                         **{"lashes.points": result["lashes"], "wet.points": result["wet"]})
-    result["iris"].save(out / "iris.png")
+    result["iris_picture"].save(out / "iris.png")
     (out / "face.json").write_text(json.dumps(result["record"], indent=1))
     return out / "face.npz"
 

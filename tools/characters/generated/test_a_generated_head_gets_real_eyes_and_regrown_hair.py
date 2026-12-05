@@ -490,7 +490,8 @@ break: the span and keep opened to the whole disc, red); the head model's sheet 
 it (`head_fit.face_target`; break: the near faces kept and the far ones dropped, red); SOMA's marks are the fitted
 face's, a lid margin per eye and the lips' seam across (`head_fit.face_marks`, `body.seam_pins`; break: one margin for
 both eyes, red); the lashes and wet line ride the fitted margins (`face_fit.lashes_moved`, `face_fit.wet_moved`;
-break: the wet line's reach 0, red). They replace body.py's `lid_openings` and `lip_seam` (the sheet's openings and
+break: the wet line's reach 0, red); the fitted eyes.npz holds the photo's iris colour, linear, under `iris` as
+`eyes.written`'s does (`face_fit.eyes_arrays`; break: its iris left out, red). They replace body.py's `lid_openings` and `lip_seam` (the sheet's openings and
 crease missed the photo's by 4 to 12 px). Face26 (2026-12-05): a body point reading the scalp with no strand's root within 3 mm reads skin (`HeadPaint.rootless`;
 break: the test turned round, red), and unseen skin near the scalp wears the seen skin's colour by how near
 (`unseen_toned`; breaks: the seen share ignored, the seen texel toned, red; the scalp's reach ignored, the far one
@@ -3723,6 +3724,22 @@ def face_marks_placed():
     return [bool(max(misses) < 12.0), bool(np.allclose(lips[1], lips[3]) and np.allclose(lips[1][1], -0.061)),
             bool(np.allclose(places[-2], face["nose"]) and np.allclose(places[-1], face["menton"])),
             bool((right[:, 0] < 0).all())]
+
+
+def face_eyes_recorded():
+    """[the fitted eyes.npz holds every array `blender_eyes.laid` and `blender_body` read (each surface's points,
+    triangles and uv, the cornea apexes, the iris colour); its iris the photo's colour, linear, whose CIELAB is the
+    photo's]: a fitted face's result (one eye triangle, a cornea, a wet line) with a brown photo iris
+    (`face_fit.eyes_arrays`)."""
+    photo_lab = head_swap.lab_of(np.array([0.42, 0.25, 0.14]))
+    triangle = {"points": np.eye(3), "triangles": np.array([[0, 1, 2]]), "uv": np.zeros((3, 2))}
+    result = {"balls": [(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.012)] * 2, "unit": 0.5, "eyes": triangle,
+              "iris": face_fit.iris_linear(photo_lab), "wet": np.eye(3), "lids": {"wet.triangles": np.array([[0, 1, 2]])}}
+    arrays = face_fit.eyes_arrays(result, {**triangle, "finish": np.zeros(1, np.int64)})
+    read = {f"{name}.{field}" for name in ("eyes", "cornea", "wet") for field in ("points", "triangles")}
+    whole = read | {"eyes.uv", "cornea_apex", "iris"} <= set(arrays)
+    encoded = np.where(arrays["iris"] <= 0.0031308, arrays["iris"] * 12.92, 1.055 * arrays["iris"] ** (1 / 2.4) - 0.055)
+    return [bool(whole), bool(np.abs(head_swap.lab_of(encoded) - photo_lab).max() < 0.1)]
 
 
 def face_lashes_rooted():
@@ -7692,6 +7709,8 @@ def made_aside(request):
      face_marks_placed, [True, True, True, True]),
     ("the lashes are rooted on the fitted margins, their shape kept; the wet line's middle on them, its width kept",
      face_lashes_rooted, [True, True, True]),
+    ("the fitted eyes' record holds every array the renders read, its iris the photo's colour",
+     face_eyes_recorded, [True, True]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",
      bared_found, [[1], 0.21, [0.0, 2.0, 0.048], [[0.0, 1.0, 0.0], [0.0, 0.2, 0.0]], [0.8, 0.6, 0.5], True,
                   [[0.0, 1.0, 0.0], [0.1, 1.0, 0.0]]]),
