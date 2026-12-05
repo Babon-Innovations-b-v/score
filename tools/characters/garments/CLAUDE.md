@@ -27,6 +27,11 @@ runs them (an outfit file per look in `data/people/outfits/`).
   ends torn across them), a neckline's halves kept inside the planes either side of
   the neck (`holds`, GarmentCode's attachments: one-sided, a point inside its plane left), speeds capped only while
   sewing.
+- **A waist half-space in place of the held ring** (a garment's `waist_plane` in the drape job, #223 garm46): its
+  worn ring stays cloth, closed onto the skin by its own flat-panel rest (the band drafted 0 to 5% under the skin's
+  girth at its level), kept over a plane a centimetre under where each ring point is laid that moves with the pelvis
+  (the job's `pelvis` points), and let go after sewing (GarmentCodeData's attachment for trousers, released after a
+  set number of frames): nothing carries the band on the skin through the walk.
 - **Ready-made garments** (`inside/worn.py`, for `../generated/worn.py`, #223 step 2e): a generated person's own
   TRELLIS.2 garment models worn as cloth in one VBD world, nothing sewn or laid: each garment's sim mesh rests at its
   worn shape (triangles and hinges read off its points as added), nothing held, the pairs already crossing as worn left

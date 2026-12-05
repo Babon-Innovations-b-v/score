@@ -286,6 +286,14 @@ def top_ring(record, labels, scale):
     return order, np.array([cut[tuple(sorted((int(one), int(two))))] for one, two in zip(order, np.roll(order, -1))])
 
 
+def waist_levels(points, ring, below):
+    """A lower garment's waist half-space (GarmentCodeData, Korosteleva et al. ECCV 2024: trousers' and skirts' waist
+    points kept above the body's waist plane, let go after a set number of frames): each ring point's level, `below`
+    (m) under where it is laid, so the band settles onto the skin from its own rest and is stopped only from falling
+    past it. One-sided: drape.py's `drawn` leaves a point over its level alone."""
+    return (np.asarray(points, dtype=float)[np.asarray(ring, dtype=np.int64), 1] - below).astype(np.float32)
+
+
 def level_hit(origin, towards, skin, faces):
     """Where the level way from `origin` along `towards` (unit, y 0) first meets the skin (Moller and Trumbore):
     (its triangle, its corners' weights, how far along), or None where it meets none."""

@@ -74,7 +74,8 @@ __init__.py: a fabric's thickness read off another key than thickness_m, a row w
 figure out of its range (a thickness written in mm) taken; in data/physics/cloth.json, a row left without its sourced
 thickness_m (each seen red 2026-12-01, #223 step 4), or a woven row's membrane outside a real woven swatch's measured
 range (the twill row at Wang 2011's origin, young 609.6: the man's trousers stretched like rubber, seen red 2026-12-02,
-#223 fixcloth). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
+#223 fixcloth). In inside/laying.py: a waist ring's plane taken at the ring's mean height, not a centimetre
+under each point as laid (#223 garm46). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
@@ -991,6 +992,7 @@ def worn_run_fastest():
     (1.0, "a skin worn under the cloth sewn on it", 0.005),
     (1.0, "skins worn where two thighs face", 0.02),
     (1.0, "a waistband laid at the level it is cut for", 25.0),
+    (1.0, "a waistband's ring kept over its own waist plane", [0.99, 1.01, 0.97]),
     (1.0, "fabrics drawn to repeat cleanly", 0.05),
     (1.0, "fabric thicknesses sourced and in range",
      ({"cloth": 0.61, "denim": 0.68, "flannel": 0.5, "jersey": 0.786, "twill": 0.7, "puffer_shell": 0.03,
@@ -1140,6 +1142,11 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # `wash_longest_mm`, 6.6%, #223 denim30)
         broken, blotches = fabric_repeats()
         assert broken == 0 and blotches < failed, (broken, blotches)
+        return
+    if wear.startswith("a waistband's ring kept"):
+        # each ring point's level a centimetre under where it is laid, never the ring's mean or the laid height itself
+        laid = np.array([[0.0, 1.0, 0.0], [0.1, 1.02, 0.0], [0.2, 0.98, 0.0], [0.3, 0.5, 0.0]])
+        assert np.allclose(laying.waist_levels(laid, [0, 1, 2], 0.01), failed, atol=1e-6)
         return
     if wear.startswith("a waistband laid"):
         # the top ring at its cut level (laid at 30 cm), every point and every flat copy moved down alike by the 5 cm
