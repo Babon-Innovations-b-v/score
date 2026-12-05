@@ -162,11 +162,15 @@ hollow kept its shade); no occlusion term (`occlusion` all 0); every place hair 
 moustache left out); no hair taken out (`hair` none: the fringe kept); no lid openings (`EYE_GROW_M` and the polygon
 dropped); no feather (`EDGE_FEATHER_M` 1e-9: the edge at full share).
 A bearded man wears the photo's own beard (b_hoodie_man, 2026-11-28): where its lightness spreads (hairs against the
-skin between them) and it is coloured, under the pupils (`skin.hair_share`), with the skin it closes round, joined to
-the face (`skin.photo_beard`), and his model's painted cheeks are no head hair (`skin.model_hair_free` with `beard`).
-Breaks that turn its row red (each applied once, seen red, reverted): no chroma bar (`skin.BEARD` chroma 0: the
-hood's grey folds joined); no texture bar (`texture` (0, 1e-6): the shaded cheek is beard); the beard's rows still
-head hair (`hair_zone`'s `beard_under` ignored).
+skin between them) and it is coloured, under the pupils (`skin.hair_share`), and his model's painted cheeks are no
+head hair (`skin.model_hair_free` with `beard`). Breaks that turn its row red (each applied once, seen red, reverted):
+no chroma bar (`skin.BEARD` chroma 0: the hood's grey folds joined); no texture bar (`texture` (0, 1e-6): the shaded
+cheek is beard); the beard's rows still head hair (`hair_zone`'s `beard_under` ignored).
+His photo's beard is SAM 3's (`beard_read.py`, 2026-12-05: read by colour and texture it lost his moustache, his
+chin's middle and his left cheek and took a blob on his neck): the instances holding a beard place of the face's
+marks, kept as run-length rows in marks.json, within the jaw line (`skin.photo_beard`); a photo with no beard read is
+refused. Breaks that turn its row red: no jaw line (the neck under the chin kept); an instance kept that holds no
+beard place (`beard_read.holding` keeping every mask); runs one column short (`runs_of`'s end); no refusal.
 
 The cloth (`cloth.py`), on toys: a grid painted jacket over jeans with a fleck of T-shirt and stray jeans faces in the
 jacket comes out clean after the vote and the islands; a tube's distance over its surface from its top loop is its
@@ -832,8 +836,8 @@ import pytest
 import trimesh
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
-                                        fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
+from tools.characters.generated import (__main__, beard, beard_read, body, cloth, cloth_mesh, cloth_tether, colour, curl,
+                                        eyes, fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
                                         own_body, own_refine, patterned, projected, proportion, sheet_bound, shoes, skin, strands,
                                         soma_marks, swing, volume, worn)
 from tools.characters.accessories import shoe_model
@@ -1635,9 +1639,9 @@ def skin_photo_kept_off():
 
 
 def skin_photo_beard_worn():
-    """A bearded man's photo beard (his hairs against the skin between them) joins his face, the hood's grey folds
-    under it and the backdrop beside it never; a shaded cheek as dark is no beard; his model's beard painted on
-    the cheeks is head hair to a shaven man's step, never to his."""
+    """A bearded man's photo beard share (his hairs against the skin between them) is beard, the hood's grey folds
+    under it and a shaded cheek as dark never; his model's beard painted on the cheeks is head hair to a shaven man's
+    step, never to his."""
     rows, cols = np.indices((200, 200))
     photo = np.ones((200, 200, 3)) * 0.85
     photo[(np.abs(cols - 100) < 60) & (rows > 30) & (rows < 135)] = [0.85, 0.65, 0.55]
@@ -1649,15 +1653,40 @@ def skin_photo_beard_worn():
     photo[(np.abs(cols - 100) < 80) & (rows >= 175)] = np.where((cols[rows >= 175] % 3 == 0)[:, None], 0.3, 0.45)[
         np.abs(cols[rows >= 175] - 100) < 80]  # the hood's folds
     pupils = np.array([[70.0, 100.0], [130.0, 100.0]])
-    found = skin.photo_beard(photo, 1000.0, pupils)
     share = skin.hair_share(photo, 1000.0, pupils)
     grid = skin_flat_grid(lambda x, y: np.ones(x.shape + (3,)) * [0.85, 0.65, 0.55])
     grid["colour"][(grid["ys"] < -0.035)[:, None] & (np.abs(grid["xs"]) > 0.042)[None, :]] = [0.2, 0.15, 0.1]
     model_pupils = np.array([[-0.03, 0.0], [0.03, 0.0]])
     shaven, bearded = (skin.model_hair_free(grid, model_pupils, beard) for beard in (False, True))
-    return [bool(found[150, 100] and found[152, 104]), bool(not found[185, 100]), bool(not found[150, 20]),
-            bool(share[155, 100] > 0.9 and share[155, 150] < 0.1),
+    return [bool(share[155, 100] > 0.9), bool(share[155, 150] < 0.1), bool(share[185, 100] < 0.1),
             bool(shaven[10, 192] == 0 and bearded[10, 192] == 1)]
+
+
+def skin_photo_beard_read():
+    """SAM 3's beard instances holding one of the face's beard places are kept (an instance off them never), written
+    as run-length rows and read back exactly, within the jaw line (the neck under it never); no beard read, refused."""
+    points = np.zeros((478, 2))
+    places = {164: (100, 120), 0: (100, 130), 165: (90, 125), 391: (110, 125), 199: (100, 160), 200: (100, 155),
+              138: (65, 140), 367: (135, 140), 214: (75, 150), 434: (125, 150)}
+    for index, place in places.items():
+        points[index] = place
+    rows, cols = np.indices((200, 200))
+    beard = (np.abs(cols - 100) < 45) & (rows >= 115) & (rows < 185)  # down past the jaw onto the neck
+    stray = (rows > 20) & (rows < 40) & (cols > 20) & (cols < 40)  # a beard found on nothing of the face
+    found = beard_read.holding(np.stack([beard, stray]), beard_read.places_of(points))
+    runs = beard_read.runs_of(found)
+    turn = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
+    oval = np.column_stack([100 + 60 * np.sin(turn), 100 - 70 * np.cos(turn)])  # its chin at row 170
+    marks = {"size": [200, 200], "face_oval": oval.tolist(), "beard": {"runs": runs}}
+    kept = skin.photo_beard(marks, (200, 200))
+    read_back = skin.photo_beard(dict(marks, face_oval=[[0, 0], [199, 0], [199, 199], [0, 199]]), (200, 200))
+    try:
+        skin.photo_beard({"size": [200, 200], "face_oval": oval.tolist()}, (200, 200))
+        refused = False
+    except ValueError:
+        refused = True
+    return [bool(not found[30, 30]), bool(np.array_equal(read_back[:199, :199], found[:199, :199])),
+            bool(kept[150, 100] and kept[125, 60] and kept[125, 140]), bool(not kept[180, 100]), refused]
 
 
 def skin_shares():
@@ -7471,8 +7500,10 @@ def photo_groom_cut():
      [True, True]),
     ("the photo's fringe and lid openings are kept off, its brows and moustache kept; the model's painted fringe "
      "wears no photo, its beard's middle may; the share rises from its outer edge", skin_photo_kept_off, [True] * 6),
-    ("a bearded man's photo beard joins his face, the hood's folds and the backdrop never, a shaded cheek is no beard; "
-     "his model's painted cheeks are no head hair", skin_photo_beard_worn, [True] * 5),
+    ("a bearded man's photo beard share holds his hairs, the hood's folds never, a shaded cheek is no beard; "
+     "his model's painted cheeks are no head hair", skin_photo_beard_worn, [True] * 4),
+    ("his photo's beard is SAM 3's instances on the face's beard places, written and read back as runs, within the "
+     "jaw line; no beard read is refused", skin_photo_beard_read, [True] * 5),
     ("a point wears the photo only facing forward, on the front, in the photo's face, clear of the eye; the T-zone "
      "holds the nose", skin_shares, [True] * 7),
     ("the photo's iris is unrolled onto the eyeball: its pupil's share read, the catchlight gone, the white outside",

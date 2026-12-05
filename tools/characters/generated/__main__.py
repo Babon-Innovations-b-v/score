@@ -1,6 +1,7 @@
 """A generated person's hair split off and regrown as strands (#223): see this package's docstring.
 
-    python -m tools.characters.generated <model.glb> <style.json> <out folder> --height <m> --closeup <photo>
+    python -m tools.characters.generated <model.glb> <style.json> <out folder> --height <m> --closeup <photo> \
+        [--marks <marks.json>]
 
 Writes to <out>: `labels.png` (the hair's and beard's triangles tinted red on the paint, four sides), `kept.glb` (the
 model without its hair and beard, its own texture), `groom.npz` (the scalp, the neck's back where the model had none,
@@ -36,6 +37,8 @@ def arguments():
     parser.add_argument("out")
     parser.add_argument("--height", type=float, required=True, help="the model's height in m (a person's, a bust's)")
     parser.add_argument("--closeup", required=True, help="the close-up photograph the model was made from")
+    parser.add_argument("--marks", help="the close-up's marks.json (marks.py) holding its beard (beard_read.py): a "
+                        "bearded style needs it")
     return parser.parse_args()
 
 
@@ -212,7 +215,9 @@ def main():
     closeup = labels.closeup_hair(args.closeup)
     finish = {"hair": fibre.fibre_of(closeup["srgb"], closeup["lab"], closeup["spread"])}
     if bearded is not None:
-        hairs_srgb, hairs_lab = beard.photo_beard_colour(args.closeup)
+        if args.marks is None:
+            raise SystemExit("a bearded style needs --marks: the close-up's marks.json with beard_read.py's beard")
+        hairs_srgb, hairs_lab = beard.photo_beard_colour(args.closeup, json.loads(pathlib.Path(args.marks).read_text()))
         finish["beard"] = dict(fibre.fibre_of(hairs_srgb, hairs_lab),
                                white_share=round(float(bearded["white"].mean()), 3))
     kept_written(args.model, beard_laid(points, grown["laid"], bearded), faces, uv, labelled, out)

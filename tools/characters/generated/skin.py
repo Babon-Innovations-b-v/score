@@ -79,13 +79,13 @@ HAIR_SIDE_M = 0.04  # head hair is over the pupils' line or this far beside thei
 # cheeks). Its share (`hair_share`) is where the photo's lightness spreads over `grain_m` (hairs against the skin
 # between them), averaged over `share_m`, rising over `texture`, coloured (chroma over `chroma`), from `under_pupils_m`
 # under the pupils down to `throat_m` within the face's columns (`beard_zone`); the beard the photo's face takes in
-# (`photo_beard`) is where that share is over a half, with the skin it closes round, joined to the face. On the model it
+# (`photo_beard`) is SAM 3's beard (`beard_read.py`) within the jaw line. On the model it
 # is no head hair (`model_hair_free`) and its slope is read smoothed over `facing_m` (the generated beard's lumps). The
 # photo's light is read off the skin round it, not off its hairs (round 2: read on them, the beard was taken for a
 # hollow's shade and lightened from L 25 to 40); its paint is never toned, and it takes no skin light under it and no
 # oil. Its colour, flattened, is the neck stubble's (`beard_colour`).
 BEARD = {"under_pupils_m": 0.03, "throat_m": 0.16, "grain_m": 0.0007, "share_m": 0.002, "texture": (4.0, 5.5),
-         "chroma": 5.0, "open_m": 0.003, "close_m": 0.005, "facing_m": 0.004}
+         "chroma": 5.0, "facing_m": 0.004}
 # The ears never wear the photo (#223 face2 r2, 2026-12-01: the front close-up's ear, seen edge-on and off the
 # registration, laid a hard-edged patch on the hoodie man's ear): the share falls to none over `beside_m` from the
 # pupils' midplane, from `over_m` over the pupils' line down to `under_m` under it (the ear's band; the jaw and beard
@@ -483,21 +483,21 @@ def hair_share(photo, pixels_per_m, pupils):
     return ramp(texture, *BEARD["texture"]) * (colour > BEARD["chroma"]) * zone
 
 
-def photo_beard(photo, pixels_per_m, pupils):
-    """The photo's beard round its face (bool, the photo's shape): where it is mostly beard (`hair_share`), opened
-    over BEARD's `open_m` (the neck's edge against the hood is a thin strip of spread: it laid the hood's shade on
-    the hoodie man's neck), closed over `close_m` and with the skin it closes round, the pieces outside the face
-    joined to it (`face_mask` leaves a beard's cheeks out as head hair; unclosed, the skin between the hoodie man's
-    moustache and his cheek's beard, left out with it, wore no photo)."""
-    face = face_mask(photo, pixels_per_m, pupils) > 0.5
-    zone = beard_zone(face, pupils, pixels_per_m)
-    opened = ndimage.binary_opening(hair_share(photo, pixels_per_m, pupils) > 0.5,
-                                    iterations=max(1, int(BEARD["open_m"] * pixels_per_m)))
-    mostly = ndimage.binary_closing(opened, iterations=max(1, int(BEARD["close_m"] * pixels_per_m)))
-    region = ndimage.binary_fill_holes(mostly | face) & ~face & zone
-    pieces, _ = ndimage.label(region)
-    joined = pieces[ndimage.binary_dilation(face, iterations=max(1, int(MASK_ERODE_M * pixels_per_m)) + 3)]
-    return np.isin(pieces, np.unique(joined[joined > 0]))
+def photo_beard(marks, shape):
+    """The photo's beard (bool, `shape`): marks.json's `beard` (SAM 3's, `beard_read.py`: the moustache, the chin and
+    both cheeks) within the jaw line (its `face_oval`, MediaPipe's, `marks.py`). The neck under the jaw is no beard's
+    root: the old reading by colour and texture lost the hoodie man's moustache, his chin's middle and his left cheek
+    and took the hood's shade on his neck (2026-12-05). Raises when the marks hold no beard: read it first."""
+    if marks is None or "beard" not in marks:
+        raise ValueError("marks.json holds no beard: read the close-up's beard with beard_read.py")
+    if list(marks["size"]) != [shape[1], shape[0]]:
+        raise ValueError(f"marks.json was read on a {marks['size']} photo, not this {shape[1]} x {shape[0]} one")
+    read = np.zeros(shape, bool)
+    for row, first, past in marks["beard"]["runs"]:
+        read[row, first:past] = True
+    jaw = Image.new("L", (shape[1], shape[0]), 0)
+    ImageDraw.Draw(jaw).polygon([tuple(point) for point in marks["face_oval"]], fill=255)
+    return read & (np.asarray(jaw) > 0)
 
 
 def beard_facing(grid, pupils):
@@ -810,13 +810,13 @@ def coarse_maps(grid, warp, photo, pupils, marks=None, beard=False):
     """The front grid's photo (linear), its face mask, shading, the matte skin and the tone moved towards the
     paint where the photo fades out; with the grid's photo share and its beard (`photo_beard`, a `beard`ed man's:
     the photo's own beard is worn). `pupils`: the model's painted pupils (x, y) and the photo's (columns, rows), for
-    where head hair can be; `marks` (marks.json's), the photo's lid openings."""
+    where head hair can be; `marks` (marks.json's), the photo's lid openings and a bearded man's beard."""
     pixels_per_m = float(np.sqrt(abs(np.linalg.det(warp["matrix"][:, :2]))))
     column, row = mapped(warp, grid["xs"], grid["ys"])
     photo_linear = linear(photo)
     seen = sampled(photo_linear, column, row)
     model_pupils, photo_pupils = pupils
-    whiskers = photo_beard(photo, pixels_per_m, photo_pupils) if beard else np.zeros(photo.shape[:2], bool)
+    whiskers = photo_beard(marks, photo.shape[:2]) if beard else np.zeros(photo.shape[:2], bool)
     face = face_mask(photo, pixels_per_m, photo_pupils, whiskers)
     if marks is not None:
         face = face * ~eye_openings(face.shape, marks, pixels_per_m)

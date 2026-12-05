@@ -39,7 +39,7 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from skimage.color import rgb2lab
 
-from tools.characters.generated import eyes, labels, over_cloth, skin
+from tools.characters.generated import labels, over_cloth, skin
 from tools.characters.whole import hair
 
 CHIN = {"under_nose_m": 0.065, "radius_m": 0.012}
@@ -326,14 +326,12 @@ def beard_thinned(places, chin, frame, style, rng):
     return rng.random(len(places)) < share
 
 
-def photo_beard_colour(path):
+def photo_beard_colour(path, marks):
     """The close-up photo's (at `path`) beard hairs' colour: (sRGB, CIELAB) median over the darker PHOTO_HAIRS percent of its beard
-    (`skin.photo_beard`, scaled by the pupils' distance, eyes.PUPIL_DISTANCE_M). The model's painted beard read
+    (`skin.photo_beard`, off its `marks`, marks.json's with `beard_read.py`'s beard). The model's painted beard read
     darker (the hoodie man's L 11.4 against the photo's hairs' 14.1, 2026-12-01)."""
     photo = np.asarray(Image.open(path).convert("RGB"), float) / 255.0
-    pupils = eyes.photo_pupils(photo)
-    pixels_per_m = float(np.linalg.norm(pupils[1] - pupils[0])) / eyes.PUPIL_DISTANCE_M
-    beard = skin.photo_beard(photo, pixels_per_m, pupils)
+    beard = skin.photo_beard(marks, photo.shape[:2])
     lab = rgb2lab(photo)
     hairs = beard & (lab[..., 0] <= np.percentile(lab[..., 0][beard], PHOTO_HAIRS))
     return np.median(photo[hairs], axis=0), np.median(lab[hairs], axis=0)

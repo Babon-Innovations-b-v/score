@@ -869,7 +869,7 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
 - **A worn garment is judged by `worn_checks/`** (#223 garment foundation step 1): every gate the full-size frames
   called for, on plain arrays, the before figures on #223; a change to the worn route reports them before and after.
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
-  (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
+  (`marks.py` reads a real photo with MediaPipe and has no row, nor `beard_read.py`'s SAM 3 call; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the
   skinned walk: "moving creates a lot of warping"): still_rig's rigged person (rig it `--person` with a palette of no
   tokens: its own paint, ungraded) is split by its paint and place into head, skin, jacket, T-shirt, jeans and shoes
@@ -1109,8 +1109,12 @@ under his beard's underside). There the two cut edges are one closed loop each: 
   of a man whose style says `beard` (`head.made(beard=True)`, `--beard`) lays the photo over his beard too: its share
   (`skin.hair_share`) is where the photo's lightness spreads over 0.7 mm and it is coloured (his beard 6 to 10, his
   neck's stubble 4.4, his lips, cheeks lit and shaded and the hood 3 to 4: read by darkness, his shaded cheek was
-  beard), the beard round the face opened over 3 mm (the neck's edge against the hood laid its shade on the neck),
-  closed over 5 mm and joined to it (`photo_beard`: `face_mask` drops a beard's cheeks as head hair), the model's
+  beard), the photo's beard joined to the face (`photo_beard`: `face_mask` drops a beard's cheeks as head hair) is
+  SAM 3's "beard" (SAM License) on the face's beard places within the jaw line (`beard_read.py`, written into
+  marks.json as run-length rows: `uv run --no-project -p 3.12 --with torch==2.13.0 --with torchvision==0.28.0 --with
+  transformers==5.24.1 --with pillow python -m tools.characters.generated.beard_read <close-up> <marks.json>`, this
+  PC's card, under a minute; the hair step takes `--marks`; #223 beard50, 2026-12-05: read by colour and texture it
+  lost his moustache, his chin's middle and his left cheek and took a blob on his neck), the model's
   painted beard no head hair (`model_hair_free`), the lumps' slope read smoothed (`beard_facing`: point by point the
   moustache wore the photo in specks). The photo's light is fitted off the skin round the beard (read on its hairs,
   the beard was taken for a hollow's shade: the texture's chin L 40 against the photo's 25), its gloss is never
