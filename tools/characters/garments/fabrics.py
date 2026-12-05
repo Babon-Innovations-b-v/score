@@ -42,7 +42,8 @@ across its width; a patch mark covers its patch once, its u towards the garment'
 - a worn pair's fading where the cloth creases and rubs (#223 photoreal round 1: "denim wash and fading with knee and
   crotch creases"): whiskers fanning from the crotch over the thighs' tops, the knees' rubbed lighter, honeycombs
   behind the knees; the faded indigo laid partly over the twill (it shows through), each crease's ridge raised and its
-  fold sunk;
+  fold sunk; and its wash, laid on each panel by the wearer's legs (`wash_mark`, #223 wash31): the thighs' fronts and
+  knees, the seat, faded in warp-wise streaks, and each seam's roping;
 - a moulded zip (#223 a's puffer): one half's teeth along its tape with the tape's stitch row, and its slider with
   the pull tab hanging from it, grey, dyed to the garment's colour where they are laid.
 
@@ -724,6 +725,81 @@ def honeycomb_mark():
     return mark
 
 
+WASH_MM = (280.0, 1200.0)  # a jeans' wash patch: from a panel's inner line (a leg's inseam, the rise over the hips)
+# round to its side seam (a wide leg's half round, a's thigh's some 280 mm) and up the leg
+WASH_PX_PER_MM = 2.0  # a wash is broad: its finest part, a seam's roping, is some 5 mm across
+WASH_KNEE_MM = 550.0  # the knee's middle this far up the wash patch (sheet_bound lays the patch by the wearer's knee)
+WASH = {"thigh": 0.16, "thigh_u": (0.52, 0.19), "shin": (420.0, 560.0), "hip": (850.0, 1050.0, 0.6), "knee": 0.03,
+        "knee_mm": (0.2, 75.0), "streak": 0.3, "streak_mm": (15.0, 45.0), "rope": 0.4,
+        "rope_mm": (1.5, 4.0, 12.0, 10.0), "rope_even": 0.4, "rope_period_mm": 26.0, "inseam": 0.35, "seat": 0.14, "seat_mm": (980.0, 85.0),
+        "seat_u": (0.45, 0.25), "back_thigh": 0.4}
+# The wash's faded cover (FADED laid over the denim) where a pair of jeans wears (#223 wash31, a's photo beside a28,
+# CIELAB on each leg from the inner edge to the side seam, the photo lit flat from the front): the thigh's front
+# 11 L over its inner edge and 8.5 over its side, knee 10.8 and 4.5, the shins flat (-0.5); its chroma flat across
+# (inner 18.6, front 19.0: a fade, never the cloth lit lighter, whose chroma rises with it, a28's 19.3 to 23.9); its
+# side seam's band 3 to 30 mm 2.6 L sd held along the leg, the front's 1.6. `thigh`: the front's cover, a Gaussian
+# across the panel at `thigh_u` (middle, sd, shares of its width), none on the shin under `shin` (smoothstep, mm up
+# the patch) and eased down over the hips to `hip`[2] of it (from `hip`[0] up to [1]); `knee` more over the knee (`knee_mm`: sd across as a share, up in mm); `streak`: the fade's share
+# broken into soft warp-wise clouds (`streak_mm`: across, along); `rope`: each seam's edge worn lighter and its
+# roping (a felled seam's puckers worn lighter on their tops: none within `rope_mm`[0] of the seam's line, all from
+# [1], falling off past [2] over [3]), `rope_even` of it all along the seam, the rest the puckers, every
+# `rope_period_mm` along it and slanting, the inseam's `inseam` of the side seam's; on the back the `seat`'s
+# rub over the buttock (`seat_mm` up the patch and its sd, `seat_u`) and the thigh's fade at `back_thigh` of the
+# front's.
+
+
+def wash_streaks(shape, px_per_mm, across_mm, along_mm, seed):
+    """A smooth random field on `shape` (rows up, columns across), its features about `across_mm` across and
+    `along_mm` along the warp (up), mean 0, sd 1."""
+    rng = np.random.default_rng(seed)
+    spectrum = np.fft.fft2(rng.standard_normal(shape))
+    up = np.fft.fftfreq(shape[0])[:, None] * px_per_mm
+    across = np.fft.fftfreq(shape[1])[None, :] * px_per_mm
+    field = np.real(np.fft.ifft2(spectrum * np.exp(-(up * along_mm) ** 2 - (across * across_mm) ** 2)))
+    return (field - field.mean()) / (field.std() + 1e-12)
+
+
+def roped(mark, distance_mm, spec, seed):
+    """A seam's edge worn lighter at `distance_mm` off its line, `rope_even` of it evenly and the rest on its
+    puckers' tops (its roping: a slanting row along it every `rope_period_mm`, its phase and its wear wandering along
+    the seam), 0 to 1."""
+    near, full, far, fall = spec["rope_mm"]
+    band = np.clip((distance_mm - near) / (full - near), 0.0, 1.0)
+    band = band * band * (3.0 - 2.0 * band) * np.exp(-(np.maximum(distance_mm - far, 0.0) / fall) ** 2)
+    wander = 1.5 * wash_streaks(mark.shape, mark.px_per_mm, 200.0, 40.0, seed)
+    worn = np.clip(0.7 + 0.5 * wash_streaks(mark.shape, mark.px_per_mm, 200.0, 70.0, seed + 1), 0.0, 1.0)
+    phase = 2.0 * np.pi * (mark.v_mm + 0.6 * distance_mm) / spec["rope_period_mm"] + wander
+    return band * worn * (spec["rope_even"] + (1.0 - spec["rope_even"]) * np.clip(np.sin(phase), 0.0, 1.0) ** 1.5)
+
+
+def wash_mark(back=False, spec=WASH):
+    """A jeans panel's wash (WASH_MM, u from its inner line round to the side seam, v up, the knee WASH_KNEE_MM up):
+    the faded indigo laid where a worn pair fades (WASH): the front's thigh and knee, or (`back`) the seat and the
+    thigh's back, in warp-wise streaks, and each seam's roping."""
+    width, height = WASH_MM
+    mark = Mark(width, height, WASH_PX_PER_MM)
+    share = mark.u_mm / width
+    middle, spread = spec["seat_u"] if back else spec["thigh_u"]
+    rise = np.clip((mark.v_mm - spec["shin"][0]) / (spec["shin"][1] - spec["shin"][0]), 0.0, 1.0)
+    low, high, kept = spec["hip"]
+    hips = np.clip((mark.v_mm - low) / (high - low), 0.0, 1.0)
+    thigh = spec["thigh"] * (spec["back_thigh"] if back else 1.0) * rise * rise * (3.0 - 2.0 * rise) \
+        * (1.0 - (1.0 - kept) * hips * hips * (3.0 - 2.0 * hips)) * np.exp(-0.5 * ((share - middle) / spread) ** 2)
+    if back:
+        place, sd = spec["seat_mm"]
+        thigh = thigh + spec["seat"] * np.exp(-0.5 * (((share - middle) / spread) ** 2 + ((mark.v_mm - place) / sd) ** 2))
+    else:
+        across, up = spec["knee_mm"]
+        thigh = thigh + spec["knee"] * np.exp(-0.5 * (((share - middle) / across) ** 2
+                                                     + ((mark.v_mm - WASH_KNEE_MM) / up) ** 2))
+    streak = wash_streaks(mark.shape, mark.px_per_mm, *spec["streak_mm"], 31 + back)
+    cover = thigh * np.clip(1.0 + spec["streak"] * streak, 0.0, None)
+    cover = cover + spec["rope"] * (roped(mark, width - mark.u_mm, spec, 33 + back)
+                                    + spec["inseam"] * roped(mark, mark.u_mm, spec, 35 + back))
+    mark.laid(np.clip(cover, 0.0, 1.0), FADED)
+    return mark
+
+
 FABRICS = {
     "denim_indigo_twill": {"title": "Denim, mid indigo 3/1 twill", "maps": denim_maps, "spec": DENIM,
                            "why": "a 12 oz jeans denim: 3/1 right-hand twill, 26 ends and 18 picks a cm, ring-dyed "
@@ -770,6 +846,10 @@ MARKS = {
     "whiskers_denim_fade": ("Denim whiskers, faded creases over the thigh (decal)", whiskers_mark, 0.85, 0.0,
                             "patch"),
     "knee_denim_fade": ("Denim knee rub, faded (decal)", knee_mark, 0.85, 0.0, "patch"),
+    "wash_denim_front": ("Denim wash, a jeans panel's front: thighs, knee and seams faded (decal)", wash_mark, 0.85,
+                         0.0, "patch"),
+    "wash_denim_back": ("Denim wash, a jeans panel's back: seat, thigh and seams faded (decal)",
+                        lambda: wash_mark(back=True), 0.85, 0.0, "patch"),
     "honeycomb_denim_fade": ("Denim honeycombs behind the knee, faded creases (decal)", honeycomb_mark, 0.85, 0.0,
                              "patch"),
     "zip_moulded_grey": ("Moulded zip, one half: its teeth and the tape's stitch row, grey (decal)", zip_teeth_mark,

@@ -719,6 +719,10 @@ row: 0.066 over a centimetre).
 Denim34 (#223, a's a29 waist coarser, a salt and pepper beside a28: its 2 mm band 1.75 L at the photo's pixels, the
 photo's 1.26). Break (applied once, seen red, reverted, 2026-12-05): `fine_gained` without each pixel's luminance blur
 kept ([1.0, 0.2, 0.6]).
+Wash31 (#223, a's jeans evenly coloured beside her photo's wash: thighs' fronts and knees lighter, seams' edges faded;
+the tone's wash raised the chroma with the lightness, a28's front 19.3 to 23.9 against the photo's flat 18.6 to 19.0).
+Break (applied once, seen red, reverted, 2026-12-05): `wash_places` taking the turn from the side seam ([[0.5,
+0.45], [1.0, 0.45], ...]).
 Jeans round 8 (#223 jeans8, owner on round 13: "It needs the zipper. It needs like the different stitching at the
 buckle"; no fly, waistband stitching, loops, pockets or rivets). Breaks (each applied once, seen red, reverted,
 2026-12-04): `front_arcs` taking the way round as turn times radius (4 loops, [..., 4, ...]); the fly laid both sides
@@ -6881,6 +6885,43 @@ def sheet_bound_whiskers_laid():
          float(whiskers[nearest(0.4, 0.19), 0])]]
 
 
+def sheet_bound_wash_laid():
+    """Two leg rings (90 mm round, 100 mm either side of the middle) under a pelvis ring, the knees 0.45 m up, and the
+    library wash marks: [the front patch's (u, v) at the +x leg's front middle 1 cm under its knee, at its inseam's front,
+    at its back's middle (mirrored past the patch and over its top), the back patch's there; the front patch's u on
+    the pelvis's centre front and 44 degrees round toward its side seam; the front mark's cover on a thigh's front over and
+    under the knee, 1 mm and 8 mm off the side seam on the shin (its edge worn, its line not), the back mark's on the
+    seat over the front's there]."""
+    turns = np.linspace(-np.pi, np.pi, 72, endpoint=False)
+    rings, regions = [], []
+    for height in np.arange(0.1, 0.8, 0.02):
+        for side, name in ((1.0, "left_leg"), (-1.0, "right_leg")):
+            rings.append(np.stack([side * 0.1 + 0.09 * np.sin(turns), np.full(72, height), 0.09 * np.cos(turns)], 1))
+            regions += [sheet_bound.REGIONS.index(name)] * 72
+    for height in np.arange(0.8, 1.0, 0.02):
+        rings.append(np.stack([0.18 * np.sin(turns), np.full(72, height), 0.13 * np.cos(turns)], 1))
+        regions += [sheet_bound.REGIONS.index("pelvis")] * 72
+    points, regions = np.concatenate(rings), np.array(regions)
+    wash = sheet_bound.wash_places(points, regions, 0.0, {1.0: 0.45, -1.0: 0.45})
+
+    def at(x, y, z):
+        return int(np.argmin(np.linalg.norm(points - [x, y, z], axis=1)))
+    front, back = wash["wash_denim_front"], wash["wash_denim_back"]
+    knee, inseam, behind = at(0.1, 0.44, 0.09), at(0.01, 0.44, 0.0), at(0.1, 0.44, -0.09)
+    pelvis = front[[at(0.0, 0.9, 0.13), at(0.103, 0.9, 0.1065)], 0]
+    marks = {back_side: fabrics.wash_mark(back=back_side) for back_side in (False, True)}
+
+    def cover(back_side, u_mm, v_mm):
+        mark = marks[back_side]
+        return float(mark.cover[mark.shape[0] - 1 - int(v_mm * mark.px_per_mm), int(u_mm * mark.px_per_mm)])
+    width = fabrics.WASH_MM[0]
+    return [[round(float(value), 2) for value in front[index]] for index in (knee, inseam, behind)] + [
+        [round(float(value), 2) for value in back[behind]], [round(float(value), 2) for value in pelvis],
+        cover(False, 0.52 * width, 800.0) > 0.1, cover(False, 0.52 * width, 200.0) < 0.01,
+        cover(False, width - 1.0, 200.0) < 0.01 < cover(False, width - 8.0, 200.0),
+        cover(True, 0.45 * width, 980.0) > cover(False, 0.45 * width, 980.0)]
+
+
 def sheet_bound_loops_by_photo():
     """[a front belt loop's u share 60 mm round from the centre front either side 10 mm under the top edge (its
     middle), and 80 mm round (a's model's own loops' place)]."""
@@ -7531,6 +7572,10 @@ def made_aside(request):
                                        [3.0, 2.0, 1.0, 1.5, 0.0], [5.0, 8.0, 1.0, 1.0]]),
     ("a pair of jeans' whiskers fan from beside the fly over each front panel, under its waistband, never behind",
      sheet_bound_whiskers_laid, [[0.12, 0.5], [0.12, 0.5], [-1.0, -1.0, -1.0]]),
+    ("a pair of jeans' wash is laid by the wearer's legs and knees, each panel's front and back apart; it fades the "
+     "thighs' fronts, never the shins, wears each seam's edge and the seat",
+     sheet_bound_wash_laid, [[0.5, 0.45], [0.0, 0.45], [1.5, 2.45], [0.5, 0.45], [0.0, 0.49], True, True, True,
+                             True]),
     ("a pair of jeans' front belt loops lie where her photo's do, 60 mm round from the centre front",
      sheet_bound_loops_by_photo, [0.49, 0.49, -1.0, -1.0]),
     ("the fly's lap edge over the zip is drawn: a dark crease down the centre front, a paler rubbed ridge beside it",

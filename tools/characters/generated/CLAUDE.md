@@ -729,7 +729,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   Round 7 (2026-12-04): one gain under 2 mm drew a round granite, so the far tile's spectrum is fitted to the photo's,
   frequency by frequency, up and across apart, finer than 6 mm only (`spectrum_matched`; a 10 cm tile raised at cm
   scale repeats as a cross-hatch), and each thigh's front carries a wash share (`washed_of`, the npz's third `worn`
-  column) for the render to lighten. **Tops** (#223 bind tops,
+  column) for the render to lighten. Wash31 (2026-12-05): that lightening lit the cloth (a28's thigh front chroma 23.9
+  against her photo's 19.0, flat across the leg), so the wash is a library mark now (`fabrics.wash_mark`, the faded
+  indigo laid over the thighs' fronts and knees, the seat, in warp-wise clouds, each seam's edge and roping), laid per
+  panel by `wash_places` (front and back patches round from the inseam or rise to the side seam, by her own knee);
+  drawn with it, the render's tone `wash` is 0. **Tops** (#223 bind tops,
   2026-12-04: a's puffer and tee): the torso is parted front and back and each shoulder is its own region, a sleeve
   beside its shoulder only (hanging by her side it is never carried by the torso's side); each cloth draws its own
   build (`FABRIC`): a top's stacked edges are its hems (the body's lowest edge, each cuff read along its arm) and its

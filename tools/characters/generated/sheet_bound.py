@@ -116,7 +116,11 @@ selection sets):
    rivet, a worn pair's whiskers) are laid from the pattern's landmarks (`construction_places`): the garment's top
    edge, its centre front (the body's middle line, `body_middle_x`) and its side seams, each point's way round its
    slice (`front_arcs`); the scoop's start read off her model (SCOOP_FROM_FRONT_M), the front loops and the whiskers
-   off her photo (LOOPS_M, WHISKERS_M). Each point carries its (u, v) share of each mark's
+   off her photo (LOOPS_M, WHISKERS_M). The library's wash (fabrics.wash_mark, #223 wash31: her photo's thighs'
+   fronts and knees faded, the seams' edges worn, the chroma flat across, where the tone's `wash` share lit the
+   cloth lighter and raised its chroma with it) is laid on each panel by the wearer's legs (`wash_places`: a front
+   and a back patch, u round from the inseam or the rise to the side seam, v by her own knee, `knees_of`), drawn
+   before the construction over it; a render drawing it sets the tone's `wash` to 0. Each point carries its (u, v) share of each mark's
    patch to the npz (`mark/<surface>`) for the render; the loops, the button's dome and the fly's placket stand out
    of the cloth (`construction_lift`), and the waistband's own two seams take the topstitch, its rows under the top
    edge and over its lower seam, the rise's taken off inside the fly (`waistband_stitched`, the npz's `seam`).
@@ -239,7 +243,8 @@ SEAM_BIN_M = 0.02  # a region's middle read in slices this tall, up its height
 WAIST_BAND_M = 0.038  # a waistband this tall under the garment's top edge (1.5 inches)
 MARK_MM = {"fly_jeans_gold": (45.0, 190.0), "pocket_front_jeans_gold": (110.0, 90.0),
            "belt_loop_jeans_gold": (18.0, 50.0), "button_jeans_brass": (22.0, 22.0),
-           "rivet_copper": (12.0, 12.0), "whiskers_denim_fade": (170.0, 100.0)}  # the library's jeans construction
+           "rivet_copper": (12.0, 12.0), "whiskers_denim_fade": (170.0, 100.0),
+           "wash_denim_front": (280.0, 1200.0), "wash_denim_back": (280.0, 1200.0)}  # the library's jeans construction
 # marks laid on a pair of trousers' front (fabrics.MARKS, each patch's width along the waist and height, mm, as
 # fabrics.py draws it; #223 jeans round 8, owner on round 13: "It needs the zipper. It needs like the different
 # stitching at the buckle"; the whiskers, jeans9)
@@ -260,6 +265,8 @@ WHISKERS_M = (0.03, 0.14)  # the library's whiskers laid on each front panel fro
 # under it, by the fly's foot 228 mm under it (#223 jeans9, owner on a19's waist: "there is no wash ... whiskers at the
 # hips"; her photo's run out over each hip from beside the fly's lower half to its foot and the crotch, 0.9 to 1.2
 # of the fly's length under the top edge, some 10 to 15 L over the cloth between them)
+WASH_KNEE_M = 0.55  # the wash marks' knee this far up their patch (fabrics.WASH_KNEE_MM): each patch laid by its
+# wearer's knee (`wash_places`; #223 wash31: her photo's jeans faded over the thighs' fronts and knees, the shins flat)
 RIVETS_MM = ((14.0, 84.0), (104.0, 17.0))  # the scoop's rivets in its patch (u from 100 mm in, v up): the opening's
 # two ends (fabrics.front_scoop_mark's curve from (10, 90) to (110, 15))
 LOOP_M = 0.002  # a belt loop stands this far over the waistband (a folded strip, three layers of 0.7 mm)
@@ -904,6 +911,67 @@ def trousers(regions):
     return bool(np.isin(regions, [REGIONS.index("left_leg"), REGIONS.index("right_leg")]).mean() > 0.5)
 
 
+def slice_offsets(place):
+    """Each point's region middle at its height (x, z: halfway across its slice SEAM_BIN_M tall, interpolated up
+    the height) and its offset (x, z) from it."""
+    slices = np.floor((place[:, 1] - place[:, 1].min()) / SEAM_BIN_M).astype(int)
+    held = np.unique(slices)
+    centres = np.array([0.5 * (place[slices == level][:, [0, 2]].min(axis=0) + place[slices == level][:, [0, 2]]
+                               .max(axis=0)) for level in held])  # halfway across, not the points' median: a's
+    # pelvis's median lay 11 to 13 cm forward of its middle, by her front's two walls and folds, so its rise line's
+    # way across was a few mm over her whole lower front and drew an orange squiggle (#223 jeans round 8)
+    heights = np.array([np.median(place[slices == level, 1]) for level in held])
+    centre = np.stack([np.interp(place[:, 1], heights, centres[:, axis]) for axis in (0, 1)], axis=1)
+    return centre, place[:, [0, 2]] - centre
+
+
+def knees_of(skin, weights, names):
+    """Each knee's height: halfway between the highest skin point its shin bone leads and the lowest its thigh bone
+    does, {+1: the leg at +x, -1: the other}."""
+    dominant = np.argmax(weights, axis=1)
+    knees = {}
+    for thigh, shin in (("LeftLeg", "LeftShin"), ("RightLeg", "RightShin")):
+        shin_points = skin[dominant == list(names).index(shin)]
+        thigh_points = skin[dominant == list(names).index(thigh)]
+        side = 1.0 if np.median(shin_points[:, 0]) > np.median(skin[:, 0]) else -1.0
+        knees[side] = 0.5 * (float(shin_points[:, 1].max()) + float(thigh_points[:, 1].min()))
+    return knees
+
+
+def wash_places(points, regions, middle, knees, size=MARK_MM["wash_denim_front"], knee=WASH_KNEE_M * 1000.0):
+    """Where the library's wash marks (fabrics.wash_mark) lie on a pair of trousers: each point's (u, v) shares in
+    the front patch and in the back one, u its turn from its panel's inner line (a leg's inseam, facing the middle
+    between the legs; on the hips the rise, the centre front or back) round to its side seam (`slice_offsets`' middle),
+    v its height over its own knee (`knees`, `knees_of`; the patch's knee `knee` up it); a point of the other half
+    takes its patch's place mirrored past the inner line or the side seam and over the patch's top (no face across
+    the seams or the other half's middle reads the patch inside it); (-1, -1) off the legs and hips:
+    {"wash_denim_front": points x 2, "wash_denim_back": points x 2}. `middle`: the body's middle line."""
+    front, back = np.full((len(points), 2), -1.0), np.full((len(points), 2), -1.0)
+    for name in ("left_leg", "right_leg", "pelvis"):
+        mine = np.flatnonzero(regions == REGIONS.index(name))
+        if not len(mine):
+            continue
+        place = points[mine]
+        centre, off = slice_offsets(place)
+        side = np.where(place[:, 0] > middle, 1.0, -1.0)
+        forward = off[:, 1] >= 0.0
+        if name == "pelvis":  # a quarter turn from the centre front or back to the side seam
+            inner = np.stack([np.zeros(len(place)), np.where(forward, 1.0, -1.0)], axis=1)
+            span = np.pi / 2.0
+        else:  # half a turn from the inseam, facing the middle, over the front or back to the side seam
+            inner = np.stack([np.where(centre[:, 0] < middle, 1.0, -1.0), np.zeros(len(place))], axis=1)
+            span = np.pi
+        cosine = np.einsum("pd,pd->p", off, inner) / np.maximum(np.linalg.norm(off, axis=1), 1e-9)
+        way = np.clip(np.arccos(np.clip(cosine, -1.0, 1.0)) / span, 0.0, 1.0)
+        knee_at = np.where(side > 0.0, knees[1.0], knees[-1.0])
+        up = ((place[:, 1] - knee_at) * 1000.0 + knee) / size[1]
+        mirrored = np.stack([np.where(way < 0.5, -way, 2.0 - way), up + 2.0], axis=1)
+        own = np.stack([way, up], axis=1)
+        front[mine] = np.where(forward[:, None], own, mirrored)
+        back[mine] = np.where(forward[:, None], mirrored, own)
+    return {"wash_denim_front": front, "wash_denim_back": back}
+
+
 def seam_places(points, regions, signed=False):
     """Each point's way across to its nearest seam line (m of arc round its region's middle, halfway across each
     slice SEAM_BIN_M tall, up its height): a trouser leg's inseam facing the middle between the two legs and its side seam facing
@@ -917,15 +985,7 @@ def seam_places(points, regions, signed=False):
         if not len(mine):
             continue
         place = points[mine]
-        slices = np.floor((place[:, 1] - place[:, 1].min()) / SEAM_BIN_M).astype(int)
-        held = np.unique(slices)
-        centres = np.array([0.5 * (place[slices == level][:, [0, 2]].min(axis=0) + place[slices == level][:, [0, 2]]
-                                   .max(axis=0)) for level in held])  # halfway across, not the points' median: a's
-        # pelvis's median lay 11 to 13 cm forward of its middle, by her front's two walls and folds, so its rise line's
-        # way across was a few mm over her whole lower front and drew an orange squiggle (#223 jeans round 8)
-        heights = np.array([np.median(place[slices == level, 1]) for level in held])
-        centre = np.stack([np.interp(place[:, 1], heights, centres[:, axis]) for axis in (0, 1)], axis=1)
-        off = place[:, [0, 2]] - centre
+        centre, off = slice_offsets(place)
         turn, radius = np.arctan2(off[:, 1], off[:, 0]), np.linalg.norm(off, axis=1)
         if name == "pelvis":
             lines = np.radians([0.0, 90.0, 180.0, -90.0])
@@ -1484,7 +1544,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     if trousers(rest_regions):  # the fly, waistband, loops, pockets and rivets (#223 jeans round 8)
         depth = edge_over(rest, top=True)[0]
         middle = body_middle_x(skin, skin_regions)
-        marks = construction_places(rest, depth, middle)
+        marks = {**wash_places(rest, rest_regions, middle, knees_of(skin, body["weights"], names)),
+                 **construction_places(rest, depth, middle)}  # the wash first: the construction drawn over it
         arcs = front_arcs(rest, middle)
         fly = fly_zone(arcs, depth)
         seams = np.where(fly, np.inf, seams)  # the fly lies flat: no rise ridge, worn line or stitch down it
