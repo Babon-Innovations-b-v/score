@@ -13,7 +13,8 @@ between mesh points>,
 path>": value}, "knee_ease_cm": <optional: a Pants leg taken in at the knee to the knee's girth and this, `slim_legs`>,
 "trousers_read" or "top_read": <optional: lengths and widths read off a photo (cm), setting the design's lengths and
 widths over `set` (`trousers_read`, `top_read`)>, "open_front": <optional: a shirt left open down its front,
-`front_opened`>}]}.
+`front_opened`>, "layer_m": <optional: the garment's layer off the skin (m, the drape's), 0 if left out: the garments
+cut innermost first, a photo read's sleeves never narrower than those under them, `sleeves_under`>}]}.
 
 Writes <out>/measurements.yaml and .json (the 26 measurements the patterns are sized to) and <out>/<name>/ for each
 garment: GarmentCode's pattern (<name>_specification.json, design.yaml, the body's
@@ -191,7 +192,7 @@ def trousers_read(body, legs, design, read):
     return settings, float(np.pi * read["knee_across"] - legs["knee_circ"])
 
 
-def top_read(body, design, read):
+def top_read(body, design, read, under=0.0):
     """GarmentCode's shirt, sleeve and collar settings that cut a top as a photo shows it on this body. `read` (cm,
     measured off the photo against the body's height): `hem` over the sole, `sleeve_along` the sleeve's reach from the
     shoulder joint along the arm, `sleeve_across` and `cuff_across` the sleeve's width square to the arm at its middle
@@ -199,15 +200,35 @@ def top_read(body, design, read):
     shirt.length of waist_line down from the neck's base (height - head_l, tee.py), a sleeve's length as its share of
     the arm's length, its top half-girth as the armhole depth (armscye_depth + 2.5) and connecting_width's share more
     (bodice.py eval_dep_params) and its end as end_width of its top, a Turtle collar `depth` cm high. By hand, the
-    round 46 puffer (sleeves 37 cm round from the shoulder to the cuff band) hung as a bell at her wrists."""
+    round 46 puffer (sleeves 37 cm round from the shoulder to the cuff band) hung as a bell at her wrists.
+    A sleeve's top is never cut narrower than `under` (cm, `sleeves_under`: the half-girth the sleeves of the tops
+    worn under it take), its cuff still the girth read: cut to the photo's 32 cm round, a's open puffer's sleeve tops
+    stood 4 cm narrower than her tee's under them, and laid out it crossed the tee's sleeves at both armpits
+    (#223 garm48)."""
     armhole = body["armscye_depth"] + 2.5
+    top = max(np.pi * read["sleeve_across"] / 2.0, under)
     settings = {"shirt.length": (body["height"] - body["head_l"] - read["hem"]) / body["waist_line"],
                 "sleeve.length": read["sleeve_along"] / body["arm_length"],
-                "sleeve.connecting_width": np.pi * read["sleeve_across"] / 2.0 / armhole - 1.0,
-                "sleeve.end_width": read["cuff_across"] / read["sleeve_across"]}
+                "sleeve.connecting_width": top / armhole - 1.0,
+                "sleeve.end_width": np.pi * read["cuff_across"] / 2.0 / top}
     if "collar" in read:
         settings["collar.component.depth"] = int(round(read["collar"]))
     return {path: within_range(design, path, value) for path, value in settings.items()}
+
+
+def sleeve_top(body, design):
+    """The half-girth (cm) GarmentCode cuts a top's sleeve to at its top, the armhole's depth and connecting_width's
+    share more (bodice.py eval_dep_params), or None for a garment with no sleeves."""
+    if design["meta"]["upper"]["v"] is None or design["sleeve"]["sleeveless"]["v"]:
+        return None
+    return (body["armscye_depth"] + 2.5) * (1.0 + design["sleeve"]["connecting_width"]["v"])
+
+
+def sleeves_under(worn, layer):
+    """The least half-girth (cm) a sleeve's top worn at `layer` (m off the skin, an outfit garment's `layer_m`) is cut
+    to: each sleeve top worn under it (`worn`: (layer, half-girth) pairs) laid its layers' gap further out (pi times
+    the gap more), the widest of them; 0 over none."""
+    return max([half + np.pi * (layer - inner) * 100.0 for inner, half in worn if inner < layer], default=0.0)
 
 
 def set_paths(design, settings):
@@ -257,9 +278,10 @@ def cut_top(made, body):
     return None
 
 
-def pattern(garmentcode, measurements_file, garment, folder, legs):
-    """The garment's sewing pattern on the body, serialised in `folder`: its specification file and the level its top
-    is cut to be worn at (`cut_top`)."""
+def pattern(garmentcode, measurements_file, garment, folder, legs, under):
+    """The garment's sewing pattern on the body, serialised in `folder` (a photo read's sleeves never narrower than
+    `under`, `top_read`): its specification file, the level its top is cut to be worn at (`cut_top`) and its sleeves'
+    top half-girth (`sleeve_top`)."""
     import yaml
     from assets.bodies.body_params import BodyParameters
     from assets.garment_programs.meta_garment import MetaGarment
@@ -271,7 +293,7 @@ def pattern(garmentcode, measurements_file, garment, folder, legs):
         set_paths(design, settings)
         print(f"{garment['name']}: {settings}, knee ease {knee_ease:.1f} cm", flush=True)
     if "top_read" in garment:
-        settings = top_read(body, design, garment["top_read"])
+        settings = top_read(body, design, garment["top_read"], under)
         set_paths(design, settings)
         print(f"{garment['name']}: {settings}", flush=True)
     made = MetaGarment(garment["name"], body, design)
@@ -286,7 +308,7 @@ def pattern(garmentcode, measurements_file, garment, folder, legs):
     written = pathlib.Path(built.serialize(str(folder.parent), tag="", to_subfolder=True, with_3d=False,
                                            with_text=False, view_ids=False, with_printable=False))
     (written / "design.yaml").write_text(yaml.safe_dump({"design": design}))
-    return written / f"{garment['name']}_specification.json", cut_top(made, body)
+    return written / f"{garment['name']}_specification.json", cut_top(made, body), sleeve_top(body, design)
 
 
 def box_record(box):
@@ -340,10 +362,15 @@ def made(job):
     sized = measure.sized(mean["body"], job["measured"])
     measurements.write_text(yaml.safe_dump({"body": sized}))
     (out / "measurements.json").write_text(json.dumps(sized, indent=1))
-    for garment in job["garments"]:
+    worn = []
+    for garment in sorted(job["garments"], key=lambda garment: float(garment.get("layer_m", 0.0))):
         folder = out / garment["name"]
         folder.mkdir(parents=True, exist_ok=True)
-        spec, top = pattern(job["garmentcode"], measurements, garment, folder, job["measured"])
+        layer = float(garment.get("layer_m", 0.0))
+        spec, top, sleeve = pattern(job["garmentcode"], measurements, garment, folder, job["measured"],
+                                    sleeves_under(worn, layer))
+        if sleeve is not None:
+            worn.append((layer, sleeve))
         box = boxmeshgen.BoxMesh(str(spec), float(job["resolution"]))
         # The box mesh's own look for panels crossing themselves only warns (a coat's SimpleLapel, 2026-11-24).
         if box.is_self_intersecting():

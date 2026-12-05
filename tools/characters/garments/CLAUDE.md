@@ -108,7 +108,9 @@ runs them (an outfit file per look in `data/people/outfits/`).
   its own formulas (the cut top and hem, the thigh, knee and hem girths as round tubes, a top's back length, its
   sleeve's reach, armhole and cuff girths, a stand collar's height), a read outside GarmentCode's range refused; by
   hand, a's jeans ended at mid-shin and her puffer's sleeves hung as bells. `open_front` drops the Shirt's one
-  centre-front stitch (GarmentCode has no jacket opening), so a jacket's fronts and its stand collar hang open.
+  centre-front stitch (GarmentCode has no jacket opening), so a jacket's fronts and its stand collar hang open. The
+  garments are cut innermost first (`layer_m`) and a read sleeve's top is never narrower than the sleeves under it
+  laid their layers' gap out (cut to the read, a's puffer crossed her tee's sleeves at both armpits, garm48).
 - **Neckline holds keep a point from going further out, never pull it in** past where the pattern lays it (drawn in
   at once, a dress's and a jacket's neckline ends were gathered into lumps on the shoulders).
 - **Bands** (`bands.py`, an outfit garment's `bands`: tape round the torso over the hem and round each sleeve over

@@ -79,7 +79,8 @@ under each point as laid (#223 garm46). In inside/pattern.py for a photo read (#
 top without the band taken off, the length as the hem's share of the leg rather than one less it, a leg's girth read
 as its width across (not a tube's, pi times), the width let under GarmentCode's least, the flare read off the hem
 without the thigh the width gives, a read outside GarmentCode's range taken, a top's length from the floor rather
-than the neck's base, or a sleeve's girth from the armhole's depth without GarmentCode's 2.5 cm. In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
+than the neck's base, a sleeve's girth from the armhole's depth without GarmentCode's 2.5 cm, or a sleeve's top
+cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
@@ -738,7 +739,8 @@ RANGES = {"pants": {"rise": [0.5, 1], "length": [0.2, 0.9], "width": [1.0, 1.5],
 def photo_cut(kind, read):
     """A garment's GarmentCode settings from a photo read on a toy GarmentCode body (cm: hips 100, leg_circ 60,
     hips_line 30, leg length 80, a band 0.15 of hips_line; 170 tall, head 25, waist_line 30, arm 50, armscye 12.5):
-    trousers' (settings, knee ease) or a top's settings, rounded."""
+    trousers' (settings, knee ease) or a top's settings, rounded (a top's read may carry the (layer, sleeve top
+    half-girth) pairs `worn` with it and its own `layer`)."""
     from tools.characters.garments.inside import pattern
     ranged = lambda node: {key: ranged(value) if "range" not in value and isinstance(value, dict) else value
                            for key, value in node.items()}
@@ -752,7 +754,9 @@ def photo_cut(kind, read):
     if kind == "trousers":
         settings, ease = pattern.trousers_read(body, {"knee_circ": 34.0}, design, read)
         return {key: round(float(value), 4) for key, value in settings.items()}, round(ease, 4)
-    return {key: round(float(value), 4) for key, value in pattern.top_read(body, design, read).items()}
+    read = dict(read)
+    under = pattern.sleeves_under(read.pop("worn", []), read.pop("layer", 0.0))
+    return {key: round(float(value), 4) for key, value in pattern.top_read(body, design, read, under).items()}
 
 
 def band_lowered(top):
@@ -1038,6 +1042,11 @@ def worn_run_fastest():
      ({"hem": 100.0, "sleeve_along": 50.0, "sleeve_across": 33.0 / math.pi, "cuff_across": 0.8 * 33.0 / math.pi,
        "collar": 5.4},
       {"shirt.length": 1.5, "sleeve.length": 1.0, "sleeve.connecting_width": 0.1, "sleeve.end_width": 0.8,
+       "collar.component.depth": 5})),
+    (1.0, "a top cut as a photo shows it, over a tee's wider sleeve",
+     ({"hem": 100.0, "sleeve_along": 50.0, "sleeve_across": 33.0 / math.pi, "cuff_across": 0.8 * 33.0 / math.pi,
+       "collar": 5.4, "worn": [(0.0, 19.5), (0.01, 30.0)], "layer": 0.005},
+      {"shirt.length": 1.5, "sleeve.length": 1.0, "sleeve.connecting_width": 0.4047, "sleeve.end_width": 0.6265,
        "collar.component.depth": 5})),
     (1.0, "a waistband's ring kept over its own waist plane", [0.99, 1.01, 0.97]),
     (1.0, "fabrics drawn to repeat cleanly", 0.05),
