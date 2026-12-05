@@ -84,8 +84,15 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   Measured on c against the shell groom (the shell's outer surface within 3 mm: 0.50 of the length against 0.75;
   front silhouette IoU against the photo's hair 0.65 against 0.62, widths at the eyes and mouth within 1 cm, the ends
   0.5 cm under the photo's against 2.7 cm over), but at full size it does not beat it: the fringe a blunt shelf
-  standing off the forehead with one straight edge, the sides a flat curtain (/tmp/hair47/c_compare.png). Open: the
-  settle from the roots (Newton) before a shape is judged again.
+  standing off the forehead with one straight edge, the sides a flat curtain (/tmp/hair47/c_compare.png). **Settled
+  from the roots** (`hair_settle.py`, #223 hair47 settle): a numpy XPBD settle (Newton's rods were not used: their
+  contacts overflow at a full head's guides, `hair_swing.py`), a lock's own bending (`swing.lock_of`), the bare
+  head's keep-off, a volume pressure on a grid, a bob's ends turned under by their rest, and each guide's length
+  mended until its tip lands at its line plus its lock's soft (the lines are targets, never cuts); the strands clump
+  per lock (`photo_groom.locks_of`, `clumped`). On c the locks part at the ends, but at full size it still loses to
+  the shell groom (the fringe a ragged flat block, the sides a flat sheet bulging at the cheeks, the ends flaring;
+  IoU 0.60 against 0.62) and the volume term is inert at the packing that keeps the outline. Open: where a bob's
+  volume comes from in a settle (root stiffness or hair-on-hair contact), not more tuning of this one.
 - **Reuse `../whole/hair.py`, never copy it.** Density, baby hairs, the parting and whorl's comb, locks, the cut,
   wave, flyaways and frizz are its functions and constants; the hair here only adds what a generated model needs (the
   labels, the scalp, the volume the guides are grown through, the beard).

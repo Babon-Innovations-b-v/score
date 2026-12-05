@@ -853,6 +853,11 @@ The photo's groom (#223 hair47, experimental): guides grown over a toy head are 
 sides' at the end line and the fringe's over its own, never inside the head, and a strand reaching under its cut is
 ended at it (`photo_groom.grown`, `cut_at`). Breaks (each applied once, seen red, reverted): the cut asked 5 cm under
 its line (the sides' and fringe's ends off it); nothing in front taken for the fringe (no fringe guide).
+Settled from the roots (#223 hair47 settle, experimental): the guides kept off the head, given room by their volume,
+their lengths mended until each lock's tip lands at its target, a bob's ends turned under, a lock's guides sharing
+its cut, the strands clumped onto their lock toward the tip (`hair_settle.guides_settled`, `photo_groom.clumped`).
+Breaks (each applied once, seen red, reverted): the turn-under rest left straight; the volume's spread off; the clump
+reaching the root; the head's keep-off off.
 """
 import ast
 import concurrent.futures
@@ -7657,9 +7662,9 @@ def photo_groom_cut():
     from tools.characters.generated import photo_groom
     surface, frame, roots = photo_groom_toy()
     lines = {"end_right": 0.0, "end_left": 0.0, "fringe": 0.12, "fringe_half_m": 0.06}
-    paths, ends, fringe, _ = photo_groom.grown(roots, surface, frame, lines, np.random.default_rng(1))
+    paths, ends, fringe, _, _ = photo_groom.grown(roots, surface, frame, lines, np.random.default_rng(1))
     tips = paths[np.arange(len(paths)), np.minimum(ends, photo_groom.STEPS) - 1, 1]
-    step = photo_groom.STEP_M
+    step = photo_groom.STEP_M + photo_groom.GUIDE_SOFT_M
     sides = np.abs(tips[~fringe]) <= photo_groom.END_SOFT_M + step
     fringed = (tips[fringe] >= 0.12 - step) & (tips[fringe] <= 0.12 + photo_groom.FRINGE_SOFT_M + step)
     kept = [path[:end] for path, end in zip(paths, np.minimum(ends, photo_groom.STEPS + 1))]
@@ -7668,6 +7673,38 @@ def photo_groom_cut():
     cut = photo_groom.cut_at(line, np.array([0.05]))
     return [bool((ends <= photo_groom.STEPS).all()), bool(sides.all()), bool(fringed.all()),
             bool(fringe.any() and (~fringe).any()), bool(outside), bool(abs(cut[0, -1, 1] - 0.05) < 0.01)]
+
+
+def photo_groom_settled():
+    """photo_groom's guides on the toy head settled from their roots (`hair_settle`): [points inside the ball, the hair standing further off the head with its volume than without (fibres packed
+    whole; the toy's few guides fill their room only packed loose), every lock's tip within 1 cm of its target in p95, the sides' ends turned in under, a lock's tips ending
+    together and apart from the next lock's, strands drawn onto their lock at the tip and never at the root]."""
+    from tools.characters.generated import hair_settle, photo_groom
+    surface, frame, roots = photo_groom_toy()
+    rng = np.random.default_rng(1)
+    lines = {"end_right": 0.0, "end_left": 0.0, "fringe": 0.12, "fringe_half_m": 0.06}
+    paths, ends, fringe, soft, locks = photo_groom.grown(roots, surface, frame, lines, rng)
+    record = {"guides": photo_groom.resampled(paths, ends), "fringe": fringe, "soft": soft, "end_right": 0.0,
+              "end_left": 0.0, "fringe_line": 0.12}
+    loose, miss = hair_settle.guides_settled(record, surface, frame, packing=0.02, seconds=0.15, rounds=1)
+    packed, _ = hair_settle.guides_settled(record, surface, frame, packing=1.0, seconds=0.15, rounds=0)
+    centre = frame["centre"]
+    inside = int((np.linalg.norm(loose.reshape(-1, 3) - centre, axis=1) < 0.09 - 0.001).sum())
+    links = np.linalg.norm(np.diff(loose, axis=1), axis=2)
+    off = lambda guides: float(np.linalg.norm((guides[:, 8:] - centre)[..., [0, 2]], axis=2).mean())
+    sides = ~fringe & (np.linalg.norm(np.diff(loose, axis=1), axis=2).sum(axis=1) > 0.1)
+    reach = lambda at: np.linalg.norm(loose[sides, at][:, [0, 2]] - centre[[0, 2]], axis=1)
+    up = int(round(hair_settle.TURN_UNDER_M / links[sides].mean(axis=1).mean()))
+    lock_tips = [loose[locks == lock, -1, 1] for lock in np.unique(locks[~fringe])]
+    together = np.median([np.ptp(tips) for tips in lock_tips if len(tips) > 1])
+    apart = np.std([np.mean(tips) for tips in lock_tips])
+    strands_made = np.stack([np.linspace([0.0, 0.0, 0.0], [0.0, -0.2, 0.0], 16) + [offset, 0.0, 0.0]
+                             for offset in (-0.01, 0.0, 0.01, 0.05, 0.06)])
+    made = photo_groom.clumped(strands_made, np.array([0, 0, 0, 1, 1]), np.zeros(5, bool))
+    drawn = (np.allclose(made[:, 0], strands_made[:, 0])
+             and abs(made[0, -1, 0] + 0.01 * (1.0 - photo_groom.CLUMP_TIP)) < 1e-9)
+    return [inside, off(loose) > off(packed) + 0.002, bool(np.percentile(np.abs(miss), 95) < 0.01),
+            bool(np.mean(reach(-1) < reach(-1 - up)) > 0.8), bool(together < apart), bool(drawn)]
 
 
 @pytest.mark.parametrize("case, made_value, wanted", [
@@ -8265,6 +8302,9 @@ def photo_groom_cut():
      head_marks_masked, [[False, False, False, True], [50, 50, 10, 10], 0.6, True]),
     ("the photo's groom cuts each guide at its line, the fringe's over the brows, never inside the head",
      photo_groom_cut, [True, True, True, True, True, True]),
+    ("the photo's groom settles from its roots: off the head, its volume standing it off, its locks at their targets "
+     "and turned under, ending together, the strands clumped onto them", photo_groom_settled,
+     [0, True, True, True, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted, made_aside):
     made = made_aside[made_value].result() if made_value in made_aside else made_value()
