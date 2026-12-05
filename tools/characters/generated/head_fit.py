@@ -10,8 +10,10 @@ moves, stiff to loose, trimesh's `nricp_amberg`), never by closest-place project
 - the landmarks are SOMA's lid rims on the head's lid openings, its mouth rim on the head's lip seam, the nose's tip and
   the menton (`head_marks`, from body.py's readers), the jaw ring held where the similarity start put it
   (`similarity_start`);
-- the band between SOMA's jaw ring and neck ring is then filled by one bi-harmonic solve of the move (`band_blended`):
-  the head region's move above, none under the neck ring, smooth across both, no height bands.
+- SOMA's posed head is first laid again from its mean (`unsheared`: the posing crushed and folded the skin under the
+  chin), and the band between its jaw ring and neck ring is filled by one bi-harmonic solve of its move off SOMA's
+  mean laid on the neck (`band_blended`): the head region above, SOMA's posed neck under the neck ring, smooth across
+  both, no height bands.
 Its measures (`turned_faces`, `area_ratios`, `normal_degrees`, `mark_misses`) are the design's M1 to M4.
 """
 import itertools
@@ -42,6 +44,8 @@ RIM_WEIGHT = 50  # each lid rim and mouth rim point counts this many times in th
 POINT_WEIGHT = 10  # the nose's tip and the menton
 JAW_WEIGHT = 1  # the jaw ring at its start (at 10 it pulled the skin under the chin over onto the chin's front)
 HEAD_MIDDLE_BEHIND = 0.08  # m behind the eyes' middle: the head's middle, the outer wall's rays start there
+HEAD_CORE_UNDER_EYES = 0.02  # m: the head moved whole by SOMA's Head joint alone lies over this under the eyes
+NECK_REFERENCE_UNDER = 0.03  # m: the band's reference is SOMA's mean laid on the posed neck this far under its ring
 
 
 def skin_piece(points, faces, skin):
@@ -225,7 +229,9 @@ def registered(points, faces, target, ids, places, steps=STEPS, method="amberg")
 def band_blended(rest, laid, faces, band):
     """The `band` points' move (laid less rest) filled bi-harmonically (the graph Laplacian squared, its move zero
     over the band) from every other point's move held as laid: smooth into the head region's move above and SOMA's
-    unmoved neck under, with no height band. The points."""
+    unmoved neck under, with no height band. `rest` is `unsheared`'s reference: read off the posed rest, the fill kept
+    its folded chin and laid it on as a line across the throat (#223 head34); filled by places instead, a neck's
+    middle drew in by a fifth. The points."""
     laplacian = body.graph_laplacian(faces, len(rest)).tocsr()
     squared = (laplacian @ laplacian).tocsr()
     free = np.flatnonzero(band)
@@ -236,6 +242,25 @@ def band_blended(rest, laid, faces, band):
     filled = move.copy()
     filled[free] = np.column_stack([solve(np.ascontiguousarray(right[:, axis])) for axis in range(3)])
     return rest + filled
+
+
+def unsheared(rest, mean, faces, masks, record, under=HEAD_CORE_UNDER_EYES, neck=NECK_REFERENCE_UNDER):
+    """SOMA's posed mid points (`rest`) laid again where the posing folded them: (the points, the band's reference).
+    The reference is SOMA's `mean` carried by one similarity onto the posed neck within `neck` under its neck ring;
+    the head region is the mean carried by one similarity onto the posed head (its points over `under` under the
+    eyes, the bags left out), and the band between is filled from that reference (`band_blended`); the neck under the
+    band stays as posed. The dressed skeleton's Head joint stands the head 4.6 cm further back over the neck than
+    SOMA's mean (a's posed low body: the head's middle 19 mm in front of the neck's, the mean's 64.6), so blending the
+    two joints' moves crushed the skin under the chin from 34 mm to 13 mm and turned 39 of its faces over: the
+    registration kept the fold and the band carried it to the throat as a line and a double chin (#223 head34)."""
+    eyes = mean[np.concatenate([np.asarray(loop) for loop in record["eye_rims"]])].mean(0)
+    core = masks["head"] & ~masks["eye"] & ~masks["mouth"] & (mean[:, 1] > eyes[1] - under)
+    ring = np.asarray(record["neck_ring"])
+    below = masks["held"] & (mean[:, 1] > mean[ring, 1].min() - neck)
+    laid = np.asarray(rest, float).copy()
+    reference = head_swap.moved(mean, *head_swap.similarity(mean[below], laid[below]))
+    laid[masks["head"]] = head_swap.moved(mean[masks["head"]], *head_swap.similarity(mean[core], laid[core]))
+    return band_blended(reference, laid, faces, ~masks["head"] & ~masks["held"]), reference
 
 
 def soma_record(path=MARKS):
@@ -270,10 +295,11 @@ def region_of(faces, masks):
     return masks["head"] & (~(masks["eye"] | masks["mouth"]) | rims)
 
 
-def mid_laid(rest, faces, masks, record, target, head_mesh, eye_mesh, balls, frame):
+def mid_laid(rest, faces, masks, record, target, head_mesh, eye_mesh, balls, frame, reference):
     """SOMA's mid detail laid on the head model: its head region `started` by similarities, registered onto the
     `target` (`region_laid`: the lid and mouth rims, nose tip and menton on their places, the jaw ring held at its
-    start by JAW_WEIGHT) and its band filled (`band_blended`). (points, landmark ids, places, weights)."""
+    start by JAW_WEIGHT) and its band filled (`band_blended` off the band's `reference`); `rest` and `reference` are
+    `unsheared`'s. (points, landmark ids, places, weights)."""
     openings = body.lid_openings(head_mesh, eye_mesh, [ball[0] for ball in balls], frame)
     moved, ids, places = started(rest, masks["head"], record, head_mesh, openings, balls, frame)
     jaw = np.asarray(record["jaw_ring"], np.int64)
@@ -281,15 +307,15 @@ def mid_laid(rest, faces, masks, record, target, head_mesh, eye_mesh, balls, fra
     ids, places = np.r_[ids, jaw], np.r_[places, moved[jaw]]
     weights = np.r_[landmark_weights(ids[:-len(jaw)], rims), np.full(len(jaw), JAW_WEIGHT)]
     laid = region_laid(moved, faces, region_of(faces, masks), target, ids, places, weights)
-    return band_blended(rest, laid, faces, ~masks["head"] & ~masks["held"]), ids, places, weights
+    return band_blended(reference, laid, faces, ~masks["head"] & ~masks["held"]), ids, places, weights
 
 
-def fine_laid(rest, points, faces, masks, target, ids, places, weights, balls, front):
+def fine_laid(rest, points, faces, masks, target, ids, places, weights, balls, front, reference):
     """The refined head (`body.soma_head` of `mid_laid`'s) laid once more (FINE_STEPS), its band filled again, each bag
     carried by its rim (`body.rims_carried`), the eye bags laid on the balls (`body.bags_in_balls`) and the mouth bag
     drawn in (`body.mouth_drawn_in`)."""
     laid = region_laid(points, faces, region_of(faces, masks), target, ids, places, weights, FINE_STEPS)
-    laid = band_blended(rest, laid, faces, ~masks["head"] & ~masks["held"])
+    laid = band_blended(reference, laid, faces, ~masks["head"] & ~masks["held"])
     laid = body.rims_carried(rest, laid, faces, np.c_[masks["eye"], masks["mouth"]])
     laid = body.bags_in_balls(laid, masks["eye"] & ~rim_points(faces, masks["eye"]), balls)
     mouth_rim = rim_points(faces, masks["mouth"])
@@ -304,9 +330,10 @@ def neck_ratio(points, record, eyes_middle):
     return float((menton - notch) / (eyes_middle[1] - menton))
 
 
-def measures(rest, laid, faces, masks, target, ids, places, rims):
-    """The head's checks (#223 head33's M1 to M6) on the refined mesh: turned faces and each face's area over its own
-    (head and band skin), the lower face's normals off the target (the beard zone), the landmarks' misses (the first
+def measures(rest, laid, faces, masks, target, ids, places, rims, unposed):
+    """The head's checks (#223 head33's M1 to M6) on the refined mesh: turned faces against SOMA's `unposed` mean (the
+    posed rest is folded under the chin, so against it a fold kept read as none and one undone as turned; #223
+    head34) and each face's area over its own at `rest` (head and band skin), the lower face's normals off the target (the beard zone), the landmarks' misses (the first
     `rims` of `ids` the lid and mouth rims), the skin's distance off the target where it reaches it (within the last
     step's reach: the skull under the hair has no target) and the most any held point moved."""
     skin = ~(masks["eye"] | masks["mouth"])
@@ -317,7 +344,7 @@ def measures(rest, laid, faces, masks, target, ids, places, rims):
     misses = mark_misses(laid, ids, places) * 1000.0
     _, off, _ = trimesh.proximity.closest_point(target, laid[(masks["head"] & skin)])
     reached = off < STEPS[-1][-1]
-    return {"turned_faces": body.turned_over(rest, laid, faces, moved),
+    return {"turned_faces": body.turned_over(unposed, laid, faces, moved),
             "area_p1_median_max": np.round(np.percentile(ratios, [1, 50, 100]), 3).tolist(),
             "faces_under_half": int((ratios < 0.5).sum()),
             "lower_face_normals_deg_p50_p90": np.round(np.percentile(degrees, [50, 90]), 1).tolist(),

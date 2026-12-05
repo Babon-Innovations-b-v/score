@@ -36,11 +36,12 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
 6. SOMA's head is registered onto the head model's skin (`head_fit`, #223 head33; it replaced a closest-place pull
    under height bands, whose folds every later patch restated): the target is the piece's skin faces alone (never its
    hair, beard shell or the hair step's scalp patch), its outer wall wound out and Taubin-smoothed (`head_fit.
-   head_target`). SOMA's head region (over its jaw ring, data/people/head/soma.json, `soma_marks`) is laid on it by
-   similarities on its landmarks, then by landmark-guided non-rigid ICP (`head_fit.mid_laid`: the lid margins on the
+   head_target`). SOMA's posed head is first laid again from its mean (`head_fit.unsheared`: the posing crushed and
+   folded the skin under the chin). Its head region (over its jaw ring, data/people/head/soma.json, `soma_marks`) is
+   laid on the target by similarities on its landmarks, then by landmark-guided non-rigid ICP (`head_fit.mid_laid`: the lid margins on the
    head's lid openings' rims, `lid_openings`, the mouth rim on its lip seam, `lip_seam`, the nose's tip and the
    menton on the head's, the jaw ring held at its start), and the band between the jaw ring and the neck ring is filled
-   bi-harmonically (`head_fit.band_blended`): nothing under the neck ring moves. SOMA's head and neck are then refined
+   bi-harmonically off SOMA's mean laid on the neck (`head_fit.band_blended`): nothing under the neck ring moves. SOMA's head and neck are then refined
    (`soma_head`: HEAD_ROUNDS rounds of red-green splitting over the head and band, then the head; 4.7 mm edges to some
    1.2 mm on the face), each new point carrying the mean of its edge's ends' weights, texture places and marks, laid
    once more (`head_fit.fine_laid`), each bag carried by its rim (`rims_carried`), the eye bags laid on the balls
@@ -719,8 +720,8 @@ class Surface:
 
     def among(self, queries, normals, count, chunk):
         """`closest` over the `count` nearest middles alone: a query none of them agrees with keeps an infinite
-        distance."""
-        found = [[], [], [], []]
+        distance. No queries find nothing (a bearded man's bare jaw asks none: #223 head34)."""
+        found = [[np.zeros((0, 3))], [np.zeros(0, int)], [np.zeros((0, 3))], [np.zeros(0)]]
         count = min(count, len(self.faces))
         for start in range(0, len(queries), chunk):
             part = queries[start:start + chunk]
@@ -1304,12 +1305,14 @@ def paint_read(paint, mesh, points, normals, placement):
     """The head model's paint at body `points` along their `normals` (`projected`, a cage of BAKE_CAGE): per point its
     linear colour, how much hair, how much thin dark paint, how much the photo saw (`HeadPaint.seen_on`), how far
     the hit lies along the normal (m) and whether it is the bared head's scalp; a point reading the scalp with no
-    strand's root within ROOT_REACH of it (`HeadPaint.rootless`) reads as skin the photo did not see."""
+    strand's root within ROOT_REACH of the place it reads (`HeadPaint.rootless`) reads as skin the photo did not see:
+    asked at the body point, a's temple, registered 6 to 12 mm under the scalp (no skin target there), read as bald
+    skin to a hard edge inside her hair (#223 head34)."""
     scale, rotation, translation = placement
     queries = (points - translation) @ rotation / scale
-    _, triangles, on, lie = projected(paint, mesh, queries, normals @ rotation, BAKE_CAGE / scale)
+    places, triangles, on, lie = projected(paint, mesh, queries, normals @ rotation, BAKE_CAGE / scale)
     hair, thin = paint.hair_on(triangles, on)
-    bald = paint.scalp[triangles] & paint.rootless(queries, ROOT_REACH / scale)
+    bald = paint.scalp[triangles] & paint.rootless(places, ROOT_REACH / scale)
     return np.c_[paint.colour_on(triangles, on), hair, thin, np.where(bald, 0.0, paint.seen_on(triangles, on)),
                  lie * scale, paint.scalp[triangles] & ~bald]
 
@@ -1505,7 +1508,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, has
         colour, hair, relief = hairline_drawn(colour, hair, scalp, bool(paint.scalp.any()), relief, toward[:, 1],
                                               corners, shares, point_colour, point_hair, point_scalp, near, faces)
         if paint.scalp.any():  # the hairline's smoothing drew no strand's skin as hair past the roots' edge too
-            bald = paint.rootless((where - translation) @ rotation / scale, ROOT_REACH / scale)
+            read_at = where + toward * read[:, 6:7]  # the places the texels read, not the texels (`paint_read`)
+            bald = paint.rootless((read_at - translation) @ rotation / scale, ROOT_REACH / scale)
             hair, relief = np.where(bald, 0.0, hair), np.where(bald, 0.0, relief)
             colour = unseen_toned(colour, hair, kind, read[:, 5], corners, shares, points, point_colour,
                                   np.maximum(point_hair, point_scalp), point_seen, point_scalp, near, faces)
@@ -1805,15 +1809,19 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     skin = paint.painted if bare is None else ~bare["hair"][kept]
     target = head_fit.head_target(np.asarray(skin_points), np.asarray(laid_head.faces), skin, balls, frame)
     masks = head_fit.masks_of(soma, bags)
-    laid, ids, pins, pulls = head_fit.mid_laid(tissue, mid_faces, masks, soma, target, laid_head, eye_mesh, balls,
-                                               frame)
+    mean = model["mean"].astype(float) / 100.0
+    clean, reference = head_fit.unsheared(tissue, mean, mid_faces, masks, soma)
+    laid, ids, pins, pulls = head_fit.mid_laid(clean, mid_faces, masks, soma, target, laid_head, eye_mesh, balls,
+                                               frame, reference)
     points, faces, places, point_weights, masks, refining = soma_head(laid, mid_faces, corner_places(model), weights,
                                                                       masks)
-    rest = refining @ tissue
-    points = head_fit.fine_laid(rest, points, faces, masks, target, ids, pins, pulls, balls, frame[2])
+    rest = refining @ clean
+    points = head_fit.fine_laid(rest, points, faces, masks, target, ids, pins, pulls, balls, frame[2],
+                                refining @ reference)
     rims = sum(len(loop) for loop in soma["eye_rims"]) + len(soma["mouth_rim"])
     eyes = (balls[0][0], balls[1][0])
-    pull_record = {**head_fit.measures(rest, points, faces, masks, target, ids, pins, rims),
+    pull_record = {**head_fit.measures(rest, points, faces, masks, target, ids, pins, rims,
+                                       refining @ mean),
                    "neck_ratio": round(head_fit.neck_ratio(points, soma, (eyes[0] + eyes[1]) / 2.0), 3),
                    "neck_lift_check_m": round(neck_lift(head, head_out, placement, points, masks["eye"]), 4)}
     head_share = head_fit.band_share(faces, masks["head"], ~masks["head"] & ~masks["held"])

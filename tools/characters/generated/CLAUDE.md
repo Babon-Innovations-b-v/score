@@ -291,15 +291,23 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   red-green, 4.7 mm to about 1.2 mm on the face) and laid once more (`fine_laid`), the eye bags laid on the balls and
   the mouth bag drawn in (left deep, the light under the skin came through them as a green glow). The paint's alpha
   and the beard are masks on SOMA's points (the head share across the band, `band_share`; the beard zone). Measured
-  on a (`head_fit.measures` in body.json): turned faces 7 (in the band at the throat), the lid rims up to 3.75 mm and
-  the menton 3 mm off their marks, the chin's normals 10 degrees off the head's median; open: under the chin the
-  head model turns down at a deep angle 5 cm behind the jaw ring's front, so the band crosses it. SOMA's weights stay its own. One set of texture places (SOMA's
+  on a (`head_fit.measures` in body.json): the lid rims up to 3.75 mm and the menton 3 mm off their marks, the chin's
+  normals 10 degrees off the head's median. **The posed head is laid again from SOMA's mean** (`head_fit.unsheared`,
+  #223 head34): the dressed skeleton's Head joint stands the head 4.6 cm further back over the neck than SOMA's mean,
+  so the posing crushed the skin under the chin from 34 to 13 mm and turned 39 faces over, a fold the registration
+  kept and the band drew across the throat as a line and a double chin (jaw ring bend 92 degrees); the band's move is
+  filled off SOMA's mean laid on the neck, and turned faces are counted against the mean (7 against the posed rest
+  hid 35): a now 0, the jaw ring's bend 34 and the neck ring's 31 (SOMA's mean 23 and 15). Open: SOMA's under-chin
+  (36 mm) does not reach the head model's (about 60 mm, its turn into the throat 5 cm behind the menton), so the band
+  still runs some 14 mm (median) outside that turn; looser or local registrations of the band and lower face pulled it
+  on (1 mm) but kinked the rings and squashed faces. SOMA's weights stay its own. One set of texture places (SOMA's
   `st`, its first tile the head and neck, every other face on a clear texel) and one paint: each texel the head
   model's colour at its closest place as its render drew it (`HeadPaint`: the photo's face texture over its paint, the
   paint's lift capped at GAIN_MOST and the photo's highlights pressed to PHOTO_MOST: both glowed near white), its alpha
   the head share (`head_kept`: whole over the jaw ring, none under the neck ring, never a height line), none on hair
   over a beardless jaw and eased in from that edge on one side only over KEPT_FADE (faded both ways, the beard's rim
-  showed at half its step). One material (`blender_body.one_skin`):
+  showed at half its step). A scalp read is rooted where it is read (`paint_read`): asked at the body point, a's
+  temple, registered 6 to 12 mm under her scalp, read as bald skin to a hard edge inside her hair (#223 head34). One material (`blender_body.one_skin`):
   score_lib's skin over the paint by its alpha over the tone, the photo's own neck read under the eyes
   (`photo_neck`), its mottle and spots moved as the tone is. Run: `python -m tools.characters.generated.body <name>
   <A-pose model.glb> <labels.npz> <head out> <close-up> <marks.json> <out>` (2 min, 10 GB), then `blender -b --python

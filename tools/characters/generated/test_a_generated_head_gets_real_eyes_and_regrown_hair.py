@@ -769,6 +769,14 @@ rim point (no closed loop); soma.json written with the band not cut off the head
 `outward` turning no piece (wound inward); `skin_piece` keeping every face (650 on the hair); STEPS' stiffness 1e-5
 (closest-place matching: areas off 0.85 to 1.6 and the facets copied); `band_blended` harmonic (the Laplacian, not
 its square: a kink at the rings) or filling no move.
+The chin and temple (#223 head34, 2026-12-05): SOMA's posed head stands 4.6 cm behind its neck against its mean (the
+dressed skeleton's Head joint), which crushed the skin under the chin and turned its faces over; the head is laid
+again from the mean and the band's move filled off the mean laid on the neck (`head_fit.unsheared`, `band_blended`), a
+folded band coming out unfolded; a surface asked nothing answers nothing (`body.Surface.among`: the bearded man's build died on it); a scalp
+is rooted where it is read, not at the body point under it (`body.paint_read`: a's temple, 6 to 12 mm under her
+scalp, read bald). Breaks (each applied once, seen red, reverted): `unsheared` returning the posed rest (the fold
+kept); the band's move filled off the posed rest (the fold kept); `among` starting from empty lists (ValueError); `paint_read`
+asking the roots at the body point (the rooted scalp read as skin).
 Wired into the body (#223 head33, steps 5 and 6): the head's paint is its share over SOMA's band (`head_fit.band_share`:
 whole over the jaw ring, the harmonic fill across the band, none under it), never kept on hair over bare skin and
 eased in from the hair's edge (`body.head_kept`); a bag's rim is registered with the head and its inside laid after
@@ -6964,6 +6972,66 @@ def band_filled():
 
 
 
+def head_unsheared():
+    """[faces the posed rest turned over against the mean (it must be folded), faces turned over against the mean once
+    unsheared, the head laid from the mean as one similarity, the neck under the band unmoved]: a tube whose posed head
+    stands 3 cm back over its neck and whose band is crushed up over its jaw ring, folded (`head_fit.unsheared`)."""
+    mean, faces = head_tube(height=0.12, rings=25)
+    heights = mean[:, 1]
+    head = heights > 0.09 - 1e-9
+    band = (heights > 0.03 + 1e-9) & ~head
+    held = ~head & ~band
+    rest = mean.copy()
+    rest[head] += [0.0, 0.0, -0.03]
+    rest[band, 1] = 0.09 + (0.09 - heights[band]) * 0.3
+    masks = {"head": head, "held": held, "eye": np.zeros(len(mean), bool), "mouth": np.zeros(len(mean), bool)}
+    out, _ = head_fit.unsheared(rest, mean, faces, masks, {"eye_rims": [list(range(24 * 24, 25 * 24))],
+                                                           "neck_ring": list(range(6 * 24, 7 * 24))})
+    in_band = band[faces].any(1)
+    return [bool(body.turned_over(mean, rest, faces, in_band) > 0), body.turned_over(mean, out, faces, in_band),
+            bool(np.abs(out[head] - (mean[head] + [0.0, 0.0, -0.03])).max() < 1e-9),
+            bool(np.abs(out[held] - rest[held]).max() == 0.0)]
+
+
+def surface_asked_nothing():
+    """[the shapes `Surface.closest` gives for no queries]: a bearded man's bare jaw asks none (#223 head34)."""
+    points, faces = flat_grid(count=3, step=0.01)
+    found = body.Surface(points, faces).closest(np.zeros((0, 3)), np.zeros((0, 3)))
+    return [list(value.shape) for value in found]
+
+
+def scalp_rooted_where_read():
+    """[whether a body point 8 mm under a rooted scalp reads it as scalp, whether one under its rootless far end
+    does]: the roots are looked for at the place read, never at the body point (`body.paint_read`)."""
+    points, faces = flat_grid(count=11, step=0.01)
+    points = points - [0.05, 0.05, -0.008]
+    roots = cKDTree([[-0.04, -0.04, 0.008], [-0.04, -0.03, 0.008]])
+
+    class Paint:
+        surface = body.Surface(points, faces)
+
+        @staticmethod
+        def colour_on(triangles, shares):
+            return np.zeros((len(triangles), 3))
+
+        @staticmethod
+        def hair_on(triangles, shares):
+            return np.zeros(len(triangles)), np.zeros(len(triangles))
+
+        @staticmethod
+        def seen_on(triangles, shares):
+            return np.ones(len(triangles))
+
+        @staticmethod
+        def rootless(queries, reach):
+            return ~np.isfinite(roots.query(queries, distance_upper_bound=reach)[0])
+    Paint.points, Paint.faces, Paint.scalp = points, faces, np.ones(len(faces), bool)
+    mesh = trimesh.Trimesh(points, faces, process=False)
+    read = body.paint_read(Paint, mesh, np.array([[-0.04, -0.04, 0.0], [0.04, 0.04, 0.0]]),
+                           np.tile([0.0, 0.0, 1.0], (2, 1)), (1.0, np.eye(3), np.zeros(3)))
+    return read[:, 7].tolist()
+
+
 def head_share_filled():
     """[the share on the head's rows, on the neck's under the band, the band's middle row's, whether it falls row by
     row down the band]: a tube's band filled between its head and its neck (`head_fit.band_share`)."""
@@ -7603,6 +7671,10 @@ def made_aside(request):
      head_registered, [0, True, True, True, True]),
     ("the band between the rings fills smoothly from the head's move to the unmoved neck", band_filled,
      [0.0, True, True]),
+    ("SOMA's posed head is laid again from its mean and its folded band filled unfolded, the neck kept", head_unsheared,
+     [True, 0, True, True]),
+    ("a surface asked for no closest places answers none", surface_asked_nothing, [[0, 3], [0], [0, 3], [0]]),
+    ("a body point under a rooted scalp reads scalp, under a rootless one skin", scalp_rooted_where_read, [1.0, 0.0]),
     ("the head's share is whole over the jaw ring, none under the band and falls smoothly across it",
      head_share_filled, [1.0, 0.0, 0.5, True]),
     ("a bag's rim is registered with the head, its inside never", bag_rims_region, [8, False, True, False]),
