@@ -1,67 +1,68 @@
 """A generated person's naked body as one skin (#223, the clean foundation's layer 1): SOMA's body fitted inside the
-full-person TRELLIS.2 model, soft tissue added from it, and SOMA's own head and neck refined and pulled onto the
-route's head model, one mesh, one set of texture places and one paint. Nothing of the person's shell is drawn: it is
+full-person TRELLIS.2 model, soft tissue added from it, and SOMA's own head and neck registered onto the route's head
+model and refined, one mesh, one set of texture places and one paint. Nothing of the person's shell is drawn: it is
 the reference the body is fitted into.
 
-    python -m tools.characters.generated.body <name> <person.glb> <labels.npz> <head out> <close-up> <marks.json> <out>
+    python -m tools.characters.generated.body <name> <person.glb> <labels.npz> <head out> <close-up> <marks.json>
+        <own.npz> <out>
 
 <person.glb> is the A-pose full-person TRELLIS.2 model and <labels.npz> its faces' labels (the clean-scan gate 2's
 SAM 3 + GeoSAM2 labeller: `face_label` per face, `label_names`); <head out> is head.py's folder (head.glb, eyes,
 lids, skin), the route's own, made from the head close-up, and <close-up> and <marks.json> that close-up and its
 MediaPipe marks (marks.py). (The bare-neck close-up's head gave a real neck but a narrower man's face, 2026-11-30;
-SOMA's own neck is the neck.) The person's dressed skeleton is person.PEOPLE's.
+SOMA's own neck is the neck.) <own.npz> is the person's own body and skeleton (own_body.py, read off the picture
+<person.glb> was made from); person.PEOPLE's dressed body gives only the glTF its clips ride in.
 
 The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under 8 GB):
-1. The skeleton is the dressed body's (`still_rig.skeleton_of`), each arm turned into the model's sleeve
-   (`still_rig.arms_turned`); the model is stood at the body's height over its hips (`still_rig.stood_at`).
-2. SOMA's mid detail (SOMA_neutral.npz: 18056 points, its 128 shape directions) is laid on that bind: each clips-rig
-   joint's rigid move from SOMA's T-pose mean (its low detail points are the clips rig's) found by Procrustes on the
-   points it holds most (`joint_moves`), blended by SOMA's own weights carried onto the mid points (`mid_weights`).
-3. Its shape (`shape_fitted`): the first SHAPES shape numbers (in standard deviations) by ICP and linear least
-   squares. Skin pulls the body onto it, a garment pulls it to its fabric's EASE under it with a weight by how tight
-   it is (KINDS), and every garment bounds it from outside (a body point past a garment less LEAST_CLEAR is pushed
-   in); the hands, feet and head pull nothing. The joints' rings keep their middles (`joint_rings`: a shape number
-   that would lengthen a bone off the skeleton is held), and a prior holds each number near SOMA's mean.
-4. Soft tissue (`soft_tissue`): what the shape numbers cannot reach, along SOMA's normals, from skin and tight
-   garments only (less their EASE), smoothed over TISSUE_SMOOTH rounds, clamped to TISSUE_MOST and never past any
-   garment less LEAST_CLEAR; none at the hands, feet and head or under loose cloth.
+1. The skeleton is the person's own (`own_bind`: own_body.py's, SAM 3D Body's read of their picture laid on SOMA-X as
+   an MHR identity, in the picture's posture, at person.PEOPLE's height): every bone and the stand are theirs, never
+   a library body's (#223 body41: a and c stood on one borrowed body, 10 and 14 cm too tall, the man 3 cm short, every
+   bone SOMA's mean times one scale, the neck centred in slices through hair and hoods). The dressed body's clips are
+   carried onto those bones (`rests_laid`: each joint's rest place its bind's in its parent's frame; their hips'
+   travel scaled by the hips' height, `strides_scaled`), and the clips' trunk, neck and head keys play as turns from
+   their standing frame laid on that rest (`clips_on_rest`): the person stands as in their picture and every clip
+   keeps its own motion from there. own.npz is refined against the full-person model before (own_refine.py: the
+   MHR shape, the trunk's, neck's and head's turns, the model's size and place, fitted to its skin and close-fitting
+   garments, bounded by the rest; #223 body43, the read's neck leant 26 to 31 degrees, the head 8 to 9 cm in front of
+   the chest), and the model stands where that fit stood it (`model_placed`, own.npz's `model_matrix`).
+2. The person's own SOMA mid detail (18056 points) stands on that bind as SOMA-X posed it, SOMA's own weights carried
+   onto the mid points (`mid_weights`). Its shape is the refine's (a second fit of SOMA's own shape numbers on top of
+   it, `shape_fitted`, is gone with the refine).
+3. Soft tissue (`soft_tissue`): what the shape cannot reach, along SOMA's normals, from skin and tight garments only
+   (less their EASE), smoothed over TISSUE_SMOOTH rounds, clamped to TISSUE_MOST and never past any garment less
+   LEAST_CLEAR; none at the hands, feet and head or under loose cloth.
    Each shoulder's top over the upper arm's axis, short of GIRDLE_ALONG from its joint, rides the girdle
    (`girdle_held`): the arm's weight there goes to the clavicle and the spine, so it stays up as the arms come down.
-5. The head model (head.glb's mended head, its eyeballs and corneas) is laid on the model's head by head_swap's
-   scale-scanned two-way trimmed ICP (`head_laid`), its front (the photo's camera axis) laid level in the standing
-   clip's first frame (`pitch_laid`, `standing_lift`); only its piece over the jaw and beard line counts (`head_piece`:
-   CUT_UNDER_CHIN under its chin, rising CUT_RISE to the sides and back by `line_rise`, its hood's and collar's
-   faces off: its neck is the hood's, torn and two-walled). SOMA's head and neck are refined (`soma_head`: HEAD_ROUNDS
-   rounds of red-green splitting, 4.7 mm edges to some 1.2 mm on the face), each new point carrying the mean of its
-   edge's ends' weights and texture places.
-6. The pull (`head_pulled`): the rims of SOMA's eye bags (its lid margins) are matched to the head model's lid
-   openings' rims (`lid_openings`: where rays from the front meet the eye before the head), point by point at their
-   turn round the opening; an affine fit on those, the nose's tip, the head's back and top (`head_box`,
-   `affine_fit`: the head model is deeper than SOMA's) and its lip seam (`lip_seam`: the crease between its lips
-   down the nose's column, followed along the mouth) brings the head over, eased out over THROAT_BAND under SOMA's
-   own chin (`own_chin`), so its throat keeps its place; then rounds of a smooth move (`pulled`: the graph
-   Laplacian's, each round firmer, never exact) draw every skin point over the jaw and beard line to its closest place
-   on the head's piece (`on_head`); SOMA's neck under the line takes the smoothest move between the head's and its
-   shoulders held from TURN_BAND under the chin (`neck_carried`), so it keeps its own shape with no edge, each of
-   its levels under the chin shifted across as one (`rings_kept`), so its section keeps its round.
-   SOMA's mouth rim (its lips' inner edge, a mouth-bag point the pull never matches) is pinned to the head's lip seam
-   as the lid margins are to the lids (`seam_pins`), both lips to one line: left to the smooth move it stood open
-   as a dark slit wherever SOMA's seam missed the head's (face4, 2026-12-01). The margins and the rim are laid on
-   their pins by one smooth move before the pull (`landmarks_laid`, held under the head's chin): matched from where
-   the fit left them, the lips were pulled a lip low and folded (lip28, 2026-12-05). Each bag is carried whole by its rim's move (`rims_carried`), the faces the pull turned over are
-   relaxed (`untangled`), the head's hair and beard rims eased into slopes (`ledges_eased`), the eye bags laid on the
-   balls (`bags_in_balls`) and the mouth bag drawn in (`mouth_drawn_in`). Where the hair step has grown the head's
-   strands (its folder beside the head's, HAIR_FOLDER: kept.glb and groom.npz), a skin point whose closest place is
-   the head's hair is pulled onto the bared head instead (`bared_head`, `on_bared`: the hair's faces off, the scalp
-   and neck tube added), so the strands root on the body's own skin (#223 layer 3). SOMA's weights stay its own: the jaw, eyes
-   and neck move as SOMA's do. (Four rounds stitched the head model's own head onto SOMA at a cut, 2026-11-30: two
-   meshes with two paints met at a toothed line, flaps and colour steps however the edge was laid.)
-7. The paint (`painted_body`): one picture on SOMA's own texture places (its first tile, the head and neck; every
+4. The head model (head.glb's mended head, its eyeballs and corneas) is laid on the model's head by head_swap's
+   scale-scanned two-way trimmed ICP (`head_laid`), its front (the photo's camera axis) laid level at the rest, where
+   the standing clip's first frame stands (`pitch_laid`, `clips_on_rest`), and raised so its menton stands at SOMA's
+   own (`menton_lift`, soma.json's menton; `neck_lift` is left as a check). Its piece is every face but its cloth's
+   (`head_piece`: its hood's and collar's faces off); where the hair step has grown the head's strands (HAIR_FOLDER
+   beside the head's: kept.glb and groom.npz) it is bared as the step left it (`bared_head`: the hair's faces off, the
+   beard laid smooth).
+5. SOMA's head is registered onto the head model's skin (`head_fit`, #223 head33; it replaced a closest-place pull
+   under height bands, whose folds every later patch restated): the target is the piece's skin faces alone (never its
+   hair, beard shell or the hair step's scalp patch), its outer wall wound out and Taubin-smoothed (`head_fit.
+   head_target`). SOMA's posed head is first laid again from its mean (`head_fit.unsheared`: the posing crushed and
+   folded the skin under the chin). Its head region (over its jaw ring, data/people/head/soma.json, `soma_marks`) is
+   laid on the target by similarities on its landmarks, then by landmark-guided non-rigid ICP (`head_fit.mid_laid`: the lid margins on the
+   head's lid openings' rims, `lid_openings`, the mouth rim on its lip seam, `lip_seam`, the nose's tip and the
+   menton on the head's, the jaw ring held at its start), and the band between the jaw ring and the neck ring is filled
+   bi-harmonically off SOMA's mean laid on the neck (`head_fit.band_blended`): nothing under the neck ring moves. SOMA's head and neck are then refined
+   (`soma_head`: HEAD_ROUNDS rounds of red-green splitting over the head and band, then the head; 4.7 mm edges to some
+   1.2 mm on the face), each new point carrying the mean of its edge's ends' weights, texture places and marks, laid
+   once more (`head_fit.fine_laid`), each bag carried by its rim (`rims_carried`), the eye bags laid on the balls
+   (`bags_in_balls`) and the mouth bag drawn in (`mouth_drawn_in`). SOMA's weights stay its own: the jaw, eyes and neck
+   move as SOMA's do. (Four rounds stitched the head model's own head onto SOMA at a cut, 2026-11-30: two meshes with
+   two paints met at a toothed line, flaps and colour steps however the edge was laid.)
+6. The paint (`painted_body`): one picture on SOMA's own texture places (its first tile, the head and neck; every
    other face on a clear texel, EMPTY_PLACE), baked along each texel's normal (`projected`: the nearest hit out or in
    within BAKE_CAGE, its closest place only where no ray meets the piece): the head model's colour there as its render
    drew it (`HeadPaint.colour_on`: the photo's face texture read at that place over its paint; where the photo saw
-   its mirror image across the face's midplane better, read there, `sides_read`), a pale blot in the beard taken to the beard's colour round it (`beard_darkened`), its alpha none under the jaw and beard line and on
-   the head's plain neck paint, eased in from there over KEPT_FADE (`head_kept`). (Read at each texel's closest place
+   its mirror image across the face's midplane better, read there, `sides_read`), a pale blot in the beard taken to
+   the beard's colour round it (`beard_darkened`), the beard read in SOMA's beard zone alone; its alpha SOMA's head
+   share (whole over the jaw ring, eased out across the band to none at the neck ring, `head_fit.band_share`), none
+   on hair over a beardless jaw, eased in from there over KEPT_FADE (`head_kept`). (Read at each texel's closest place
    with the photo at the texel itself, the brows, lids and nose drew twice, 2026-11-30.) A second picture, the finish:
    the head's relief (how far the hit lies off the body along the normal, less its smoothed lie, `masked_smooth`) on
    its hair and beard, how much is hair and how much beard (`HeadPaint.hair_on`). The body's skin tone (sRGB) is the
@@ -70,7 +71,8 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
 Writes <out>/body.glb (the dressed skeleton and clips, the body as still_rig's OUTFIT node, its one part `suit`; every
 weight in its four strongest), <out>/paint.png (the paint, RGBA), <out>/finish.png (relief, hair, beard),
 <out>/body.npz (the head model's placement, the skin tone, the relief's span, the hair's roughness, the hair step's
-scale (`hair_scale`, 0 when the painted hair is kept), the stride's times) and <out>/body.json (the fit's and the pull's measures).
+scale (`hair_scale`, 0 when the painted hair is kept), the stride's times) and <out>/body.json (the fit's and the head
+registration's measures, `head_fit.measures`).
 """
 import argparse
 import json
@@ -86,7 +88,7 @@ from scipy.sparse import linalg as splinalg
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import beard as beard_step
-from tools.characters.generated import hands, head_swap, person
+from tools.characters.generated import hands, head_fit, head_swap, own_refine, person
 from tools.characters.generated.eyes import midplane, reflected
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -95,83 +97,34 @@ import still_rig  # noqa: E402  (its own folder's imports: people/glb, maker/pro
 
 SOMA = pathlib.Path.home() / ".cache/gemx-check/soma/SOMA_neutral.npz"
 SOMA_RIG = SOMA.parent / "SOMA_template_rig.usda"  # SOMA's own joints and skin weights, its fingers' (hands.py)
-# A woman's shape over SOMA's mean (sex_field.py: Anny's female body less its neutral one, on SOMA's topology), added
-# to the mean before a woman's fit (person.PEOPLE's "sex"): the SOMA mean is both sexes' and none of its directions is
-# a sex, so a woman in a puffer or a long coat was fitted a man's flat chest and narrow hips (women round 1, 2026-12-01)
-FEMALE_FIELD = SOMA.parent / "SOMA_female_field.npz"
-FEMALE_FIELD_MADE = ("uv run --no-project -p 3.12 --with anny==0.6.2 --with numpy python -m "
-                     "tools.characters.generated.sex_field " + str(SOMA) + " " + str(FEMALE_FIELD))
-BUST_START = 0.7  # the share of sex_field's bust (Anny's largest cup less its average, 32 mm of breast over the
-# sternum) a woman's fit starts from, and BUST_STEP of it a shape number's standard deviation: the bust is fitted as the
-# last shape number (a tee between a puffer's fronts shows it; under a coat and a scarf it stays at the start). Anny's
-# average-cup woman stands 9.4 mm of breast over her sternum, a man's 10.7; at 0.35 the women's fitted breasts stood
-# 12.5 and 5 mm and read flat (women round 2, 2026-12-01); 0.7 is some 30 mm
-BUST_STEP = 0.2
 STANDING = "standing"  # the clip whose first frame the person stands in (blender_body's standing stills and close-ups)
 # The head model's front (+z) is its close-up photo's camera axis: TRELLIS.2 builds it in the photo's view and its eyes
 # look straight along it, so a head laid with that axis level faces a level camera as the photo did. It is laid level
-# in the standing pose, never where the trimmed ICP turned it (on an older woman's round bob 6.4 degrees up, held at
-# 3; the standing clip lifts the Head joint 4.25 more: her face read 5.9 degrees up of the photo's, the chin's
-# underside showing, and the chin 15 mm over the full model's own, a longer neck; face round 2, 2026-12-01)
-SHAPES = 24  # shape numbers fitted (standard deviations), the first by their eigenvalues
-PRIOR = 0.004  # each shape number's pull to the mean (m of residual per standard deviation)
-SHAPE_MOST = 3.0  # standard deviations
-FIT_ROUNDS = 8
-# Each label's fit: (its kind, the fabric's ease under its surface in m, its pull's weight). Skin pulls fully;
-# a garment pulls to its ease with a weight by how close it lies (a loose overshirt little, a fleece more); hands,
-# feet's shoes, hair and the beard pull nothing. Every garment bounds the body.
-KINDS = {"head and neck": ("skin", 0.002, 1.0), "hands": ("none", 0.0, 0.0), "hair": ("none", 0.0, 0.0),
-         "beard": ("none", 0.0, 0.0), "hoodie": ("tight", 0.012, 0.5), "hood": ("loose", 0.03, 0.0),
-         "jacket body": ("loose", 0.03, 0.15), "left sleeve": ("loose", 0.025, 0.15),
-         "right sleeve": ("loose", 0.025, 0.15), "trousers": ("loose", 0.015, 0.3), "shoes": ("shoe", 0.006, 0.0),
-         # the women's (2026-12-01): a down puffer stands well off the body, a roll-neck lies on it, a tee's folds
-         # (tight, they grew lumps over the collarbones) only near it, jeans
-         # closer than cargo trousers; a coat's collar, a puffer's collar and a scarf say nothing of the neck under them
-         "puffer collar": ("loose", 0.04, 0.0), "puffer body": ("loose", 0.05, 0.1), "tee": ("loose", 0.01, 0.3),
-         "jeans": ("loose", 0.01, 0.4), "coat collar and lapels": ("loose", 0.03, 0.0), "coat body": ("loose", 0.03, 0.1),
-         "scarf": ("loose", 0.03, 0.0), "roll-neck": ("tight", 0.006, 0.5)}
-# A label KINDS does not name is refused: read as nothing, a woman's puffer, tee and jeans pulled and bounded nothing
-# and the fit came back as SOMA's mean body (2026-12-01).
-HAIR_LABELS = ("hair", "beard")
-LEAST_CLEAR = 0.004  # a body point at least this far inside any garment
-# The bound is a weighted term, not a wall: made harder each round (to 9000), it drove every shape number to its limit
-# to pull the shins and shoulders in, which stand out of the trousers and the overshirt by where the skeleton puts
-# them (the legs 2 cm off the trousers' middles, the arms turned into the sleeves), not by the body's shape.
-BOUND_WEIGHT = 4.0
-RING_REACH = 0.07  # a joint's ring: SOMA points this near the joint, held by both bones' weights
-RING_WEIGHT = 3.0
-FREE_JOINTS = ("Hand", "Foot", "ToeBase", "ToeEnd", "Head", "HeadEnd", "Root")  # their points pull nothing
-ARM_JOINTS = ("Arm", "ForeArm")  # nor do the arms': a loose sleeve says nothing of the arm in it (round 1: pulled and
-# bounded by the overshirt's sleeves, the fit grew a lump over each elbow)
-UNRINGED = ("Head", "HeadEnd", "Root", "ToeBase", "ToeEnd")  # joints whose ring holds nothing (the head is the head
-# model's; held, a toe's small ring outweighed the body and held every shape number near the mean)
-NORMAL_AGREE = 0.3  # a match counts only where the body's and the model's normals agree this much
-MATCH_REACH = 0.08
+# at the rest, never where the trimmed ICP turned it (on an older woman's round bob 6.4 degrees up: her face read 5.9
+# degrees up of the photo's, the chin's underside showing, and the chin 15 mm over the full model's own, a longer neck;
+# face round 2, 2026-12-01), and the standing frame stands in the rest (`clips_on_rest`), so it stays level there.
+# The trunk, neck and head joints the clips play as turns from their standing frame laid on the rest (`clips_on_rest`):
+# the clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and turned the head 4.3 up from the rest, and
+# the walk leant the chest 4.3 forward and the head 7.7 up from it, so the head was laid 4.25 degrees down at the rest
+# to stand level (its chin pressed 10 to 20 mm into the throat against the person's own model) and stood 2 to 3 cm
+# behind the model's face (#223 post38). The hips and legs keep the clips' own keys: the feet never move.
+POSTURE_JOINTS = ("Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head")
+# Each label's fit (own_refine.KINDS, its kind, ease and pull) and the matching's limits are the refine's: soft tissue
+# reads them as the refine does.
+KINDS, HAIR_LABELS, LEAST_CLEAR = own_refine.KINDS, own_refine.HAIR_LABELS, own_refine.LEAST_CLEAR
+NORMAL_AGREE, MATCH_REACH = own_refine.NORMAL_AGREE, own_refine.MATCH_REACH
+FREE_JOINTS = ("Hand", "Foot", "ToeBase", "ToeEnd", "Head", "HeadEnd", "Root")  # their points take no soft tissue
 TISSUE_MOST = 0.02
 TISSUE_SMOOTH = 25
 SKIN_MATCH = 1e-5  # a painted skin triangle's middle (skin.npz's) on a head model face's within this (its units)
 HEAD_ROUNDS = 2  # rounds of refinement: SOMA's 4.7 mm face to some 1.2 mm
-FINE_UNDER_CHIN = 0.04  # the second round refines from this under the chin up
-PULL_FULL_UNDER_CHIN = 0.0  # the pull's refinement reaches from PULL_BAND under this under the chin up
-TURN_BAND = 0.15  # the neck from the jaw and beard line down to this under the chin takes the smoothest move between
-# the head's pull and the shoulders held under it (`neck_carried`): eased over the pull's own band, the fit's 4.6 cm
-# move sheared the nape into a 4 cm notch (2026-11-30); the fit itself carried down by height drew the throat 5 cm
-# forward and the shoulders down (#223 neck, 2026-12-01)
+MATCH_AGREE = 0.3  # a head face counts as a closest place where its normal and the query's agree this much (either way)
 MENTON_SEARCH = (0.07, 0.15)  # the chin's underside is looked for this far under the eyes' middle: under the nose
 # (its underside falls back as steeply) and over the chest
 MENTON_STEP = 0.005  # m: the face's front is read on the midline level by level this far apart (SOMA's mid: 4.7 mm)
 MENTON_BEHIND = 0.08  # m: the throat's front lies within this behind the eyes' middle, the nape far further (on SOMA's
 # 4.7 mm mid detail a level can hold only nape points)
 MIDLINE_M = 0.006  # a point this near the face's midline (either side) is on it
-THROAT_BAND = 0.01  # the fit bringing SOMA's head onto the model's is eased out over this under SOMA's own chin
-# (`own_chin`): the throat under it keeps its place and is laid on the head's chin's underside from there
-RING_BAND = 0.005  # m: the neck's levels whose points share one move across (`rings_kept`),
-RING_EASE = 0.01  # eased in from the chin down over this
-PULL_BAND = 0.05  # and not at all this far under that (smoothstep): several cm of neck, never an edge
-MATCH_MOST = 0.045  # a skin point is pulled to its closest place on the head within this,
-MATCH_AGREE = 0.3  # where its normal and the head's face agree this much (either way round)
-PULL_WEIGHTS = (0.02, 0.2, 2.0)  # each round's pull against the move's smoothness (the Laplacian's)
-PIN_WEIGHT = 1e5  # the points the pull never reaches stay where they are
 GIRDLE_ALONG = (0.02, 0.10)  # m along the upper arm from its joint: the skin over the arm's axis nearer the joint than
 # the first is the shoulder girdle's (`girdle_held`), the arm's own again by the second
 GIRDLE_OVER = (-0.02, 0.04)  # m over the arm's axis (toward the trunk's up): the girdle's share eases in from the first
@@ -182,13 +135,6 @@ OPENING_HALF = 0.022  # m either side of an eyeball's middle the lid opening is 
 OPENING_CELLS = 160
 NOSE_ACROSS = 0.012
 NOSE_UNDER_EYES = (0.015, 0.06)
-NOSE_HOLD = 20  # the nose's tip (and each of the head's back and top) counts as this many margin points in the fit
-# The mouth (face4, 2026-12-01): with no point under the nose in the fit, SOMA's mouth landed wherever the eyes, nose
-# and the head's back put it; laid at the photo's pitch the fit's stretch up went from 0.95 to 1.06 and SOMA's lip
-# seam lay under the head's (the stairwell woman's across her lower lip), where its rim, a mouth-bag point the pull
-# never matches, stood open as a dark slit. The head's own lip seam (`lip_seam`) is in the fit and SOMA's mouth rim is
-# pinned to it, its upper and lower lip to the same line, so the mouth is closed where the head's is.
-MOUTH_HOLD = 20  # the head's lip seam's middle counts as this many margin points in the fit
 MOUTH_MIDDLE_M = 0.004  # SOMA's rim points within this of its middle across are its seam's middle
 SEAM_UNDER_NOSE_M = 0.045  # the lip seam is looked for down to this under the nose's tip
 SEAM_STEP_M = 0.0005  # m between a profile's rays down the face
@@ -197,10 +143,6 @@ SEAM_DEEP_M = 0.0005  # a crease at least this deep between the bulges either si
 SEAM_FOLLOW_M = 0.002  # along the mouth, each column's seam is looked for within this of the one beside it
 SEAM_COLUMN_M = 0.001  # m between the columns the seam is followed along
 SEAM_PAST_M = 0.003  # the seam is followed this far past SOMA's rim's widest point
-BOX_LEVELS = (-0.04, 0.0, 0.04, 0.08)  # m over the eyes: the back of the head is matched there too, so the fit takes
-# the head model's depth (a similarity on the face alone set SOMA's nape 4 cm inside the head model's: a step all round
-# the nape where the pull began, 2026-11-30)
-BOX_BAND = 0.01
 EYE_INSIDE = 0.97
 MOUTH_SHRINK = 0.3
 HAIRLINE_ROUNDS = 40  # rounds the hair's share is smoothed over the skin (some 9 mm) before the hairline is drawn at
@@ -215,29 +157,7 @@ ROOT_REACH = 0.003  # m: a body point that reads the bared head's scalp but has 
 UNSEEN_REACH = 0.02  # m along the skin from a bared head's scalp: skin the photo did not see this near it (the temple
 # under the photo's hair) wears the seen skin's colour, eased out to none here. The head model's own paint there was lit
 # by its hair shell's shade and edged in its hair's brown: a pale, shard-edged patch at her left temple (#223 face26)
-PIN_PULL = 10.0  # the lid margins' pull to their pins, over the skin's to the head: at the skin's
-# own the stairwell woman's openings came out 15 mm tall against the head's 12 (women round 2, 2026-12-01)
-LAY_WEIGHT = 2.0  # the one round laying the lid margins and the mouth rim on their pins before the pull (at PIN_PULL:
-# within 0.3 mm). Left to the pull, SOMA's open mouth (its rims 8 mm apart, the fit's mouth 7.9 mm under the head's
-# seam) was matched a lip low: its lower lip on the head's lower lip and chin crease, its rim dragged 13 to 16 mm up
-# across it, folded into a kink at the stairwell woman's left lower lip (#223 lip28, 2026-12-05)
 MOUTH_BACK = 0.008
-UNTANGLE_ROUNDS = 60
-LEDGE_ROUNDS = 120  # (30 left a crease round the nape where the pull began over the deeper head, 2026-11-30)
-LEDGE_OVER_CHIN = 0.02  # the ledges are eased from the chin (whole LEDGE_BAND under it, none at it) where the skin
-# faces the front, from this over it where it faces back: the chin's own underside, read by SOMA's heights, stands up
-# to 2 cm over the head's chin once the head is lifted onto SOMA's neck (`neck_lift`, 2.25 cm on the stairwell woman),
-# and eased with the throat it was rounded 3 to 5 mm off the head model, its underside 13 to 20 mm short at the
-# midline (#223 face26, 2026-12-05)
-LEDGE_UNDER_CHIN = 0.07  # down to this under it
-LEDGE_NAPE_RISE = 0.05  # and up to this higher at the back (the hair shell's rim over the nape: a ledge, 2026-11-30)
-LEDGE_BAND = 0.02
-NECK_REACH = 0.015  # m in front of the neck's front (at LEDGE_BAND under the chin, column by column) the head's underside
-# is eased from LEDGE_OVER_CHIN over the chin, whole at that front and behind it: the head model's underside reaches
-# back to its own, slimmer throat, 13 to 15 mm behind SOMA's neck at the midline, and kept there it met the neck in an
-# upward-facing shelf (72 to 78 degrees up, 41 to 55 eased) under the chin: a pale, sharp-edged band at her throat
-# under the canopy (#223 face26, 2026-12-05)
-NECK_COLUMN = 0.004  # m: the neck's front is read in columns this wide across the face
 EMPTY_PLACE = (1e-4, 1e-4)  # the texel every face off the paint's tile reads: clear (alpha 0), the tone alone
 TEXEL_CANDIDATES = 10
 PAINT_SIZE = 4096
@@ -261,7 +181,6 @@ EAR_UNDER_EYES_M = 0.09  # and over this under the eyes (his lobes 8 cm under th
 # median) shaded by HAIR_UNDER_SHADE, eased in from level to HAIR_UNDER_FACING down, its relief eased out alike.
 HAIR_UNDER_FACING = 0.5
 HAIR_UNDER_SHADE = 0.6
-KEPT_UNDER_HAIRLINE = 0.05  # m over the chin: the head's plain neck paint is looked for under this
 PHOTO_MOST = 97  # percentile of the face texture's colour it is pressed to
 NECK_UNDER_EYES = (2.4, 2.9)  # the photo's neck, in pupils' distances under the eyes
 NECK_ACROSS = 0.3
@@ -272,12 +191,8 @@ CHEEK_UNDER_EYES = (0.5, 0.9)  # pupils' distances under each eye, NECK_ACROSS /
 NECK_HUE = 15.0
 NECK_CHROMA = 0.5
 NECK_LEAST = 0.25
-# The head model's piece SOMA is pulled onto and painted from: the route's own close-up head, whose neck is the hood's
-# (torn, two-walled, standing off the neck), so only its faces over the jaw and beard line count. The bare-neck head
-# (2026-11-30, skin1) gave a real neck but a narrower man's face; SOMA's own neck is the neck now.
-CUT_UNDER_CHIN = 0.003  # m under the head's chin (its beard's underside)
-CUT_RISE = 0.05  # the line rises this much (smoothstep) to the sides and back: under the ears and at the nape the
-CUT_FRONT_DEGREES = 45.0  # head model's neck is the hood's; level within this of the face's way, risen by twice it
+# The head model's piece SOMA is registered onto and painted from: the route's own close-up head, its cloth off. The
+# bare-neck head (2026-11-30, skin1) gave a real neck but a narrower man's face; SOMA's own neck is the neck now.
 CLOTH_CHROMA = 8.0  # a head face whose paint is this colourless and lighter than CLOTH_LIGHT is cloth (a hood)
 CLOTH_LIGHT = 40.0
 LABEL_REACH = 0.015  # a head face this near a garment of the full-person model's (and nearer it than any other) is it
@@ -308,8 +223,6 @@ MOUTH_FADE_M = 0.014  # smooth or set in, the hold easing out over this past it:
 BEARD_SMOOTH_ROUNDS = 150  # rounds of neighbours' means the skin under a beard is laid smooth over (by its share eased
 # to all of it at BEARD_FULL): the strands lie flat along the skin, and on the head model's beard lumps they went under
 # at each rise and out at each hollow, dark tufts on bare patches (2026-12-01)
-BEARD_UNDER_EYES = 0.03  # m: the beard is looked for under the eyes,
-BEARD_BEHIND_EYES = 0.06  # and in front of this behind them (the nape's hair is no beard)
 MIRROR_GAP = (0.1, 0.5)  # how much better the photo saw a place's mirror image across the face's midplane than the
 # place (its share, or hair) before it takes some of that image, and then all: the thin dark mark is read off the photo,
 # so past its front the hoodie man's left cheek behind the beard line carried none and drew bald while his right, seen,
@@ -339,59 +252,10 @@ def mid_weights(mean, low, low_faces, low_weights):
     return np.einsum("pc,pcj->pj", shares, low_weights[low_faces[triangles]])
 
 
-def rigid_fit(source, target):
-    """The rotation and shift taking `source` onto `target` (least squares, no scale): a 4x4."""
-    rotation = np.eye(3)
-    if len(source) >= 3:
-        _, rotation, _ = head_swap.similarity(source, target, scale=1.0)
-    move = np.eye(4)
-    move[:3, :3] = rotation
-    move[:3, 3] = target.mean(0) - rotation @ source.mean(0)
-    return move
-
-
-def joint_moves(mean_low, posed_low, weights, parents, held=0.5):
-    """Each joint's rigid move from SOMA's T-pose mean onto the posed low points: Procrustes on the points it holds
-    over `held` (a joint holding too few takes its parent's), the mean first scaled to the posed body's height."""
-    scale = np.ptp(posed_low[:, 1]) / np.ptp(mean_low[:, 1])
-    moves = np.zeros((weights.shape[1], 4, 4))
-    for joint in range(weights.shape[1]):
-        mine = weights[:, joint] > held
-        if mine.sum() >= 12:
-            moves[joint] = rigid_fit(mean_low[mine] * scale, posed_low[mine])
-        else:
-            moves[joint] = np.nan
-    for joint in range(weights.shape[1]):
-        walk = joint
-        while np.isnan(moves[joint]).any():
-            walk = parents[walk]
-            moves[joint] = moves[walk] if walk >= 0 else np.eye(4)
-    scaled = np.diag([scale, scale, scale, 1.0])
-    return moves @ scaled
-
-
 def blended(points, weights, moves):
     """Linear blend skinning of `points` by `moves`."""
     homogeneous = np.c_[points, np.ones(len(points))]
     return np.einsum("pj,jab,pb->pa", weights, moves, homogeneous)[:, :3]
-
-
-def turned(directions, weights, moves):
-    """Shape directions (shapes, points, 3) turned as the skinning turns each point (its moves' blended 3x3)."""
-    linear = np.einsum("pj,jab->pab", weights, moves[:, :3, :3])
-    return np.einsum("pab,spb->spa", linear, directions)
-
-
-def joint_rings(points, weights, bind, names, reach=RING_REACH):
-    """Each kept joint's ring: the points within `reach` of it that it or its child holds (a list of index arrays,
-    one per joint in `names`; empty for the free ones)."""
-    rings = []
-    for number, name in enumerate(names):
-        near = np.linalg.norm(points - bind[number, :3, 3], axis=1) < reach
-        held = weights[:, number] > 0.2
-        free = any(name.endswith(part) for part in UNRINGED)
-        rings.append(np.flatnonzero(near & held) if not free else np.zeros(0, int))
-    return rings
 
 
 def vertex_normals(points, faces):
@@ -448,44 +312,6 @@ def outside(reference, points):
     return np.where(reference.cloth[nearest], depth, -np.inf), reference.normals[nearest]
 
 
-def shape_fitted(base, directions, faces, weights, names, bind, reference, rounds=FIT_ROUNDS):
-    """The shape numbers (standard deviations) whose body (base + directions . numbers) lies in the reference as the
-    module's step 3 says, by rounds of matching and linear least squares; (numbers, points, record)."""
-    free = np.isin(np.array(names)[weights.argmax(1)], [side + joint for side in ("", "Left", "Right")
-                                                         for joint in FREE_JOINTS + ARM_JOINTS])
-    rings = [ring for ring in joint_rings(base, weights, bind, names) if len(ring)]
-    numbers = np.zeros(len(directions))
-    points = base.copy()
-    record = []
-    for _ in range(rounds):
-        normals = vertex_normals(points, faces)
-        target, target_normals, weight = matches(reference, points, normals, ~free)
-        depth, cloth_normals = outside(reference, points)
-        depth[free] = -np.inf
-        rows, values = [], []
-        pulled = np.flatnonzero(weight > 0)
-        # point to plane: n . (base + D c - target) = 0
-        rows.append(np.sqrt(weight[pulled])[:, None] * np.einsum("pk,spk->ps", target_normals[pulled],
-                                                                  directions[:, pulled]))
-        values.append(-np.sqrt(weight[pulled]) * np.einsum("pk,pk->p", target_normals[pulled],
-                                                            base[pulled] - target[pulled]))
-        past = np.flatnonzero(depth > 0)
-        bound = np.sqrt(BOUND_WEIGHT)
-        rows.append(bound * np.einsum("pk,spk->ps", cloth_normals[past], directions[:, past]))
-        values.append(-bound * (np.einsum("pk,pk->p", cloth_normals[past], base[past] - points[past]) + depth[past]))
-        for ring in rings:
-            rows.append(np.sqrt(RING_WEIGHT * len(ring)) * directions[:, ring].mean(1).T)
-            values.append(np.zeros(3))
-        rows.append(PRIOR * np.eye(len(numbers)) * np.sqrt(len(pulled)))
-        values.append(np.zeros(len(numbers)))
-        numbers = np.clip(np.linalg.lstsq(np.vstack(rows), np.concatenate(values), rcond=None)[0],
-                          -SHAPE_MOST, SHAPE_MOST)
-        points = base + np.einsum("s,spk->pk", numbers, directions)
-        record.append({"pulled": int(len(pulled)), "past": int(len(past)),
-                       "past_most_m": round(float(depth.max()), 4)})
-    return numbers, points, record
-
-
 def neighbours(faces, count):
     """The points' adjacency as a row-normalised sparse matrix (each row the mean of its neighbours)."""
     edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
@@ -495,7 +321,7 @@ def neighbours(faces, count):
 
 
 def soft_tissue(points, faces, weights, names, reference, rounds=TISSUE_SMOOTH):
-    """SOMA's points moved along their normals by what the shape numbers left (module step 4); (points, offsets)."""
+    """SOMA's points moved along their normals by what the shape left (module step 3); (points, offsets)."""
     normals = vertex_normals(points, faces)
     free = np.isin(np.array(names)[weights.argmax(1)], [side + joint for side in ("", "Left", "Right")
                                                          for joint in FREE_JOINTS])
@@ -546,20 +372,6 @@ def head_placed(head_points, target, height, scales=np.arange(0.30, 0.58, 0.01),
     return fit_at(head_swap.lowest(scales, misses), head_swap.ICP_ROUNDS)
 
 
-def lift_of(turned, bind):
-    """The degrees a joint posed at `turned` (its world 3x3) turns a front laid level (+z) at its `bind` up."""
-    front = turned @ np.linalg.inv(bind) @ np.array([0.0, 0.0, 1.0])
-    return float(np.degrees(np.arcsin(np.clip(front[1], -1.0, 1.0))))
-
-
-def standing_lift(document, blob, names, parents, bind):
-    """The degrees the STANDING clip's first frame turns the Head joint's level front up from the bind."""
-    animation = next(found for found in document["animations"] if found["name"].startswith(STANDING))
-    worlds = still_rig.clip_worlds(document, blob, animation, names, parents)
-    head = names.index("Head")
-    return lift_of(worlds[0, head, :3, :3], bind[head, :3, :3])
-
-
 def pitch_laid(head_points, placement, up):
     """The placement (scale, rotation, translation, rms) with the head model's front (its +z) turned to `up` degrees
     over level, about the placed head's middle round the level line across the face (its way across kept)."""
@@ -573,13 +385,13 @@ def pitch_laid(head_points, placement, up):
     return scale, turn @ rotation, middle + turn @ (translation - middle), rms
 
 
-def head_laid(head_points, reference, height, up):
-    """The head model placed on the full model's head (`head_placed`, module step 5), its front laid `up` degrees
-    over level (`pitch_laid`), and its chin's level there: (placement (scale, rotation, translation, rms), the chin's
-    level, the head's axis (x, z))."""
+def head_laid(head_points, reference, height):
+    """The head model placed on the full model's head (`head_placed`, module step 4), its front laid level
+    (`pitch_laid`), and its chin's level there: (placement (scale, rotation, translation, rms), the chin's level, the
+    head's axis (x, z))."""
     target = reference.points[np.isin(reference.kind, ("skin", "none"))
                               & (reference.points[:, 1] > height * (1 - 2 * head_swap.HEAD_SPAN))]
-    placement = pitch_laid(head_points, head_placed(head_points, target, height), up)
+    placement = pitch_laid(head_points, head_placed(head_points, target, height), 0.0)
     placed = head_swap.moved(head_points, *placement[:3])
     crown = float(placed[:, 1].max())
     axis = np.median(target[target[:, 1] > crown - head_swap.HEAD_SPAN * height][:, [0, 2]], axis=0)
@@ -633,29 +445,18 @@ def edge_smoothed(faces, kept, rounds=EDGE_ROUNDS):
     return kept
 
 
-def line_rise(points, axis, front, rise=CUT_RISE, degrees=CUT_FRONT_DEGREES):
-    """How far the jaw and beard line stands over its level at each point: none within `degrees` of the face's way
-    round the head's `axis` (x, z), risen `rise` (smoothstep) by twice that to the sides and back (step 1, round 3:
-    cut level, the head model's hood stood as flaps behind the ears and a torn edge across the nape)."""
-    offset = points[:, [0, 2]] - axis
-    facing = np.array([front[0], front[2]]) / max(float(np.hypot(front[0], front[2])), 1e-12)
-    turn = np.degrees(np.abs(np.arctan2(offset[:, 0] * facing[1] - offset[:, 1] * facing[0], offset @ facing)))
-    return rise * smoothstep((turn - degrees) / degrees)
-
-
-def head_piece(points, faces, paint, level, axis, front, reference):
-    """The head model's faces SOMA is pulled onto and painted from: over the jaw and beard line (`level` plus
-    `line_rise`), not cloth by their paint (`is_cloth`, never where the full-person model's nearest face is hair:
-    an older woman's grey hair read as a grey hood and the piece lost the head's top, 2026-12-01) nor by the
-    full-person model's labels (a face within LABEL_REACH of a garment's surface: a hood's dark inside, the collar at
-    the nape), their largest piece (joined across the glTF's UV seams), its ragged edge worn (`edge_smoothed`)."""
+def head_piece(points, faces, paint, reference):
+    """The head model's faces SOMA is registered onto and painted from: not cloth by their paint (`is_cloth`, never
+    where the full-person model's nearest face is hair: an older woman's grey hair read as a grey hood and the piece
+    lost the head's top, 2026-12-01) nor by the full-person model's labels (a face within LABEL_REACH of a garment's
+    surface: a hood's dark inside, the collar at the nape), their largest piece (joined across the glTF's UV seams),
+    its ragged edge worn (`edge_smoothed`). No height line: the head's border is SOMA's own jaw ring (`soma_marks`)."""
     middles = points[faces].mean(1)
     distance, nearest = reference.tree.query(middles)
     garment = reference.cloth[nearest] & (distance < LABEL_REACH)
     cloth = is_cloth(paint) & ~reference.hair[nearest]
-    over = middles[:, 1] > level + line_rise(middles, axis, front)
     joined = welded(points, faces)
-    return largest_piece(joined, edge_smoothed(joined, largest_piece(joined, over & ~cloth & ~garment)))
+    return largest_piece(joined, edge_smoothed(joined, largest_piece(joined, ~cloth & ~garment)))
 
 
 def corner_places(model):
@@ -672,11 +473,6 @@ def corner_places(model):
 def smoothstep(share):
     share = np.clip(share, 0.0, 1.0)
     return share * share * (3.0 - 2.0 * share)
-
-
-def share_down(heights, top, band):
-    """1 from `top` up, easing (smoothstep) to 0 `band` under it."""
-    return smoothstep((np.asarray(heights, float) - (top - band)) / band)
 
 
 def refined(points, faces, places, marked):
@@ -795,8 +591,8 @@ class Surface:
 
     def among(self, queries, normals, count, chunk):
         """`closest` over the `count` nearest middles alone: a query none of them agrees with keeps an infinite
-        distance."""
-        found = [[], [], [], []]
+        distance. No queries find nothing (a bearded man's bare jaw asks none: #223 head34)."""
+        found = [[np.zeros((0, 3))], [np.zeros(0, int)], [np.zeros((0, 3))], [np.zeros(0)]]
         count = min(count, len(self.faces))
         for start in range(0, len(queries), chunk):
             part = queries[start:start + chunk]
@@ -879,22 +675,6 @@ def nose_tip(points, eyes_middle, frame):
     return points[near][np.argmax(relative[near] @ front)]
 
 
-def head_box(points, eyes_middle, frame, levels=BOX_LEVELS, band=BOX_BAND):
-    """The head's back and top on its middle line (within `band` of the face's middle across): its backmost point at
-    each of `levels` over the eyes (within `band`), and its highest point."""
-    across, up, front = frame
-    relative = points - eyes_middle
-    middle = np.abs(relative @ across) < band
-    found = []
-    for level in levels:
-        near = middle & (np.abs(relative @ up - level) < band)
-        if not near.any():
-            raise SystemExit(f"no back of the head {level} m over the eyes")
-        found.append(points[near][np.argmin(relative[near] @ front)])
-    found.append(points[middle][np.argmax(relative[middle] @ up)])
-    return np.array(found)
-
-
 def depth_profile(mesh, start, heights, frame):
     """The head `mesh` met down a column: rays along the face's back from in front of `start` moved each of `heights`
     up. (each ray's hit, nan where it meets nothing; its depth along the face's front, nan there too)."""
@@ -966,89 +746,12 @@ def seam_pins(rim, nose, columns, seams, frame):
     return np.column_stack([np.interp(offsets, columns, seams[:, axis]) for axis in range(3)])
 
 
-def affine_fit(source, target):
-    """The least-squares affine move taking `source` onto `target` (rows): (3x3, shift)."""
-    solved = np.linalg.lstsq(np.c_[source, np.ones(len(source))], target, rcond=None)[0]
-    return solved[:3].T, solved[3]
-
-
 def graph_laplacian(faces, count):
     """The mesh's graph Laplacian (each point's degree less its neighbours), sparse."""
     edges = np.unique(np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), 1), axis=0)
     adjacency = sparse.csr_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(count, count))
     adjacency = adjacency + adjacency.T
     return sparse.diags(np.asarray(adjacency.sum(1)).ravel()) - adjacency
-
-
-def pulled(points, faces, fixed, matched_of, weights=PULL_WEIGHTS):
-    """The points moved toward their targets by rounds of a smooth move: each round the move that is smooth over the
-    mesh (its graph Laplacian) and reaches each matched point's target (`matched_of(points)`: targets and which are
-    matched) by the round's weight, the `fixed` points held where they are. Never pulled harder than the last weight:
-    laid exactly on the head model, the lids' corners, the nostrils and the lips' corners folded (2026-11-30)."""
-    laplacian = graph_laplacian(faces, len(points))
-    current = points.copy()
-    for weight in weights:
-        targets, matched = matched_of(current)
-        strength = weight * np.asarray(matched, float)
-        goal = np.where(strength[:, None] > 0, targets - current, 0.0)
-        strength[fixed], goal[fixed] = PIN_WEIGHT, 0.0
-        solve = splinalg.factorized((laplacian + sparse.diags(strength)).tocsc())
-        current = current + np.column_stack([solve(strength * goal[:, axis]) for axis in range(3)])
-    return current
-
-
-def on_head(surface, matchable, faces, reach=None, agree=MATCH_AGREE):
-    """`pulled`'s matcher: each `matchable` point's closest place on the head's `surface`, matched within `reach`
-    where the point's normal and the head's face there agree (either way round: the head's faces are wound either
-    way)."""
-    def matched_of(current):
-        places, triangles, _, distance = surface.closest(current)
-        agreeing = np.abs(np.einsum("ij,ij->i", vertex_normals(current, faces), surface.normals[triangles])) > agree
-        return places, matchable & (distance < (MATCH_MOST if reach is None else reach)) & agreeing
-    return matched_of
-
-
-def on_bared(haired, hair, bared, matchable, faces, reach=MATCH_MOST, agree=MATCH_AGREE):
-    """`pulled`'s matcher for a head whose hair is regrown as strands (#223 layer 3): each `matchable` point's closest
-    place on the `haired` piece as `on_head` finds it, unless that place is on a `hair` face: then its closest place
-    on the `bared` head (the hair step's scalp and neck tube). Matched on the bared head alone, the scalp patch closing
-    a bob runs inside the jaw and drew the chin 1.3 cm in, opening the mouth (2026-12-01)."""
-    def matched(current):
-        normals = vertex_normals(current, faces)
-        places, triangles, _, distance = haired.closest(current)
-        agreeing = np.abs(np.einsum("ij,ij->i", normals, haired.normals[triangles])) > agree
-        hairy = np.flatnonzero(hair[triangles])
-        bare_places, bare_triangles, _, bare_distance = bared.closest(current[hairy])
-        places, distance = places.copy(), distance.copy()
-        places[hairy], distance[hairy] = bare_places, bare_distance
-        agreeing[hairy] = np.abs(np.einsum("ij,ij->i", normals[hairy], bared.normals[bare_triangles])) > agree
-        return places, matchable & (distance < reach) & agreeing
-    return matched
-
-
-def pinned_to(matched_of, kept, pins, pull=PIN_PULL):
-    """`pulled`'s matcher with the `kept` points matched to their `pins` `pull` times as hard (SOMA's lid margins to
-    the head's lid margins), every other point as `matched_of` says. The margins are eye-bag points, never skin, so
-    the pull matched none of them and they rode the lids' skin onto the head's lids: the stairwell woman's openings
-    20 mm tall against the head's 12, a stare (women round 1, 2026-12-01)."""
-    def matched(current):
-        targets, matching = matched_of(current)
-        targets, matching = targets.copy(), np.asarray(matching, float).copy()
-        targets[kept], matching[kept] = pins, pull
-        return targets, matching
-    return matched
-
-
-def unmatched(current):
-    """`pulled`'s matcher matching nothing: each point its own place, none matched."""
-    return current, np.zeros(len(current), bool)
-
-
-def landmarks_laid(points, faces, fixed, kept, pins, weight=LAY_WEIGHT):
-    """The `points` moved by the smooth move (`pulled`'s graph Laplacian, one round of `weight`) taking the `kept`
-    points onto their `pins` (`pinned_to`), the `fixed` points held: the lid margins and the mouth rim laid on the
-    head's before any skin point is matched to its closest place, so the lips meet the head's lips."""
-    return pulled(points, faces, fixed, pinned_to(unmatched, kept, pins), (weight,))
 
 
 def rims_carried(before, after, faces, bags):
@@ -1072,68 +775,6 @@ def turned_over(before, after, faces, kept):
     def normals(points):
         return np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
     return int((np.einsum("ij,ij->i", normals(before), normals(after)) < 0)[kept].sum())
-
-
-def untangled(before, after, faces, movable, rounds=UNTANGLE_ROUNDS):
-    """The pulled surface with its turned faces relaxed: each round the `movable` corners of every face turned over
-    (against its own normal before the pull) and their neighbours moved halfway to their neighbours' middle, until
-    none is turned or the rounds run out. Laid on the head, the hollows' rims (the nostrils', the lids' corners, the
-    lips' corners) crossed the skin round them and their insides showed, 2026-11-30."""
-    average = neighbours(faces, len(after))
-    adjacency = (average > 0).astype(float)
-    current = after.copy()
-
-    def turned(points):
-        def normals(of):
-            return np.cross(of[faces[:, 1]] - of[faces[:, 0]], of[faces[:, 2]] - of[faces[:, 0]])
-        return np.einsum("ij,ij->i", normals(before), normals(points)) < 0
-    for _ in range(rounds):
-        over = turned(current)
-        if not over.any():
-            break
-        corners = np.zeros(len(current))
-        corners[faces[over].ravel()] = 1.0
-        moving = ((adjacency @ corners + corners) > 0) & movable
-        current[moving] += 0.5 * (average @ current - current)[moving]
-    return current
-
-
-def over_neck(laid, frame, chin):
-    """How far each `laid` point lies over the neck, in the face's `frame` (across, up, ahead): whole at the neck's
-    front (the frontmost laid point of its NECK_COLUMN across, LEDGE_BAND under the `chin`) and behind it, none
-    NECK_REACH in front of it or past the neck's sides."""
-    across, _, ahead = frame
-    ring = np.abs(laid[:, 1] - (chin - LEDGE_BAND)) < NECK_COLUMN / 2.0
-    if not ring.any():
-        return np.zeros(len(laid))
-    columns = np.floor(laid[ring] @ across / NECK_COLUMN).astype(int)
-    found = np.unique(columns)
-    fronts = np.array([(laid[ring][columns == column] @ ahead).max() for column in found])
-    front = np.interp(laid @ across / NECK_COLUMN, found + 0.5, fronts, left=-np.inf, right=-np.inf)
-    return smoothstep(np.clip((front + NECK_REACH - laid @ ahead) / NECK_REACH, 0.0, 1.0))
-
-
-def ledge_band(points, laid, faces, frame, chin):
-    """Each of SOMA's `points`' share of the ledges' easing: whole from LEDGE_BAND under the head's `chin` height
-    (where the skin faces the `frame`'s ahead; LEDGE_OVER_CHIN over it where it is `laid` over the neck, `over_neck`,
-    and LEDGE_NAPE_RISE more where it faces back) down to LEDGE_UNDER_CHIN under the chin, none at the chin where it
-    faces the front in front of the neck, so the chin's own underside keeps its shape and the head's underside over
-    the neck meets it without a shelf."""
-    backward = np.clip(-(vertex_normals(points, faces) @ frame[2]), 0.0, 1.0)
-    top = chin + LEDGE_OVER_CHIN * np.maximum(backward, over_neck(laid, frame, chin)) + LEDGE_NAPE_RISE * backward
-    return (1.0 - share_down(points[:, 1], top, LEDGE_BAND)) * share_down(points[:, 1], chin - LEDGE_UNDER_CHIN,
-                                                                         LEDGE_BAND)
-
-
-def ledges_eased(start, laid, faces, band, rounds=LEDGE_ROUNDS):
-    """The pull's move smoothed over the mesh `rounds` times within `band` (eased in by it): the head model's hair and
-    beard are shells standing off its skin, and laid on them the nape and the throat took their lower rims as a
-    ledge, a line all round (2026-11-30)."""
-    move = laid - start
-    average = neighbours(faces, len(start))
-    for _ in range(rounds):
-        move = move + band[:, None] * (average @ move - move)
-    return start + move
 
 
 def bags_in_balls(points, interior, balls):
@@ -1174,157 +815,25 @@ def eyeballs(eye_points, placement):
     return balls
 
 
-def soma_head(points, faces, places, weights, bags, chin):
-    """SOMA's head and neck refined (module step 5): HEAD_ROUNDS rounds of `refined`, the first over every face the
-    pull reaches, the next from FINE_UNDER_CHIN under the `chin` up. (points, faces, places, weights, bags: each
-    point's (eye bag, mouth bag) as SOMA's, a new point in a bag when both its ends are)."""
-    reach = share_down(points[:, 1], chin - PULL_FULL_UNDER_CHIN, PULL_BAND) > 0
-    for round_ in range(HEAD_ROUNDS):
-        heights = points[faces][:, :, 1]
-        marked = reach[faces].any(1) if round_ == 0 else (heights > chin - FINE_UNDER_CHIN).all(1)
+def soma_head(points, faces, places, weights, marks, rounds=HEAD_ROUNDS):
+    """SOMA's head and neck refined: `rounds` rounds of `refined`, the first over every face touching a point not
+    `marks["held"]` (the head region and the band, `soma_marks`), the next over the faces wholly in `marks["head"]`.
+    Each new point carries its edge's ends' mean weight and each mark held by both its ends (a point between the
+    neck ring and the band is the band's). (points, faces, places, weights, marks, parents: the sparse (new points,
+    SOMA's points) matrix of every round)."""
+    total = sparse.identity(len(points), format="csr")
+    for round_ in range(rounds):
+        marked = (~marks["held"][faces]).any(1) if round_ == 0 else marks["head"][faces].all(1)
         points, faces, places, parents = refined(points, faces, places, marked)
         weights = parents @ weights
-        bags = (parents @ bags.astype(float)) > 0.99
-        reach = (parents @ reach.astype(float)) > 0.99
-    return points, faces, places, weights / weights.sum(1, keepdims=True), bags
+        marks = {name: (parents @ mark.astype(float)) > 0.99 for name, mark in marks.items()}
+        total = parents @ total
+    return points, faces, places, weights / weights.sum(1, keepdims=True), marks, total
 
 
 def bag_margins(faces, bag):
     """The rims of the faces wholly in `bag` (their open loops: the lid margins of SOMA's eye bags)."""
     return boundary_loops(faces[bag[faces].all(1)])
-
-
-def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, chin, axis, bared=None):
-    """SOMA's refined head pulled onto the head model's piece (module step 6): its lid margins onto the head's lid
-    openings' rims, a similarity on those and the nose's tip, then `pulled` onto the head's surface (where it is hair
-    and the head is `bared`, (`bared_laid`'s mesh, which of the piece's faces are hair), onto the bared head instead:
-    `on_bared`) over the jaw and
-    beard line (`line_rise` over the cut's level), SOMA's neck under it moved only as the smooth move carries it and
-    held from PULL_BAND under it, all eased in by the pull's share (`share_down`). (points, the pull's record)."""
-    frame = face_frame(placement[1])
-    across, up, _ = frame
-    line = chin - CUT_UNDER_CHIN + line_rise(points, axis, frame[2])
-    share = share_down(points[:, 1], line, PULL_BAND)
-    openings = lid_openings(head_mesh, eye_mesh, [ball[0] for ball in eye_balls], frame)
-    loops = [loop for loop in bag_margins(faces, bags[:, 0]) if len(loop) > 8]
-    if len(loops) != 2:
-        raise SystemExit(f"SOMA's eye bags have {len(loops)} rims, not two")
-    margin, pins = [], []
-    for ball, (ring_points, ring_flat) in zip(eye_balls, openings):
-        loop = min(loops, key=lambda found: np.linalg.norm(points[found].mean(0) - ball[0]))
-        flat = np.c_[(points[loop] - ball[0]) @ across, (points[loop] - ball[0]) @ up]
-        margin.append(loop)
-        pins.append(margin_targets(flat, ring_points, ring_flat))
-    margin, pins = np.concatenate(margin), np.concatenate(pins)
-    skin = ~bags.any(1)
-    eyes_middle = (eye_balls[0][0] + eye_balls[1][0]) / 2.0
-    soma_nose = nose_tip(points[skin & (share > 0.99)], points[margin].mean(0), frame)
-    head_nose = nose_tip(head_mesh.vertices, eyes_middle, frame)
-    held = head_mesh.vertices[np.unique(head_mesh.faces)]
-    source = np.r_[points[margin], np.repeat(np.r_[soma_nose[None], head_box(points[skin & (share > 0.99)],
-                                                                              points[margin].mean(0), frame)],
-                                             NOSE_HOLD, 0)]
-    target = np.r_[pins, np.repeat(np.r_[head_nose[None], head_box(held, eyes_middle, frame)], NOSE_HOLD, 0)]
-    linear, shift = affine_fit(source, target)
-    mouth_rim = np.concatenate([loop for loop in bag_margins(faces, bags[:, 1]) if len(loop) > 8])
-    first_rim = points[mouth_rim] @ linear.T + shift
-    half_width = float(np.abs((first_rim - head_nose) @ across).max()) + SEAM_PAST_M
-    columns, seams = lip_seam(head_mesh, head_nose, mouth_middle(first_rim, frame), half_width, frame)
-    seam_middle = seams[np.argmin(np.abs(columns))]
-    soma_mouth = mouth_middle(points[mouth_rim], frame)
-    linear, shift = affine_fit(np.r_[source, np.repeat(soma_mouth[None], MOUTH_HOLD, 0)],
-                               np.r_[target, np.repeat(seam_middle[None], MOUTH_HOLD, 0)])
-    turned = points @ linear.T + shift
-    soma_chin = own_chin(linear, shift, head_nose, chin)
-    start = points + share_down(points[:, 1], soma_chin, THROAT_BAND)[:, None] * (turned - points)
-    mouth_pins = seam_pins(start[mouth_rim], head_nose, columns, seams, frame)
-    fit_mouth_miss = float(np.linalg.norm(mouth_middle(start[mouth_rim], frame) - seam_middle))
-    start = landmarks_laid(start, faces, (share <= 0) | (start[:, 1] < chin), np.r_[margin, mouth_rim],
-                           np.r_[pins, mouth_pins])
-    surface = Surface(np.asarray(head_mesh.vertices), np.asarray(head_mesh.faces))
-    matchable = skin & (points[:, 1] > line)
-    matcher = on_head(surface, matchable, faces)
-    if bared is not None:
-        matcher = on_bared(surface, bared[1], Surface(np.asarray(bared[0].vertices), np.asarray(bared[0].faces)),
-                           matchable, faces)
-        surface = Surface(np.asarray(bared[0].vertices), np.asarray(bared[0].faces))
-    whole = pulled(start, faces, share <= 0, pinned_to(matcher, np.r_[margin, mouth_rim], np.r_[pins, mouth_pins]))
-    laid = rims_carried(points, start + share[:, None] * (whole - start), faces, bags)
-    held = share_down(points[:, 1], chin, TURN_BAND) <= 0.0
-    laid = neck_carried(points, laid, faces, share >= 1.0, held)
-    laid = rings_kept(points, laid, ~(share >= 1.0) & ~held, chin)
-    lips = np.zeros(len(points), bool)
-    lips[mouth_rim] = True
-    laid = untangled(points, laid, faces, (share > 0) & ~lips)
-    laid = ledges_eased(points, laid, faces, ledge_band(points, laid, faces, frame, chin))
-    laid = untangled(points, laid, faces, (share > 0) & ~lips)
-    eye_rims = np.zeros(len(points), bool)
-    eye_rims[np.concatenate(bag_margins(faces, bags[:, 0]))] = True
-    laid = bags_in_balls(laid, bags[:, 0] & ~eye_rims, eye_balls)
-    mouth_interior = bags[:, 1].copy()
-    mouth_interior[mouth_rim] = False
-    laid = mouth_drawn_in(laid, mouth_interior, mouth_rim, frame[2])
-    _, _, _, distance = surface.closest(laid[skin & (share > 0.99)])
-    record = {"margin_points": int(len(margin)), "soma_chin_m": round(soma_chin, 4),
-              "turned_over_faces": turned_over(points, laid, faces, (share[faces] > 0).all(1)),
-              "nose_moved_m": round(float(np.linalg.norm(soma_nose - head_nose)), 4),
-              "fit_stretch": np.round(np.linalg.svd(linear, compute_uv=False), 3).tolist(),
-              "mouth_fit_miss_m": round(fit_mouth_miss, 4),
-              "mouth_seam_columns": int(len(columns)),
-              "mouth_rim_off_pin_m": round(float(np.linalg.norm(laid[mouth_rim] - mouth_pins, axis=1).max()), 4),
-              "off_head_median_m": round(float(np.median(distance)), 5),
-              "off_head_95_m": round(float(np.percentile(distance, 95)), 5)}
-    return laid, record
-
-
-def own_chin(linear, shift, head_nose, chin):
-    """SOMA's own chin's level before the fit (`linear`, `shift`) brings its head over: the place under the head's
-    nose at the head's `chin` level, taken back through the fit. SOMA's face is shallower than the head model's (the
-    stairwell woman's chin 7.5 cm in front of her throat, SOMA's 2 cm): turned with the face, SOMA's throat stood 5 cm
-    in front of the head's own and the chin's underside was never laid (#223 neck, 2026-12-01)."""
-    return float(np.linalg.solve(linear, np.array([head_nose[0], chin, head_nose[2]]) - shift)[1])
-
-
-def neck_carried(points, laid, faces, moved, held):
-    """`laid` with the move of every point neither `moved` (over the jaw and beard line: the head's pull) nor `held`
-    (under TURN_BAND: the shoulders and chest, kept where they are) made the smoothest one between theirs (harmonic
-    over the mesh's graph Laplacian). The head's fit is an affine on the head model, deeper and taller than SOMA's
-    head (stretched to 1.30 on the stairwell woman); carried down the neck by height it was extrapolated there and
-    drew her throat 5 cm forward and down and her shoulders 2 to 3 cm down, the neck long and slanted (#223 neck,
-    2026-12-01)."""
-    laplacian = graph_laplacian(faces, len(points)).tocsr()
-    move = laid - points
-    move[held] = 0.0
-    free = ~moved & ~held
-    known = np.flatnonzero(~free)
-    free = np.flatnonzero(free)
-    solve = splinalg.factorized(laplacian[free][:, free].tocsc())
-    across = laplacian[free][:, known]
-    carried = laid.copy()
-    carried[held] = points[held]
-    for axis in range(3):
-        carried[free, axis] = points[free, axis] + solve(-(across @ move[known, axis]))
-    return carried
-
-
-def rings_kept(points, carried, free, chin, band=RING_BAND, ease=RING_EASE):
-    """`carried` with each `free` point under the `chin` moved across (x, z) by the mean move across of the free points
-    at its level (within `band`), eased in over `ease` under the chin: the neck's section shifts whole and keeps its
-    round. (The smoothest move alone took the head's move at its nape and none at its throat, the throat kept in place
-    under the chin and the nape drawn onto the head model's 3 cm in front of SOMA's: the stairwell woman's neck 8.4 cm
-    front to back for 11.1 across, SOMA's own 10.6 for 11.5; #223 neck, 2026-12-04.)"""
-    move = carried - points
-    levels = np.floor(points[:, 1] / band).astype(int)
-    chosen = np.flatnonzero(free & (points[:, 1] < chin))
-    keys, of = np.unique(levels[chosen], return_inverse=True)
-    sums = np.zeros((len(keys), 2))
-    np.add.at(sums, of, move[chosen][:, [0, 2]])
-    means = sums / np.bincount(of, minlength=len(keys))[:, None]
-    weight = smoothstep((chin - points[chosen, 1]) / ease)[:, None]
-    kept = carried.copy()
-    kept[chosen[:, None], [0, 2]] = points[chosen][:, [0, 2]] + (1.0 - weight) * move[chosen][:, [0, 2]] \
-        + weight * means[of]
-    return kept
 
 
 def split_by_places(faces, places):
@@ -1473,13 +982,6 @@ class HeadPaint:
         planar = np.clip(planar, 0.0, 1.0)
         return still_rig.bilinear(self.face, planar), still_rig.bilinear(self.face_share, planar)[:, 0] * inside
 
-    def kept_at(self, queries, normals):
-        """How much of the head model's paint each query keeps: the photo's share on painted skin (the face, the
-        beard), all of it on the rest (the hair), none where the head is plain paint (its neck, its cropped
-        shoulders: TRELLIS.2's own neck paint, mottled and stepped, 2026-11-30)."""
-        _, triangles, shares, _ = self.surface.closest(queries, normals)
-        return self.seen_on(triangles, shares)
-
     def seen_on(self, triangles, shares):
         """How much the photo saw the head model's places (`triangles`, barycentric `shares`): its share times its
         front on painted skin, whole on the rest (the hair, read off the paint itself)."""
@@ -1582,16 +1084,6 @@ def bared_head(head_glb, head_points, head_faces, folder):
             "centre": np.asarray(groom["centre"], float) / scale, "eyes": np.asarray(groom["eyes"], float) / scale}
 
 
-def bared_laid(bare, kept, placement):
-    """The head's piece (`kept` faces) as the hair step left it (`bared_head`), laid on the body (`placement`): its
-    faces but the hair's, and the scalp. The pull lays the skin on this, so the scalp under the strands is the
-    body's own skin (laid on the hair's shell it drew as a painted helmet, 2026-11-30)."""
-    faces = np.asarray(bare["faces"])[kept & ~bare["hair"]]
-    points = np.r_[bare["points"], bare["scalp_points"]]
-    faces = np.r_[faces, bare["scalp_triangles"] + len(bare["points"])]
-    return trimesh.Trimesh(head_swap.moved(points, *placement), faces, process=False)
-
-
 def bare_jaw(points, eyes, front, bearded):
     """The points no hair grows on: under the mouth (JAW_UNDER_EYES under the `eyes`' middle) in front of the ears
     (EAR_BEHIND_EYES behind it along `front`), unless the person is `bearded`."""
@@ -1600,42 +1092,27 @@ def bare_jaw(points, eyes, front, bearded):
     return zone & (not bearded)
 
 
-def head_kept(points, faces, reach, paint, placement, low, eyes, bare=None, fade=KEPT_FADE):
-    """Each point's share of the head model's paint: none out of its `reach` (under the jaw and beard line), on the
-    head's hair where the point is `bare` (`bare_jaw`) nor on the
-    head's plain neck paint (where `HeadPaint.kept_at` keeps under a half, in one piece with the body, the `low`
-    points only: under the nape's hairline; toward its mirror image's across the face's midplane between the `eyes` by
-    `mirror_share`, as the paint is read: a jaw the photo did not see was taken for neck paint and drew the library's
-    skin under a mirrored beard, 2026-11-30), all of it
-    elsewhere, eased in from that edge to whole `fade` inside along the surface. Faded both ways round its edge, the
-    head paint's own edge (the beard's rim, the nape's painted hair against its neck paint) showed at half its step;
-    taken off the forehead and temples too, the hairline blurred into skin (2026-11-30)."""
+def head_kept(points, faces, share, paint, placement, bare=None, fade=KEPT_FADE):
+    """Each point's share of the head model's paint: `share` (whole over SOMA's jaw ring, eased out across the band
+    to none at its neck ring: `head_fit.band_share`), none on the head's hair where the point is `bare` (`bare_jaw`),
+    eased in from there to whole `fade` inside along the surface. The head paint's own edge is never faded both ways
+    (the beard's rim, the nape's painted hair showed at half its step, 2026-11-30); its neck paint, read by a height
+    line and its paint's plainness, left a faded line along the jaw where the pull's fold lay (#223 head33)."""
     scale, rotation, translation = placement
-    kept = np.zeros(len(points))
-    chosen = np.flatnonzero(reach)
-    normals = vertex_normals(points, faces)
-    own = paint.kept_at((points[chosen] - translation) @ rotation / scale, normals[chosen] @ rotation)
-    middle, across = midplane(eyes)
-    mirror = paint.kept_at((reflected(points[chosen], middle, across) - translation) @ rotation / scale,
-                           reflected(normals[chosen], np.zeros(3), across) @ rotation)
-    kept[chosen] = own + mirror_share(own, mirror) * (mirror - own)
+    blocked = share <= 0
     if bare is not None:
-        hair = np.zeros(len(points))
-        hair[chosen] = paint.hair_at((points[chosen] - translation) @ rotation / scale, normals[chosen] @ rotation)
-        reach = reach & ~(bare & (hair > 0.5))
+        chosen = np.flatnonzero(bare & ~blocked)
+        normals = vertex_normals(points, faces)
+        hair = paint.hair_at((points[chosen] - translation) @ rotation / scale, normals[chosen] @ rotation)
+        blocked[chosen[hair > 0.5]] = True
     pairs = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
-    plain = (kept <= 0.5) & low
-    apart = pairs[plain[pairs[:, 0]] & plain[pairs[:, 1]]]
-    pieces = csgraph.connected_components(sparse.csr_matrix(
-        (np.ones(len(apart)), (apart[:, 0], apart[:, 1])), shape=(len(points), len(points))), directed=False)[1]
-    blocked = (plain & np.isin(pieces, np.unique(pieces[plain & ~reach]))) | ~reach
-    edge = np.unique(pairs[~blocked[pairs[:, 0]] & blocked[pairs[:, 1]], 0])
+    edge = np.unique(pairs[~blocked[pairs[:, 0]] & blocked[pairs[:, 1]] & (share[pairs[:, 1]] > 0), 0])
     within = pairs[~blocked[pairs[:, 0]] & ~blocked[pairs[:, 1]]]
     lengths = np.linalg.norm(points[within[:, 0]] - points[within[:, 1]], axis=1)
     graph = sparse.csr_matrix((lengths, (within[:, 0], within[:, 1])), shape=(len(points), len(points)))
     distance = csgraph.dijkstra(graph, directed=False, indices=edge, limit=fade, min_only=True) if len(edge) \
         else np.full(len(points), np.inf)
-    return np.where(blocked, 0.0, smoothstep(np.nan_to_num(distance, posinf=fade) / fade))
+    return np.where(blocked, 0.0, share * smoothstep(np.nan_to_num(distance, posinf=fade) / fade))
 
 
 def along_normals(mesh, points, normals, reach):
@@ -1688,24 +1165,25 @@ def bled(picture, filled, reach=PAINT_BLEED):
     return (np.clip(out, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
 
 
-def beard_of(points, hair, thin, eyes_middle, front):
-    """Each point's beard share: its hair or thin dark paint (`HeadPaint.hair_on`) under the eyes and in front of the
-    ears (BEARD_UNDER_EYES, BEARD_BEHIND_EYES)."""
-    relative = points - eyes_middle
-    face = (relative[:, 1] < -BEARD_UNDER_EYES) & (relative @ front > -BEARD_BEHIND_EYES)
-    return np.maximum(hair, thin) * face
+def beard_of(hair, thin, zone):
+    """Each point's beard share: its hair or thin dark paint (`HeadPaint.hair_on`) in SOMA's beard `zone` (soma.json's
+    `beard` mask: the face under the cheekbones and the chin's underside, never the nose, the lips' bags, the band or
+    the neck)."""
+    return np.maximum(hair, thin) * zone
 
 
 def paint_read(paint, mesh, points, normals, placement):
     """The head model's paint at body `points` along their `normals` (`projected`, a cage of BAKE_CAGE): per point its
     linear colour, how much hair, how much thin dark paint, how much the photo saw (`HeadPaint.seen_on`), how far
     the hit lies along the normal (m) and whether it is the bared head's scalp; a point reading the scalp with no
-    strand's root within ROOT_REACH of it (`HeadPaint.rootless`) reads as skin the photo did not see."""
+    strand's root within ROOT_REACH of the place it reads (`HeadPaint.rootless`) reads as skin the photo did not see:
+    asked at the body point, a's temple, registered 6 to 12 mm under the scalp (no skin target there), read as bald
+    skin to a hard edge inside her hair (#223 head34)."""
     scale, rotation, translation = placement
     queries = (points - translation) @ rotation / scale
-    _, triangles, on, lie = projected(paint, mesh, queries, normals @ rotation, BAKE_CAGE / scale)
+    places, triangles, on, lie = projected(paint, mesh, queries, normals @ rotation, BAKE_CAGE / scale)
     hair, thin = paint.hair_on(triangles, on)
-    bald = paint.scalp[triangles] & paint.rootless(queries, ROOT_REACH / scale)
+    bald = paint.scalp[triangles] & paint.rootless(places, ROOT_REACH / scale)
     return np.c_[paint.colour_on(triangles, on), hair, thin, np.where(bald, 0.0, paint.seen_on(triangles, on)),
                  lie * scale, paint.scalp[triangles] & ~bald]
 
@@ -1841,14 +1319,14 @@ def under_hair(colour, hair, facing):
     return colour + under[:, None] * (shade - colour), under
 
 
-def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard=True, size=PAINT_SIZE):
-    """The body's paint and finish on its texture places (module step 7), baked from the head model's kept piece
+def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, has_beard=True, size=PAINT_SIZE):
+    """The body's paint and finish on its texture places (module step 6), baked from the head model's kept piece
     along each texel's normal (`sides_read`: its own reading, toward its mirror image's across the face's midplane
     between the `eyes` where the photo did not see it), as two pictures: the paint (sRGB RGBA, its alpha the points'
     `alpha` there) and the finish (RGB: the head's relief, high-passed (`masked_smooth`) and kept on its hair and
     beard, RELIEF_MOST either way of 0.5; how much is hair (or the bared scalp); how much beard). The islands' edges
-    bled out PAINT_BLEED texels. The beard (`beard_of`, its share and its darker half's colour smoothed over
-    BEARD_ROUNDS) is `beard_darkened`, laid `under_beard` on the face's bare skin tone (its median), and wears the
+    bled out PAINT_BLEED texels. The beard (`beard_of` in SOMA's beard `zone`, its share and its darker half's colour
+    smoothed over BEARD_ROUNDS, never past the zone) is `beard_darkened`, laid `under_beard` on the face's bare skin tone (its median), and wears the
     relief and the beard's finish (flat, a mirrored beard read as a shadow); a person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a woman's chin); her
     hairline is drawn smooth (`hairline_even`) and her hair facing down is `under_hair`. Also each point's beard
     share (smoothed over BEARD_ROUNDS), for `beard_inset`."""
@@ -1868,7 +1346,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     point_colour[near], point_hair[near], point_scalp[near] = read[:, :3], read[:, 3], read[:, 7]
     point_seen = np.zeros(len(points))
     point_seen[near] = read[:, 5]
-    beard[near] = beard_of(points[near], read[:, 3], read[:, 4], midplane(eyes)[0], rotation[:, 2]) * has_beard
+    beard[near] = beard_of(read[:, 3], read[:, 4], zone[near]) * has_beard
     marked = beard.copy()
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
     bearded = beard > 0.5
@@ -1876,7 +1354,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     bare = near & (marked < 0.1) & (point_hair < 0.5)
     skin = np.median(point_colour[bare], axis=0) if bare.any() else np.zeros(3)
     beard_colour = masked_smooth(point_colour, dark, faces, BEARD_ROUNDS)
-    beard = masked_smooth(beard, near, faces, BEARD_ROUNDS)
+    beard = masked_smooth(beard, near, faces, BEARD_ROUNDS) * zone
     point_lie = np.zeros(len(points))
     point_lie[near] = read[:, 6]
     low = masked_smooth(point_lie, near, faces)
@@ -1901,7 +1379,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
         colour, hair, relief = hairline_drawn(colour, hair, scalp, bool(paint.scalp.any()), relief, toward[:, 1],
                                               corners, shares, point_colour, point_hair, point_scalp, near, faces)
         if paint.scalp.any():  # the hairline's smoothing drew no strand's skin as hair past the roots' edge too
-            bald = paint.rootless((where - translation) @ rotation / scale, ROOT_REACH / scale)
+            read_at = where + toward * read[:, 6:7]  # the places the texels read, not the texels (`paint_read`)
+            bald = paint.rootless((read_at - translation) @ rotation / scale, ROOT_REACH / scale)
             hair, relief = np.where(bald, 0.0, hair), np.where(bald, 0.0, relief)
             colour = unseen_toned(colour, hair, kind, read[:, 5], corners, shares, points, point_colour,
                                   np.maximum(point_hair, point_scalp), point_seen, point_scalp, near, faces)
@@ -2001,49 +1480,120 @@ def stride_times(document, blob, names, parents):
             "right_ahead": float(seconds[np.argmin(gap)])}
 
 
-def skeleton_and_model(name, model_path):
-    """The dressed skeleton with its arms turned into the model's sleeves and the model stood on it: (document, blob,
-    names, bind, parents, the clips rig's low SOMA points on the bind and their weights, the stood model and its
-    height, the arm turns, the dressed body's path)."""
+def own_bind(own, names):
+    """The person's own skeleton (own_body.py's `world`: their bones in the picture's posture) on `names`."""
+    order = [list(map(str, own["names"])).index(name) for name in names]
+    return np.asarray(own["world"], float)[order]
+
+
+def rests_laid(document, names, parents, bind):
+    """`document`'s joint nodes' rest translations laid at `bind`'s bones (each joint's place in its parent's frame
+    there), so its clips (rotation keys over those translations) carry the person's own bones; the root keeps its
+    own. The document, changed in place."""
+    joints = document["skins"][0]["joints"]
+    for number, parent in enumerate(parents):
+        if parent >= 0:
+            offset = bind[parent, :3, :3].T @ (bind[number, :3, 3] - bind[parent, :3, 3])
+            document["nodes"][joints[number]]["translation"] = offset.tolist()
+    return document
+
+
+def strides_scaled(document, blob, names, share):
+    """Every clip's Hips translation keys scaled by `share` (the person's hips' height over the clips' own), so a
+    shorter leg takes a shorter stride and the feet keep their ground; the new blob. Refused for keys stored other
+    than as floats."""
+    hips = document["skins"][0]["joints"][names.index("Hips")]
+    data, done = bytearray(blob), set()
+    for animation in document["animations"]:
+        for channel in animation["channels"]:
+            index = animation["samplers"][channel["sampler"]]["output"]
+            if channel["target"]["node"] != hips or channel["target"]["path"] != "translation" or index in done:
+                continue
+            done.add(index)
+            accessor = document["accessors"][index]
+            if accessor["componentType"] != 5126:
+                raise ValueError(f"accessor {index}: translation keys not stored as floats")
+            keys = still_rig.skel_usd.accessor(document, blob, index) * share
+            view = document["bufferViews"][accessor["bufferView"]]
+            start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            packed = keys.astype("<f4").tobytes()
+            data[start:start + len(packed)] = packed
+    return bytes(data)
+
+
+def model_placed(model_path, own):
+    """The full-person model where the refine stood it beside the person's body (own.npz's `model_matrix`: its size,
+    turn and place, fitted with the body; own_refine.py)."""
+    raw = trimesh.load(model_path, force="mesh", process=False)
+    matrix = np.asarray(own["model_matrix"], float)
+    return trimesh.Trimesh(np.asarray(raw.vertices, float) @ matrix[:3, :3].T + matrix[:3, 3], raw.faces, process=False)
+
+
+def skeleton_and_model(name, model_path, own):
+    """The person's own skeleton (`own`, own_body.py's) in the dressed body's glTF, its clips carried onto those bones
+    and their hips' travel scaled to them, and the model stood at the person's height in their picture: (document,
+    blob, names, bind, parents, the person's low SOMA points on the bind and the clips rig's weights, the stood model,
+    the person's height, the dressed body's path)."""
     measures = person.PEOPLE[name]
     library = person.LIBRARY if measures.get("dressed_in") == "props" else person.DRESSED_LIBRARY
     dressed = library / measures["dressed"]
     document, blob, names, dressed_bind, parents = still_rig.skeleton_of(dressed)
+    bind = own_bind(own, names)
+    rests_laid(document, names, parents, bind)
+    hips = names.index("Hips")
+    blob = strides_scaled(document, blob, names, bind[hips, 1, 3] / dressed_bind[hips, 1, 3])
     rig = np.load(person.CLIPS)
-    body_low, _ = still_rig.soma_on(rig, names, dressed_bind)
-    height = round(float(np.ptp(body_low.vertices[:, 1])), 2)
-    raw = trimesh.load(model_path, force="mesh", process=False)
-    stood = still_rig.stood_at(trimesh.Trimesh(raw.vertices, raw.faces, process=False), height, body_low, names,
-                               dressed_bind)
-    bind, arm_turns = still_rig.arms_turned(dressed_bind, names, parents, body_low, still_rig.sampled_as(stood, stood))
-    body_low, low_weights = still_rig.soma_on(rig, names, bind)
-    return document, blob, names, bind, parents, body_low, low_weights, stood, height, arm_turns, dressed
+    low_weights = still_rig.soma_on(rig, names, bind)[1]
+    low = soma_model()[3]
+    body_low = trimesh.Trimesh(np.asarray(own["points"], float)[low], np.asarray(rig["faces"]), process=False)
+    stood = model_placed(model_path, own)
+    return document, blob, names, bind, parents, body_low, low_weights, stood, float(own["height_m"]), dressed
 
 
-def female_field(path=FEMALE_FIELD):
-    """sex_field.py's woman's shape over SOMA's mean and her bust (each points, 3), refused with the command that
-    makes them when missing."""
-    if not path.exists():
-        raise SystemExit(f"{path} missing: make it with {FEMALE_FIELD_MADE}")
-    made = np.load(path)
-    if "bust" not in made.files:
-        raise SystemExit(f"{path} has no bust: make it again with {FEMALE_FIELD_MADE}")
-    return made["field"].astype(float), made["bust"].astype(float)
+def clips_on_rest(document, blob, names, parents, bind, joints=POSTURE_JOINTS):
+    """Every clip's keys of `joints` played as turns from the standing clip's first frame laid on the rest (`POSTURE_
+    JOINTS`): each key less that frame's own turn, after the joint's turn from its parent at the `bind`, so the
+    standing frame stands in the bind (the person's own posture) and every clip keeps its motion from it; the new blob
+    (`document`'s accessors kept). The chain's first joint (Spine1) turns from its parent as the clip stands it (the
+    Hips' world turn in the standing clip's first frame, `still_rig.clip_worlds`), so the trunk stands in the world as
+    at the bind whatever the clip does with the hips: from the bind's own Hips, the refined a's pelvis 11.7 degrees
+    forward of the clip's leant her trunk 11.7 degrees back as she stood, her arms behind her (#223 body43). Refused
+    for keys stored other than as floats."""
+    from scipy.spatial.transform import Rotation
+    skin = document["skins"][0]["joints"]
+    nodes = {skin[names.index(name)] for name in joints}
 
-
-def bones_kept(field, weights):
-    """The field less each joint's own shift (its points' weighted mean move), blended back by the weights: the
-    shape it gives the surface kept, the bones' lengths and places left to the skeleton (Anny's woman is shorter, her
-    limbs too)."""
-    shifts = (weights.T @ field) / np.maximum(weights.sum(0), 1e-9)[:, None]
-    return field - weights @ shifts
-
-
-def off_head(field, weights, names):
-    """The field faded out by each point's weight on the head (Head, HeadEnd): the head is the head model's, and
-    Anny's woman's face moved SOMA's mouth bag under the pull (a's lower lip flattened, a slit at its corner)."""
-    head = [number for number, name in enumerate(names) if name in ("Head", "HeadEnd")]
-    return field * (1.0 - weights[:, head].sum(1))[:, None]
+    def rotation_outputs(animation):
+        return {channel["target"]["node"]: animation["samplers"][channel["sampler"]]["output"]
+                for channel in animation["channels"]
+                if channel["target"]["path"] == "rotation" and channel["target"]["node"] in nodes}
+    standing = next(found for found in document["animations"] if found["name"].startswith(STANDING))
+    first = {node: still_rig.skel_usd.accessor(document, blob, index)[0]
+             for node, index in rotation_outputs(standing).items()}
+    standing_world = still_rig.clip_worlds(document, blob, standing, names, parents)[0]
+    data, done = bytearray(blob), set()
+    for animation in document["animations"]:
+        for node, index in rotation_outputs(animation).items():
+            if index in done or node not in first:
+                continue
+            done.add(index)
+            accessor = document["accessors"][index]
+            if accessor["componentType"] != 5126:
+                raise ValueError(f"accessor {index}: rotation keys not stored as floats")
+            joint = skin.index(node)
+            parent = parents[joint]
+            above = standing_world[parent] if names[parent] not in joints else bind[parent]
+            rest = Rotation.from_matrix(above[:3, :3].T @ bind[joint, :3, :3])
+            keys = (rest * Rotation.from_quat(first[node]).inv()
+                    * Rotation.from_quat(still_rig.skel_usd.accessor(document, blob, index))).as_quat()
+            for number in range(1, len(keys)):  # each key on its forerunner's side, so no key turns the long way
+                if keys[number] @ keys[number - 1] < 0:
+                    keys[number] = -keys[number]
+            view = document["bufferViews"][accessor["bufferView"]]
+            start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            packed = keys.astype("<f4").tobytes()
+            data[start:start + len(packed)] = packed
+    return bytes(data)
 
 
 def girdle_held(points, weights, bind, names, along=GIRDLE_ALONG, over=GIRDLE_OVER, spine=GIRDLE_SPINE):
@@ -2074,37 +1624,35 @@ def girdle_held(points, weights, bind, names, along=GIRDLE_ALONG, over=GIRDLE_OV
     return held
 
 
-def soma_fitted(names, bind, parents, body_low, low_weights, reference, sex=None):
-    """SOMA's mid body laid on the bind, shaped and given soft tissue (module steps 2 to 4), from a woman's mean for
-    `sex` "female": (points, faces, weights, record)."""
-    mean, directions, mid_faces, low, low_faces = soma_model()
-    weights = mid_weights(mean, low, low_faces, low_weights)
-    directions = directions[:SHAPES]
-    if sex == "female":
-        field, bust = female_field()
-        mean = mean + off_head(bones_kept(field + BUST_START * bust, weights), weights, names)
-        directions = np.concatenate([directions, off_head(bones_kept(BUST_STEP * bust, weights), weights, names)[None]])
-    elif sex is not None:
-        raise SystemExit(f"sex {sex!r}: only 'female' has a field (none is SOMA's mean)")
-    moves = joint_moves(mean[low], body_low.vertices, low_weights, parents)
-    base = blended(mean, weights, moves)
-    posed_directions = turned(directions, weights, moves)
-    laying_rms = float(np.sqrt(((base[low] - body_low.vertices) ** 2).sum(1).mean()))
-    numbers, shaped, rounds = shape_fitted(base, posed_directions, mid_faces, weights, names, bind, reference)
-    tissue, offsets = soft_tissue(shaped, mid_faces, weights, names, reference)
-    record = {"soma_laying_rms_m": round(laying_rms, 4), "shape_numbers": np.round(numbers, 3).tolist(),
-              "fit_rounds": rounds, "tissue_most_m": round(float(offsets.max()), 4),
+def own_moves(own, names):
+    """Each joint's move from the person's own T-pose rest onto their bind (own_body.py's `rest_world` to `world`),
+    on `names`."""
+    order = [list(map(str, own["names"])).index(name) for name in names]
+    return np.asarray(own["world"], float)[order] @ np.linalg.inv(np.asarray(own["rest_world"], float)[order])
+
+
+def soma_fitted(names, own, body_low, low_weights, reference):
+    """The person's own SOMA body (own_body.py's, refined against the model: own_refine.py) on their bind, given soft
+    tissue inside the model (module step 3): (points, faces, weights, record)."""
+    _, _, mid_faces, low, low_faces = soma_model()
+    rest = np.asarray(own["rest_points"], float)
+    weights = mid_weights(rest, low, low_faces, low_weights)
+    moves = own_moves(own, names)
+    laying_rms = float(np.sqrt(((blended(rest, weights, moves)[low] - body_low.vertices) ** 2).sum(1).mean()))
+    tissue, offsets = soft_tissue(np.asarray(own["points"], float), mid_faces, weights, names, reference)
+    record = {"soma_laying_rms_m": round(laying_rms, 4), "tissue_most_m": round(float(offsets.max()), 4),
               "tissue_mean_m": round(float(offsets[offsets > 0].mean()), 4) if (offsets > 0).any() else 0.0,
               "outside_after_m": round(float(outside(reference, tissue)[0].max()), 4)}
-    if sex == "female":
-        record["bust_share"] = round(float(BUST_START + BUST_STEP * numbers[-1]), 3)
     return tissue, mid_faces, weights, record
 
 
-
-
 def menton(points, eyes_middle, frame):
-    """The chin's underside's level (the menton): on the face's midline (`frame`: across, up, front) MENTON_SEARCH
+    """The chin's underside's level (`menton_point`'s height)."""
+    return float(menton_point(points, eyes_middle, frame)[1])
+
+
+def menton_point(points, eyes_middle, frame):
+    """The chin's underside (the menton): on the face's midline (`frame`: across, up, front) MENTON_SEARCH
     under `eyes_middle`, the face's front read level by level (MENTON_STEP apart, the most forward point of each, never
     MENTON_BEHIND behind the eyes),
     the menton the lowest point of the level whose front falls back fastest to the next one down: where the chin's
@@ -2121,21 +1669,28 @@ def menton(points, eyes_middle, frame):
     order = np.lexsort((-ahead[found], level))
     fronts = found[order][np.r_[True, np.diff(level[order]) > 0]]
     falls = (ahead[fronts[:-1]] - ahead[fronts[1:]]) / np.maximum(under[fronts[1:]] - under[fronts[:-1]], 1e-9)
-    return float(points[fronts[int(np.argmax(falls))], 1])
+    return np.asarray(points[fronts[int(np.argmax(falls))]], float)
+
+
+def menton_lift(head, head_out, placement, soma_menton):
+    """How far the head model, laid on the full model's head (`placement`), must rise for its menton (`menton_point`
+    about its eyeballs' middle) to stand at SOMA's own (`soma_menton`, soma.json's): the head on SOMA's own neck.
+    Laid by the full model's head, whose neck sinks into its collar, the stairwell woman's chin stood 3.3 cm under
+    SOMA's own and her neck was 5.1 cm from chin to sternal notch, 0.48 of her eyes to chin, where her photo's chin to
+    the tee's neckline is 0.63 (#223 head8, 2026-12-04)."""
+    laid, balls, _ = head_parts(head, head_out, placement)
+    head_chin = menton_point(np.asarray(laid.vertices), (balls[0][0] + balls[1][0]) / 2.0, face_frame(placement[1]))
+    return float(soma_menton[1] - head_chin[1])
 
 
 def neck_lift(head, head_out, placement, tissue, eye_bag):
-    """How far the head model, laid on the full model's head (`placement`), must rise for its chin's underside to stand
-    where SOMA's own does (`menton` of each, about its own eyes: the head's eyeballs, SOMA's `eye_bag` points of
-    `tissue`): the head on SOMA's own neck. Laid by the full model's head, whose neck sinks into its collar, the
-    stairwell woman's chin stood 3.3 cm under SOMA's own and her neck was 5.1 cm from chin to sternal notch, 0.48 of
-    her eyes to chin, where her photo's chin to the tee's neckline is 0.63 (#223 head8, 2026-12-04); pulling the
-    shoulders down to the head instead (before 33acdad0a) made it 9.2 cm and slanted."""
+    """A check: how far the head model, laid (`placement`), stands under SOMA's chin as laid (`menton` of each, about
+    its own eyes: the head's eyeballs, SOMA's `eye_bag` points of `tissue`); near none once SOMA's menton is
+    registered onto the head's."""
     laid, balls, _ = head_parts(head, head_out, placement)
     frame = face_frame(placement[1])
     head_chin = menton(np.asarray(laid.vertices), (balls[0][0] + balls[1][0]) / 2.0, frame)
     soma_chin = menton(tissue, tissue[eye_bag].mean(0), frame)
-    print(f"neck lift: the head's chin at {head_chin:.4f} m, SOMA's at {soma_chin:.4f} m", flush=True)
     return soma_chin - head_chin
 
 
@@ -2153,51 +1708,63 @@ def head_parts(head, head_out, placement):
     return laid, balls, eye_mesh
 
 
-def made(name, model_path, labels_path, head_out, photo, marks, out):
+def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     """The body as one skin into `out` (module docstring); the record."""
     out.mkdir(parents=True, exist_ok=True)
-    document, blob, names, bind, parents, body_low, low_weights, stood, height, arm_turns, dressed = \
-        skeleton_and_model(name, model_path)
+    own = np.load(own_path)
+    document, blob, names, bind, parents, body_low, low_weights, stood, height, dressed = \
+        skeleton_and_model(name, model_path, own)
     labels = np.load(labels_path)
     reference = Reference(stood, labels["face_label"].astype(int), labels["label_names"])
-    tissue, mid_faces, weights, fit_record = soma_fitted(names, bind, parents, body_low, low_weights, reference,
-                                                         person.PEOPLE[name].get("sex"))
+    head = trimesh.load(head_out / "head.glb", process=False).geometry["head"]
+    blob = clips_on_rest(document, blob, names, parents, bind)
+    (scale, rotation, translation, rms), chin, _ = head_laid(np.asarray(head.vertices, float), reference, height)
+    tissue, mid_faces, weights, fit_record = soma_fitted(names, own, body_low, low_weights, reference)
     weights = girdle_held(tissue, weights, bind, names)
     template_points, joint_places, hand_weights = hands.template(SOMA_RIG)
     tissue, hand_joints, hand_moves = hands.relaxed(tissue, template_points, joint_places, hand_weights)
 
-    head = trimesh.load(head_out / "head.glb", process=False).geometry["head"]
-    lift = standing_lift(document, blob, names, parents, bind)
-    (scale, rotation, translation, rms), chin, axis = head_laid(np.asarray(head.vertices, float), reference, height,
-                                                                -lift)
     model = np.load(SOMA)
     bags = np.zeros((len(tissue), 2), bool)
     bags[model["segment_eye_bags"], 0] = True
     bags[model["segment_mouth_bag"], 1] = True
-    lifted = neck_lift(head, head_out, (scale, rotation, translation), tissue, bags[:, 0])
+    soma = head_fit.soma_record()
+    lifted = menton_lift(head, head_out, (scale, rotation, translation), tissue[soma["landmarks"]["menton"]])
     translation, chin = translation + np.array([0.0, lifted, 0.0]), chin + lifted
     placement = (scale, rotation, translation)
-    front = face_frame(rotation)[2]
+    frame = face_frame(rotation)
     laid_head, balls, eye_mesh = head_parts(head, head_out, placement)
-    kept = head_piece(laid_head.vertices, laid_head.faces, paint_of(head), chin - CUT_UNDER_CHIN, axis, front,
-                      reference)
+    kept = head_piece(laid_head.vertices, laid_head.faces, paint_of(head), reference)
     laid_head = trimesh.Trimesh(laid_head.vertices, laid_head.faces[kept], process=False)
     folder = groom_of(head_out)
     bare = None if folder is None else bared_head(head_out / "head.glb", head.vertices, head.faces, folder)
-    pulled_onto = laid_head if bare is None else bared_laid(bare, kept, placement)
-    points, faces, places, point_weights, bags = soma_head(tissue, mid_faces, corner_places(model), weights, bags,
-                                                           chin)
-    points, pull_record = head_pulled(points, faces, bags, laid_head, balls, eye_mesh, placement, chin, axis,
-                                      None if bare is None else (pulled_onto, bare["hair"][kept]))
     paint = HeadPaint(head, head_out, kept, bare)
-    over = points[:, 1] > chin - CUT_UNDER_CHIN + line_rise(points, axis, front)
-    low = points[:, 1] < chin + KEPT_UNDER_HAIRLINE
+    skin_points = laid_head.vertices if bare is None else head_swap.moved(bare["points"], *placement)
+    skin = paint.painted if bare is None else ~bare["hair"][kept]
+    target = head_fit.head_target(np.asarray(skin_points), np.asarray(laid_head.faces), skin, balls, frame)
+    masks = head_fit.masks_of(soma, bags)
+    mean = np.asarray(own["rest_points"], float)
+    clean, reference = head_fit.unsheared(tissue, mean, mid_faces, masks, soma)
+    laid, ids, pins, pulls = head_fit.mid_laid(clean, mid_faces, masks, soma, target, laid_head, eye_mesh, balls,
+                                               frame, reference)
+    points, faces, places, point_weights, masks, refining = soma_head(laid, mid_faces, corner_places(model), weights,
+                                                                      masks)
+    rest = refining @ clean
+    points = head_fit.fine_laid(rest, points, faces, masks, target, ids, pins, pulls, balls, frame[2],
+                                refining @ reference)
+    rims = sum(len(loop) for loop in soma["eye_rims"]) + len(soma["mouth_rim"])
     eyes = (balls[0][0], balls[1][0])
+    pull_record = {**head_fit.measures(rest, points, faces, masks, target, ids, pins, rims,
+                                       refining @ mean),
+                   "neck_ratio": round(head_fit.neck_ratio(points, soma, (eyes[0] + eyes[1]) / 2.0), 3),
+                   "neck_lift_check_m": round(neck_lift(head, head_out, placement, points, masks["eye"]), 4)}
+    head_share = head_fit.band_share(faces, masks["head"], ~masks["head"] & ~masks["held"])
     bearded = "beard" in {str(label) for label in labels["label_names"]}
-    alpha = head_kept(points, faces, over, paint, placement, low, eyes, bare_jaw(points, eyes, front, bearded))
-    picture, finish, beard_share = painted_body(points, faces, places, alpha, paint, placement, eyes, bearded)
-    mouth_rim = np.concatenate([loop for loop in bag_margins(faces, bags[:, 1]) if len(loop) > 8])
-    points = beard_inset(points, faces, beard_share, front, mouth_held(points, mouth_rim))
+    alpha = head_kept(points, faces, head_share, paint, placement, bare_jaw(points, eyes, frame[2], bearded))
+    picture, finish, beard_share = painted_body(points, faces, places, alpha, paint, placement, eyes, masks["beard"],
+                                                bearded)
+    mouth_rim = np.concatenate([loop for loop in bag_margins(faces, masks["mouth"]) if len(loop) > 8])
+    points = beard_inset(points, faces, beard_share, frame[2], mouth_held(points, mouth_rim))
     tone = photo_neck(photo, marks)
     padded = {joint: np.r_[share, np.zeros(len(points) - len(share))] for joint, share in hand_weights.items()}
     hand_points, hand_first, hand_second = hands.fields(points, padded, hand_joints, hand_moves)
@@ -2205,9 +1772,9 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     Image.fromarray(picture, "RGBA").save(out / "paint.png")
     Image.fromarray(finish, "RGB").save(out / "finish.png")
 
-    own, split_faces, split_places = split_by_places(faces, places)
+    mapping, split_faces, split_places = split_by_places(faces, places)
     laid = {"points": points, "faces": faces, "weights": point_weights, "normals": vertex_normals(points, faces),
-            "mapping": own, "places": split_places, "split_faces": split_faces,
+            "mapping": mapping, "places": split_places, "split_faces": split_faces,
             "part_of": np.full(len(faces), still_rig.PARTS.index("suit"))}
     sizes = still_rig.written(out / "body.glb", document, blob, bind, laid,
                               {"base_color": np.full((4, 4, 3), 178, np.uint8)})
@@ -2220,11 +1787,12 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
                         hands_points=points[hand_points], hands_first=hand_first, hands_second=hand_second,
                         **{f"walking/{point}": seconds for point, seconds in times.items()})
     lengths = np.linalg.norm(points[faces] - points[np.roll(faces, 1, axis=1)], axis=2)
-    record = {"person": name, "model": str(model_path), "dressed": str(dressed), "height_m": height,
-              "arm_turns_degrees": arm_turns, **fit_record,
+    record = {"person": name, "model": str(model_path), "own": str(own_path), "dressed": str(dressed),
+              "height_m": round(height, 4), "model_height_m": round(float(own["model_height_m"]), 4),
+              "refine": json.loads(str(own["refine"]))["rounds"][-1], **fit_record,
               "head": {"scale": round(float(scale), 4), "rms_m": round(float(rms), 4), "chin_m": round(chin, 4),
-                       "standing_lift_degrees": round(lift, 2), "neck_lift_m": round(float(lifted), 4),
-                       "piece_faces": int(kept.sum()),
+                       "menton_lift_m": round(float(lifted), 4),
+                       "piece_faces": int(kept.sum()), "target_faces": int(len(target.faces)),
                        **pull_record},
               "skin": {"points": int(len(points)), "faces": int(len(faces)),
                        "longest_edge_m": round(float(lengths.max()), 4),
@@ -2243,10 +1811,11 @@ def main():
     parser.add_argument("head", type=pathlib.Path)
     parser.add_argument("photo", type=pathlib.Path)
     parser.add_argument("marks", type=pathlib.Path)
+    parser.add_argument("own", type=pathlib.Path)
     parser.add_argument("out", type=pathlib.Path)
     options = parser.parse_args()
     record = made(options.name, options.model, options.labels, options.head, options.photo, options.marks,
-                  options.out)
+                  options.own, options.out)
     print(f"body: shape {record['shape_numbers'][:4]}..., tissue most {record['tissue_most_m']} m, head rms "
           f"{record['head']['rms_m']} m, pull {record['head']}, skin {record['skin']}; {options.out / 'body.json'}",
           flush=True)

@@ -196,6 +196,7 @@ def main():
     colours = labels.face_colours(faces, uv, texture)
     frame = labels.head_frame(points, faces, colours)
     labelled, models = labels.hair_labels(points, faces, colours, frame, bool(style.get("beard")), style["reach_m"])
+    labelled |= labels.photo_hairline(points, faces, uv, texture, labels.closeup_picture(args.closeup), labelled)
     read_curl = curl.photo_curl(args.closeup)
     style = curl.styled(style, read_curl)
     skin_srgb = lab2rgb(models["skin"][0][None, None])[0, 0]

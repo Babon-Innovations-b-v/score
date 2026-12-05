@@ -270,33 +270,69 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   the hair's place). Open: the back of the older woman's scarf ring under her bob, unseen, still falls in her hair's
   cluster by height (over half its texels 12 L under the lifted scarf's median).
 - **The clean foundation's body** (`body.py`, drawn by `blender_body.py`; #223, 2026-11-30, the design's layer 1):
-  the naked body with the route's own head, the full-person TRELLIS.2 model only its reference. SOMA's mid detail
-  (SOMA_neutral.npz) laid on the dressed skeleton by per-joint Procrustes onto the clips rig's low points (they are
-  SOMA's low detail, posed), its first 24 shape numbers fitted inside the A-pose model by ICP and linear least squares
-  (skin pulls, each garment pulls to its fabric's ease by how tight it is and bounds the body, the joints' rings hold
-  their middles), soft tissue along SOMA's normals from skin and tight garments only. **A loose sleeve says nothing
-  of the arm**: pulled and bounded by the overshirt's sleeves the fit grew a lump over each elbow, so the arms, hands,
-  feet and head pull nothing. **The bound is weighed, not a wall**: made harder each round it drove every shape
-  number to its limit to pull in shins and shoulders that stand out of the trousers and overshirt by where the
-  skeleton puts them. **The body is one skin** (2026-11-30; four rounds stitched the head model's own head onto SOMA at
+  the naked body with the route's own head, the full-person TRELLIS.2 model only its reference. **The person's own
+  body and skeleton** (`own_body.py`, #223 body41, 2026-12-05): SAM 3D Body reads the picture TRELLIS.2 was made from
+  (`maker/body_picture.py --checkpoint`, Meta's PyTorch code on the processor; on this PC its env and checkpoint are
+  the jl-spikes ones), the read is laid on SOMA-X as an MHR identity (its bones, part scales and shape: the person's),
+  its posed mesh inverted onto SOMA's joints (SOMA-X's PoseInversion, 5 mm mean), stood with the Head over the ankles
+  (the made pictures look down: the read pitched 7 to 13.5 degrees) and scaled to PEOPLE's `height_m`; the clips ride
+  those bones (`rests_laid`, `strides_scaled`). It replaced a borrowed library body (a and c on one, 1.78 m for 1.68
+  and 1.64, every bone SOMA's mean times one scale) and its patches (`arms_turned` here, `neck_on_head`,
+  `rest_carried`, the female field). **It is refined against the person's own full-person model** (`own_refine.py`,
+  #223 body43, 2026-12-05): a front picture cannot show how far the neck leans (the read's neck leant 26 to 31 degrees,
+  the head 8 to 9 cm in front of the chest), the upright model can. By gradient through SOMA-X (PyTorch, processor, two
+  minutes): the MHR shape (45 numbers, 6 bone lengths; its 68 part scales stay the read's), the trunk's, neck's, head's
+  and arms' turns (the legs keep the read's: the clips play them), the model's size, turn and place. Skin and tight
+  garments pull both ways, a tee and jeans one way (each body point to its nearest pulling surface, never only the
+  nearest of all), a puffer, coat, overshirt, sleeves, collars, hood, scarf and hair only bound, and only where the body
+  faces as they do; the face's nose tip, forehead and mouth hold the model's; the picture's keypoints hold where the
+  body stands across the picture; a prior holds every number to the read, and every body point no skin or close
+  garment pulls keeps the read's place about its joint (`own_refine.anchored`, #223 body44: under only an outer bound
+  MHR's global shape shrank a to a 54 cm waist and 24 cm upper arms; held, 70 and 28, the read's 74 and 30). The model's normals face away from the
+  skeleton and are smoothed over 1.5 cm (TRELLIS.2's surfaces are rough). `model_matrix` stands the model where the
+  fit stood it (`body.model_placed`). Run: `<SAM 3D Body env> maker/body_picture.py <picture> <read.npz> --checkpoint
+  <folder>`, then `~/kimodo-env/bin/python -m tools.characters.generated.own_body <height m> <read.npz> <model.glb>
+  <labels.npz> <own.npz>`, and body.py takes <own.npz>. The trunk's posture reaches the clips by its world turn:
+  Spine1 turns from the Hips as the standing clip stands them (`clips_on_rest`; from the bind's own Hips a's trunk
+  leant 11.7 degrees back). Measured on a, man, c (#223 body43): see the issue. Open: a bust shows only where the
+  model's close garment does (a's tee strip between her open puffer's fronts); the standing clip itself bends both
+  knees 14 to 15 degrees. Body.py fits no shape of its own on top (its 24 SOMA shape numbers, `shape_fitted`, went
+  with the refine); soft tissue along SOMA's normals from skin and tight garments only. **A loose sleeve says nothing
+  of the arm**: pulled and bounded by the overshirt's sleeves the old fit grew a lump over each elbow, so sleeves only
+  bound. **The bound is weighed, not a wall**: made harder each round it drove every shape number to its limit to
+  pull in shins and shoulders that stand out of the trousers and overshirt by where the skeleton puts them. **The body is one skin** (2026-11-30; four rounds stitched the head model's own head onto SOMA at
   a cut and each failed at full size: two meshes, two paints and two materials met at a toothed line, flaps and a
-  colour step however the edge was laid). SOMA's own head and neck are refined (red-green, 4.7 mm to about 1.2 mm on
-  the face) and pulled onto the head model made from the bare-neck close-up (head.glb, placed by head_swap's
-  scale-scanned trimmed ICP): a similarity on its eye bags' rims (matched to the head's lid openings, ray cast against
-  its eyeballs) and the nose's tip, eased out over TURN_BAND down to the shoulders (eased over the pull's own band its
-  4.6 cm move sheared a notch into the nape), then rounds of a smooth Laplacian move toward each skin point's closest
-  place on the head, never exact (laid exactly, the lids' and lips' corners and the nostrils folded), the pull eased
-  out over PULL_BAND under the chin. Faces it turns over are relaxed (`untangled`), the hair's and beard's shell rims
-  eased as a slope (`ledges_eased`), the eye bags laid on the balls and the mouth bag drawn in (left deep, the light
-  under the skin came through them as a green glow). SOMA's weights stay its own. One set of texture places (SOMA's
+  colour step however the edge was laid). **SOMA's head is registered, never pulled** (#223 head33, 2026-12-05; the
+  closest-place pull under height bands folded the head and every later patch restated it, all deleted): the head
+  model (head.glb, placed by head_swap's scale-scanned trimmed ICP, raised so its menton stands at SOMA's,
+  `menton_lift`) gives its skin faces alone, Taubin-smoothed, as the target (`head_fit.head_target`); SOMA's head
+  region over its jaw ring (data/people/head/soma.json, `soma_marks`) is laid on it by similarities on its landmarks,
+  then landmark-guided non-rigid ICP (trimesh's `nricp_amberg`: the lid margins on the head's lid openings, the mouth
+  rim on its lip seam, the nose's tip and menton on the head's, the jaw ring held, `head_fit.mid_laid`), the band to
+  the neck ring filled bi-harmonically (`band_blended`), nothing under the neck ring moved; refined (`soma_head`,
+  red-green, 4.7 mm to about 1.2 mm on the face) and laid once more (`fine_laid`), the eye bags laid on the balls and
+  the mouth bag drawn in (left deep, the light under the skin came through them as a green glow). The paint's alpha
+  and the beard are masks on SOMA's points (the head share across the band, `band_share`; the beard zone). Measured
+  on a (`head_fit.measures` in body.json): the lid rims up to 3.75 mm and the menton 3 mm off their marks, the chin's
+  normals 10 degrees off the head's median. **The posed head is laid again from SOMA's mean** (`head_fit.unsheared`,
+  #223 head34): the dressed skeleton's Head joint stands the head 4.6 cm further back over the neck than SOMA's mean,
+  so the posing crushed the skin under the chin from 34 to 13 mm and turned 39 faces over, a fold the registration
+  kept and the band drew across the throat as a line and a double chin (jaw ring bend 92 degrees); the band's move is
+  filled off SOMA's mean laid on the neck, and turned faces are counted against the mean (7 against the posed rest
+  hid 35): a now 0, the jaw ring's bend 34 and the neck ring's 31 (SOMA's mean 23 and 15). Open: SOMA's under-chin
+  (36 mm) does not reach the head model's (about 60 mm, its turn into the throat 5 cm behind the menton), so the band
+  still runs some 14 mm (median) outside that turn; looser or local registrations of the band and lower face pulled it
+  on (1 mm) but kinked the rings and squashed faces. SOMA's weights stay its own. One set of texture places (SOMA's
   `st`, its first tile the head and neck, every other face on a clear texel) and one paint: each texel the head
   model's colour at its closest place as its render drew it (`HeadPaint`: the photo's face texture over its paint, the
   paint's lift capped at GAIN_MOST and the photo's highlights pressed to PHOTO_MOST: both glowed near white), its alpha
-  none on the head's plain neck paint (TRELLIS.2's, mottled and stepped) and eased in from that edge on one side only
-  over KEPT_FADE (faded both ways, the beard's rim showed at half its step). One material (`blender_body.one_skin`):
+  the head share (`head_kept`: whole over the jaw ring, none under the neck ring, never a height line), none on hair
+  over a beardless jaw and eased in from that edge on one side only over KEPT_FADE (faded both ways, the beard's rim
+  showed at half its step). A scalp read is rooted where it is read (`paint_read`): asked at the body point, a's
+  temple, registered 6 to 12 mm under her scalp, read as bald skin to a hard edge inside her hair (#223 head34). One material (`blender_body.one_skin`):
   score_lib's skin over the paint by its alpha over the tone, the photo's own neck read under the eyes
   (`photo_neck`), its mottle and spots moved as the tone is. Run: `python -m tools.characters.generated.body <name>
-  <A-pose model.glb> <labels.npz> <head out> <close-up> <marks.json> <out>` (2 min, 10 GB), then `blender -b --python
+  <A-pose model.glb> <labels.npz> <head out> <close-up> <marks.json> <own.npz> <out>` (2 min, 10 GB), then `blender -b --python
   blender_body.py -- <repo> <out> <head out> <library> <renders> <samples> <size> <film samples> <film size> <film
   frames> <height m>` (the card or the cluster, `tools/cloud/people_cloud.py`; the stills undenoised). Look at the
   full-size close-ups of the neck from the front, side and back, standing and walking: the pull's measures (turned
@@ -304,9 +340,7 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   Round 2 (2026-11-30, the coordinator's full-size judgment of round 1: the face a different, narrower man, ghosted
   brows and lids, a beard of black blots, the hair a plastic helmet). The head is the route's own close-up head again
   (the bare-neck head's only job was the neck, and SOMA's own neck is the neck), only its piece over the jaw and beard
-  line (`head_piece`: rising to the nape, its hood's faces off); SOMA is pulled over that line alone and its neck under
-  it keeps its own shape. The fit bringing SOMA's head over is affine on the lid margins, the nose and the head's back
-  and top (`head_box`): the face alone set SOMA's nape 4 cm inside the deeper head model, a step all round the nape.
+  line (`head_piece`: its hood's and collar's faces off; the height line went with the pull).
   **The ghost was the photo read off the surface**: each texel took the head's paint at its closest place but the
   photo at the texel itself, so the two stood apart by the pull's miss; the paint is now baked along the texel's
   normal (`projected`, a cage of BAKE_CAGE) and the photo read at the hit. The hair keeps the head model's relief as a
@@ -334,20 +368,18 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   and hair facing down takes the hair's own colour shaded (`under_hair`: TRELLIS.2's paint of the hair's inside
   tore dark-brown under a bob's rim).
   Women round 2 (2026-12-01, the coordinator's full-size judgment: both women a man's build, the older woman looking
-  at the sky as she walks, the stairwell woman staring). **A woman is fitted from a woman's mean**: SOMA_neutral's
-  mean is both sexes' (its breast 0.8 cm over the sternum) and no shape direction is a sex (each moves the bust under
-  0.7 cm a standard deviation), so under a puffer or a coat the fit came back at that mean. `person.PEOPLE`'s `"sex":
-  "female"` adds `sex_field.py`'s field (Anny's female body less its neutral one, both on SOMA's topology; Anny is not
-  a repo dependency, so the field is made once in a throwaway environment into SOMA's cache folder, `FEMALE_FIELD`,
-  and body.py names the command when it is missing) with each joint's own shift taken out (`bones_kept`: Anny's woman
-  is shorter) and faded off the head (`off_head`: on the face it bent the mouth), and BUST_START of its bust (Anny's
-  largest cup less its average: Anny's average-cup woman has a man's 1 cm of breast) as the fit's last shape number.
-  The head model's front (+z, its close-up photo's camera axis) is laid level in the standing clip's first frame
-  (`pitch_laid` at minus `standing_lift`): the trimmed ICP on a round bob turned it 6.4 degrees up and the standing
-  clip lifts the Head joint 4.25 more, so her face read 6 degrees up of the photo's and her chin stood 15 mm over the
-  full model's own (a longer neck; face round 2). The walk lifts it 7.6 on average, some 3.4 over standing.
-  The lid margins are eye-bag points, never skin, so the pull never matched them and they rode the lids' skin 20 mm apart against the head's 12 mm openings: they are pinned to the head's
-  margins PIN_PULL times as hard as the skin (`pinned_to`; at the skin's own pull 15 mm). A beardless hairline is drawn
+  at the sky as she walks, the stairwell woman staring). A woman's body is her own read (own_body.py), never SOMA's
+  mean of both sexes under a field.
+  The head model's front (+z, its close-up photo's camera axis) is laid level at the rest (`pitch_laid` at 0): the
+  trimmed ICP on a round bob turned it 6.4 degrees up, so her face read 6 degrees up of the photo's and her chin stood
+  15 mm over the full model's own (a longer neck; face round 2). **The clips play from the person's rest**
+  (`clips_on_rest`, post38, 2026-12-05): every clip's Spine1 to Head keys are turns from the standing clip's first
+  frame laid on the bind, so the standing frame stands in the bind and the walk keeps its own motion from it (chest
+  some 5 degrees forward, head 3.2 up). The clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and
+  lifted the Head 4.25, which `standing_lift` paid for by laying the head 4.25 down at the rest (the chin pressed 10 to
+  20 mm into the throat against the person's own model, the standing head 2 to 3 cm behind the model's face).
+  The lid margins are eye-bag points, never skin: they are landmarks of the registration on the head's lid openings'
+  rims (`head_fit.RIM_WEIGHT`). A beardless hairline is drawn
   where the hair share smoothed over HAIRLINE_ROUNDS crosses a half (`hairline_even`); the torn notches that remain
   are the head model's own hair shell rim. Open: the stairwell woman's mouth is bent and soft (its rim lies on her
   head model's surface within 0.1 mm, so the shape is the head's; pinning the rim to the photo's lip seam, the face
@@ -356,19 +388,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   its photo's pitch moved SOMA's seam off the head's and its rim, a mouth-bag point the pull never matches, stood open
   as a slit across both women's mouths): `lip_seam` reads the crease nearest SOMA's mouth down the nose's column (the
   nostrils' and the chin's creases lie a centimetre and more either side) and follows it along the mouth; its middle
-  is in the fit and both lips' rim points are pinned to it at their own place across (`seam_pins`).
-  **The pins are laid before the pull** (#223 lip28, 2026-12-05; her lower lip folded on her left): SOMA's mouth is
-  open (its rims 8 mm apart) and the fit left its middle 7.9 mm under the head's seam, so the closest-place pull
-  matched its lower lip to the head's lower lip and chin crease while the pinned rim was dragged 13 to 16 mm up
-  across it. One smooth move (`landmarks_laid`, LAY_WEIGHT) now lays the lid margins and the mouth rim on their pins
-  first, everything under the head's chin held (the neck under chin less 2 cm moves 0.13 mm at most).
-  **The neck keeps its own place under the head's fit** (#223 neck, 2026-12-01, owner: the stairwell woman's neck
-  too long, the older woman's near): the fit is an affine on a head model deeper and taller than SOMA's (1.30, 1.14
-  on her), and eased out by height over TURN_BAND it was extrapolated down the neck: her throat stood 6 cm in front of
-  the head model's own, the chin's underside unlaid, her shoulders 2 to 3 cm low. It is eased out over THROAT_BAND
-  under SOMA's own chin (`own_chin`), and the neck from the line down to TURN_BAND takes the smoothest move between
-  the head's pull and the held shoulders (`neck_carried`). Measure the throat's front 3 cm under the chin against the
-  head model's own, and the chin to the shoulder's top in the head's eyes-to-chin.
+  is in the registration's landmarks, both lips' rim points laid on it at their own place across (`seam_pins`).
+  **The neck is SOMA's own under its neck ring** (#223 neck, 2026-12-01, owner: the stairwell woman's neck too long):
+  nothing under the neck ring moves, so measure the neck's length as `head_fit.neck_ratio` (menton to jugular notch
+  over the eyes to the menton) against the photo's.
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'
@@ -381,9 +404,8 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
 - **The hair layer on the one skin** (#223 layer 3, 2026-12-01; the painted cap drew a helmet): body.py takes the
   hair step's groom from the folder beside the head's (`groom_of`: `<made>/hair` beside `<made>/head`), bares the
   head as the step left it (`bared_head`: the faces kept.glb lacks are hair, the step's moved points, its scalp and
-  neck tube in the head's units) and pulls a skin point onto it only where its closest place on the haired head is
-  hair (`on_bared`; pulled onto the bared head alone, the scalp patch closing a bob runs inside the jaw and drew the
-  chin 1.3 cm in, opening the mouth; the face stays as it was to 0.1 mm). The paint is still read off the head's own
+  neck tube in the head's units) and registers SOMA's head on its skin faces alone (never the hair or the step's scalp
+  patch: a bob's runs inside the jaw and drew the chin 1.3 cm in). The paint is still read off the head's own
   places, the scalp wearing the step's scalp colour (skin darkened toward the hair at full roots) in the hair's finish
   (no oil, no light under the skin: in the skin's, a white bob's crown showed red lines). A man's beard faces stay the
   head's (laid on the step's smoothed beard, the paint read there drew pale radial streaks): `blender_body.beard_rooted`

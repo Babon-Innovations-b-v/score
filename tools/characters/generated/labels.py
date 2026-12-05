@@ -58,6 +58,14 @@ FACE_BOX = {"half_m": 0.06, "over_eyes_m": 0.015, "under_eyes_m": 0.16, "behind_
 BEARD = {"under_eyes_m": 0.02}  # with a beard, nothing under this and in front of the head's middle is scalp hair
 HANG_M = 0.32  # hair hangs at most this far under the eyes (to the shoulders)
 SAMPLE_WEIGHTS = ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1 / 3, 1 / 3, 1 / 3))
+# The paint's hairline is not the photo's where TRELLIS.2 painted skin under hair the photo shows: at the stairwell
+# woman's left temple its skin reached some 1 cm past her photo's hairline, no root grew there and the render showed a
+# bare, sharp-edged patch of skin cutting into her hair (#223 face31, 2026-12-05: no strand within 4 mm of 44% of that
+# temple's skin, its roots 17 mm off at the 90th percentile). A skin triangle the model's front shows (within
+# PHOTO_HAIRLINE's `front_m` of the front-most surface) that the close-up photo, laid on the model by the pupils, sees
+# as hair (`photo_hair`) is hair, over the pupils' line by `over_pupils` of their distance (the scalp's hairline, never
+# a lock hanging over a cheek) and within `near_m` of the paint's hair.
+PHOTO_HAIRLINE = {"over_pupils": 0.5, "near_m": 0.025, "front_m": 0.001}
 
 
 def loaded(path, height_m):
@@ -245,11 +253,53 @@ def connected_to(candidate, top, neighbours):
     return labels
 
 
+def closeup_picture(path):
+    """The close-up photograph at CLOSEUP's size (sRGB, 0 to 1)."""
+    return np.asarray(Image.open(path).convert("RGB").resize((CLOSEUP["size"], CLOSEUP["size"]))) / 255.0
+
+
+def on_photo(places, model_pupils, photo_pupils):
+    """`places` (x, y on the model's front, y up) laid on the photo (column, row) by the similarity taking the model's
+    pupils onto the photo's, the subject's right first on both."""
+    model = model_pupils[:, 0] + 1j * model_pupils[:, 1]
+    photo = photo_pupils[:, 0] - 1j * photo_pupils[:, 1]
+    scale = (photo[1] - photo[0]) / (model[1] - model[0])
+    laid = scale * (places[:, 0] + 1j * places[:, 1]) + photo[0] - scale * model[0]
+    return np.c_[laid.real, -laid.imag]
+
+
+def front_seen(middles, view):
+    """Which triangle `middles` the model's front view (`eyes.front_view`) shows: within PHOTO_HAIRLINE's `front_m`
+    of its front-most surface at their place."""
+    cols = np.round((middles[:, 0] - view["xs"][0]) / eyes.STEP_M).astype(int)
+    rows = np.round((middles[:, 1] - view["ys"][0]) / eyes.STEP_M).astype(int)
+    inside = (cols >= 0) & (cols < len(view["xs"])) & (rows >= 0) & (rows < len(view["ys"]))
+    seen = np.zeros(len(middles), dtype=bool)
+    seen[inside] = middles[inside, 2] > view["depth"][rows[inside], cols[inside]] - PHOTO_HAIRLINE["front_m"]
+    return seen
+
+
+def photo_hairline(points, faces, uv, texture, picture, labels):
+    """The skin triangles beside the paint's hair (`labels`) that the close-up `picture` (`closeup_picture`) sees as
+    hair over the model's front (PHOTO_HAIRLINE): the photo's hairline where the paint's lies outside it."""
+    view = eyes.front_view(points, faces, uv, texture)
+    model_pupils = eyes.pupils(view, eyes.nose_tip(view))
+    middles = points[faces].mean(axis=1)
+    laid = np.floor(on_photo(middles, model_pupils, eyes.photo_pupils(picture))).astype(int)
+    inside = ((laid >= 0) & (laid < CLOSEUP["size"])).all(axis=1)
+    seen_hair = np.zeros(len(faces), dtype=bool)
+    seen_hair[inside] = photo_hair(picture)[laid[inside, 1], laid[inside, 0]]
+    over = middles[:, 1] > model_pupils[:, 1].mean() + PHOTO_HAIRLINE["over_pupils"] * np.linalg.norm(
+        model_pupils[1] - model_pupils[0])
+    near = cKDTree(middles[labels]).query(middles, distance_upper_bound=PHOTO_HAIRLINE["near_m"], workers=-1)[0] \
+        < PHOTO_HAIRLINE["near_m"]
+    return seen_hair & front_seen(middles, view) & over & near & ~labels
+
+
 def closeup_hair(path):
     """The hair's colour in the close-up photograph the model was made from (`fibre.measured`: sRGB and CIELAB
     medians, the lightness's spread), read over the photo's whole hair (`photo_hair`)."""
-    picture = Image.open(path).convert("RGB")
-    picture = np.asarray(picture.resize((CLOSEUP["size"], CLOSEUP["size"]))) / 255.0
+    picture = closeup_picture(path)
     return fibre.measured(picture[photo_hair(picture)])
 
 
