@@ -1,21 +1,21 @@
 """A generated man's beard split off and regrown as short facial-hair strands (`beard_split`, `beard_strands`).
 
-TRELLIS.2 makes a beard and stubble as lumpy solid skin painted dark. Its triangles are labelled like the scalp hair
-(`labels.py`'s colour vote, settled by neighbours, kept where it joins the chin, the beard's and the skin's colours
-read again on what was labelled, so the shaded neck reads as skin), its colour read first on the chin in front
-(CHIN), within the jaw's region: under the nose, over the throat (THROAT_M under the eyes), in front of the ears.
+TRELLIS.2 makes a beard and stubble as lumpy solid skin painted dark. Its triangles are the photo's own beard
+(`beard_labels`: SAM 3's read, `beard_read.py`, laid on the head as the skin step lays the photo, `photo_on_front`):
+what the head shows from the front within the jaw line, and the jaw's underside down to the photo's neckline
+(`under_jaw`, `neckline_depth`), within the jaw's region: under the nose, over the throat (THROAT_M under the eyes),
+in front of the ears.
 Under it the skin is the same triangles smoothed in place (Taubin's, TAUBIN rounds, the beard's edge held, so the
 lumps go and the jaw keeps its size): the head's own faces, wearing the photo's own beard (`skin.photo_beard`). The
 strands are rooted on that skin at a beard's density (DENSITY: some 60 to 100 hairs a cm2 on a full beard's cheeks and
 chin), the style's stubble at the beard's edge rising to its full length inside (`beard_lengths`: the
 model's lumps stand only a millimetre or two, far short of the hairs the close-up shows), leaving the skin out at
 OUT_ANGLE and lying down the jaw (gravity along the skin), curled a little each its own way (CURL), a beard hair's
-thickness (RADIUS). Under the chin (NECK_UNDER_NOSE_M under the nose) the roots thin out towards the beard's edge
-over NECK_FADE_M (`neck_kept`), so the beard fades out down the neck instead of ending on a line (round 1, cut at
-THROAT_M, 2026-11-26), and over the chin's line over EDGE_FADE_M. The chin (`chin_point`) grows the style's chin
-length, the chin and under the mouth's corners its grey share (`beard_white`, `grey_weight`, the grey strands
-WHITE_THICKER, the moustache's MOUSTACHE_THINNER); the cheeks and the moustache keep the style's
-share of their roots (`beard_thinned`), the hairs lie flat (OUT_ANGLE); the moustache turns out to its sides
+thickness (RADIUS). Under the chin (NECK_UNDER_NOSE_M under the nose) the roots thin out towards the beard's edge over
+NECK_FADE_M (`neck_kept`), the photo's neckline softened, and over the chin's line over EDGE_FADE_M. The chin
+(`chin_point`) grows the style's chin length, the chin and under the mouth's corners its grey share (`beard_white`,
+`grey_weight`, the grey strands WHITE_THICKER, the moustache's MOUSTACHE_THINNER); the cheeks and the moustache keep the
+style's share of their roots (`beard_thinned`), the hairs lie flat (OUT_ANGLE); the moustache turns out to its sides
 (`grown_way`). Its colour is read on the beard's darkest triangles (DARKEST), or on the close-up's beard hairs
 (`photo_beard_colour`) when there is one.
 
@@ -34,24 +34,16 @@ ear once moved onto the body's skin. Each root's way out of its skin goes to the
 drawing moves it onto the body's skin along that way (`over_cloth.rooted_along`)."""
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from skimage.color import rgb2lab
 
 from tools.characters.generated import eyes, labels, over_cloth, skin
 from tools.characters.whole import hair
 
-CHIN = {"under_nose_m": 0.065, "radius_m": 0.012}
 THROAT_M = 0.16
-HOLE_M2 = 4e-4  # a piece of skin inside the beard smaller than this is the beard's (4 cm2; the lips are more)
 MOUTH_UNDER_NOSE_M = 0.035
-# The mouth's piece from this far under the nose down to the chin's bottom (CHIN's depth and its radius under it) is
-# the chin under the lower lip: a light patch of the beard joined to the lips (the hoodie man's chin, its lumps
-# painted pale, showed bare under his regrown beard, 2026-11-28)
-LIP_UNDER_NOSE_M = 0.05
-GREY_UNDER_NOSE_M = 0.085  # over this (the chin's bottom), a triangle the clothes' colours claim is a beard's grey
-# hairs (a grey hood's colour took the grey of a beard's chin, 2026-11-26)
 EARS_FRONT_M = 0.02  # the beard reaches back to this far in front of the head's middle (the ears' front: the hoodie
 # man's ear bands lay 0 to 2.3 cm in front of it, his beard's back edge at the jaw's corner 2.3 to 2.8 cm; at 1 cm
 # behind it, the room took his ears in whole)
@@ -61,7 +53,10 @@ OVER_NOSE_M = 0.004  # and up to just over the nose's tip (the moustache under i
 # and some 5 mm high, passed and stood through his beard as pale lumps (2026-11-28)
 TAUBIN = (4000, 0.5, -0.5025)
 DENSITY = 0.8e6  # hairs a m2 (a full beard; a style's `beard_density_m2`, read off the close-up, before it)
-FULL_FROM_EDGE_M = 0.012  # a beard hair's length rises from stubble at the beard's edge to full this far in
+FULL_FROM_EDGE_M = 0.004  # a beard hair's length rises from stubble at the beard's edge to full this far in: the
+# photo's beard is trimmed, full to within some 4 mm of its cheek line and neckline. At 0.012 half the hoodie man's
+# roots (SAM 3's edge is ragged, with holes) were stubble, his strands' median 4.7 mm for a style of 5 and 9
+# (#223 beard55, 2026-12-05)
 DARKEST = 30  # the beard's colour read on its darkest this percent (the paint mixes the skin between its hairs)
 LENGTH_SPREAD = 0.3
 OUT_ANGLE = 0.12  # the share of a strand's first direction straight out of the skin (a trimmed beard's hairs lie
@@ -76,10 +71,22 @@ MOUSTACHE_THINNER = 0.7  # a moustache strand's radius over RADIUS: the photo's 
 GREY_FULL_M = 0.03  # the chin's grey share (a style's `beard_chin_white_share`) holds this far from the chin's point,
 GREY_REACH_M = 0.06  # and fades out to the beard's own by this far: the photo's grey runs over the chin and under the
 # mouth's corners and thins out up the cheeks; over CHIN_REACH_M it showed on the chin's point alone (beard4)
-PHOTO_HAIRS = 50  # percent: the beard's hairs are the photo beard's darker half (the skin between them the rest)
+HAIR_SHARE = 15  # percent: the beard's hairs are the darkest this share of the photo beard's pigmented pixels, the
+# dense jaw's own (the hoodie man's jaw median L 10.1, this share 12.6). The darker half mixed in the lit skin between
+# the hairs (L 23.1, chroma 15: fitted melanin 0.68, the beard drawn ginger, #223 beard55, 2026-12-05)
+GREY_HAIR = {"light": 40.0, "chroma": 10.0}  # a grey hair's pixel: lighter and greyer than this (the hoodie man's grey
+# chin hairs L 64, chroma 6: 1.6% of his beard), their own share (`beard_white`), never in the pigmented hairs' colour
 SEED = 226
+UNDER_FACING = 0.0  # the jaw's underside: its outward normal points down (the neck's front, under it, faces up)
+JAW_RECEDE_M = 0.01  # the head's own jaw front runs down from the photo's jaw line while it stays within this of the
+# line's depth: the generated head's jaw is bigger than the photo's (the hoodie man's ends 10 to 17 mm under the
+# photo's jaw line laid on it, its chin's front bare under a beard cut at the line, 2026-12-05)
+NECKLINE_MAX_M = 0.04  # the photo's beard is read no further than this under its jaw line (a beard's neckline)
+NECKLINE_SMOOTH_M = 0.005  # the neckline's depth under the jaw smoothed along the jaw over this (SAM 3's edge is
+# ragged by a few pixels; a trimmed neckline is not)
 NECK_UNDER_NOSE_M = 0.06
-NECK_FADE_M = 0.025
+NECK_FADE_M = 0.004  # the photo's neckline is a trimmed line: softened over this, never faded down the neck (at
+# 0.025, the paint's ragged edge's fade, the photo's 1 cm band under the jaw was thinned away, 2026-12-05)
 EDGE_FADE_M = 0.006  # over the chin's line the roots thin out over this to the beard's edge (a soft cheek line: cut
 # whole there, a dense beard ended on a drawn line, 2026-12-01)
 CHIN_REACH_M = 0.045  # the chin's longer and greyer hairs (a style's `beard_chin_length_m`, `beard_chin_white_share`)
@@ -141,56 +148,105 @@ def off_nose(strands, nose):
     return over_cloth.ended_before(strands, near.reshape(strands.shape[:2]))
 
 
-def chin_seeds(points, faces, frame):
-    """The chin's front triangles, where the beard's colour is read."""
+def photo_read(marks, shape):
+    """SAM 3's beard read (bool, `shape`; marks.json's `beard`, `beard_read.py`) as it is, not clipped to the jaw line
+    as `skin.photo_beard` clips it: the band under the jaw is read off it."""
+    read = np.zeros(shape, bool)
+    for row, first, past in marks["beard"]["runs"]:
+        read[row, first:past] = True
+    return read
+
+
+def photo_on_front(head, raw, photo, marks, pupils):
+    """The photo's beard laid on the head seen from the front as the skin step lays the photo (`skin.registered` on
+    the model's own `raw` paint, from its painted `pupils` onto the photo's): {grid (`skin.front_grid`), front (within
+    the jaw line, `skin.photo_beard`), whole (SAM 3's read, `photo_read`)}, each a share per front pixel. `head`: the
+    head's (points in metres, triangles, uv)."""
+    view = eyes.front_view(*head, raw)
+    _, photo_pupils, _ = eyes.photo_iris(photo)
+    grid = skin.front_grid(*head, raw, skin.face_box(eyes.nose_tip(view)), skin.STEP_M)
+    warp, _ = skin.registered(grid, photo, skin.similarity(np.asarray(pupils), photo_pupils))
+    column, row = skin.mapped(warp, grid["xs"], grid["ys"])
+
+    def laid(mask):
+        return ndimage.map_coordinates(mask.astype(float), [row, column], order=1, mode="constant")
+    return {"grid": grid, "front": laid(skin.photo_beard(marks, photo.shape[:2])),
+            "whole": laid(photo_read(marks, photo.shape[:2]))}
+
+
+def jaw_front(grid, front, whole):
+    """The photo's beard within the jaw line (`front`, a share per front pixel, rows going up) carried down the head's
+    own jaw front where SAM 3's read (`whole`) goes on under the line: in each column, below the beard's lowest pixel
+    while the read holds and the head is seen within JAW_RECEDE_M of that pixel's depth (no further than
+    NECKLINE_MAX_M). Carried on depth alone, the jaw's sides ran 4 cm down the neck's sides, which stand as far
+    forward."""
+    carried = front > 0.5
+    read = whole > 0.5
+    depth = np.where(grid["seen"], grid["depth"], -np.inf)
+    reach = int(NECKLINE_MAX_M / skin.STEP_M)
+    for column in np.flatnonzero(carried.any(axis=0)):
+        jaw = int(np.argmax(carried[:, column]))
+        start = max(jaw - reach, 0)
+        below = ((depth[start:jaw, column] >= depth[jaw, column] - JAW_RECEDE_M) & read[start:jaw, column])[::-1]
+        rows = np.argmin(below) if not below.all() else len(below)
+        carried[jaw - rows:jaw, column] = True
+    return carried
+
+
+def neckline_depth(front, whole):
+    """How far the photo's beard reaches under its jaw line (m, one per front column; front pixels' rows going up):
+    from the lowest pixel of the beard `front` (within the jaw line) down through SAM 3's `whole` read while it holds,
+    no further than NECKLINE_MAX_M, smoothed along the jaw over NECKLINE_SMOOTH_M (0 where the column has no beard)."""
+    inside, read = front > 0.5, whole > 0.5
+    depth = np.zeros(front.shape[1])
+    for column in np.flatnonzero(inside.any(axis=0)):
+        jaw = int(np.argmax(inside[:, column]))
+        below = read[:jaw, column][::-1]
+        depth[column] = (np.argmin(below) if not below.all() else len(below)) * skin.STEP_M
+    depth = np.minimum(depth, NECKLINE_MAX_M)
+    held = inside.any(axis=0).astype(float)
+    sigma = NECKLINE_SMOOTH_M / skin.STEP_M
+    return ndimage.gaussian_filter1d(depth * held, sigma) / np.maximum(ndimage.gaussian_filter1d(held, sigma), 1e-6) \
+        * held
+
+
+def under_jaw(points, faces, frame, front, reach):
+    """Which triangles are the jaw's underside within the photo's beard: facing down (their outward normal, away from
+    the head's middle, at least UNDER_FACING down) and no further from the `front` beard (the jaw line) than `reach`
+    (m, each triangle's: the photo's neckline depth under the jaw, `neckline_depth`). The photo sees that band under
+    the jaw edge-on, so it is read in the photo as depth under the jaw line and laid on the underside, never on the
+    neck's front (laid straight, the band rooted down the throat)."""
+    corners = points[faces]
+    middles = corners.mean(axis=1)
+    normal = hair.unit(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]))
+    normal = normal * np.sign(np.einsum("pi,pi->p", normal, middles - frame["centre"]) + 1e-12)[:, None]
+    if not front.any():
+        return np.zeros(len(faces), bool)
+    jaw = cKDTree(middles[front]).query(middles, workers=-1)[0]
+    return (normal[:, 1] < -UNDER_FACING) & (jaw <= reach) & ~front
+
+
+def beard_labels(points, faces, colours, frame, scalp_hair, seen):
+    """Each triangle's beard label (never one of the scalp's hair) and the beard's colour model: the photo's own beard
+    (`photo_on_front`'s `seen`) where the head shows it from the front, within the jaw line, and the jaw's underside
+    down to the photo's neckline (`under_jaw`), in one piece with it, all within the jaw's region (`beard_room`), its
+    holes settled over the triangles' neighbours (`labels.settled`: the lumps' sides the front does not see left the
+    hoodie man's beard a sieve, half its roots dropped as at an edge, 2026-12-05). Read off the model's paint (to
+    2026-12-05) the beard's edge under the jaw was the paint's ragged shade, rooted on the neck."""
     middles = points[faces].mean(axis=1)
-    target = np.array([frame["middle_x"], frame["nose"][1] - CHIN["under_nose_m"]])
-    near = np.linalg.norm(middles[:, [0, 1]] - target, axis=1) < CHIN["radius_m"]
-    front = middles[near, 2].max()
-    return np.flatnonzero(near & (middles[:, 2] > front - 0.01))
-
-
-def beard_labels(points, faces, colours, frame, scalp_hair):
-    """Each triangle's beard label (never one of the scalp's hair) and the beard's colour model."""
-    rng = np.random.default_rng(SEED)
-    found = labels.seeds(points, faces, frame, colours)
-    chin = chin_seeds(points, faces, frame)
-    neighbours = labels.adjacency(points, faces)
+    grid = seen["grid"]
     room = beard_room(points, faces, frame) & ~scalp_hair
-    clothes = found["clothes"]
-    face = np.linalg.norm(points[faces].mean(axis=1) - frame["nose"], axis=1) < labels.SKIN_REACH_M
-    beard_examples, skin_examples = colours[chin], colours[found["skin"]]
-    grey_chin = points[faces].mean(axis=1)[:, 1] > frame["nose"][1] - GREY_UNDER_NOSE_M
-    for _ in range(labels.READS):
-        kind = labels.nearest_kind(colours, [beard_examples, skin_examples, colours[clothes]], rng)
-        bearded = (kind == 0) | ((kind == 2) & grey_chin)
-        candidate = (labels.settled(bearded.astype(float), neighbours) > labels.HAIR_SHARE) & room
-        beard = labels.connected_to(candidate, chin, neighbours)
-        beard_examples = colours[beard]
-        skin_examples = colours[face & (kind == 1) & ~beard & ~scalp_hair]
-    beard |= holes_in(points, faces, beard, room, neighbours, frame)
+    carried = jaw_front(grid, seen["front"], seen["whole"]).astype(float)
+    front = room & skin.visible(grid, middles) & (skin.at_points(grid, carried, middles) > 0.5)
+    depth = neckline_depth(seen["front"], seen["whole"])
+    reach = np.interp(middles[:, 0], grid["xs"], depth)
+    under = room & under_jaw(points, faces, frame, front, reach)
+    neighbours = labels.adjacency(points, faces)
+    read = front | under
+    beard = labels.connected_to(room & (read | (labels.settled(read.astype(float), neighbours) > 0.5)),
+                                np.flatnonzero(front), neighbours)
     dark = colours[beard][:, 0] <= np.percentile(colours[beard][:, 0], DARKEST)
     return beard, labels.colour_model(colours[beard][dark])
-
-
-def holes_in(points, faces, beard, room, neighbours, frame):
-    """The beard's small holes (pieces of other triangles in its room under HOLE_M2, joined over the triangles'
-    neighbours) but the mouth, and the mouth's piece under the lower lip (LIP_UNDER_NOSE_M) down to the chin's
-    bottom: a generated beard's light lumps on the chin (grey hairs, painted pale) read as skin."""
-    other = room & ~beard
-    inside = np.flatnonzero(other)
-    count, piece = connected_components(neighbours[other][:, other], directed=False)
-    corners = points[faces[inside]]
-    area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1) / 2.0
-    sizes = np.bincount(piece, weights=area, minlength=count)
-    mouth = np.array([frame["middle_x"], frame["nose"][1] - MOUTH_UNDER_NOSE_M, frame["nose"][2]])
-    middles = points[faces[inside]].mean(axis=1)
-    mouth_piece = piece[np.argmin(np.linalg.norm(middles - mouth, axis=1))]
-    under = frame["nose"][1] - middles[:, 1]
-    chin = (piece == mouth_piece) & (under > LIP_UNDER_NOSE_M) & (under < CHIN["under_nose_m"] + CHIN["radius_m"])
-    found = np.zeros(len(faces), dtype=bool)
-    found[inside[((sizes[piece] < HOLE_M2) & (piece != mouth_piece)) | chin]] = True
-    return found
 
 
 def welded(points, faces):
@@ -326,16 +382,21 @@ def beard_thinned(places, chin, frame, style, rng):
     return rng.random(len(places)) < share
 
 
-def photo_beard_colour(path):
-    """The close-up photo's (at `path`) beard hairs' colour: (sRGB, CIELAB) median over the darker PHOTO_HAIRS percent of its beard
-    (`skin.photo_beard`, scaled by the pupils' distance, eyes.PUPIL_DISTANCE_M). The model's painted beard read
-    darker (the hoodie man's L 11.4 against the photo's hairs' 14.1, 2026-12-01)."""
+def photo_beard_colour(path, marks):
+    """The close-up photo's (at `path`) beard hairs' colour (`hairs_colour`) over its beard (`skin.photo_beard`, off
+    its `marks`, marks.json's with `beard_read.py`'s beard): (sRGB, CIELAB)."""
     photo = np.asarray(Image.open(path).convert("RGB"), float) / 255.0
-    pupils = eyes.photo_pupils(photo)
-    pixels_per_m = float(np.linalg.norm(pupils[1] - pupils[0])) / eyes.PUPIL_DISTANCE_M
-    beard = skin.photo_beard(photo, pixels_per_m, pupils)
+    return hairs_colour(photo, skin.photo_beard(marks, photo.shape[:2]))
+
+
+def hairs_colour(photo, beard):
+    """The pigmented hairs' colour of the photo's (sRGB 0..1) `beard` pixels: (sRGB, CIELAB) medians over the darkest
+    HAIR_SHARE percent of its pixels that are not a grey hair's (GREY_HAIR). The model's painted beard read darker
+    (the hoodie man's L 11.4 against the photo's hairs' 14.1, 2026-12-01)."""
     lab = rgb2lab(photo)
-    hairs = beard & (lab[..., 0] <= np.percentile(lab[..., 0][beard], PHOTO_HAIRS))
+    grey = (lab[..., 0] > GREY_HAIR["light"]) & (np.hypot(lab[..., 1], lab[..., 2]) < GREY_HAIR["chroma"])
+    pigmented = beard & ~grey
+    hairs = pigmented & (lab[..., 0] <= np.percentile(lab[..., 0][pigmented], HAIR_SHARE))
     return np.median(photo[hairs], axis=0), np.median(lab[hairs], axis=0)
 
 

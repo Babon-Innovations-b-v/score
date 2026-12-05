@@ -162,11 +162,15 @@ hollow kept its shade); no occlusion term (`occlusion` all 0); every place hair 
 moustache left out); no hair taken out (`hair` none: the fringe kept); no lid openings (`EYE_GROW_M` and the polygon
 dropped); no feather (`EDGE_FEATHER_M` 1e-9: the edge at full share).
 A bearded man wears the photo's own beard (b_hoodie_man, 2026-11-28): where its lightness spreads (hairs against the
-skin between them) and it is coloured, under the pupils (`skin.hair_share`), with the skin it closes round, joined to
-the face (`skin.photo_beard`), and his model's painted cheeks are no head hair (`skin.model_hair_free` with `beard`).
-Breaks that turn its row red (each applied once, seen red, reverted): no chroma bar (`skin.BEARD` chroma 0: the
-hood's grey folds joined); no texture bar (`texture` (0, 1e-6): the shaded cheek is beard); the beard's rows still
-head hair (`hair_zone`'s `beard_under` ignored).
+skin between them) and it is coloured, under the pupils (`skin.hair_share`), and his model's painted cheeks are no
+head hair (`skin.model_hair_free` with `beard`). Breaks that turn its row red (each applied once, seen red, reverted):
+no chroma bar (`skin.BEARD` chroma 0: the hood's grey folds joined); no texture bar (`texture` (0, 1e-6): the shaded
+cheek is beard); the beard's rows still head hair (`hair_zone`'s `beard_under` ignored).
+His photo's beard is SAM 3's (`beard_read.py`, 2026-12-05: read by colour and texture it lost his moustache, his
+chin's middle and his left cheek and took a blob on his neck): the instances holding a beard place of the face's
+marks, kept as run-length rows in marks.json, within the jaw line (`skin.photo_beard`); a photo with no beard read is
+refused. Breaks that turn its row red: no jaw line (the neck under the chin kept); an instance kept that holds no
+beard place (`beard_read.holding` keeping every mask); runs one column short (`runs_of`'s end); no refusal.
 
 The cloth (`cloth.py`), on toys: a grid painted jacket over jeans with a fleck of T-shirt and stray jeans faces in the
 jacket comes out clean after the vote and the islands; a tube's distance over its surface from its top loop is its
@@ -270,8 +274,6 @@ The jeans' own points ride no arm (`cloth.jeans_off_arms`). Break: the call left
 zeroing skipped (the hoodie man's jeans fused to his hands ballooned out at the hips as his arms were kept out).
 A face no kind's place allows takes the nearest paint's kind (`cloth.kinds_of`). Break: the `nowhere` fill left
 out (argmin over no allowed kind gave the head: the hoodie man's trousers fused to his forearms drawn as wedges).
-The beard takes the mouth's piece under the lower lip down to the chin (`beard.holes_in`, LIP_UNDER_NOSE_M). Break:
-the `chin` term left out (the hoodie man's pale chin lumps, joined to his lips, showed bare under his beard).
 An arm's face under the jacket's hem within LEG_FUSED_M of a thigh's is the trousers (`cloth.fused_to_leg`). Break
 (applied once, seen red, reverted, 2026-11-28): LEG_FUSED_M 0.2 (the hand held out beside the thigh taken too).
 A jacket piece wholly round the neck and bordered by the T-shirt kind is the hood's (`cloth.hood_inside`). Break
@@ -289,6 +291,10 @@ mouth's rim (`body.mouth_held`, `beard_inset`), its chin's grey share to GREY_FU
 (`beard.grey_weight`), its grey strands WHITE_THICKER and its moustache's MOUSTACHE_THINNER. Breaks (each applied
 once, seen red, reverted): `beard_inset`'s `held` ignored (the lips moved); `grey_weight` back to `chin_weight` (under
 the mouth's corner 0.1 grey); MOUSTACHE_THINNER 1 (the moustache's strands as thick as the cheek's).
+A beard's colour is its dense hairs' (#223 beard55, 2026-12-05: the photo beard's darker half mixed in the lit skin
+between the hairs and the hoodie man's beard drew ginger): the darkest HAIR_SHARE of its pixels that are no grey
+hair's (`beard.hairs_colour`); its hairs are full FULL_FROM_EDGE_M in from its edge. Breaks (each applied once, seen
+red, reverted): HAIR_SHARE 50 (the read L 62.7, the skin, for the hairs' 6.5); FULL_FROM_EDGE_M 0.012 (the roots 5 mm in 4 mm long).
 A jeans hem resting on a shoe turns with the foot (`cloth.hem_on_shoes`). Break (applied once, seen red, reverted,
 2026-11-27): HEM_SHOE_M 0 (the hem left on the shin, sliding in and out of the shoe).
 A garment's seam to a skinned kind takes none of the cloth's move (`cloth.seam_eased`). Break (applied once, seen
@@ -364,6 +370,15 @@ root's own way out of the skin (`over_cloth.rooted_along`), dropped where it mee
 (each applied once, seen red, reverted, 2026-12-01): EARS_FRONT_M -0.01 (the old reach, 1 cm behind the middle: the
 earlobe kept); the skin's closest place in place of the cast (the root laid on the flap); no cast out along the way (the
 buried root dropped); ROOT_FACING 0 (the edge-on root kept).
+
+The beard roots on the photo's own beard (#223 beard53, 2026-12-05: read off the paint, the hoodie man's beard ended
+under his jaw on a ragged, blotchy edge with roots on his neck). SAM 3's read under the jaw line is the neckline's
+depth (`beard.neckline_depth`); the beard is carried down the head's own jaw front while the read holds and the head
+stays within JAW_RECEDE_M of the line's depth (`beard.jaw_front`: the generated jaw is bigger than the photo's); the
+jaw's underside, facing down, is a beard's within that depth of it and the neck's front, facing up, never
+(`beard.under_jaw`). Breaks (each applied once, seen red, reverted, 2026-12-05): the depth read off the clipped beard
+(0 mm); the carry's recede test left out (the neck taken); UNDER_FACING 1 (no underside); the facing test left out
+(the neck's front taken).
 
 The photo's light is fitted to the model's normal smoothed as the photo is (`skin.shading`; the older woman's face
 washed out with deep wrinkles, 2026-11-28: the 0.5 mm grid's own creases were divided into the face texture as light
@@ -834,6 +849,10 @@ RIM_WEIGHT, the neck's ratio is the menton over the jugular notch against the ey
 bag's every point its rim; a mark carried where either end holds it (a head-to-band point the head's); the band
 counted as held; the refusal dropped; the share left off the paint (the band whole); hair over bare skin never
 blocked.
+The photo's groom (#223 hair47, experimental): guides grown over a toy head are each cut at the photo's lines, the
+sides' at the end line and the fringe's over its own, never inside the head, and a strand reaching under its cut is
+ended at it (`photo_groom.grown`, `cut_at`). Breaks (each applied once, seen red, reverted): the cut asked 5 cm under
+its line (the sides' and fringe's ends off it); nothing in front taken for the fringe (no fringe guide).
 """
 import ast
 import concurrent.futures
@@ -849,7 +868,7 @@ import pytest
 import trimesh
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
+from tools.characters.generated import (__main__, beard, beard_read, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         face_fit, fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
                                         own_body, own_refine, patterned, projected, proportion, sheet_bound, shoes, skin, strands,
                                         soma_marks, swing, volume, worn)
@@ -1652,9 +1671,9 @@ def skin_photo_kept_off():
 
 
 def skin_photo_beard_worn():
-    """A bearded man's photo beard (his hairs against the skin between them) joins his face, the hood's grey folds
-    under it and the backdrop beside it never; a shaded cheek as dark is no beard; his model's beard painted on
-    the cheeks is head hair to a shaven man's step, never to his."""
+    """A bearded man's photo beard share (his hairs against the skin between them) is beard, the hood's grey folds
+    under it and a shaded cheek as dark never; his model's beard painted on the cheeks is head hair to a shaven man's
+    step, never to his."""
     rows, cols = np.indices((200, 200))
     photo = np.ones((200, 200, 3)) * 0.85
     photo[(np.abs(cols - 100) < 60) & (rows > 30) & (rows < 135)] = [0.85, 0.65, 0.55]
@@ -1666,15 +1685,40 @@ def skin_photo_beard_worn():
     photo[(np.abs(cols - 100) < 80) & (rows >= 175)] = np.where((cols[rows >= 175] % 3 == 0)[:, None], 0.3, 0.45)[
         np.abs(cols[rows >= 175] - 100) < 80]  # the hood's folds
     pupils = np.array([[70.0, 100.0], [130.0, 100.0]])
-    found = skin.photo_beard(photo, 1000.0, pupils)
     share = skin.hair_share(photo, 1000.0, pupils)
     grid = skin_flat_grid(lambda x, y: np.ones(x.shape + (3,)) * [0.85, 0.65, 0.55])
     grid["colour"][(grid["ys"] < -0.035)[:, None] & (np.abs(grid["xs"]) > 0.042)[None, :]] = [0.2, 0.15, 0.1]
     model_pupils = np.array([[-0.03, 0.0], [0.03, 0.0]])
     shaven, bearded = (skin.model_hair_free(grid, model_pupils, beard) for beard in (False, True))
-    return [bool(found[150, 100] and found[152, 104]), bool(not found[185, 100]), bool(not found[150, 20]),
-            bool(share[155, 100] > 0.9 and share[155, 150] < 0.1),
+    return [bool(share[155, 100] > 0.9), bool(share[155, 150] < 0.1), bool(share[185, 100] < 0.1),
             bool(shaven[10, 192] == 0 and bearded[10, 192] == 1)]
+
+
+def skin_photo_beard_read():
+    """SAM 3's beard instances holding one of the face's beard places are kept (an instance off them never), written
+    as run-length rows and read back exactly, within the jaw line (the neck under it never); no beard read, refused."""
+    points = np.zeros((478, 2))
+    places = {164: (100, 120), 0: (100, 130), 165: (90, 125), 391: (110, 125), 199: (100, 160), 200: (100, 155),
+              138: (65, 140), 367: (135, 140), 214: (75, 150), 434: (125, 150)}
+    for index, place in places.items():
+        points[index] = place
+    rows, cols = np.indices((200, 200))
+    beard = (np.abs(cols - 100) < 45) & (rows >= 115) & (rows < 185)  # down past the jaw onto the neck
+    stray = (rows > 20) & (rows < 40) & (cols > 20) & (cols < 40)  # a beard found on nothing of the face
+    found = beard_read.holding(np.stack([beard, stray]), beard_read.places_of(points))
+    runs = beard_read.runs_of(found)
+    turn = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
+    oval = np.column_stack([100 + 60 * np.sin(turn), 100 - 70 * np.cos(turn)])  # its chin at row 170
+    marks = {"size": [200, 200], "face_oval": oval.tolist(), "beard": {"runs": runs}}
+    kept = skin.photo_beard(marks, (200, 200))
+    read_back = skin.photo_beard(dict(marks, face_oval=[[0, 0], [199, 0], [199, 199], [0, 199]]), (200, 200))
+    try:
+        skin.photo_beard({"size": [200, 200], "face_oval": oval.tolist()}, (200, 200))
+        refused = False
+    except ValueError:
+        refused = True
+    return [bool(not found[30, 30]), bool(np.array_equal(read_back[:199, :199], found[:199, :199])),
+            bool(kept[150, 100] and kept[125, 60] and kept[125, 140]), bool(not kept[180, 100]), refused]
 
 
 def skin_shares():
@@ -2193,29 +2237,6 @@ def cloth_laid_hands_skin():
             bool((kinds[:4] == cloth.KINDS.index("jacket")).all())]
 
 
-def beard_chin_under_lip():
-    """A face grid 6 cm wide from the nose 10 cm down whose beard rings one light piece from 3 to 7 cm under the nose
-    (the lips and a pale chin under them, joined): [the lips 3.5 cm under the nose a hole, the chin 6 cm under it a
-    hole, a cheek's beard face] (`beard.holes_in`)."""
-    step = 0.002
-    xs, ys = np.meshgrid(np.arange(-0.03, 0.03 + 1e-9, step), np.arange(0.0, -0.10 - 1e-9, -step))
-    points = np.column_stack([xs.ravel(), ys.ravel(), np.zeros(xs.size)])
-    columns = xs.shape[1]
-    faces = []
-    for row in range(xs.shape[0] - 1):
-        for column in range(columns - 1):
-            corner = row * columns + column
-            faces += [[corner, corner + 1, corner + columns], [corner + 1, corner + columns + 1, corner + columns]]
-    faces = np.array(faces)
-    middles = points[faces].mean(1)
-    light = (np.abs(middles[:, 0]) < 0.02) & (middles[:, 1] < -0.03) & (middles[:, 1] > -0.07)
-    frame = {"middle_x": 0.0, "nose": np.array([0.0, 0.0, 0.0])}
-    holes = beard.holes_in(points, faces, ~light, np.ones(len(faces), bool), labels.adjacency(points, faces), frame)
-    picks = [np.argmin(np.linalg.norm(middles - target, axis=1)) for target in
-             ([0.0, -0.035, 0.0], [0.0, -0.06, 0.0], [0.025, -0.05, 0.0])]
-    return [bool(holes[pick]) for pick in picks]
-
-
 def cloth_nowhere_kind():
     """Faces painted as the jeans hanging from a forearm under the jacket's hem (TRELLIS.2's trousers fused to the
     arm: no kind's place allows them) beside a sleeve, a shin and a hand: [their kind is the jeans', never the
@@ -2314,6 +2335,25 @@ def beard_shaped():
     return (kept[:2000].mean() < 0.05 and kept[2000:].mean() > 0.95, np.round(lengths, 3).tolist(),
             [round(float(white[:4000].mean()), 2), round(float(white[4000:].mean()), 2)],
             bool(ways[0, 0] > 0.3), bool(ways[1, 1] < -0.99))
+
+
+def beard_hairs_read():
+    """A photo beard of dense dark hairs (a quarter of its pixels), lit skin between them (three fifths), pixels
+    mixing the two and a few grey hairs: the hairs' colour is the dark hairs' own, within 1 L and 1 chroma
+    (`beard.hairs_colour`). A beard root 2 and 5 mm in from the beard's edge, a style of 7 mm from 2 mm of stubble:
+    half grown and full (`beard.beard_lengths`, FULL_FROM_EDGE_M)."""
+    rng = np.random.default_rng(5)
+    kinds = rng.choice(4, size=(80, 80), p=[0.25, 0.6, 0.13, 0.02])
+    colours = np.array([[0.10, 0.075, 0.06], [0.75, 0.55, 0.45], [0.42, 0.31, 0.25], [0.75, 0.75, 0.73]])
+    photo = colours[kinds]
+    _, lab = beard.hairs_colour(photo, np.ones((80, 80), bool))
+    hair = skin.rgb2lab(colours[:1][None])[0, 0]
+    style = {"beard_length_m": 0.007, "beard_stubble_m": 0.002}
+    edge = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 0.001], [0.001, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    lengths = beard.beard_lengths(np.array([[0.0, 0.002, 0.0], [0.0, 0.005, 0.0]]), edge,
+                                  np.array([[0, 1, 2], [1, 2, 3]]), np.array([False, True]), np.zeros(3), style)
+    return (bool(abs(lab[0] - hair[0]) < 1.0 and abs(np.hypot(*lab[1:]) - np.hypot(*hair[1:])) < 1.0),
+            np.round(lengths, 4).tolist())
 
 
 def beard_trimmed():
@@ -3310,6 +3350,30 @@ def beard_before_ears():
     corners = np.array([[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, 0.001, 0.0]])
     points = np.vstack([corners + [0.07, -0.03, 0.03], corners + [0.07, -0.03, 0.01]])
     return beard.beard_room(points, np.array([[0, 1, 2], [3, 4, 5]]), frame).tolist()
+
+
+def beard_under_jaw():
+    """The beard under a jaw (`beard.neckline_depth`, `jaw_front`, `under_jaw`): [the photo's read reaching 10 mm under
+    its jaw line (mm), the jaw front carried down to where the head recedes 2 cm (rows 50 to 59) and no further (40 to
+    49), which triangles are a beard's: the underside 5 mm behind the jaw's front, 15 mm behind it, the neck's front
+    5 mm under the jaw]."""
+    rows = 100
+    front, whole = np.zeros((rows, 6)), np.zeros((rows, 6))
+    front[60:] = 1.0
+    whole[40:] = 1.0
+    depth = np.full((rows, 6), 0.1)
+    depth[:50] = 0.08
+    grid = {"seen": np.ones((rows, 6), bool), "depth": depth}
+    carried = beard.jaw_front(grid, front, whole)
+    corners = np.array([[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, 0.0, -0.001]])
+    points = np.vstack([corners + [0.0, -0.06, 0.1], corners + [0.0, -0.06, 0.095], corners + [0.0, -0.06, 0.085],
+                        np.array([[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, -0.001, 0.0003]]) + [0.0, -0.065, 0.098]])
+    faces = np.arange(12).reshape(4, 3)
+    frame = {"centre": np.zeros(3)}
+    jaw_edge = np.array([True, False, False, False])
+    under = beard.under_jaw(points, faces, frame, jaw_edge, np.full(4, 0.01))
+    return [round(float(beard.neckline_depth(front, whole)[0]) * 1000.0, 1),
+            bool(carried[50:60].all()), bool(not carried[40:50].any()), under[1:].tolist()]
 
 
 def beard_rooted_along():
@@ -7568,6 +7632,44 @@ def made_aside(request):
         yield {ASIDE[index]: pool.submit(made_at, index) for index in slow}
 
 
+def photo_groom_toy():
+    """A toy head for photo_groom: a 9 cm ball on a 5 cm neck, its surface (tree, samples, outward normals), its
+    frame and roots over its top."""
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(3)
+    ball = rng.normal(size=(40000, 3))
+    ball /= np.linalg.norm(ball, axis=1, keepdims=True)
+    turn = rng.uniform(0.0, 2.0 * np.pi, 20000)
+    neck_normals = np.c_[np.cos(turn), np.zeros(len(turn)), np.sin(turn)]
+    neck = neck_normals * 0.05 + np.c_[np.zeros(len(turn)), rng.uniform(-0.2, 0.05, len(turn)), np.zeros(len(turn))]
+    centre = np.array([0.0, 0.1, 0.0])
+    places, normals = np.vstack([centre + 0.09 * ball, neck]), np.vstack([ball, neck_normals])
+    frame = {"eyes": np.array([[-0.031, 0.1, 0.075], [0.031, 0.1, 0.075]]), "centre": centre,
+             "eyes_middle": np.array([0.0, 0.1, 0.075]), "middle_x": 0.0, "top": 0.19}
+    up = ball[(ball[:, 1] > 0.35) & (ball[:, 2] < 0.9)][:400]
+    return (cKDTree(places), places, normals), frame, centre + 0.09 * up
+
+
+def photo_groom_cut():
+    """photo_groom's guides on the toy head cut at the photo's lines: [every guide cut, the sides' ends within
+    END_SOFT_M and a step of the end line, the fringe's within FRINGE_SOFT_M and a step over its line, some fringe and
+    some sides, every point outside the ball, a strand reaching under its cut ended at it]."""
+    from tools.characters.generated import photo_groom
+    surface, frame, roots = photo_groom_toy()
+    lines = {"end_right": 0.0, "end_left": 0.0, "fringe": 0.12, "fringe_half_m": 0.06}
+    paths, ends, fringe, _ = photo_groom.grown(roots, surface, frame, lines, np.random.default_rng(1))
+    tips = paths[np.arange(len(paths)), np.minimum(ends, photo_groom.STEPS) - 1, 1]
+    step = photo_groom.STEP_M
+    sides = np.abs(tips[~fringe]) <= photo_groom.END_SOFT_M + step
+    fringed = (tips[fringe] >= 0.12 - step) & (tips[fringe] <= 0.12 + photo_groom.FRINGE_SOFT_M + step)
+    kept = [path[:end] for path, end in zip(paths, np.minimum(ends, photo_groom.STEPS + 1))]
+    outside = min(np.linalg.norm(path - frame["centre"], axis=1)[1:].min() for path in kept) > 0.09 - 0.001
+    line = np.linspace([0.0, 0.2, 0.1], [0.0, -0.1, 0.1], 32)[None]
+    cut = photo_groom.cut_at(line, np.array([0.05]))
+    return [bool((ends <= photo_groom.STEPS).all()), bool(sides.all()), bool(fringed.all()),
+            bool(fringe.any() and (~fringe).any()), bool(outside), bool(abs(cut[0, -1, 1] - 0.05) < 0.01)]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -7632,13 +7734,14 @@ def made_aside(request):
     ("a beard grows as dense as its style reads off the close-up", beard_density_read, 0.5),
     ("a beard thins out to its cheek's edge, its chin longer and greyer, its moustache turned out", beard_shaped,
      (True, [0.012, 0.007], [0.25, 0.05], True, True)),
+    ("a beard's colour is its dense hairs', never the skin between them, and its hairs are full a few mm in from "
+     "its edge", beard_hairs_read, (True, [0.0045, 0.007])),
     ("a trimmed beard's skin is laid smooth but never the lips, its grey reaches under the mouth's corners, its "
      "grey hairs thicker and its moustache's finer", beard_trimmed, (0.0, True, [0.3, 0.05], True, True)),
     ("the skin under a beard is one even shade of the face's own tone, a bare place keeps its paint",
      under_beard_even, (0.0, True, True, True)),
     ("a face no kind's place allows takes the nearest paint's kind, never the head", cloth_nowhere_kind,
      ["jeans", "jeans", "jeans"]),
-    ("the beard takes a pale chin joined to the lips, never the lips", beard_chin_under_lip, [False, True, False]),
     ("under a hood open in front (a hoodie's) the head keeps its whole front, chin and beard, down to the cut",
      lambda: hood_kept(open_front=True), [True, True, True, False, True, False, True]),
     ("still_rig's fan across the cut's loop, one out over it and a collar's whole are found, the neck and an "
@@ -7662,8 +7765,10 @@ def made_aside(request):
      [True, True]),
     ("the photo's fringe and lid openings are kept off, its brows and moustache kept; the model's painted fringe "
      "wears no photo, its beard's middle may; the share rises from its outer edge", skin_photo_kept_off, [True] * 6),
-    ("a bearded man's photo beard joins his face, the hood's folds and the backdrop never, a shaded cheek is no beard; "
-     "his model's painted cheeks are no head hair", skin_photo_beard_worn, [True] * 5),
+    ("a bearded man's photo beard share holds his hairs, the hood's folds never, a shaded cheek is no beard; "
+     "his model's painted cheeks are no head hair", skin_photo_beard_worn, [True] * 4),
+    ("his photo's beard is SAM 3's instances on the face's beard places, written and read back as runs, within the "
+     "jaw line; no beard read is refused", skin_photo_beard_read, [True] * 5),
     ("a point wears the photo only facing forward, on the front, in the photo's face, clear of the eye; the T-zone "
      "holds the nose", skin_shares, [True] * 7),
     ("the photo's iris is unrolled onto the eyeball: its pupil's share read, the catchlight gone, the white outside",
@@ -7762,6 +7867,8 @@ def made_aside(request):
     ("a beard strand rooted at the nose is dropped, one growing into it ends before it", beard_off_nose,
      [[False, True, True], True, True]),
     ("a beard may lie on the cheek in front of the ears, never on an earlobe", beard_before_ears, [True, False]),
+    ("a beard roots on the jaw's underside down to the photo's neckline, never on the neck's front", beard_under_jaw,
+     [10.0, True, True, [True, False, False]]),
     ("a beard strand is moved onto the skin along its root's way, never to a flap beside it; one meeting no skin, or "
      "skin edge-on, is dropped", beard_rooted_along, [[True, False, True, False], True, True, True]),
     ("the refine pulls a body point to the nearest surface that pulls, past a nearer garment that only bounds",
@@ -8156,6 +8263,8 @@ def made_aside(request):
      soma_head_marked, [True, True, True, True, True]),
     ("SOMA's marks become masks, the rims weigh most, the neck's ratio is read and a landmark off the head refused",
      head_marks_masked, [[False, False, False, True], [50, 50, 10, 10], 0.6, True]),
+    ("the photo's groom cuts each guide at its line, the fringe's over the brows, never inside the head",
+     photo_groom_cut, [True, True, True, True, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted, made_aside):
     made = made_aside[made_value].result() if made_value in made_aside else made_value()

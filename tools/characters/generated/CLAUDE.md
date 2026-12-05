@@ -56,9 +56,36 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   triangles labelled by the model's own paint and place), a smooth scalp closes the hole, and the hair is regrown as
   strands in the shell's own shape and flow; a man's lumpy painted beard the same way, as short facial hair on the
   beard's skin smoothed. Run: `python -m tools.characters.generated <model.glb>
-  <style.json> <out> --height <m> --closeup <photo>` (some three minutes on the CPU, under 3 GB), then `blender -b
+  <style.json> <out> --height <m> --closeup <photo>` (a bearded style also `--marks <marks.json> --raw <the TRELLIS.2
+  model>`; some three minutes on the CPU, under 3 GB), then `blender -b
   --python blender_sheet.py -- <model.glb> <out> <score_lib folder> <lift m> <samples> <renders>` (CPU), then `python
   -m tools.characters.generated.sheet <renders> <out> <photo> <sheet.jpg>`.
+- **The beard roots on the photo's own beard** (#223 beard53, 2026-12-05; read off the paint, the hoodie man's beard
+  ended under his jaw on a ragged, blotchy edge with roots on his neck). `beard.photo_on_front` lays SAM 3's read
+  (marks.json's `beard`) on the head from the front as the skin step lays the photo (`skin.registered` on the `--raw`
+  model's paint from the head step's pupils); the beard is what the head shows within the jaw line, carried down the
+  head's own jaw front while the read holds (`jaw_front`: the generated jaw is 1 to 1.7 cm bigger than the photo's),
+  and the jaw's underside, facing down, within the read's depth under the jaw line (`neckline_depth`, some 1 cm on
+  him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The paint's dark under the jaw past
+  that neckline is the skin's to paint, not the beard's. Its strands' colour is the photo beard's dense hairs
+  (`beard.hairs_colour`: the darkest HAIR_SHARE of its pixels that are no grey hair's; #223 beard55: the darker half
+  mixed in the lit skin between the hairs, CIELAB (23.1, 10.2, 11.3) for the hairs' (12.4, 4.9, 6.0), fitted melanin
+  0.68 and drawn ginger). Checked on a strand patch under the photo twin's studio light (light42's `twin.STUDIO`),
+  exposed so its bare skin reads the photo's lit cheek: melanin 0.93 drew the dark share at (9.1, 5.3, 3.7), 0.68 at
+  (15.2, 10.7, 11.9), twice the photo's chroma.
+- **The photo's groom** (`photo_groom.py` guides and groom, `blender_groom.py`; #223 hair47, experimental, nothing in
+  the route runs it): guides grown from the hair step's roots over the bare head (never the shell), combed off the
+  crown, layered by height over the hairline, hanging straight beside the face and cut at the photo's lines (the
+  bob's end line off `labels.photo_hair` read down to 2 pupils' distances, the fringe's tips by their greyness over
+  the forehead, the fringe as wide as the face under it); every root's strand interpolated off them in Geometry Nodes
+  by group (fringe apart from the rest), clumped per group and frizzed with Blender's own hair assets, cut again at
+  the lines, kept off the head and neck (never the bust's coat: the ends flipped out over the bare shoulders). The
+  hair assets' Frizz and Noise distances are not metres along a strand: Noise at 2 mm moved strands 2.4 cm.
+  Measured on c against the shell groom (the shell's outer surface within 3 mm: 0.50 of the length against 0.75;
+  front silhouette IoU against the photo's hair 0.65 against 0.62, widths at the eyes and mouth within 1 cm, the ends
+  0.5 cm under the photo's against 2.7 cm over), but at full size it does not beat it: the fringe a blunt shelf
+  standing off the forehead with one straight edge, the sides a flat curtain (/tmp/hair47/c_compare.png). Open: the
+  settle from the roots (Newton) before a shape is judged again.
 - **Reuse `../whole/hair.py`, never copy it.** Density, baby hairs, the parting and whorl's comb, locks, the cut,
   wave, flyaways and frizz are its functions and constants; the hair here only adds what a generated model needs (the
   labels, the scalp, the volume the guides are grown through, the beard).
@@ -877,7 +904,7 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
 - **A worn garment is judged by `worn_checks/`** (#223 garment foundation step 1): every gate the full-size frames
   called for, on plain arrays, the before figures on #223; a change to the worn route reports them before and after.
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
-  (`marks.py` reads a real photo with MediaPipe and has no row; `lids.py` reads its JSON).
+  (`marks.py` reads a real photo with MediaPipe and has no row, nor `beard_read.py`'s SAM 3 call; `lids.py` reads its JSON).
 - **Cloth** (`cloth.py`, drawn by `blender_cloth.py`, the sheet and film by `cloth_sheet.py`; owner 2026-11-26 of the
   skinned walk: "moving creates a lot of warping"): still_rig's rigged person (rig it `--person` with a palette of no
   tokens: its own paint, ungraded) is split by its paint and place into head, skin, jacket, T-shirt, jeans and shoes
@@ -1117,8 +1144,12 @@ under his beard's underside). There the two cut edges are one closed loop each: 
   of a man whose style says `beard` (`head.made(beard=True)`, `--beard`) lays the photo over his beard too: its share
   (`skin.hair_share`) is where the photo's lightness spreads over 0.7 mm and it is coloured (his beard 6 to 10, his
   neck's stubble 4.4, his lips, cheeks lit and shaded and the hood 3 to 4: read by darkness, his shaded cheek was
-  beard), the beard round the face opened over 3 mm (the neck's edge against the hood laid its shade on the neck),
-  closed over 5 mm and joined to it (`photo_beard`: `face_mask` drops a beard's cheeks as head hair), the model's
+  beard), the photo's beard joined to the face (`photo_beard`: `face_mask` drops a beard's cheeks as head hair) is
+  SAM 3's "beard" (SAM License) on the face's beard places within the jaw line (`beard_read.py`, written into
+  marks.json as run-length rows: `uv run --no-project -p 3.12 --with torch==2.13.0 --with torchvision==0.28.0 --with
+  transformers==5.24.1 --with pillow python -m tools.characters.generated.beard_read <close-up> <marks.json>`, this
+  PC's card, under a minute; the hair step takes `--marks`; #223 beard50, 2026-12-05: read by colour and texture it
+  lost his moustache, his chin's middle and his left cheek and took a blob on his neck), the model's
   painted beard no head hair (`model_hair_free`), the lumps' slope read smoothed (`beard_facing`: point by point the
   moustache wore the photo in specks). The photo's light is fitted off the skin round the beard (read on its hairs,
   the beard was taken for a hollow's shade: the texture's chin L 40 against the photo's 25), its gloss is never

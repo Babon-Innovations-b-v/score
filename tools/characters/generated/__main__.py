@@ -1,6 +1,7 @@
 """A generated person's hair split off and regrown as strands (#223): see this package's docstring.
 
-    python -m tools.characters.generated <model.glb> <style.json> <out folder> --height <m> --closeup <photo>
+    python -m tools.characters.generated <model.glb> <style.json> <out folder> --height <m> --closeup <photo> \
+        [--marks <marks.json> --raw <the TRELLIS.2 model.glb>]
 
 Writes to <out>: `labels.png` (the hair's and beard's triangles tinted red on the paint, four sides), `kept.glb` (the
 model without its hair and beard, its own texture), `groom.npz` (the scalp, the neck's back where the model had none,
@@ -13,10 +14,12 @@ import pathlib
 
 import numpy as np
 import trimesh
+from PIL import Image
 from scipy.spatial import cKDTree
 from skimage.color import lab2rgb
 
-from tools.characters.generated import beard, cover, curl, fibre, flow, labels, pictures, scalp, strands, volume
+from tools.characters.generated import (beard, cover, curl, eyes, fibre, flow, labels, pictures, scalp, strands,
+                                        volume)
 from tools.characters.whole import hair
 
 SCALP_DARK = 0.45  # the scalp painted this share towards the hair's colour where the roots are full
@@ -36,6 +39,10 @@ def arguments():
     parser.add_argument("out")
     parser.add_argument("--height", type=float, required=True, help="the model's height in m (a person's, a bust's)")
     parser.add_argument("--closeup", required=True, help="the close-up photograph the model was made from")
+    parser.add_argument("--marks", help="the close-up's marks.json (marks.py) holding its beard (beard_read.py): a "
+                        "bearded style needs it")
+    parser.add_argument("--raw", help="the TRELLIS.2 model the head was made from (its own paint, on which the skin "
+                        "step laid the photo): a bearded style needs it")
     return parser.parse_args()
 
 
@@ -118,10 +125,27 @@ def scalp_hair(points, faces, paint, frame, labelled, style):
             "radius": radius}
 
 
-def facial_hair(points, faces, colours, frame, labelled, style):
-    """The beard's faces smoothed in place and regrown: {labels, smooth (points), counts, points, radius, white (the
-    grey strands), srgb, lab, nose (`beard.nose_under`'s places), ways (each root's way out of its skin)}."""
-    bearded, model = beard.beard_labels(points, faces, colours, frame, labelled)
+def beard_seen(args, marks):
+    """The photo's beard laid on the head from the front (`beard.photo_on_front`), as the skin step laid the photo: on
+    the head mesh of `args.model` (scaled as `labels.loaded` scales the whole), the `--raw` model's own paint and the
+    painted pupils the head step found (its stats.json beside the model)."""
+    if marks is None or args.raw is None:
+        raise SystemExit("a bearded style needs --marks (the close-up's marks.json with beard_read.py's beard) and "
+                         "--raw (the TRELLIS.2 model the head was made from)")
+    scene = trimesh.load(args.model, process=False)
+    scale = args.height / np.ptp(np.concatenate([part.vertices[:, 1] for part in scene.geometry.values()]))
+    head = scene.geometry["head"]
+    pupils = json.loads((pathlib.Path(args.model).parent / "stats.json").read_text())["eyes"]["pupils_m"]
+    photo = np.asarray(Image.open(args.closeup).convert("RGB"), np.float64) / 255.0
+    return beard.photo_on_front((np.asarray(head.vertices, float) * scale, np.asarray(head.faces),
+                                 np.asarray(head.visual.uv, float)), eyes.loaded(args.raw)[3], photo, marks, pupils)
+
+
+def facial_hair(points, faces, colours, frame, labelled, style, seen):
+    """The beard's faces (the photo's, `seen`: `beard_seen`) smoothed in place and regrown: {labels, smooth (points),
+    counts, points, radius, white (the grey strands), srgb, lab, nose (`beard.nose_under`'s places), ways (each root's
+    way out of its skin)}."""
+    bearded, model = beard.beard_labels(points, faces, colours, frame, labelled, seen)
     smooth, normals = beard.beard_split(points, faces, bearded)
     beard_srgb = lab2rgb(model[0][None, None])[0, 0]
     nose = beard.nose_under(points, faces, frame)
@@ -201,7 +225,9 @@ def main():
     style = curl.styled(style, read_curl)
     skin_srgb = lab2rgb(models["skin"][0][None, None])[0, 0]
     hair_srgb = lab2rgb(models["hair"][0][None, None])[0, 0]
-    bearded = facial_hair(points, faces, colours, frame, labelled, style) if style.get("beard") else None
+    marks = json.loads(pathlib.Path(args.marks).read_text()) if args.marks else None
+    bearded = facial_hair(points, faces, colours, frame, labelled, style, beard_seen(args, marks)) \
+        if style.get("beard") else None
     shown = labelled | (bearded["labels"] if bearded is not None else False)
     pictures.label_picture(points, faces, colours, shown, frame, out / "labels.png")
     grown = scalp_hair(points, faces, (colours, uv, texture), frame, labelled, style)
@@ -212,7 +238,7 @@ def main():
     closeup = labels.closeup_hair(args.closeup)
     finish = {"hair": fibre.fibre_of(closeup["srgb"], closeup["lab"], closeup["spread"])}
     if bearded is not None:
-        hairs_srgb, hairs_lab = beard.photo_beard_colour(args.closeup)
+        hairs_srgb, hairs_lab = beard.photo_beard_colour(args.closeup, marks)
         finish["beard"] = dict(fibre.fibre_of(hairs_srgb, hairs_lab),
                                white_share=round(float(bearded["white"].mean()), 3))
     kept_written(args.model, beard_laid(points, grown["laid"], bearded), faces, uv, labelled, out)
