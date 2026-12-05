@@ -648,6 +648,10 @@ normal, the man's ankle points met, an edge 33 times shorter). Breaks (each appl
 point 24 mm off a fold of her inner ankle's skin, every face round its closest place facing away, read inside and
 thrown through the ankle). Break (applied once, seen red, reverted, 2026-12-04): inside read off the normal on a
 closed skin too ([15.7, True]).
+A top's model hangs over the torso's hull before its sheet is made (`layered.hung`, #223 tee29: a's tee, drawn 5 to
+12 cm inside her bust, was cut open over it and clung under it). Breaks (each applied once, seen red, reverted,
+2026-12-05): lifted point by point onto the skin ([False, False, True, True]); moved out along the hull's face each
+point lies nearest under, not level from the spine ([True, True, True, False]).
 A garment's detailed model is carried on its clean sheet (`sheet_bound.py`, #223 garment foundation, 2026-12-03:
 every earlier tie bound a point to whatever lay nearest, across the two legs). Breaks (each applied once, seen red,
 reverted, 2026-12-03): the regions ignored (`bound` given every triangle: the left leg's point between the legs moved
@@ -5651,6 +5655,36 @@ def layered_rest_outside_skin():
             bool((areas(rest.astype(np.float32)) > 0.0).all())]
 
 
+def layered_hung_over_torso():
+    """[a top's model, a tube 11 cm round drawn 1 cm inside a torso's skin (a tube 12 cm round) and 5 to 7 cm inside
+    its bust (a bump 6 cm out in front between 30 and 36 cm up), hung over the torso's hull (`layered.hung`): every
+    point at least the cloth's thickness over the hull; 4 cm under the bust it hangs more than 3 cm off the skin
+    (lifted onto the skin point by point it lay 3 mm off it, #223 tee29: a's tee clung under her bust); its back at
+    the skin's 12 cm and the cloth's thickness; neighbours stay neighbours, no edge more than twice its length (moved
+    out along the hull's face each lay nearest under, the front deep in the bust went partly forward and partly to
+    the sides, an edge torn to 9.4 times its length)]."""
+    from scipy.spatial import ConvexHull
+    from tools.characters import garments
+    skin, _ = tube(0.12, 0.0, 0.5, count=64, rows=51)
+    front = np.clip(skin[:, 2] / 0.12, 0.0, 1.0) ** 4
+    bump = np.clip(1.0 - np.abs(skin[:, 1] - 0.33) / 0.03, 0.0, 1.0) * front
+    skin = skin + np.column_stack([np.zeros(len(skin)), np.zeros(len(skin)), 0.06 * bump])
+    model, faces = tube(0.11, 0.05, 0.45, count=64, rows=41)
+    spine = np.array([[0.0, 0.0, 0.0], [0.0, 0.5, 0.0]])
+    hull = (ConvexHull(skin).equations, np.ones(len(skin), bool), spine)
+    hung, _ = layered.hung(model, skin, hull)
+    over = (hung @ hull[0][:, :3].T + hull[0][:, 3]).max(axis=1)
+    under_bust = np.flatnonzero((np.abs(model[:, 1] - 0.29) < 0.006) & (model[:, 2] > 0.109))
+    back = np.flatnonzero(model[:, 2] < -0.109)
+    edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    growth = (np.linalg.norm(hung[edges[:, 0]] - hung[edges[:, 1]], axis=1)
+              / np.linalg.norm(model[edges[:, 0]] - model[edges[:, 1]], axis=1))
+    thick = garments.THICKNESS_M
+    return [bool(over.min() >= thick - 1e-9), bool(hung[under_bust, 2].min() - 0.12 > 0.03),
+            bool(np.abs(np.linalg.norm(hung[back][:, [0, 2]], axis=1) - 0.12 - thick).max() < 0.002),
+            bool(growth.max() < 2.0)]
+
+
 def layered_rest_keeps_edges():
     """[a sheet's rest on a model drawn with folds (a tube 12 cm round, rippled 12 mm in and out 24 times round it,
     under a smooth start 13 cm round): its edges' start over rest at its 99th centile and most, each under 1.1 (laid
@@ -7308,6 +7342,8 @@ def made_aside(request):
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
+    ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
+     "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
      [True, True]),
     ("a sheet given its cloth rests that cloth's drawn build under its model, so the drawn garment is its model's size",

@@ -33,6 +33,10 @@ was made alone on the bare mannequin, so the two take the same room. So:
    14.1, #223 sleeve28).
    The innermost lower garment (trousers, a skirt: `lower`) is held at its waist through the run as GarmentCode holds
    its waistband (`waist_held`: its top opening kept by worn.py's `Tether` near its rest place on the moving skin).
+   A top's model (no lower garment's) is first laid out of the torso's convex hull (`torso_hull`, `hung`), so it
+   hangs from the bust down and bridges the navel and the small of the back as cloth does, and is never drawn inside
+   the body there: a's tee, drawn by TRELLIS.2 on the photo's person, lay 5 to 12 cm inside her bust, its sheet was
+   cut open over both breasts and its rest followed her skin into the hollow under them (#223 tee29).
 4. A sheet crossing itself or any sheet under it is refused (`crossings_of`, `refused`), and no run is made of it:
    nothing repairs it.
 5. `led_in`: the body for the run starts in the pictured pose and turns to its bind over LEAD_FRAMES before the
@@ -109,6 +113,10 @@ HEM_BAND_M = 0.05  # a garment's hems are its model's points this far over its l
 HEMS_APART_M = 0.008  # ... a pair of trousers' hems lie this far or more off the middle between the legs (a skirt's
 # hem crosses it, 0.5 mm off; a's jeans' hems lie 1.2 cm off it over her shoes, so at 2 cm her jeans were read as no
 # pair of trousers and never parted, #223 legs)
+TORSO_BONES = ("Spine1", "Spine2", "Chest")  # the skin a top hangs over (`torso_hull`): its points these bones carry
+# most. Never the neck's, which a collar fits; never the hips', where a top is tucked under what lies over it (a's
+# hips and buttocks in, her tee's back stood 3 to 5 cm off her lumbar, #223 tee29)
+SPINE_BONES = ("Hips", "Spine1", "Spine2", "Chest", "Neck1")  # the torso's axis a top is hung out from (`hung`)
 GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
 GIRTH_SLAB_M = 0.006  # a girth is read off the points within this much of the plane across the bone's middle
 GIRTH_REACH_M = 0.25  # and within this far of the bone's middle
@@ -458,6 +466,51 @@ def waist_held(start, rest, faces, skin, skin_weights):
     return weights, tether
 
 
+def torso_hull(skin, weights, names, joints, bones=TORSO_BONES):
+    """The convex hull of the torso's skin (its points `bones` carry most, `TORSO_BONES`): its face planes (faces x 4:
+    unit outward normal, offset; positive outside), which skin points are the torso's, and its axis (the spine's
+    joints from the hips to the neck in `joints`, posed, as (heights, x, z) to read across between them). A top hangs
+    over it: from the bust down, across between the breasts, over the navel and the small of the back."""
+    names = list(names)
+    torso = np.isin(np.asarray(names)[np.argmax(weights, axis=1)], bones)
+    spine = np.array([joints[names.index(bone)][:3, 3] for bone in SPINE_BONES])
+    order = np.argsort(spine[:, 1])
+    return ConvexHull(skin[torso]).equations, torso, spine[order]
+
+
+def hung(model, skin, hull, clear=None):
+    """A top's `model` points whose nearest skin point is the torso's (`torso_hull`'s `hull`: its planes, torso
+    points and spine) laid out of the torso's hull to `clear` over it (garments.THICKNESS_M by default), each straight
+    out from the spine, level, to where it leaves the hull grown by `clear` (a convex hull is left once along any
+    way out): (points, how many moved). Moved out along the hull's face each lay nearest under, a's tee's front deep
+    in her bust went partly forward and partly to her sides, and its sheet stayed open at the bust's outer sides;
+    level from the spine, neighbours stay neighbours. TRELLIS.2 drew a's tee on the photo's person: on her body it
+    lies 7 to 15 mm inside the skin down her middle and 5 to 12 cm inside her bust, so her tee's sheet was cut open
+    over both breasts (two openings, 0.50 and 0.37 m round) and its rest lifted point by point onto her skin, which it
+    followed into the hollow under the bust and her navel: drawn, it clung there (11 mm off her skin under her right
+    breast, 14 mm at her navel, where her photo's tee hangs straight down from the bust, #223 tee29). Laid on the hull, the model bridges the bust
+    down as the model's own flat front does on the person it was drawn on."""
+    if clear is None:
+        from tools.characters import garments
+        clear = garments.THICKNESS_M
+    planes, torso_points, spine = hull
+    points = np.array(model, float)
+    mine = np.flatnonzero(torso_points[cKDTree(skin).query(points, workers=-1)[1]])
+    heights = points[mine] @ planes[:, :3].T + planes[:, 3]
+    inside = heights.max(axis=1) < clear
+    mine, heights = mine[inside], heights[inside]
+    axis = np.column_stack([np.interp(points[mine, 1], spine[:, 1], spine[:, 0]), points[mine, 1],
+                            np.interp(points[mine, 1], spine[:, 1], spine[:, 2])])
+    out = points[mine] - axis
+    across = np.linalg.norm(out, axis=1)
+    way = out / np.maximum(across, 1e-9)[:, None]
+    facing = way @ planes[:, :3].T
+    reach = np.where(facing > 1e-9, (clear - heights) / np.maximum(facing, 1e-9), np.inf).min(axis=1)
+    moved = (across > 1e-9) & np.isfinite(reach)
+    points[mine[moved]] += way[moved] * reach[moved, None]
+    return points, int(moved.sum())
+
+
 def lower(points, skin, limbs):
     """Whether a sheet is a lower garment's: less than LOWER_ARM_SHARE of its points nearest an arm's skin."""
     nearest = cKDTree(skin).query(points, workers=-1)[1]
@@ -663,16 +716,22 @@ def sheets_made(body, given, closing=CLOSING_M):
     model, worn.onto_model, and `depth` under it: the size the solver brings it to), and its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
     start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), the innermost lower
-    garment held at its waist (`lower`, `waist_held`; none else): ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
+    garment held at its waist (`lower`, `waist_held`; none else); a top's model (no `lower` one's) laid out of the
+    torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`):
+    ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
     skin_faces = body["faces"]
     limbs = cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]
     neck = tuple(posed[names.index(bone)][:3, 3] for bone in ("Neck1", "Head"))
     shoes = shoe_planes(body)
+    hull = torso_hull(skin, body["weights"], names, posed)
     made, records = [], {}
     for name, model, model_faces, depth in given:
         under = [(start, faces) for _, start, _, faces, _ in made]
+        hung_count = 0
+        if not lower(model, skin, limbs):
+            model, hung_count = hung(model, skin, hull)
         laid = (model, model_faces)
         if under:
             (start, faces), laid = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing, neck)
@@ -688,7 +747,7 @@ def sheets_made(body, given, closing=CLOSING_M):
                          "rest": {**apart(rest, faces, model, model_faces), "edge_m": edge_lengths(rest, faces),
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
-                         "rest_under_model_m": round(depth, 4),
+                         "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
                          "faces": int(len(faces))}
         held = None
         if not any(hold is not None for *_, hold in made) and lower(start, skin, limbs):
