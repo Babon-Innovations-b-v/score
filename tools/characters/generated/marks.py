@@ -1,6 +1,6 @@
 """The close-up photo's eye, brow and face-outline landmarks (#223), read by MediaPipe's Face Landmarker (Apache-2.0,
 on the CPU), for `lids.py`: each eye's upper and lower lid margin, its corners and its iris, each brow's upper and
-lower edge; and for `proportion.py` the face's outline (FACE_OVAL).
+lower edge; for `proportion.py` the face's outline (FACE_OVAL); and for `face_fit.py` all 478 points.
 
     uv run --no-project -p 3.12 --with mediapipe==1.2.3 --with pillow python -m tools.characters.generated.marks \
         <close-up photo> <marks.json>
@@ -59,7 +59,8 @@ def landmarks(photo):
 
 def marks_of(points):
     """The eyes', brows' and face's marks out of the 478 landmarks: {eyes: [{upper, lower, iris_centre, iris_radius}],
-    brows: [{upper, lower}], face_oval: the outline}, pixel lists."""
+    brows: [{upper, lower}], face_oval: the outline, points: all 478 (`face_fit.py` solves the face on them)}, pixel
+    lists."""
     eyes = []
     for eye in EYES:
         iris = points[eye["iris"]]
@@ -68,7 +69,8 @@ def marks_of(points):
                      "iris_radius": round(float(np.linalg.norm(iris[1:] - iris[0], axis=1).mean()), 2)})
     brows = [{"upper": points[brow["upper"]].round(2).tolist(), "lower": points[brow["lower"]].round(2).tolist()}
              for brow in BROWS]
-    return {"eyes": eyes, "brows": brows, "face_oval": points[FACE_OVAL].round(2).tolist()}
+    return {"eyes": eyes, "brows": brows, "face_oval": points[FACE_OVAL].round(2).tolist(),
+            "points": points.round(2).tolist()}
 
 
 def main():
