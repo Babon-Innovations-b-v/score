@@ -314,9 +314,10 @@ def relative_turns(body_q, rods):
 def collision_pipeline(model):
     """The contacts' pipeline: the kinematic roots never meet the skin they grow from (static against kinematic pairs
     left out), room for every triangle a lock's capsules may near (TRIANGLE_PAIRS) and every contact of a full head's
-    locks (RIGID_CONTACTS); sweep and prune finds the pairs (the explicit list tested 925M shape pairs a call)."""
+    locks (RIGID_CONTACTS). The explicit pair list stays: sweep and prune sizes its pair room for every two shapes,
+    9.0 GB on the card with a full head (run27's pod)."""
     return newton.CollisionPipeline(model, include_static_kinematic_pairs=False, max_triangle_pairs=TRIANGLE_PAIRS,
-                                    rigid_contact_max=RIGID_CONTACTS, broad_phase="sap")
+                                    rigid_contact_max=RIGID_CONTACTS)
 
 
 def settled(model, meshes, steps, dt, touching=True):
