@@ -68,7 +68,9 @@ CELL_M = 0.006  # the skin's collision mesh is no finer than this (`clustered`)
 TRIANGLE_PAIRS = 1 << 22  # the mid phase's room for capsule and triangle pairs (its default overflowed on the skin)
 GAP_M = 0.004  # how far past touching a contact is looked for: a substep moves a lock under 2 mm (Newton's 0.1 m
 # default put every triangle within 10 cm of a capsule in the mid phase: 29.6M pairs, contacts dropped)
-CONTACTS_A_BODY = 512  # a capsule's contact room in the solver (its default 64 dropped a lock's contacts by the skin)
+CONTACTS_A_BODY = 1024  # a capsule's contact room in the solver (its default 64 dropped a lock's contacts by the skin;
+# 512 overflowed at 898 with every guide, hair on hair)
+RIGID_CONTACTS = 10_000_000  # the pipeline's contact room: every guide met 4.71M contacts (its default 2.38M dropped them)
 LAID_SLACK_M = 0.001  # a lock groomed into a garment is laid this far past where the contact starts (its clearance and
 # the capsule's radius), so the settle starts with no push (`swing.laid_on`)
 REACH_M = 0.08  # the skin and garments kept reach this far past the farthest guide point from the head
@@ -311,8 +313,10 @@ def relative_turns(body_q, rods):
 
 def collision_pipeline(model):
     """The contacts' pipeline: the kinematic roots never meet the skin they grow from (static against kinematic pairs
-    left out), and room for every triangle a lock's capsules may near (TRIANGLE_PAIRS)."""
-    return newton.CollisionPipeline(model, include_static_kinematic_pairs=False, max_triangle_pairs=TRIANGLE_PAIRS)
+    left out), room for every triangle a lock's capsules may near (TRIANGLE_PAIRS) and every contact of a full head's
+    locks (RIGID_CONTACTS); sweep and prune finds the pairs (the explicit list tested 925M shape pairs a call)."""
+    return newton.CollisionPipeline(model, include_static_kinematic_pairs=False, max_triangle_pairs=TRIANGLE_PAIRS,
+                                    rigid_contact_max=RIGID_CONTACTS, broad_phase="sap")
 
 
 def settled(model, meshes, steps, dt, touching=True):
