@@ -1,0 +1,110 @@
+{
+ "about": "c, the older woman (#223, outfit58): navy slim trousers, a navy rib-knit turtleneck and an open knee-length camel wool coat, as GarmentCode patterns sized to her own body, cut from photo reads (photo.py, scaled from her nose tip). Her coat's sleeves stand apart from it in the photo, but read there they run 59.5 cm from her body's shoulder joint to the cuff, past GarmentCode's longest (1.15 of her 51 cm arm): her body's wrist stands 9 cm over the photo's (a body and photo mismatch, not a cut), so the coat's sleeves are cut at GarmentCode's longest from its set; her trousers' hem reads 26.3 cm round, under the least GarmentCode cuts on her (29.5 cm), so the trousers are cut at that least (pants.flare 0.5) with the knee taken in to the read;  the turtleneck's sleeves are hidden and cut by its set, its collar read as its top over her neck's base (the scarf hides its shoulder line). Gaps: the coat's notched lapels (GarmentCode's SimpleLapel panels cross themselves on her and are refused: the coat is cut with a deep V neckline in their place), its button and pockets; the cream cable-knit scarf is not a sewn pattern (a knit rectangle draped round the neck in Newton, not built yet). The fabrics' library finishes are not made yet (address '-'): the drape reads only the recipe.",
+ "photo": {
+  "picture": "cleanscan/c/gate1/src/photo.png",
+  "cutout": "cleanscan/c/gate1/src/cutout.png"
+ },
+ "mean": "mean_female",
+ "garments": [
+  {
+   "name": "trousers",
+   "design": "default.yaml",
+   "layer_m": 0.0,
+   "worn": [
+    "lower_interface"
+   ],
+   "set": {
+    "meta.upper": null,
+    "meta.wb": "StraightWB",
+    "meta.bottom": "Pants",
+    "waistband.width": 0.15,
+    "pants.rise": 1.0,
+    "pants.width": 1.0,
+    "pants.flare": 0.5
+   },
+   "read": {
+    "kind": "trousers",
+    "photo": "foundation/wdress/c/trousers/masks/photo_mask.png",
+    "break": {
+     "front": [
+      "foundation/wdress/c/trousers/masks/front_mask.png",
+      "foundation/wdress/c/shoes/masks/front_mask.png"
+     ],
+     "back": [
+      "foundation/wdress/c/trousers/masks/back_mask.png",
+      "foundation/wdress/c/shoes/masks/back_mask.png"
+     ]
+    },
+    "unread": [
+     "top",
+     "thigh_across",
+     "hem_across"
+    ]
+   },
+   "surface": {
+    "name": "twill_navy",
+    "address": "-",
+    "recipe": "twill"
+   }
+  },
+  {
+   "name": "rollneck",
+   "design": "default.yaml",
+   "layer_m": 0.008,
+   "set": {
+    "meta.upper": "Shirt",
+    "meta.wb": null,
+    "meta.bottom": null,
+    "shirt.width": 1.05,
+    "sleeve.sleeveless": false,
+    "sleeve.length": 1.0,
+    "sleeve.sleeve_angle": 45,
+    "sleeve.connecting_width": 0.2,
+    "sleeve.end_width": 0.6,
+    "collar.f_collar": "CircleNeckHalf",
+    "collar.b_collar": "CircleNeckHalf",
+    "collar.width": -0.3,
+    "collar.fc_depth": 0.3,
+    "collar.component.style": "Turtle"
+   },
+   "read": {
+    "kind": "top",
+    "photo": "foundation/wdress/c/rollneck/masks/photo_mask.png",
+    "collar": "over_neck"
+   },
+   "surface": {
+    "name": "rib_knit_navy",
+    "address": "-",
+    "recipe": "rib_knit"
+   }
+  },
+  {
+   "name": "coat",
+   "design": "default.yaml",
+   "layer_m": 0.024,
+   "open_front": true,
+   "set": {
+    "meta.upper": "Shirt",
+    "meta.wb": null,
+    "meta.bottom": null,
+    "shirt.width": 1.2,
+    "shirt.flare": 1.15,
+    "sleeve.sleeveless": false,
+    "sleeve.sleeve_angle": 45,
+    "collar.f_collar": "VNeckHalf",
+    "collar.width": 0.3,
+    "collar.fc_depth": 1.2,
+    "sleeve.length": 1.15
+   },
+   "read": {
+    "kind": "top",
+    "photo": "foundation/wdress/c/coat/masks/photo_mask.png"
+   },
+   "surface": {
+    "name": "melton_camel",
+    "address": "-",
+    "recipe": "melton"
+   }
+  }
+ ]
+}

@@ -185,13 +185,19 @@ def trousers_read(body, legs, design, read, layer=0.0):
     level: GarmentCode's own (hips to waist at the band's top, StraightWB's) laid `layer` further out (m off the
     skin, the garment's `layer_m`: 2 pi times it more), never under GarmentCode's least. Cut 0.97 of the bare skin's
     over her tee, a's band was worn 7% stretched and rode 1.1 to 1.8 cm up her waist's narrowing while sewing and
-    walking (#223 garm56)."""
+    walking (#223 garm56). A read with no `top`, `thigh_across` or `hem_across` (hidden in the photo under another
+    garment, the man's waistband under his hoodie, c's thighs under her coat, or read outside GarmentCode's range,
+    photo.py's `unread`) leaves the rise, width or flare to the design's `set`."""
     band = design["waistband"]["width"]["v"] * body["hips_line"]
     reach = body["leg_circ"] - body["hips"] / 2.0 + 5.0
-    width = max((np.pi * read["thigh_across"] - body["hips"] / 2.0 + 4.0) / reach,
-                design["pants"]["width"]["range"][0])
+    width = design["pants"]["width"]["v"]
+    if "thigh_across" in read:
+        width = max((np.pi * read["thigh_across"] - body["hips"] / 2.0 + 4.0) / reach,
+                    design["pants"]["width"]["range"][0])
     thigh = body["hips"] / 2.0 + reach * width - 4.0
-    rise = (read["top"] - band - body["_leg_length"]) / body["hips_line"]
+    rise = design["pants"]["rise"]["v"]
+    if "top" in read:
+        rise = (read["top"] - band - body["_leg_length"]) / body["hips_line"]
     share = design["waistband"]["width"]["v"]
     level = min(rise, 1.0 - share) + share  # StraightWB's top: hips to waist at its rise and width
     worn_over = body["hips"] + (body["waist"] - body["hips"]) * level
@@ -199,8 +205,9 @@ def trousers_read(body, legs, design, read, layer=0.0):
     settings = {"pants.rise": rise,
                 "pants.length": 1.0 - hem / body["_leg_length"],
                 "pants.width": width,
-                "pants.flare": 1.0 + (np.pi * read["hem_across"] - thigh) / body["leg_circ"],
                 "waistband.waist": 1.0 + 2.0 * np.pi * layer * 100.0 / worn_over}
+    if "hem_across" in read:
+        settings["pants.flare"] = 1.0 + (np.pi * read["hem_across"] - thigh) / body["leg_circ"]
     settings = {path: within_range(design, path, value) for path, value in settings.items()}
     return settings, float(np.pi * read["knee_across"] - legs["knee_circ"])
 
@@ -217,13 +224,15 @@ def top_read(body, design, read, under=0.0):
     A sleeve's top is never cut narrower than `under` (cm, `sleeves_under`: the half-girth the sleeves of the tops
     worn under it take), its cuff still the girth read: cut to the photo's 32 cm round, a's open puffer's sleeve tops
     stood 4 cm narrower than her tee's under them, and laid out it crossed the tee's sleeves at both armpits
-    (#223 garm48)."""
-    armhole = body["armscye_depth"] + 2.5
-    top = max(np.pi * read["sleeve_across"] / 2.0, under)
-    settings = {"shirt.length": (body["height"] - body["head_l"] - read["hem"]) / body["waist_line"],
-                "sleeve.length": read["sleeve_along"] / body["arm_length"],
-                "sleeve.connecting_width": top / armhole - 1.0,
-                "sleeve.end_width": np.pi * read["cuff_across"] / 2.0 / top}
+    (#223 garm48). A read with no sleeves (`sleeve_along` left out: a top worn under another, its sleeves hidden) or
+    no `collar` leaves those to the design's `set`; the hem is always read."""
+    settings = {"shirt.length": (body["height"] - body["head_l"] - read["hem"]) / body["waist_line"]}
+    if "sleeve_along" in read:
+        armhole = body["armscye_depth"] + 2.5
+        top = max(np.pi * read["sleeve_across"] / 2.0, under)
+        settings.update({"sleeve.length": read["sleeve_along"] / body["arm_length"],
+                         "sleeve.connecting_width": top / armhole - 1.0,
+                         "sleeve.end_width": np.pi * read["cuff_across"] / 2.0 / top})
     if "collar" in read:
         settings["collar.component.depth"] = int(round(read["collar"]))
     return {path: within_range(design, path, value) for path, value in settings.items()}

@@ -82,7 +82,12 @@ without the thigh the width gives, a read outside GarmentCode's range taken, the
 on the shoe rather than the lower back's, the waistband's top cut to the bare skin's girth under a garment laid out
 over another (a's band worn 7% stretched over her tee rode up her waist, #223 garm56), a top's length from the floor
 rather than the neck's base, a sleeve's girth from the armhole's depth without GarmentCode's 2.5 cm, or a sleeve's top
-cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
+cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48), or a
+part left unread (hidden under another garment, or outside GarmentCode's range: the man's waistband under his hoodie,
+c's thighs under her coat, outfit58) read anyway or given no value. In photo.py (outfit58): a sleeve read off the
+lowest or longest piece of rows standing apart whatever its side (c's coat's fronts over its lining taken for her
+sleeve, or a front read for a sleeve that never stands apart), its width off the whole half rather than its outermost run, a sleeve against the body read at all, or a
+read's set paths taken out for keys it does not hold (seen red 2026-12-06). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
@@ -756,6 +761,8 @@ def photo_cut(kind, read):
                          for key, value in paths.items()} for group, paths in RANGES.items()},
               "waistband": {"width": {"v": 0.15, "range": [0.1, 1.0]}, "waist": {"v": 0.97, "range": [1.0, 2.0]}}}
     design = ranged(design)
+    for group, key in (("pants", "rise"), ("pants", "width"), ("pants", "flare")):
+        design[group][key]["v"] = 1.0  # GarmentCode's own, what a part left unread keeps
     body = {"hips": 100.0, "waist": 70.0, "leg_circ": 60.0, "hips_line": 30.0, "_leg_length": 80.0, "height": 170.0,
             "head_l": 25.0,
             "waist_line": 30.0, "arm_length": 50.0, "armscye_depth": 12.5}
@@ -819,6 +826,39 @@ def quilt_shell(laid_under=False):
     return (int((shell_of >= 0).sum()), sorted({round(float(value), 6) for value in shell[:, 2]}),
             sorted({round(rest, 6) for _, _, rest, _ in ties}), bool(np.abs(angles).max() > 0.1),
             sorted({float(sign) for sign in signs}))
+
+
+def toy_coat_mask(against=False):
+    """A toy open coat's photo mask (1 cm a pixel, its middle at column 150): two fronts either side of the middle down
+    to a hem at row 350, a sleeve 21 wide hanging straight down each side from row 60 to 250, 20 off the fronts (or
+    touching them, `against`), and under the left sleeve's cuff its front standing apart from the lining shown inside
+    it (rows 300 to 340), lower than the sleeve and nearer the middle."""
+    picture = np.zeros((400, 300), dtype=bool)
+    picture[50:351, 100:148] = picture[50:351, 153:201] = True
+    left, right = ((80, 100), (200, 220)) if against else ((60, 81), (220, 241))
+    picture[60:251, left[0]:left[1]] = picture[60:251, right[0]:right[1]] = True
+    picture[300:341, 126:130] = False  # the front's edge apart from the lining shown inside it
+    return picture
+
+
+def coat_sleeve(against=False):
+    """photo.sleeve's left sleeve off the toy coat (`toy_coat_mask`): angle, middle and cuff widths, cuff row."""
+    from tools.characters.garments import photo
+    return tuple(round(value, 3) for value in photo.sleeve(toy_coat_mask(against), 150, -1, 350, 1.0))
+
+
+def reads_set():
+    """An outfit's garments with photo reads set (photo.with_reads): the paths each read key sets taken out of
+    `set`, the rest kept; a garment with no read untouched."""
+    from tools.characters.garments import photo
+    outfit = {"garments": [
+        {"name": "coat", "set": {"shirt.length": 2.0, "sleeve.length": 1.1, "shirt.width": 1.2}},
+        {"name": "trousers", "set": {"pants.rise": 0.9, "pants.width": 1.1, "pants.flare": 0.5, "pants.length": 0.8}},
+        {"name": "tee", "set": {"shirt.length": 1.4}}]}
+    dressed = photo.with_reads(outfit, {"coat": ("top_read", {"hem": 50.0}),
+                                        "trousers": ("trousers_read", {"hem": 12.0, "knee_across": 12.0})})
+    return [(garment["name"], sorted(garment["set"]), sorted(key for key in garment if key.endswith("_read")))
+            for garment in dressed["garments"]]
 
 
 def photo_scale():
@@ -1119,6 +1159,16 @@ def worn_run_fastest():
     (1.0, "trousers cut as a photo shows them, the hem past GarmentCode's least length",
      ({"top": 102.5, "hem": 70.0, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
        "hem_across": 52.0 / math.pi}, None)),
+    (1.0, "trousers cut as a photo shows them, the top, thigh and hem left unread",
+     ({"hem": 12.0, "knee_across": 45.0 / math.pi},
+      ({"pants.rise": 1.0, "pants.length": 0.85, "pants.width": 1.0, "waistband.waist": 1.0}, 11.0))),
+    (1.0, "a top cut as a photo shows it, its sleeves and collar left unread", ({"hem": 100.0}, {"shirt.length": 1.5})),
+    (1.0, "a top's sleeve read off its photo mask, where it hangs apart from the fronts",
+     (False, (0.0, 21.0, 21.0, 250.0))),
+    (1.0, "a top's sleeve read off its photo mask, hanging against the body", (True, None)),
+    (1.0, "photo reads set in their outfit",
+     [("coat", ["shirt.width", "sleeve.length"], ["top_read"]), ("trousers", ["pants.flare", "pants.rise", "pants.width"],
+                                                                 ["trousers_read"]), ("tee", ["shirt.length"], [])]),
     (1.0, "a top cut as a photo shows it",
      ({"hem": 100.0, "sleeve_along": 50.0, "sleeve_across": 33.0 / math.pi, "cuff_across": 0.8 * 33.0 / math.pi,
        "collar": 5.4},
@@ -1327,6 +1377,21 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
                 photo_cut(kind, read)
             return
         assert photo_cut(kind, read) == wanted
+        return
+    if wear.startswith("a top's sleeve read"):
+        # the sleeve's straight line, its 21 wide at the middle and the cuff, its cuff's row: the piece of rows that
+        # stands apart outside the hem (not the front over its lining under the cuff, lower and inside the hem's reach); a sleeve that never
+        # stands apart from the body is no read
+        against, wanted = failed
+        if wanted is None:
+            with pytest.raises(ValueError):
+                coat_sleeve(against)
+            return
+        assert coat_sleeve(against) == wanted
+        return
+    if wear.startswith("photo reads set"):
+        # a hem read takes out the length it sets (and the trousers' waistband), a knee read nothing, the rest kept
+        assert reads_set() == failed
         return
     if wear.startswith("a waistband laid"):
         # the top ring at its cut level (laid at 30 cm), every point and every flat copy moved down alike by the 5 cm

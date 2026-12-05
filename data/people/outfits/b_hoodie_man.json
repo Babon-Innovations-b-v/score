@@ -1,0 +1,113 @@
+{
+ "about": "b, the hoodie man (#223, outfit58): black slim cargo trousers, a grey pullover hoodie and an open olive plaid flannel shirt-jacket over it, as GarmentCode patterns sized to his own body, cut from photo reads (photo.py, scaled from his nose tip). His arms hang against the jacket in the photo, so its sleeves are read off the generated A-pose front view; the hoodie's sleeves are hidden under the jacket and cut by its set. Gaps (GarmentCode has none of them): the jacket's turned shirt collar, button placket, chest pockets with flaps and the cargo pockets (decals at most, details.py), the hoodie's drawstrings and their channel, its kangaroo pocket and ribbed hem band. The fabrics' library finishes are not made yet (address '-'): the drape reads only the recipe.",
+ "photo": {
+  "picture": "cleanscan/gate1/src/photo.png",
+  "cutout": "cleanscan/gate1/src/cutout.png"
+ },
+ "mean": "mean_male",
+ "garments": [
+  {
+   "name": "trousers",
+   "design": "default.yaml",
+   "layer_m": 0.0,
+   "worn": [
+    "lower_interface"
+   ],
+   "set": {
+    "meta.upper": null,
+    "meta.wb": "StraightWB",
+    "meta.bottom": "Pants",
+    "waistband.width": 0.15,
+    "pants.rise": 0.9
+   },
+   "read": {
+    "kind": "trousers",
+    "photo": "foundation/step3/trousers/masks/photo_mask.png",
+    "break": {
+     "front": [
+      "foundation/step3/trousers/masks/front_mask.png",
+      "foundation/step3/shoes/masks/front_mask.png"
+     ],
+     "back": [
+      "foundation/step3/trousers/masks/back_mask.png",
+      "foundation/step3/shoes/masks/back_mask.png"
+     ]
+    },
+    "unread": [
+     "top"
+    ]
+   },
+   "surface": {
+    "name": "twill_black",
+    "address": "-",
+    "recipe": "twill"
+   }
+  },
+  {
+   "name": "hoodie",
+   "design": "default.yaml",
+   "layer_m": 0.008,
+   "set": {
+    "meta.upper": "Shirt",
+    "meta.wb": null,
+    "meta.bottom": null,
+    "shirt.width": 1.15,
+    "sleeve.sleeveless": false,
+    "sleeve.length": 1.0,
+    "sleeve.sleeve_angle": 45,
+    "sleeve.connecting_width": 0.3,
+    "sleeve.end_width": 0.55,
+    "sleeve.cuff.type": "CuffBand",
+    "sleeve.cuff.cuff_len": 0.08,
+    "collar.f_collar": "CircleNeckHalf",
+    "collar.b_collar": "CircleNeckHalf",
+    "collar.width": 0.4,
+    "collar.fc_depth": 0.3,
+    "collar.component.style": "Hood2Panels",
+    "collar.bc_depth": 0,
+    "collar.component.hood_depth": 1,
+    "collar.component.hood_length": 1.5
+   },
+   "read": {
+    "kind": "top",
+    "photo": "foundation/step2c/hoodie/masks/photo_mask.png"
+   },
+   "surface": {
+    "name": "jersey_heather_grey",
+    "address": "surface/jersey_heather_grey@1",
+    "recipe": "jersey"
+   }
+  },
+  {
+   "name": "flannel",
+   "design": "default.yaml",
+   "layer_m": 0.02,
+   "open_front": true,
+   "set": {
+    "meta.upper": "Shirt",
+    "meta.wb": null,
+    "meta.bottom": null,
+    "shirt.width": 1.2,
+    "sleeve.sleeveless": false,
+    "sleeve.sleeve_angle": 45,
+    "sleeve.cuff.type": "CuffBand",
+    "sleeve.cuff.cuff_len": 0.06,
+    "collar.f_collar": "VNeckHalf",
+    "collar.width": 0.1,
+    "collar.fc_depth": 0.6
+   },
+   "read": {
+    "kind": "top",
+    "photo": "foundation/step2/masks/photo_mask.png",
+    "sleeves": {
+     "view": "foundation/step2/masks/front_mask.png"
+    }
+   },
+   "surface": {
+    "name": "flannel_olive_plaid",
+    "address": "-",
+    "recipe": "flannel"
+   }
+  }
+ ]
+}

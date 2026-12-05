@@ -114,6 +114,14 @@ runs them (an outfit file per look in `data/people/outfits/`).
   centre-front stitch (GarmentCode has no jacket opening), so a jacket's fronts and its stand collar hang open. The
   garments are cut innermost first (`layer_m`) and a read sleeve's top is never narrower than the sleeves under it
   laid their layers' gap out (cut to the read, a's puffer crossed her tee's sleeves at both armpits, garm48).
+- **An outfit names its reads** (`photo.py`, #223 outfit58): the outfit's `photo` (picture, cut-out) and each
+  garment's `read` (its masks, relative to the person's sources folder given at run time, never a machine path)
+  are read into `trousers_read` / `top_read` by `python -m tools.characters.garments.photo`, the paths a read sets
+  taken out of `set`. A part another garment hides, or one read outside GarmentCode's range, is `unread` (trousers)
+  or left out (a top's `sleeves`, `collar`) and keeps its `set`; the outfit's `about` says which and why. A sleeve is
+  read below the hem where it hangs alone, else where it stands apart outside the top's reach at its hem, else off a
+  generated front view (`{"view": mask}`, scaled by the top's length): an arm hanging against the jacket is no read.
+  Outfits: `a_stairwell_woman.json`, `b_hoodie_man.json`, `c_older_woman.json`.
 - **A quilted garment is two cloths, experimental and out of the route** (a drape job garment's `quilt`,
   `inside/quilting.py`, #223 garm51; out since garm54: in a's full run it fell 1.15 m off her and dragged her tee and
   jeans with it, and sewn alone it still folds its fronts over; the route's puffer is one cloth). A panel's outside is
