@@ -16,10 +16,9 @@ and forearm left where they were; the photograph's incident meter reads pi
 under an even sky of radiance 1 on the card facing the camera and on the ground (so an 18% card needs no exposure
 change, and a sky four times as bright two stops less), a bright patch lights the card only when the sky's turn puts
 it on the camera's side, and its white balance makes the card neutral; under the park trees' canopy the sky
-overhead is held back and the horizon and ground are not, so the ground card takes less light than the front, and a
-white reflector straight before the face gives back 0.9 of the light on it, seen by the front card as a disc's form
-factor; a gold one takes the colour of the open sky's light from its way, and the white balance, read before it,
-keeps that warmth. Each row is one toy (no SOMA, Newton or Blender).
+overhead is held back and the horizon and ground are not, so the ground card takes less light than the front, and
+the meter given the canopy reads the canopied sky (no reflector before the face). Each row is one toy (no SOMA,
+Newton or Blender).
 
 Breaks that turn it red (each applied once, seen red, reverted): the limbs' turns left out (`posed_like_mean`
 returning its points: the toy arm 15 degrees off the mean's); the comb's face guard left out (`direction[front]`
@@ -35,11 +34,9 @@ only the first frame (the chain left behind as the neck turns); the hand laid on
 roots not thinned (`roots` keeping every one: the roots rising within 4 mm); `root_gap` reading the mean distance (the
 root-free patch passes); `draped` returning `moved` (the snagged strand left where the skin held it;
 each seen red 2026-11-25); the canopy's ramp read from the zenith down (`canopy_gain`'s gains swapped: the horizon
-held back, the sky overhead not), the reflector's disc lit on its back (`fill_seen`'s `-(way @ facing)` without
-its sign: the face sees none of it; each seen red 2026-11-28); the reflector's warmth read from the canopied sky (the
-gold fill's colour off the open sky's), the white balance read with the reflector (`balance_of` on `front`: its
-warmth balanced away; each seen red 2026-11-28); the meter's solid angle without the cosine of the
-latitude (the even sky reads 4.0, not pi, on the card), its turn read the other way (`way @ turned(turn).T`: the
+held back, the sky overhead not; seen red 2026-11-28); `metered` reading the open sky when given the canopy
+(`lit = radiance`: the face metered as if under the open sky; seen red 2026-12-05); the meter's solid angle without
+the cosine of the latitude (the even sky reads 4.0, not pi, on the card), its turn read the other way (`way @ turned(turn).T`: the
 patch lights the card from behind; each seen red 2026-11-26); the thickest strand read as the thinnest (`np.min` of
 the radius: the cord passes); `cut_spread` reading every end, not only the hanging ones (the fringe's ends spread
 the blunt cut); `outline_step` reading one side only
@@ -187,17 +184,8 @@ def test_a_whole_person_wears_its_own_skin_hair_and_jewellery(case):
         assert np.all(shade[height > np.sin(np.radians(30.0)), 0] == pytest.approx(0.15))  # the sky overhead held back
         under = meter.metered(shade, 37.0)
         assert under["ground"][0] < 0.6 * under["front"][0]  # less light from above than towards the camera
-        fill = {"ahead": 1.0, "below": 0.0, "radius": 0.5, "albedo": 0.9}  # a disc straight before the face
-        assert meter.fill_seen(fill, meter.CARDS["front"]) == pytest.approx(math.pi * 0.25 / 1.25, rel=0.01)
-        filled = meter.metered(even, 37.0, {**fill, "warmth": 0.0}, canopy)
-        assert filled["fill"] == pytest.approx(0.9 * under["front"] / math.pi)  # it gives back the light it takes
-        assert filled["front"] == pytest.approx(under["front"] * (1.0 + 0.9 * 0.2))  # and the front card sees it
-        leaves = np.where((height < 0.0)[..., None], [2.0, 1.0, 0.5], 1.0)  # a warm ground under a white sky
-        gold = meter.metered(leaves, 37.0, {**fill, "warmth": 1.0}, canopy)
-        open_front = meter.metered(leaves, 37.0)["front"]  # the open sky's light from the reflector's way
-        assert gold["fill"] / (gold["fill"] @ meter.LUMA) == pytest.approx(open_front / (open_front @ meter.LUMA))
-        assert np.ptp(meter.balance_of(gold) * gold["ambient"]) < 1e-9  # balanced before the reflector: it stays warm
-        assert np.ptp(meter.balance_of(gold) * gold["front"]) > 0.01
+        canopied = meter.metered(even, 37.0, canopy)  # the face metered in the shade, nothing before it
+        assert canopied["front"] == pytest.approx(under["front"]) and canopied.keys() == under.keys()
     if case == "laid on the mean":
         mean, weights = toy_mean()
         arm = weights[:, 1] > 0.5
