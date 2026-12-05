@@ -107,7 +107,10 @@ runs them (an outfit file per look in `data/people/outfits/`).
   lengths and widths read off the photo (cm, against the body's height) set GarmentCode's own lengths and widths by
   its own formulas (the cut top and hem, the thigh, knee and hem girths as round tubes, a top's back length, its
   sleeve's reach, armhole and cuff girths, a stand collar's height), a read outside GarmentCode's range refused; by
-  hand, a's jeans ended at mid-shin and her puffer's sleeves hung as bells. `open_front` drops the Shirt's one
+  hand, a's jeans ended at mid-shin and her puffer's sleeves hung as bells. A leg is cut to the lower of the front hem
+  and a read `back_hem` (the front rests on the shoe, the back hangs lower: the break), and a waistband's top to the
+  girth it is worn over, the skin's laid out its `layer_m` (cut 0.97 of the bare skin's over her tee, a's band was
+  worn 7% stretched and rode up her waist, garm56). `open_front` drops the Shirt's one
   centre-front stitch (GarmentCode has no jacket opening), so a jacket's fronts and its stand collar hang open. The
   garments are cut innermost first (`layer_m`) and a read sleeve's top is never narrower than the sleeves under it
   laid their layers' gap out (cut to the read, a's puffer crossed her tee's sleeves at both armpits, garm48).

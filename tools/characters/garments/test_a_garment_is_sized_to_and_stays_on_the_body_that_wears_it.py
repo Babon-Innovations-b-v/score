@@ -78,8 +78,10 @@ range (the twill row at Wang 2011's origin, young 609.6: the man's trousers stre
 under each point as laid (#223 garm46). In inside/pattern.py for a photo read (#223 garm48): the rise read off the
 top without the band taken off, the length as the hem's share of the leg rather than one less it, a leg's girth read
 as its width across (not a tube's, pi times), the width let under GarmentCode's least, the flare read off the hem
-without the thigh the width gives, a read outside GarmentCode's range taken, a top's length from the floor rather
-than the neck's base, a sleeve's girth from the armhole's depth without GarmentCode's 2.5 cm, or a sleeve's top
+without the thigh the width gives, a read outside GarmentCode's range taken, the leg cut to the front's hem resting
+on the shoe rather than the lower back's, the waistband's top cut to the bare skin's girth under a garment laid out
+over another (a's band worn 7% stretched over her tee rode up her waist, #223 garm56), a top's length from the floor
+rather than the neck's base, a sleeve's girth from the armhole's depth without GarmentCode's 2.5 cm, or a sleeve's top
 cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
@@ -742,22 +744,24 @@ RANGES = {"pants": {"rise": [0.5, 1], "length": [0.2, 0.9], "width": [1.0, 1.5],
 
 
 def photo_cut(kind, read):
-    """A garment's GarmentCode settings from a photo read on a toy GarmentCode body (cm: hips 100, leg_circ 60,
-    hips_line 30, leg length 80, a band 0.15 of hips_line; 170 tall, head 25, waist_line 30, arm 50, armscye 12.5):
-    trousers' (settings, knee ease) or a top's settings, rounded (a top's read may carry the (layer, sleeve top
-    half-girth) pairs `worn` with it and its own `layer`)."""
+    """A garment's GarmentCode settings from a photo read on a toy GarmentCode body (cm: hips 100, waist 70, leg_circ
+    60, hips_line 30, leg length 80, a band 0.15 of hips_line; 170 tall, head 25, waist_line 30, arm 50, armscye 12.5):
+    trousers' (settings, knee ease) or a top's settings, rounded (a read may carry its own `layer`, a top's the
+    (layer, sleeve top half-girth) pairs `worn` with it too)."""
     from tools.characters.garments.inside import pattern
     ranged = lambda node: {key: ranged(value) if "range" not in value and isinstance(value, dict) else value
                            for key, value in node.items()}
     design = {**{group: {key: ({"range": value} if isinstance(value, list) else
                                {inner: {"range": deeper} for inner, deeper in value.items()})
                          for key, value in paths.items()} for group, paths in RANGES.items()},
-              "waistband": {"width": {"v": 0.15, "range": [0.1, 1.0]}}}
+              "waistband": {"width": {"v": 0.15, "range": [0.1, 1.0]}, "waist": {"v": 0.97, "range": [1.0, 2.0]}}}
     design = ranged(design)
-    body = {"hips": 100.0, "leg_circ": 60.0, "hips_line": 30.0, "_leg_length": 80.0, "height": 170.0, "head_l": 25.0,
+    body = {"hips": 100.0, "waist": 70.0, "leg_circ": 60.0, "hips_line": 30.0, "_leg_length": 80.0, "height": 170.0,
+            "head_l": 25.0,
             "waist_line": 30.0, "arm_length": 50.0, "armscye_depth": 12.5}
     if kind == "trousers":
-        settings, ease = pattern.trousers_read(body, {"knee_circ": 34.0}, design, read)
+        read = dict(read)
+        settings, ease = pattern.trousers_read(body, {"knee_circ": 34.0}, design, read, read.pop("layer", 0.0))
         return {key: round(float(value), 4) for key, value in settings.items()}, round(ease, 4)
     read = dict(read)
     under = pattern.sleeves_under(read.pop("worn", []), read.pop("layer", 0.0))
@@ -1100,11 +1104,18 @@ def worn_run_fastest():
     (1.0, "trousers cut as a photo shows them",
      ({"top": 102.5, "hem": 12.0, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
        "hem_across": 52.0 / math.pi},
-      ({"pants.rise": 0.6, "pants.length": 0.85, "pants.width": 1.2, "pants.flare": 0.8}, 11.0))),
+      ({"pants.rise": 0.6, "pants.length": 0.85, "pants.width": 1.2, "pants.flare": 0.8, "waistband.waist": 1.0},
+       11.0))),
+    (1.0, "trousers cut as a photo shows them, over a tee and breaking over the shoe",
+     ({"top": 102.5, "hem": 12.0, "back_hem": 9.6, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
+       "hem_across": 52.0 / math.pi, "layer": 0.006},
+      ({"pants.rise": 0.6, "pants.length": 0.88, "pants.width": 1.2, "pants.flare": 0.8, "waistband.waist": 1.0486},
+       11.0))),
     (1.0, "trousers cut as a photo shows them, the thigh read under the body's",
      ({"top": 102.5, "hem": 12.0, "thigh_across": 50.0 / math.pi, "knee_across": 45.0 / math.pi,
        "hem_across": 52.0 / math.pi},
-      ({"pants.rise": 0.6, "pants.length": 0.85, "pants.width": 1.0, "pants.flare": 0.85}, 11.0))),
+      ({"pants.rise": 0.6, "pants.length": 0.85, "pants.width": 1.0, "pants.flare": 0.85, "waistband.waist": 1.0},
+       11.0))),
     (1.0, "trousers cut as a photo shows them, the hem past GarmentCode's least length",
      ({"top": 102.5, "hem": 70.0, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
        "hem_across": 52.0 / math.pi}, None)),
@@ -1306,8 +1317,9 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         return
     if wear.startswith("trousers cut") or wear.startswith("a top cut"):
         # each length and width set as GarmentCode cuts it: the top at the cut top, the hem at its share of the leg,
-        # the thigh's girth from the width (never under GarmentCode's least), the hem's from the flare, the knee's ease;
-        # a top's back length from the neck's base, its sleeve's share of the arm, its armhole and cuff girths
+        # the thigh's girth from the width (never under GarmentCode's least), the hem's from the flare, the knee's ease,
+        # the leg to the back's hem under the front's, the band's top round the skin laid out its layer; a top's back
+        # length from the neck's base, its sleeve's share of the arm, its armhole and cuff girths
         read, wanted = failed
         kind = "trousers" if wear.startswith("trousers") else "top"
         if wanted is None:

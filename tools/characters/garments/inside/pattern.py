@@ -169,7 +169,7 @@ def within_range(design, path, value):
     return value
 
 
-def trousers_read(body, legs, design, read):
+def trousers_read(body, legs, design, read, layer=0.0):
     """GarmentCode's Pants and StraightWB settings that cut trousers as a photo shows them on this body. `read` is
     measured off the photo against the body's height (cm): `top` and `hem` over the sole, `thigh_across`,
     `knee_across` and `hem_across` a leg's width seen from the front, each taken as a round tube's (pi times across).
@@ -178,16 +178,29 @@ def trousers_read(body, legs, design, read):
     hips/2 + (leg_circ - hips/2 + 5) * width - 4 at the thigh and that plus leg_circ * (flare - 1) at the hem
     (pants.py PantPanel and PantsHalf), the width never under GarmentCode's least (the leg's own girth and an inch);
     the knee is taken in to its read girth (`slim_legs`, the ease over the body's knee). By hand, the round 46 jeans
-    (length 0.77, width 1.25, flare 0.85) ended at mid-shin and stood 64 cm round at the hip over a 60 cm thigh."""
+    (length 0.77, width 1.25, flare 0.85) ended at mid-shin and stood 64 cm round at the hip over a 60 cm thigh.
+    A hem is cut level and the leg to the lower of the hem seen at the front and `back_hem` (the read's, when it has
+    one): a full-length leg's front rests on the shoe's top and its back hangs nearer the floor (the break), and cut to
+    the front's a's jeans stood clear of her shoes. The waistband's top is cut to the girth it is worn over at its
+    level: GarmentCode's own (hips to waist at the band's top, StraightWB's) laid `layer` further out (m off the
+    skin, the garment's `layer_m`: 2 pi times it more), never under GarmentCode's least. Cut 0.97 of the bare skin's
+    over her tee, a's band was worn 7% stretched and rode 1.1 to 1.8 cm up her waist's narrowing while sewing and
+    walking (#223 garm56)."""
     band = design["waistband"]["width"]["v"] * body["hips_line"]
     reach = body["leg_circ"] - body["hips"] / 2.0 + 5.0
     width = max((np.pi * read["thigh_across"] - body["hips"] / 2.0 + 4.0) / reach,
                 design["pants"]["width"]["range"][0])
     thigh = body["hips"] / 2.0 + reach * width - 4.0
-    settings = {"pants.rise": (read["top"] - band - body["_leg_length"]) / body["hips_line"],
-                "pants.length": 1.0 - read["hem"] / body["_leg_length"],
+    rise = (read["top"] - band - body["_leg_length"]) / body["hips_line"]
+    share = design["waistband"]["width"]["v"]
+    level = min(rise, 1.0 - share) + share  # StraightWB's top: hips to waist at its rise and width
+    worn_over = body["hips"] + (body["waist"] - body["hips"]) * level
+    hem = min(read["hem"], read.get("back_hem", read["hem"]))
+    settings = {"pants.rise": rise,
+                "pants.length": 1.0 - hem / body["_leg_length"],
                 "pants.width": width,
-                "pants.flare": 1.0 + (np.pi * read["hem_across"] - thigh) / body["leg_circ"]}
+                "pants.flare": 1.0 + (np.pi * read["hem_across"] - thigh) / body["leg_circ"],
+                "waistband.waist": 1.0 + 2.0 * np.pi * layer * 100.0 / worn_over}
     settings = {path: within_range(design, path, value) for path, value in settings.items()}
     return settings, float(np.pi * read["knee_across"] - legs["knee_circ"])
 
@@ -289,7 +302,8 @@ def pattern(garmentcode, measurements_file, garment, folder, legs, under):
     body = BodyParameters(str(measurements_file))
     knee_ease = garment.get("knee_ease_cm")
     if "trousers_read" in garment:
-        settings, knee_ease = trousers_read(body, legs, design, garment["trousers_read"])
+        settings, knee_ease = trousers_read(body, legs, design, garment["trousers_read"],
+                                             float(garment.get("layer_m", 0.0)))
         set_paths(design, settings)
         print(f"{garment['name']}: {settings}, knee ease {knee_ease:.1f} cm", flush=True)
     if "top_read" in garment:
