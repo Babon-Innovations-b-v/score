@@ -471,7 +471,7 @@ The women round 2 (2026-12-01): a woman's shape is Anny's female body less its n
 neutral trunk lies on SOMA's mean (`sex_field.field_of`, a bump on a mean turned a quarter and doubled); it keeps its
 surface's shape and leaves each joint's shift to the skeleton (`body.bones_kept`) and stays off the head
 (`body.off_head`); the head model's face is laid at the asked pitch, its way across and its middle kept
-(`body.pitch_laid`), at minus the standing clip's lift of the Head joint (`body.lift_of`); the mouth rim's places
+(`body.pitch_laid`), level at the rest (`body.head_laid`); the mouth rim's places
 are the head's lip seam, the crease nearest SOMA's mouth down the nose's column and followed to the corners, both lips
 to one line (`body.lip_seam`, `body.seam_pins`; face4: SOMA's rim left to the smooth move stood open as a slit under
 the head's seam; break, applied once, seen red, reverted: the lowest crease taken, the chin's fold); a beardless
@@ -505,6 +505,13 @@ SOMA's over the Chest and SOMA's posed head was laid that far back over its neck
 model's eyes and Neck2 on SOMA's chain between them; `body.rest_carried` moves the clips' rest translations with the
 bind. Breaks (each applied once, seen red, reverted): Neck2 left where the dressed body had it; the rest moved by the
 bind's move without the rest frames' turn.
+The posture from the rest (#223 post38, 2026-12-05): the clips' standing frame leant the trunk 3.2 to 4.5 degrees
+back and turned the head 4.3 up from the bind, so the head was laid 4.25 down at the rest to stand level (its chin 10
+to 20 mm into the throat against the person's own model) and stood 2 to 3 cm behind the model's face. Every clip's
+Spine1 to Head keys play as turns from the standing clip's first frame laid on the bind (`body.clips_on_rest`: the
+standing frame stands in the bind, the walk keeps its own motion from it, an accessor two clips share turned once), and
+the head model is laid level at the rest (`body.head_laid`). Breaks (each applied once, seen red, reverted): the rest
+turn read off the node's rotation, not the bind; the head laid at the trimmed ICP's pitch.
 The hair layer (#223 layer 3, 2026-12-01): the head is bared as the hair step left it (`body.bared_head`: the faces
 kept.glb lacks are hair, its points and the scalp and neck tube in the head's units, the tube in the skin's colour; a
 groom from another head refused), and a strand's cast is the tree's (`over_cloth.caster`). Breaks (each applied
@@ -3447,7 +3454,7 @@ def female_field_on_bones():
 
 def head_pitch_laid():
     """[a face laid 10 degrees up, 10 down and 2 up, as laid at 4.25 down (degrees); whether its way across and middle
-    stay; the lift of a Head joint turned 30 degrees round at its bind and posed 5 degrees up over that]."""
+    stay]."""
     points = np.random.default_rng(4).normal(size=(50, 3))
     found, kept = [], True
     for degrees in (10.0, -10.0, 2.0):
@@ -3458,9 +3465,52 @@ def head_pitch_laid():
         found.append(round(float(np.degrees(np.arcsin(front[1]))), 2))
         kept &= abs(np.degrees(np.arctan2(front[0], front[2])) - 30.0) < 1.0
         kept &= bool(np.allclose(head_swap.moved(points, scale, laid, shift).mean(0), (points @ rotation.T).mean(0)))
-    bind = trimesh.transformations.rotation_matrix(np.radians(30.0), [0.0, 1.0, 0.0])[:3, :3]
-    posed = trimesh.transformations.rotation_matrix(np.radians(5.0), [-1.0, 0.0, 0.0])[:3, :3] @ bind
-    return [found, bool(kept), round(body.lift_of(posed, bind), 2)]
+    return [found, bool(kept)]
+
+
+def head_laid_level():
+    """[the face's pitch (degrees) as `body.head_laid` lays a head the trimmed ICP found 6.4 degrees up, turned 30
+    round]: laid level at the rest, where the standing frame stands (`body.clips_on_rest`)."""
+    from types import SimpleNamespace
+    from unittest import mock
+    rotation = (trimesh.transformations.rotation_matrix(np.radians(6.4), [-1.0, 0.0, 0.0])
+                @ trimesh.transformations.rotation_matrix(np.radians(30.0), [0.0, 1.0, 0.0]))[:3, :3]
+    points = np.random.default_rng(5).normal(size=(80, 3)) * 0.1
+    reference = SimpleNamespace(points=points + [0.0, 1.6, 0.0], kind=np.full(len(points), "skin"))
+    with mock.patch.object(body, "head_placed", return_value=(1.0, rotation, np.zeros(3), 0.0)), \
+            mock.patch.object(head_swap, "chin_under_crown", return_value=(0.12, 0.05)):
+        _, laid, _, _ = body.head_laid(points, reference, 1.7)[0]
+    return round(float(np.degrees(np.arcsin((laid @ [0.0, 0.0, 1.0])[1]))), 2)
+
+
+def body_clips_on_rest():
+    """[the Spine's pitch (degrees, + forward) in the standing clip's first frame and through the walk, its bind 0 over
+    the Hips, its node's rest 30 round; the Hips' walk keys kept]: `body.clips_on_rest` on a toy two-clip document, the
+    standing clip stooped 10 degrees, the walk 10, 15 and 5, one accessor shared by both clips' Hips."""
+    from scipy.spatial.transform import Rotation
+    names, parents = ["Hips", "Spine"], np.array([-1, 0])
+    pitch = lambda degrees: Rotation.from_euler("x", degrees, degrees=True).as_quat()
+    arrays = [np.array([pitch(10.0)]), np.array([pitch(10.0), pitch(15.0), pitch(5.0)]),
+              np.array([pitch(3.0), pitch(-3.0), pitch(1.0)])]
+    blob = b"".join(array.astype("<f4").tobytes() for array in arrays)
+    offsets = np.cumsum([0] + [len(array) * 16 for array in arrays])
+    document = {"skins": [{"joints": [0, 1]}],
+                "nodes": [{"name": "Hips"}, {"name": "Spine", "rotation": Rotation.from_euler("y", 30, degrees=True)
+                                             .as_quat().tolist()}],
+                "bufferViews": [{"byteOffset": int(offset)} for offset in offsets[:3]],
+                "accessors": [{"bufferView": number, "componentType": 5126, "type": "VEC4", "count": len(array)}
+                              for number, array in enumerate(arrays)],
+                "animations": [{"name": "standing", "samplers": [{"output": 0}, {"output": 2}],
+                                "channels": [{"sampler": 0, "target": {"node": 1, "path": "rotation"}},
+                                             {"sampler": 1, "target": {"node": 0, "path": "rotation"}}]},
+                               {"name": "walking", "samplers": [{"output": 1}, {"output": 2}],
+                                "channels": [{"sampler": 0, "target": {"node": 1, "path": "rotation"}},
+                                             {"sampler": 1, "target": {"node": 0, "path": "rotation"}}]}]}
+    bind = np.tile(np.eye(4), (2, 1, 1))
+    laid = body.clips_on_rest(document, blob, names, parents, bind, joints=("Spine",))
+    read = lambda index: body.still_rig.skel_usd.accessor(document, laid, index)
+    degrees = lambda keys: [round(float(np.degrees(Rotation.from_quat(key).as_rotvec()[0])), 2) for key in keys]
+    return [degrees(read(0)), degrees(read(1)), bool(np.allclose(read(2), arrays[2]))]
 
 
 def lip_seam_followed():
@@ -7400,8 +7450,11 @@ def made_aside(request):
     ("a woman's field is laid on SOMA's mean as her neutral body lies on it", female_field_laid, [0.02, True]),
     ("a woman's field keeps its surface, leaves the bones' shifts and stays off the head", female_field_on_bones,
      [0.0, 0.005, [0.0, 1.0]]),
-    ("the head model's face is laid at the asked pitch; the standing clip's lift is read off the Head joint",
-     head_pitch_laid, [[-4.25, -4.25, -4.25], True, 5.0]),
+    ("the head model's face is laid at the asked pitch, its way across and middle kept", head_pitch_laid,
+     [[-4.25, -4.25, -4.25], True]),
+    ("the head model's face is laid level at the rest, never at the trimmed ICP's pitch", head_laid_level, 0.0),
+    ("the clips' trunk, neck and head play as turns from their standing frame laid on the bind", body_clips_on_rest,
+     [[0.0], [0.0, 5.0, -5.0], True]),
     ("the head's lip seam is found by SOMA's mouth, followed to the corners, and pins both lips to it",
      lip_seam_followed, [True, True, True, True]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",

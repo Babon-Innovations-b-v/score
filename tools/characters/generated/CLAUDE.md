@@ -361,10 +361,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   and body.py names the command when it is missing) with each joint's own shift taken out (`bones_kept`: Anny's woman
   is shorter) and faded off the head (`off_head`: on the face it bent the mouth), and BUST_START of its bust (Anny's
   largest cup less its average: Anny's average-cup woman has a man's 1 cm of breast) as the fit's last shape number.
-  The head model's front (+z, its close-up photo's camera axis) is laid level in the standing clip's first frame
-  (`pitch_laid` at minus `standing_lift`): the trimmed ICP on a round bob turned it 6.4 degrees up and the standing
-  clip lifts the Head joint 4.25 more, so her face read 6 degrees up of the photo's and her chin stood 15 mm over the
-  full model's own (a longer neck; face round 2). The walk lifts it 7.6 on average, some 3.4 over standing.
+  The head model's front (+z, its close-up photo's camera axis) is laid level at the rest (`pitch_laid` at 0): the
+  trimmed ICP on a round bob turned it 6.4 degrees up, so her face read 6 degrees up of the photo's and her chin stood
+  15 mm over the full model's own (a longer neck; face round 2). **The clips play from the person's rest**
+  (`clips_on_rest`, post38, 2026-12-05): every clip's Spine1 to Head keys are turns from the standing clip's first
+  frame laid on the bind, so the standing frame stands in the bind and the walk keeps its own motion from it (chest
+  some 5 degrees forward, head 3.2 up). The clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and
+  lifted the Head 4.25, which `standing_lift` paid for by laying the head 4.25 down at the rest (the chin pressed 10 to
+  20 mm into the throat against the person's own model, the standing head 2 to 3 cm behind the model's face).
   The lid margins are eye-bag points, never skin: they are landmarks of the registration on the head's lid openings'
   rims (`head_fit.RIM_WEIGHT`). A beardless hairline is drawn
   where the hair share smoothed over HAIRLINE_ROUNDS crosses a half (`hairline_even`); the torn notches that remain

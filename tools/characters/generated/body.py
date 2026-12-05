@@ -17,6 +17,8 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    neck and head joints are laid on SOMA's own skeleton (`neck_on_head`, after step 5's head model is laid): Neck1
    where SOMA has it from the Chest, the Head where SOMA's eyes meet the head model's, Neck2 on SOMA's chain between
    them, the clips' rest translations moved with them (`rest_carried`); the dressed body's own stood 4 to 6.5 cm back.
+   The clips' trunk, neck and head keys play as turns from their standing frame laid on that rest (`clips_on_rest`):
+   the person stands as their own model does and every clip keeps its own motion from there.
 2. SOMA's mid detail (SOMA_neutral.npz: 18056 points, its 128 shape directions) is laid on that bind: each clips-rig
    joint's rigid move from SOMA's T-pose mean (its low detail points are the clips rig's) found by Procrustes on the
    points it holds most (`joint_moves`), blended by SOMA's own weights carried onto the mid points (`mid_weights`).
@@ -31,11 +33,12 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    Each shoulder's top over the upper arm's axis, short of GIRDLE_ALONG from its joint, rides the girdle
    (`girdle_held`): the arm's weight there goes to the clavicle and the spine, so it stays up as the arms come down.
 5. The head model (head.glb's mended head, its eyeballs and corneas) is laid on the model's head by head_swap's
-   scale-scanned two-way trimmed ICP (`head_laid`), its front (the photo's camera axis) laid level in the standing
-   clip's first frame (`pitch_laid`, `standing_lift`), and raised so its menton stands at SOMA's own (`menton_lift`,
-   soma.json's menton; `neck_lift` is left as a check). Its piece is every face but its cloth's (`head_piece`: its
-   hood's and collar's faces off); where the hair step has grown the head's strands (HAIR_FOLDER beside the head's:
-   kept.glb and groom.npz) it is bared as the step left it (`bared_head`: the hair's faces off, the beard laid smooth).
+   scale-scanned two-way trimmed ICP (`head_laid`), its front (the photo's camera axis) laid level at the rest, where
+   the standing clip's first frame stands (`pitch_laid`, `clips_on_rest`), and raised so its menton stands at SOMA's
+   own (`menton_lift`, soma.json's menton; `neck_lift` is left as a check). Its piece is every face but its cloth's
+   (`head_piece`: its hood's and collar's faces off); where the hair step has grown the head's strands (HAIR_FOLDER
+   beside the head's: kept.glb and groom.npz) it is bared as the step left it (`bared_head`: the hair's faces off, the
+   beard laid smooth).
 6. SOMA's head is registered onto the head model's skin (`head_fit`, #223 head33; it replaced a closest-place pull
    under height bands, whose folds every later patch restated): the target is the piece's skin faces alone (never its
    hair, beard shell or the hair step's scalp patch), its outer wall wound out and Taubin-smoothed (`head_fit.
@@ -108,9 +111,15 @@ BUST_STEP = 0.2
 STANDING = "standing"  # the clip whose first frame the person stands in (blender_body's standing stills and close-ups)
 # The head model's front (+z) is its close-up photo's camera axis: TRELLIS.2 builds it in the photo's view and its eyes
 # look straight along it, so a head laid with that axis level faces a level camera as the photo did. It is laid level
-# in the standing pose, never where the trimmed ICP turned it (on an older woman's round bob 6.4 degrees up, held at
-# 3; the standing clip lifts the Head joint 4.25 more: her face read 5.9 degrees up of the photo's, the chin's
-# underside showing, and the chin 15 mm over the full model's own, a longer neck; face round 2, 2026-12-01)
+# at the rest, never where the trimmed ICP turned it (on an older woman's round bob 6.4 degrees up: her face read 5.9
+# degrees up of the photo's, the chin's underside showing, and the chin 15 mm over the full model's own, a longer neck;
+# face round 2, 2026-12-01), and the standing frame stands in the rest (`clips_on_rest`), so it stays level there.
+# The trunk, neck and head joints the clips play as turns from their standing frame laid on the rest (`clips_on_rest`):
+# the clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and turned the head 4.3 up from the rest, and
+# the walk leant the chest 4.3 forward and the head 7.7 up from it, so the head was laid 4.25 degrees down at the rest
+# to stand level (its chin pressed 10 to 20 mm into the throat against the person's own model) and stood 2 to 3 cm
+# behind the model's face (#223 post38). The hips and legs keep the clips' own keys: the feet never move.
+POSTURE_JOINTS = ("Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head")
 SHAPES = 24  # shape numbers fitted (standard deviations), the first by their eigenvalues
 PRIOR = 0.004  # each shape number's pull to the mean (m of residual per standard deviation)
 SHAPE_MOST = 3.0  # standard deviations
@@ -490,20 +499,6 @@ def head_placed(head_points, target, height, scales=np.arange(0.30, 0.58, 0.01),
     return fit_at(head_swap.lowest(scales, misses), head_swap.ICP_ROUNDS)
 
 
-def lift_of(turned, bind):
-    """The degrees a joint posed at `turned` (its world 3x3) turns a front laid level (+z) at its `bind` up."""
-    front = turned @ np.linalg.inv(bind) @ np.array([0.0, 0.0, 1.0])
-    return float(np.degrees(np.arcsin(np.clip(front[1], -1.0, 1.0))))
-
-
-def standing_lift(document, blob, names, parents, bind):
-    """The degrees the STANDING clip's first frame turns the Head joint's level front up from the bind."""
-    animation = next(found for found in document["animations"] if found["name"].startswith(STANDING))
-    worlds = still_rig.clip_worlds(document, blob, animation, names, parents)
-    head = names.index("Head")
-    return lift_of(worlds[0, head, :3, :3], bind[head, :3, :3])
-
-
 def pitch_laid(head_points, placement, up):
     """The placement (scale, rotation, translation, rms) with the head model's front (its +z) turned to `up` degrees
     over level, about the placed head's middle round the level line across the face (its way across kept)."""
@@ -517,13 +512,13 @@ def pitch_laid(head_points, placement, up):
     return scale, turn @ rotation, middle + turn @ (translation - middle), rms
 
 
-def head_laid(head_points, reference, height, up):
-    """The head model placed on the full model's head (`head_placed`, module step 5), its front laid `up` degrees
-    over level (`pitch_laid`), and its chin's level there: (placement (scale, rotation, translation, rms), the chin's
-    level, the head's axis (x, z))."""
+def head_laid(head_points, reference, height):
+    """The head model placed on the full model's head (`head_placed`, module step 5), its front laid level
+    (`pitch_laid`), and its chin's level there: (placement (scale, rotation, translation, rms), the chin's level, the
+    head's axis (x, z))."""
     target = reference.points[np.isin(reference.kind, ("skin", "none"))
                               & (reference.points[:, 1] > height * (1 - 2 * head_swap.HEAD_SPAN))]
-    placement = pitch_laid(head_points, head_placed(head_points, target, height), up)
+    placement = pitch_laid(head_points, head_placed(head_points, target, height), 0.0)
     placed = head_swap.moved(head_points, *placement[:3])
     crown = float(placed[:, 1].max())
     axis = np.median(target[target[:, 1] > crown - head_swap.HEAD_SPAN * height][:, [0, 2]], axis=0)
@@ -1669,6 +1664,45 @@ def neck_placed(bind, names, mean_bind, head):
     return out
 
 
+def clips_on_rest(document, blob, names, parents, bind, joints=POSTURE_JOINTS):
+    """Every clip's keys of `joints` played as turns from the standing clip's first frame laid on the rest (`POSTURE_
+    JOINTS`): each key less that frame's own turn, after the joint's turn from its parent at the `bind`, so the
+    standing frame stands in the bind (the person's own posture) and every clip keeps its motion from it; the new blob
+    (`document`'s accessors kept). Refused for keys stored other than as floats."""
+    from scipy.spatial.transform import Rotation
+    skin = document["skins"][0]["joints"]
+    nodes = {skin[names.index(name)] for name in joints}
+
+    def rotation_outputs(animation):
+        return {channel["target"]["node"]: animation["samplers"][channel["sampler"]]["output"]
+                for channel in animation["channels"]
+                if channel["target"]["path"] == "rotation" and channel["target"]["node"] in nodes}
+    standing = next(found for found in document["animations"] if found["name"].startswith(STANDING))
+    first = {node: still_rig.skel_usd.accessor(document, blob, index)[0]
+             for node, index in rotation_outputs(standing).items()}
+    data, done = bytearray(blob), set()
+    for animation in document["animations"]:
+        for node, index in rotation_outputs(animation).items():
+            if index in done or node not in first:
+                continue
+            done.add(index)
+            accessor = document["accessors"][index]
+            if accessor["componentType"] != 5126:
+                raise ValueError(f"accessor {index}: rotation keys not stored as floats")
+            joint = skin.index(node)
+            rest = Rotation.from_matrix(bind[parents[joint], :3, :3].T @ bind[joint, :3, :3])
+            keys = (rest * Rotation.from_quat(first[node]).inv()
+                    * Rotation.from_quat(still_rig.skel_usd.accessor(document, blob, index))).as_quat()
+            for number in range(1, len(keys)):  # each key on its forerunner's side, so no key turns the long way
+                if keys[number] @ keys[number - 1] < 0:
+                    keys[number] = -keys[number]
+            view = document["bufferViews"][accessor["bufferView"]]
+            start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            packed = keys.astype("<f4").tobytes()
+            data[start:start + len(packed)] = packed
+    return bytes(data)
+
+
 def rest_carried(document, names, parents, before, after):
     """`document`'s joint nodes' rest translations moved as the bind moved from `before` to `after`, so its clips
     (rotation keys over those translations) carry the joints where the bind lays them; the document, changed in place.
@@ -1860,9 +1894,8 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     labels = np.load(labels_path)
     reference = Reference(stood, labels["face_label"].astype(int), labels["label_names"])
     head = trimesh.load(head_out / "head.glb", process=False).geometry["head"]
-    lift = standing_lift(document, blob, names, parents, bind)
-    (scale, rotation, translation, rms), chin, _ = head_laid(np.asarray(head.vertices, float), reference, height,
-                                                             -lift)
+    blob = clips_on_rest(document, blob, names, parents, bind)
+    (scale, rotation, translation, rms), chin, _ = head_laid(np.asarray(head.vertices, float), reference, height)
     balls = head_parts(head, head_out, (scale, rotation, translation))[1]
     bind, body_low, low_weights, head_moved = neck_on_head(document, names, parents, bind, body_low, low_weights,
                                                            (balls[0][0] + balls[1][0]) / 2.0)
@@ -1938,7 +1971,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     record = {"person": name, "model": str(model_path), "dressed": str(dressed), "height_m": height,
               "arm_turns_degrees": arm_turns, **fit_record,
               "head": {"scale": round(float(scale), 4), "rms_m": round(float(rms), 4), "chin_m": round(chin, 4),
-                       "standing_lift_degrees": round(lift, 2), "menton_lift_m": round(float(lifted), 4),
+                       "menton_lift_m": round(float(lifted), 4),
                        "head_joint_moved_m": np.round(head_moved, 4).tolist(),
                        "piece_faces": int(kept.sum()), "target_faces": int(len(target.faces)),
                        **pull_record},
