@@ -226,6 +226,12 @@ LEDGE_OVER_CHIN = 0.02  # the ledges are eased from the chin (whole LEDGE_BAND u
 LEDGE_UNDER_CHIN = 0.07  # down to this under it
 LEDGE_NAPE_RISE = 0.05  # and up to this higher at the back (the hair shell's rim over the nape: a ledge, 2026-11-30)
 LEDGE_BAND = 0.02
+NECK_REACH = 0.015  # m in front of the neck's front (at LEDGE_BAND under the chin, column by column) the head's underside
+# is eased from LEDGE_OVER_CHIN over the chin, whole at that front and behind it: the head model's underside reaches
+# back to its own, slimmer throat, 13 to 15 mm behind SOMA's neck at the midline, and kept there it met the neck in an
+# upward-facing shelf (72 to 78 degrees up, 41 to 55 eased) under the chin: a pale, sharp-edged band at her throat
+# under the canopy (#223 face26, 2026-12-05)
+NECK_COLUMN = 0.004  # m: the neck's front is read in columns this wide across the face
 EMPTY_PLACE = (1e-4, 1e-4)  # the texel every face off the paint's tile reads: clear (alpha 0), the tone alone
 TEXEL_CANDIDATES = 10
 PAINT_SIZE = 4096
@@ -1074,13 +1080,29 @@ def untangled(before, after, faces, movable, rounds=UNTANGLE_ROUNDS):
     return current
 
 
-def ledge_band(points, faces, ahead, chin):
+def over_neck(laid, frame, chin):
+    """How far each `laid` point lies over the neck, in the face's `frame` (across, up, ahead): whole at the neck's
+    front (the frontmost laid point of its NECK_COLUMN across, LEDGE_BAND under the `chin`) and behind it, none
+    NECK_REACH in front of it or past the neck's sides."""
+    across, _, ahead = frame
+    ring = np.abs(laid[:, 1] - (chin - LEDGE_BAND)) < NECK_COLUMN / 2.0
+    if not ring.any():
+        return np.zeros(len(laid))
+    columns = np.floor(laid[ring] @ across / NECK_COLUMN).astype(int)
+    found = np.unique(columns)
+    fronts = np.array([(laid[ring][columns == column] @ ahead).max() for column in found])
+    front = np.interp(laid @ across / NECK_COLUMN, found + 0.5, fronts, left=-np.inf, right=-np.inf)
+    return smoothstep(np.clip((front + NECK_REACH - laid @ ahead) / NECK_REACH, 0.0, 1.0))
+
+
+def ledge_band(points, laid, faces, frame, chin):
     """Each of SOMA's `points`' share of the ledges' easing: whole from LEDGE_BAND under the head's `chin` height
-    (where the skin faces `ahead`; LEDGE_OVER_CHIN plus LEDGE_NAPE_RISE over it where it faces back) down to
-    LEDGE_UNDER_CHIN under the chin, none at the chin where it faces the front, so the chin's own underside keeps
-    its shape."""
-    backward = np.clip(-(vertex_normals(points, faces) @ ahead), 0.0, 1.0)
-    top = chin + (LEDGE_OVER_CHIN + LEDGE_NAPE_RISE) * backward
+    (where the skin faces the `frame`'s ahead; LEDGE_OVER_CHIN over it where it is `laid` over the neck, `over_neck`,
+    and LEDGE_NAPE_RISE more where it faces back) down to LEDGE_UNDER_CHIN under the chin, none at the chin where it
+    faces the front in front of the neck, so the chin's own underside keeps its shape and the head's underside over
+    the neck meets it without a shelf."""
+    backward = np.clip(-(vertex_normals(points, faces) @ frame[2]), 0.0, 1.0)
+    top = chin + LEDGE_OVER_CHIN * np.maximum(backward, over_neck(laid, frame, chin)) + LEDGE_NAPE_RISE * backward
     return (1.0 - share_down(points[:, 1], top, LEDGE_BAND)) * share_down(points[:, 1], chin - LEDGE_UNDER_CHIN,
                                                                          LEDGE_BAND)
 
@@ -1214,7 +1236,7 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
     lips = np.zeros(len(points), bool)
     lips[mouth_rim] = True
     laid = untangled(points, laid, faces, (share > 0) & ~lips)
-    laid = ledges_eased(points, laid, faces, ledge_band(points, faces, frame[2], chin))
+    laid = ledges_eased(points, laid, faces, ledge_band(points, laid, faces, frame, chin))
     laid = untangled(points, laid, faces, (share > 0) & ~lips)
     eye_rims = np.zeros(len(points), bool)
     eye_rims[np.concatenate(bag_margins(faces, bags[:, 0]))] = True

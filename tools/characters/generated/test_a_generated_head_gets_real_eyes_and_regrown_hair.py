@@ -489,8 +489,8 @@ the hairline is the scalp's alone and a texel's read across it wears its side's 
 only (`body.hairline_drawn`; face10, 2026-12-04, breaks applied once, seen red, reverted: the leftover unlabelled
 faces counted as hair, 7 texels on the skin's side hair; the scalp's read kept on the skin's side, its red share
 1.0; the relief left on the skin's side, 0.003). Face26 (2026-12-05): the ledges' band reaches the chin's underside only
-where the skin faces back (`ledge_band`; break: the 2 cm over the chin added everywhere, the front at the chin
-eased, red); a body point reading the scalp with no strand's root within 3 mm reads skin (`HeadPaint.rootless`;
+where the skin faces back or the head is laid over the neck (`ledge_band`, `over_neck`; breaks: the 2 cm over the chin
+added everywhere, the front at the chin eased, red; the neck ignored, the head over it not eased, red); a body point reading the scalp with no strand's root within 3 mm reads skin (`HeadPaint.rootless`;
 break: the test turned round, red), and unseen skin near the scalp wears the seen skin's colour by how near
 (`unseen_toned`; breaks: the seen share ignored, the seen texel toned, red; the scalp's reach ignored, the far one
 toned, red). Each applied once, seen red, reverted. Breaks (each
@@ -3362,15 +3362,23 @@ def folds_relaxed():
 
 
 def ledge_band_under_chin():
-    """[none at the chin where the skin faces the front, whole 2.5 cm under it, whole 3 cm over it where the skin
-    faces back]: the chin's underside is not eased round where the head was lifted onto SOMA's neck."""
+    """[none at the chin where the skin faces the front in front of the neck, whole 2.5 cm under it, whole 3 cm over
+    it where the skin faces back, whole at the chin where the head is laid over the neck]: the chin's underside is not
+    eased round where the head was lifted onto SOMA's neck, and the head's underside over the neck meets it without
+    a shelf."""
     points, faces = flat_grid()  # faces wound toward +z: the front when ahead is +z, the back when it is -z
     chin = 0.06
-    front = body.ledge_band(points, faces, np.array([0.0, 0.0, 1.0]), chin)
-    back = body.ledge_band(points, faces, np.array([0.0, 0.0, -1.0]), chin)
+    laid = points.copy()  # the neck's front at z 0; over it the chin 3 cm in front for x under 5 cm, 1 cm behind past
+    upper = points[:, 1] >= 0.05
+    laid[upper & (points[:, 0] < 0.05), 2] = 0.03
+    laid[upper & (points[:, 0] >= 0.05), 2] = -0.01
+    across, up = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    front = body.ledge_band(points, laid, faces, (across, up, np.array([0.0, 0.0, 1.0])), chin)
+    back = body.ledge_band(points, laid, faces, (across, up, np.array([0.0, 0.0, -1.0])), chin)
     at = {height: np.isclose(points[:, 1], height) for height in (0.035, 0.06, 0.09)}
-    return [bool(np.all(front[at[0.06]] == 0.0)), bool(np.all(front[at[0.035]] == 1.0)),
-            bool(np.all(back[at[0.09]] == 1.0))]
+    over = points[:, 0] >= 0.05
+    return [bool(np.all(front[at[0.06] & ~over] == 0.0)), bool(np.all(front[at[0.035]] == 1.0)),
+            bool(np.all(back[at[0.09]] == 1.0)), bool(np.all(front[at[0.06] & over] == 1.0))]
 
 
 def neck_paint_faded():
@@ -6958,8 +6966,8 @@ def made_aside(request):
      [True, True, True]),
     ("the pull's turned faces are relaxed and the head's ledges eased in their band alone", folds_relaxed,
      [True, True, True]),
-    ("the chin's underside is not eased where the skin faces the front, the nape's ledge is", ledge_band_under_chin,
-     [True, True, True]),
+    ("the chin's underside is not eased where the skin faces the front, the nape's ledge and the head over the neck "
+     "are", ledge_band_under_chin, [True, True, True, True]),
     ("the head's plain neck paint fades in from its edge on one side only, a hole in it kept",
      neck_paint_faded, [0.0, 1.0, 0.5, 1.0]),
     ("the photo's neck is read under the eyes by the pupils' distance", neck_read_off_photo, True),
