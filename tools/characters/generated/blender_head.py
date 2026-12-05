@@ -41,7 +41,7 @@ def iris_pictured(eyes):
     for link in list(principled.inputs["Base Color"].links):
         tree.links.remove(link)
     image = tree.nodes.new("ShaderNodeTexImage")
-    image.image = bpy.data.images.load(str(HEAD / "iris.png"))
+    image.image = bpy.data.images.load(str(HEAD / "face/iris.png"))
     image.image.colorspace_settings.name = "sRGB"
     image.interpolation = "Cubic"
     uv = tree.nodes.new("ShaderNodeUVMap")

@@ -419,10 +419,9 @@ neck read at the eyes' height (the face's colour); a texel taken in its nearest 
 across the islands' gaps).
 Round 2 (2026-11-30, the route's own close-up head again; the bare-neck head's face was a narrower man's): a texel's
 colour is read
-where its normal meets the head, never its closest place (`along_normals`), and the photo at that place, never at the
-query (`HeadPaint.colour_on`); the relief's low pass counts only the head's own points (`masked_smooth`). Breaks
-(each applied once, seen red, reverted): the nearest place by distance (the off-axis sliver read); the photo read at the
-place shifted off it (the ghost); the mask dropped from the smooth (the neck's zeros pulled the head's mean). A pale
+where its normal meets the head, never its closest place (`along_normals`) (the photo is read through the fitted
+camera since face52, below); the relief's low pass counts only the head's own points (`masked_smooth`). Breaks
+(each applied once, seen red, reverted): the nearest place by distance (the off-axis sliver read); the mask dropped from the smooth (the neck's zeros pulled the head's mean). A pale
 blot in the beard's rim takes the beard's colour round it, never a darker hair lightened (`beard_darkened`), the
 beard read in SOMA's beard zone alone (`beard_of`, #223 head33); breaks: the beard's colour laid over every point
 (the dark hair lightened); the zone ignored (the point over the eyes and the nape's a beard).
@@ -476,16 +475,23 @@ check laid half a repeat off). A paint laid from the pictures is toned at contra
 photo's spread up to 2 (`worn.contrast_most`, step2i: at 2 the pictures' fold shade read as dark smears on the
 sleeves). Break (applied once, seen red, reverted, 2026-12-01): the painted model's material left unnamed (toned at 2).
 The women round 2 (2026-12-01): the head model's face is laid at the asked pitch, its way across and its middle kept
-(`body.pitch_laid`), level at the rest (`body.head_laid`); the mouth rim's places
-are the head's lip seam, the crease nearest SOMA's mouth down the nose's column and followed to the corners, both lips
-to one line (`body.lip_seam`, `body.seam_pins`; face4: SOMA's rim left to the smooth move stood open as a slit under
-the head's seam; break, applied once, seen red, reverted: the lowest crease taken, the chin's fold); a beardless
+(`body.pitch_laid`), level at the rest (`body.head_laid`); a beardless
 hairline is drawn where the smoothed hair share crosses a half, a notch of
 skin in the hair and a stray of hair in the skin taking their side's colour (`body.hairline_even`); on a bared head
 the hairline is the scalp's alone and a texel's read across it wears its side's colour, the relief on the hair's side
 only (`body.hairline_drawn`; face10, 2026-12-04, breaks applied once, seen red, reverted: the leftover unlabelled
 faces counted as hair, 7 texels on the skin's side hair; the scalp's read kept on the skin's side, its red share
-1.0; the relief left on the skin's side, 0.003). Face26 (2026-12-05): a body point reading the scalp with no strand's root within 3 mm reads skin (`HeadPaint.rootless`;
+1.0; the relief left on the skin's side, 0.003). Face45 (2026-12-05): the face is solved on the close-up's 478 MediaPipe points (`face_fit.solved`: ICT-FaceKit's
+identity, resting expressions and gaze through a pinhole camera, on its feature points, lid and lip contours and
+irises; a known face through a known camera comes back under half a pixel; break: the contours and irises weighted
+0, red); the iris colour is the photo's iris ring in CIELAB without the pupil and highlights (`face_fit.iris_lab`;
+break: the span and keep opened to the whole disc, red); the head model's sheet under the fitted face is swapped for
+it (`head_fit.face_target`; break: the near faces kept and the far ones dropped, red); SOMA's marks are the fitted
+face's, a lid margin per eye and the lips' seam across (`head_fit.face_marks`, `body.seam_pins`; break: one margin for
+both eyes, red); the lashes and wet line ride the fitted margins (`face_fit.lashes_moved`, `face_fit.wet_moved`;
+break: the wet line's reach 0, red); the fitted eyes.npz holds the photo's iris colour, linear, under `iris` as
+`eyes.written`'s does (`face_fit.eyes_arrays`; break: its iris left out, red). They replace body.py's `lid_openings` and `lip_seam` (the sheet's openings and
+crease missed the photo's by 4 to 12 px). Face26 (2026-12-05): a body point reading the scalp with no strand's root within 3 mm reads skin (`HeadPaint.rootless`;
 break: the test turned round, red), and unseen skin near the scalp wears the seen skin's colour by how near
 (`unseen_toned`; breaks: the seen share ignored, the seen texel toned, red; the scalp's reach ignored, the far one
 toned, red). Each applied once, seen red, reverted. Breaks (each
@@ -511,7 +517,10 @@ played at the bind's own turns every joint stands on its bind) and the hips' tra
 red, reverted): the rest place read in the world's frame, not the parent's (the hips turned 30 degrees: the arm 125 mm
 off); the travel scaled twice. The person read in a camera looking down is stood head over feet front to back as
 prop_rig stands one across (`own_body.stood`, `pitch_levelled`). Break (applied once, seen red, reverted): no pitch
-levelling (the toy's head top leant 9.1 degrees over its feet).
+levelling (the toy's head top leant 9.1 degrees over its feet). The bind's bone turns are rotations (`body.own_bind`): SOMA-X's
+posed frames are scaled up to 1.1%, and Blender's importer moved the hands' points off body.npz's hand places to its
+rigid bind (blender_body's hand fields found none, 2026-12-05). Break (applied once, seen red, reverted): the posed
+frames taken as they are.
 The posture from the rest (#223 post38, 2026-12-05): the clips' standing frame leant the trunk 3.2 to 4.5 degrees
 back and turned the head 4.3 up from the bind, so the head was laid 4.25 down at the rest to stand level (its chin 10
 to 20 mm into the throat against the person's own model) and stood 2 to 3 cm behind the model's face. Every clip's
@@ -594,7 +603,7 @@ the stretch leaves short is searched again with the part outward of the pupils a
 The ears (#223 ears, 2026-12-01: black specks and a flat dark-brown lobe in the hoodie man's ears, read off his body's
 paint): a query none of its nearest triangles agrees with reads the agreeing one among more, or the closest of any
 way, never the first triangle with no share of its corners (`body.Surface.closest`); the ears' folds the skin step
-missed wear the ear's skin round them and are no hair, a fold in the beard's room keeps its own
+missed are skin (wearing the skin's paint) and no hair, a fold in the beard's room keeps its own
 (`HeadPaint.ears_filled`). Breaks (each applied once, seen red, reverted): the wider and any-way looks dropped (the
 first triangle, infinitely far, with no share); the fill skipped (the fold's own dark paint, read as hair).
 A sewn pattern's sheet worn as the garment (#223 pattern step, `patterned`): its hood's panels are its `over` and
@@ -802,6 +811,18 @@ is rooted where it is read, not at the body point under it (`body.paint_read`: a
 scalp, read bald). Breaks (each applied once, seen red, reverted): `unsheared` returning the posed rest (the fold
 kept); the band's move filled off the posed rest (the fold kept); `among` starting from empty lists (ValueError); `paint_read`
 asking the roots at the body point (the rooted scalp read as skin).
+The photo is laid through the camera face_fit fitted, at the body point itself (#223 face52, 2026-12-05: read where
+the body's normal met the head model, c's wrinkles were dragged sideways and her nose patched): a point hidden behind
+a nearer surface or edge-on to the camera wears none of it, a seen one all (`body.PhotoView`); the skin step's warp is
+undone at a photo pixel onto the front place it takes there (`HeadPaint.texture_place`); the photo is trusted on
+the fitted narrow face grown a little, never in its lid openings nor off it (`PhotoView.face_region`); where the photo
+has no good view the skin wears the seen skin's broad colour, never the unseen paint's (`body.SkinFill`); painted skin
+and, on a bared head, every face but its scalp wear the skin's paint (`HeadPaint.skin_on`: the man's sideburn and collar drew
+torn hair and hood paint). Breaks (each applied once, seen red, reverted): the bared head's leftovers kept as hair
+(the second list's middle False); the depth test dropped (the hidden point wears the photo); the facing ramp dropped (the
+edge-on point wears it); the face region dropped (the lid's and the far point wear it); the displacement left out of the inversion (the round trip misses); the fill read off every
+point, not the seen ones (the far point takes the unseen red); the depth buffer of every point, turned away or not
+(the point behind a plate turned away is hidden: SOMA's mouth and eye bags hid c's chin and eye).
 Wired into the body (#223 head33, steps 5 and 6): the head's paint is its share over SOMA's band (`head_fit.band_share`:
 whole over the jaw ring, the harmonic fill across the band, none under it), never kept on hair over bare skin and
 eased in from the hair's edge (`body.head_kept`); a bag's rim is registered with the head and its inside laid after
@@ -829,7 +850,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
-                                        fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
+                                        face_fit, fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
                                         own_body, own_refine, patterned, projected, proportion, sheet_bound, shoes, skin, strands,
                                         soma_marks, swing, volume, worn)
 from tools.characters.accessories import shoe_model
@@ -3593,33 +3614,179 @@ def body_clips_on_rest():
     return [degrees(read(0)), degrees(read(1)), bool(np.allclose(read(2), arrays[2]))]
 
 
-def lip_seam_followed():
-    """[a lip seam found 5 mm over SOMA's mouth and not at the chin's deeper fold under it (mm off its height), its
-    height followed to the mouth's corners where it rises 3 mm (mm off), an upper and a lower lip point pinned to one
-    place, a face with no crease refused]."""
-    def face(x, y):
-        seam = -0.026 + 8.0 * x * x
-        lips = np.exp(-(x / 0.022) ** 8)
-        return (0.02 * np.exp(-(x * x + y * y) / 0.0001) + 0.002 * np.exp(-((y + 0.018) / 0.004) ** 2)
-                + 0.002 * np.exp(-((y + 0.032) / 0.004) ** 2) - 0.003 * lips * np.exp(-((y - seam) / 0.0015) ** 2)
-                - 0.005 * np.exp(-((y + 0.041) / 0.003) ** 2))
-    points, triangles = grid_mesh(np.arange(-0.04, 0.0401, 0.0005), np.arange(-0.06, 0.0101, 0.0005), face)
-    mesh = trimesh.Trimesh(points, triangles, process=False)
-    frame = np.eye(3)
-    nose = np.array([0.0, 0.0, face(0.0, 0.0)])
-    columns, seams = body.lip_seam(mesh, nose, np.array([0.0, -0.031, 0.0]), 0.02, frame)
-    middle = seams[np.argmin(np.abs(columns))]
-    corner = seams[np.argmin(np.abs(columns - 0.02))]
-    pins = body.seam_pins(np.array([[0.01, -0.024, 0.0], [0.01, -0.029, 0.0]]), nose, columns, seams, frame)
-    flat = trimesh.Trimesh(*grid_mesh(np.arange(-0.04, 0.0401, 0.002), np.arange(-0.06, 0.0101, 0.002),
-                                      lambda x, y: 0.0 * x), process=False)
-    try:
-        body.lip_seam(flat, np.zeros(3), np.array([0.0, -0.03, 0.0]), 0.02, frame)
-        refused = False
-    except SystemExit:
-        refused = True
-    return [bool(abs(middle[1] + 0.026) < 0.0005), bool(abs(corner[1] - (-0.026 + 8.0 * 0.0004)) < 0.0007),
-            bool(np.allclose(pins[0], pins[1])), refused]
+def face_solved():
+    """[each contour region's photo points off the solved face's (mean px) all under half a pixel, the irises'
+    middles too]: a face of ICT's drawn through a known camera (its identity off the mean, its lids a little shut, its
+    jaw a little open), its photo points read off its own projected chains, solved again (`face_fit.solved`)."""
+    model = face_fit.ict.load()
+    basis = face_fit.Basis(model)
+    rng = np.random.default_rng(1)
+    identity = np.zeros(face_fit.IDENTITIES)
+    identity[:8] = rng.uniform(-0.8, 0.8, 8)
+    expression = np.zeros(len(basis.expressions))
+    expression[[basis.expression_names.index(name) for name in ("eyeBlink_L", "eyeBlink_R", "jawOpen")]] = [0.3, 0.2,
+                                                                                                            0.15]
+    camera = {"rotation": face_fit.Rotation.from_rotvec([np.pi, 0.05, 0.02]).as_matrix(), "shift": np.array([0.003, 0.01, 0.6]),
+              "focal": 4000.0, "centre": np.array([512.0, 512.0])}
+    truth = {"camera": camera, "identity": identity, "expression": expression, "gaze": np.zeros(4), "basis": basis}
+    seen = face_fit.projected(face_fit.whole_face(model, truth), camera)
+    marks = np.zeros((478, 2))
+    for name, ids in face_fit.CONTOURS.items():
+        line = face_fit.smoothed_line(seen[basis.chains[name]])
+        along = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
+        at = np.linspace(0.0, along[-1], len(ids))
+        marks[ids] = np.c_[np.interp(at, along, line[:, 0]), np.interp(at, along, line[:, 1])]
+    on_contours = set(sum(face_fit.CONTOURS.values(), []))
+    for feature, index in face_fit.FEATURES.items():
+        if index not in on_contours:
+            marks[index] = seen[model["landmarks"][feature]]
+    for eye, ids in zip(basis.eyes, face_fit.IRISES):
+        middle, radius = face_fit.iris_circle(seen[eye["ring"]])
+        marks[ids[0]] = middle
+        marks[ids[1:]] = middle + radius * np.array([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]])
+    fit = face_fit.solved(model, marks, (1024, 1024), basis)
+    errors = face_fit.contour_errors(face_fit.projected(face_fit.whole_face(model, fit), fit["camera"]), basis.chains,
+                                     [eye["ring"] for eye in basis.eyes], marks)
+    return [bool(errors[region][0] < 0.5) for region in ("lid_upper", "lid_lower", "lip_outer", "lip_inner",
+                                                          "iris_middle")]
+
+
+def face_iris_read():
+    """[the iris's CIELAB read off a photo eye (brown iris, black pupil, a white highlight, lashes along the upper
+    lid, the white and skin round it) within 2 of the brown's in L, a and b; the iris picture toned to it: its iris's
+    median the wanted, its white unmoved]."""
+    brown, wanted = np.array([0.42, 0.25, 0.14]), np.array([40.0, 15.0, 25.0])
+    size = 400
+    rows, columns = np.mgrid[:size, :size]
+    photo = np.full((size, size, 3), [0.8, 0.62, 0.52])
+    marks = np.zeros((478, 2))
+    for side, centre_x in (("right", 110.0), ("left", 290.0)):
+        middle = np.array([centre_x, 200.0])
+        out = np.hypot(columns - middle[0], rows - middle[1])
+        eye = ((columns - middle[0]) / 70.0) ** 2 + ((rows - middle[1]) / 35.0) ** 2 < 1.0
+        photo[eye] = [0.85, 0.83, 0.8]
+        photo[eye & (out < 30)] = brown
+        photo[eye & (out < 11)] = [0.02, 0.02, 0.02]
+        photo[eye & (np.hypot(columns - middle[0] - 8, rows - middle[1] + 8) < 5)] = [1.0, 1.0, 1.0]
+        photo[eye & (rows < middle[1] - 25)] = [0.05, 0.04, 0.04]
+        turns = np.linspace(0.0, np.pi, 9)
+        upper = np.c_[middle[0] - 70.0 * np.cos(turns), middle[1] - 35.0 * np.sin(turns)]
+        lower = np.c_[middle[0] - 70.0 * np.cos(turns), middle[1] + 35.0 * np.sin(turns)]
+        marks[face_fit.CONTOURS[f"lid_upper_{side}"]] = upper
+        marks[face_fit.CONTOURS[f"lid_lower_{side}"]] = lower
+        iris = face_fit.IRISES[face_fit.SIDES.index(side)]
+        marks[iris[0]] = middle
+        marks[iris[1:]] = middle + 30.0 * np.array([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0], [0.0, -1.0]])
+    picture = face_fit.Image.fromarray(np.round(photo * 255.0).astype(np.uint8))
+    read = face_fit.iris_lab(picture, marks)
+    target = head_swap.lab_of(brown)
+    uv = np.full((256, 256, 3), 220, np.uint8)
+    out = np.hypot(np.mgrid[:256, :256][1] + 0.5 - 128, np.mgrid[:256, :256][0] + 0.5 - 128) / 256
+    uv[out < face_fit.face_module.IRIS_UV] = [90, 120, 110]
+    toned, _ = face_fit.iris_picture_toned(face_fit.Image.fromarray(uv), wanted)
+    lab = head_swap.lab_of(np.asarray(toned, np.float64) / 255.0)
+    band = (out > face_fit.face_module.PUPIL_UV) & (out < face_fit.face_module.IRIS_UV)
+    return [bool(np.abs(read - target).max() < 2.0),
+            bool(np.abs(np.median(lab[band], axis=0) - wanted).max() < 1.0),
+            bool((np.asarray(toned)[out > 0.2] == 220).all())]
+
+
+def face_target_swapped():
+    """[the head sheet's faces over the fitted face are gone, its faces beside it and far behind it kept, the fitted
+    face in their place wound out]: a head sheet (a curved front with a nose's bump, a back 10 cm behind) and a
+    fitted face patch over its middle 2 mm in front (`head_fit.face_target`)."""
+    curve = lambda x, y: 0.03 * np.exp(-(x * x + y * y) / 0.002)
+    points, triangles = grid_mesh(np.arange(-0.06, 0.0601, 0.004), np.arange(-0.06, 0.0601, 0.004), curve)
+    back = points.copy()
+    back[:, 2] = -0.1
+    target = trimesh.Trimesh(np.r_[points, back], np.r_[triangles, triangles[:, ::-1] + len(points)], process=False)
+    face_points, face_triangles = grid_mesh(np.arange(-0.03, 0.0301, 0.002), np.arange(-0.03, 0.0301, 0.002),
+                                            lambda x, y: curve(x, y) + 0.002)
+    joined = head_fit.face_target(target, face_points, face_triangles[:, ::-1], np.eye(3))
+    middles = joined.triangles_center
+    kept = np.asarray(joined.faces).min(1) < len(target.vertices)
+    over = (np.abs(middles[:, 0]) < 0.025) & (np.abs(middles[:, 1]) < 0.025)
+    beside = lambda found: (np.abs(found[:, 0]) > 0.04) & (found[:, 2] > -0.05)
+    behind = middles[:, 2] < -0.05
+    return [bool(not (kept & over & ~behind).any()),
+            bool((kept & beside(middles)).sum() == beside(target.triangles_center).sum() > 0),
+            bool((kept & behind).sum() == len(triangles)), bool((joined.face_normals[~kept][:, 2] > 0).all())]
+
+
+def face_marks_placed():
+    """[each SOMA lid rim point on the fitted margin at its own turn round the eye (largest miss of the turn,
+    degrees, under 12), both lips' rim points at one place across pinned to one seam point, the nose's tip and the
+    menton the fitted face's, the right eye's rim on the right eye's margin]: `head_fit.face_marks` on a face of two
+    eyes and a mouth in the plane."""
+    turns = np.linspace(0.0, 2 * np.pi, 24, endpoint=False)
+    points = []
+    eye_rims = []
+    margins = []
+    balls = []
+    for centre_x in (-0.032, 0.032):
+        centre = np.array([centre_x, 0.0, 0.0])
+        eye_rims.append(np.arange(len(points), len(points) + 24))
+        points += list(centre + np.c_[0.012 * np.cos(turns), 0.005 * np.sin(turns), np.zeros(24)])
+        margins.append(centre + np.c_[0.015 * np.cos(np.linspace(0, 2 * np.pi, 360, endpoint=False)),
+                                      0.006 * np.sin(np.linspace(0, 2 * np.pi, 360, endpoint=False)) + 0.001,
+                                      np.full(360, 0.002)])
+        balls.append((centre, 0.012, np.array([0.0, 0.0, 1.0])))
+    mouth = np.array([[-0.02, -0.06, 0.0], [0.0, -0.058, 0.0], [0.02, -0.06, 0.0], [0.0, -0.062, 0.0]])
+    mouth_rim = np.arange(len(points), len(points) + 4)
+    points = np.array(points + list(mouth) + [[0.0, -0.03, 0.02], [0.0, -0.1, 0.0]])
+    seam = np.c_[np.linspace(0.022, -0.022, 23), np.full(23, -0.061), np.zeros(23)]
+    face = {"margins": margins[::-1], "seam": seam, "nose": np.array([0.0, -0.031, 0.022]),
+            "menton": np.array([0.0, -0.102, 0.0])}
+    ids, places = head_fit.face_marks(points, eye_rims, mouth_rim, len(points) - 2, len(points) - 1, face, balls,
+                                      np.eye(3))
+    misses = []
+    for rim, ball in zip(eye_rims, balls):
+        at = np.isin(ids, rim)
+        flat = places[at] - ball[0]
+        found = np.arctan2((flat[:, 1] - 0.001) / 0.006, flat[:, 0] / 0.015)
+        misses.append(np.degrees(np.abs((found - turns + np.pi) % (2 * np.pi) - np.pi)).max())
+    lips = places[np.isin(ids, mouth_rim)]
+    right = places[np.isin(ids, eye_rims[0])]
+    return [bool(max(misses) < 12.0), bool(np.allclose(lips[1], lips[3]) and np.allclose(lips[1][1], -0.061)),
+            bool(np.allclose(places[-2], face["nose"]) and np.allclose(places[-1], face["menton"])),
+            bool((right[:, 0] < 0).all())]
+
+
+def face_eyes_recorded():
+    """[the fitted eyes.npz holds every array `blender_eyes.laid` and `blender_body` read (each surface's points,
+    triangles and uv, the cornea apexes, the iris colour); its iris the photo's colour, linear, whose CIELAB is the
+    photo's]: a fitted face's result (one eye triangle, a cornea, a wet line) with a brown photo iris
+    (`face_fit.eyes_arrays`)."""
+    photo_lab = head_swap.lab_of(np.array([0.42, 0.25, 0.14]))
+    triangle = {"points": np.eye(3), "triangles": np.array([[0, 1, 2]]), "uv": np.zeros((3, 2))}
+    result = {"balls": [(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.012)] * 2, "unit": 0.5, "eyes": triangle,
+              "iris": face_fit.iris_linear(photo_lab), "wet": np.eye(3), "lids": {"wet.triangles": np.array([[0, 1, 2]])}}
+    arrays = face_fit.eyes_arrays(result, {**triangle, "finish": np.zeros(1, np.int64)})
+    read = {f"{name}.{field}" for name in ("eyes", "cornea", "wet") for field in ("points", "triangles")}
+    whole = read | {"eyes.uv", "cornea_apex", "iris"} <= set(arrays)
+    encoded = np.where(arrays["iris"] <= 0.0031308, arrays["iris"] * 12.92, 1.055 * arrays["iris"] ** (1 / 2.4) - 0.055)
+    return [bool(whole), bool(np.abs(head_swap.lab_of(encoded) - photo_lab).max() < 0.1)]
+
+
+def face_lashes_rooted():
+    """[each lash's root on the fitted margin, its shape kept; the wet line's middle on the margin, its width kept
+    within a fifth]: lashes rooted on an old margin 2 mm over the fitted one, a wet strip 1 mm wide round the old margin
+    (`face_fit.lashes_moved`, `wet_moved`)."""
+    turns = np.linspace(0.0, np.pi, 200)
+    margin = np.c_[0.015 * np.cos(turns), 0.006 * np.sin(turns), np.zeros(200)]
+    old = margin + [0.0, 0.002, 0.0]
+    roots = old[::20]
+    strands = np.concatenate([[root, root + [0.0, 0.003, 0.002], root + [0.0, 0.006, 0.003]] for root in roots])
+    counts = np.full(len(roots), 3)
+    moved = face_fit.lashes_moved(counts, strands, [margin])
+    shapes_kept = np.allclose(np.diff(moved.reshape(-1, 3, 3), axis=1), np.diff(strands.reshape(-1, 3, 3), axis=1))
+    on = cKDTree(margin).query(moved[::3])[0].max() < 2e-4
+    strip = np.concatenate([old[20:180] + [0.0, 0.0005, 0.0], old[20:180] - [0.0, 0.0005, 0.0]])
+    wet = face_fit.wet_moved(strip, [margin], 0.0015)
+    middles = (wet[:160] + wet[160:]) / 2.0
+    width = np.linalg.norm(wet[:160] - wet[160:], axis=1)
+    return [bool(on and shapes_kept), bool(cKDTree(margin).query(middles)[0].max() < 3e-4),
+            bool(abs(np.median(width) - 0.001) < 0.0002)]
 
 
 def hairline_evened():
@@ -3822,24 +3989,6 @@ def read_along_normal():
     return [bool(np.allclose(places[0], 0.0, atol=1e-9)), found.tolist()]
 
 
-def photo_read_at_place():
-    """the photo's colour at a head place whose photo is a ramp across: read at the place (x 0.25), the paint under
-    it whatever it is."""
-    paint = body.HeadPaint.__new__(body.HeadPaint)
-    paint.points = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    paint.faces, paint.atlas = np.array([[0, 1, 2]]), np.zeros((3, 2))
-    paint.gain, paint.front, paint.painted = np.ones((3, 3)), np.ones(3), np.array([True])
-    paint.scalp, paint.scalp_colour = np.array([False]), np.zeros((3, 3))
-    paint.filled, paint.fill = np.array([False]), np.zeros((3, 3))
-    paint.box = np.array([0.0, 1.0, 0.0, 1.0])
-    paint.paint = np.zeros((8, 8, 3))
-    ramp = np.linspace(0.0, 1.0, 64)
-    paint.face = np.repeat(np.repeat(ramp[None, :, None], 64, 0), 3, 2)
-    paint.face_share = np.ones((64, 64, 1))
-    colour = paint.colour_on(np.array([0]), np.array([[0.5, 0.25, 0.25]]))
-    return round(float(colour[0, 0]), 2)
-
-
 def closest_never_lost():
     """[a query on a flat grid whose normal only a wall 2 cm off agrees with reads that wall (among the wider
     candidates), one whose normal nothing agrees with reads the grid under it 1 mm off, its shares summing to one]."""
@@ -3853,22 +4002,17 @@ def closest_never_lost():
 
 
 def ear_folds_filled():
-    """[the colour of an ear's fold the skin step missed (its own paint 0.2, its skin round it lifted to 0.6), and
-    of a missed fold in the beard's room; how much each is hair]."""
+    """[whether an ear's fold the skin step missed, and a missed fold in the beard's room, are skin; how much each is
+    hair]."""
     paint = body.HeadPaint.__new__(body.HeadPaint)
     paint.points = np.array([[0, 0.05, 0.0], [0, 0.06, 0.0], [0, 0.05, 0.01], [0, 0.05, -0.01], [0, 0.04, -0.01],
                              [0, 0.05, 0.05], [0, 0.06, 0.05], [0, 0.05, 0.06]], float)
     paint.faces = np.array([[0, 1, 2], [0, 3, 4], [5, 6, 7]])
     paint.painted, paint.scalp = np.array([True, False, False]), np.zeros(3, bool)
-    paint.atlas, paint.gain = np.zeros((8, 2)), np.full((8, 3), 3.0)
-    paint.front, paint.thin, paint.scalp_colour = np.ones(8), np.zeros(8), np.zeros((8, 3))
-    paint.box, paint.paint = np.array([-1.0, 1.0, -1.0, 1.0]), np.full((4, 4, 3), 0.2)
-    paint.face, paint.face_share = np.zeros((4, 4, 3)), np.zeros((4, 4, 1))
-    paint.filled, paint.fill = np.zeros(3, bool), np.zeros((8, 3))
+    paint.thin = np.zeros(8)
     paint.ears_filled(np.zeros(3), np.array([[-0.03, 0.1, 0.1], [0.03, 0.1, 0.1]]), 1.0)
     middles = np.full((2, 3), 1.0 / 3.0)
-    colour = paint.colour_on(np.array([1, 2]), middles)
-    return [round(float(value), 3) for value in colour[:, 0]] + paint.hair_on(np.array([1, 2]), middles)[0].tolist()
+    return paint.painted[1:].tolist() + paint.hair_on(np.array([1, 2]), middles)[0].tolist()
 
 
 def relief_low_masked():
@@ -3910,17 +4054,24 @@ def beard_mirrored_unseen():
             return np.zeros(len(triangles)), np.where(right[triangles], 1.0, 0.0)
 
         @staticmethod
-        def seen_on(triangles, shares):
-            return np.where(right[triangles] | ~low[triangles], 1.0, 0.1)
-
-        @staticmethod
         def rootless(queries, reach):
             return np.zeros(len(queries), bool)
+
+    class View:
+        @staticmethod
+        def photo_on(at, normals):
+            return np.zeros((len(at), 3)), np.where((at[:, 0] > 0.0) | (at[:, 1] >= 0.0), 1.0, 0.1)
+
+    class Fill:
+        @staticmethod
+        def at(queries):
+            return np.zeros((len(queries), 3))
     Paint.points, Paint.faces, Paint.scalp = points, faces, np.zeros(len(faces), bool)
+    Paint.skin_on = staticmethod(lambda triangles: np.ones(len(triangles), bool))
     mesh = trimesh.Trimesh(points, faces, process=False)
     queries = np.array([[-0.05, -0.05, 0.002], [-0.05, 0.05, 0.002], [0.05, -0.05, 0.002]])
     read = body.sides_read(Paint, mesh, queries, np.tile([0.0, 0.0, 1.0], (3, 1)), (1.0, np.eye(3), np.zeros(3)),
-                           ([0.03, 0.05, 0.0], [-0.03, 0.05, 0.0]))
+                           ([0.03, 0.05, 0.0], [-0.03, 0.05, 0.0]), View, Fill)
     return [round(float(value), 2) for value in read[:, 4]]
 
 
@@ -6622,6 +6773,23 @@ def body_rests_laid():
             document["nodes"][0]["translation"]]
 
 
+def body_own_bind():
+    """[the most a bind's bone turn is off a rotation, each turn's determinant, the most a turn moved off its posed
+    frame's, the joints' places kept]: `body.own_bind` on a toy own.npz in another joint order whose posed Hand frame
+    is turned 30 degrees and scaled 1% along one axis (SOMA-X's posed frames are not pure turns)."""
+    from scipy.spatial.transform import Rotation
+    turn = Rotation.from_euler("z", 30, degrees=True).as_matrix()
+    world = np.tile(np.eye(4), (2, 1, 1))
+    world[0, :3, :3] = turn @ np.diag([1.0, 0.99, 1.0])
+    world[0, :3, 3] = [0.5, 1.0, 0.1]
+    world[1, :3, 3] = [0.0, 0.9, 0.0]
+    bind = body.own_bind({"names": np.array(["Hand", "Hips"]), "world": world}, ["Hips", "Hand"])
+    rotations = bind[:, :3, :3]
+    off = np.abs(rotations @ rotations.transpose(0, 2, 1) - np.eye(3)).max()
+    return [bool(off < 1e-12), np.round(np.linalg.det(rotations), 9).tolist(),
+            bool(np.abs(rotations[1] - turn).max() < 0.01), bind[:, :3, 3].tolist()]
+
+
 def own_body_stood():
     """[whether the head top leans over the feet's middle under half a degree front to back and across, the soles' height, the hips'
     place across and front to back, the Hips joint carried with the points]: `own_body.stood` on a toy person (a
@@ -7228,17 +7396,82 @@ def scalp_rooted_where_read():
             return np.zeros(len(triangles)), np.zeros(len(triangles))
 
         @staticmethod
-        def seen_on(triangles, shares):
-            return np.ones(len(triangles))
-
-        @staticmethod
         def rootless(queries, reach):
             return ~np.isfinite(roots.query(queries, distance_upper_bound=reach)[0])
+
+    class View:
+        @staticmethod
+        def photo_on(points, normals):
+            return np.zeros((len(points), 3)), np.zeros(len(points))
     Paint.points, Paint.faces, Paint.scalp = points, faces, np.ones(len(faces), bool)
+    Paint.skin_on = staticmethod(lambda triangles: np.zeros(len(triangles), bool))
     mesh = trimesh.Trimesh(points, faces, process=False)
+
+    class Fill:
+        @staticmethod
+        def at(queries):
+            return np.zeros((len(queries), 3))
     read = body.paint_read(Paint, mesh, np.array([[-0.04, -0.04, 0.0], [0.04, 0.04, 0.0]]),
-                           np.tile([0.0, 0.0, 1.0], (2, 1)), (1.0, np.eye(3), np.zeros(3)))
+                           np.tile([0.0, 0.0, 1.0], (2, 1)), (1.0, np.eye(3), np.zeros(3)), View, Fill)
     return read[:, 7].tolist()
+
+
+def photo_through_camera():
+    """[the shares of a point hidden behind a nearer plate, of one beside it, of one on the plate, of one edge-on, of
+    one in a lid opening, of one off the fitted face (`PhotoView.face_region`); whether the warp undone at the pixels
+    takes them back onto those pixels; whether a seen point wears its colour and one far from every seen point their
+    median; which faces wear the skin's paint on a head not bared and on a bared one (`HeadPaint.skin_on`); the share
+    of the hidden point when the nearer plate is turned away]: the photo laid through the fitted camera
+    (`body.PhotoView`, `HeadPaint.texture_place`, `SkinFill`)."""
+    back, back_faces = flat_grid(count=121, step=0.001)
+    front, front_faces = flat_grid(count=41, step=0.001)
+    points = np.r_[back - [0.06, 0.06, 0.0], front - [0.02, 0.02, -0.03]]
+    warp = {"matrix": np.array([[2000.0, 0.0, 500.0], [0.0, -2000.0, 500.0]]),
+            "displacement": np.random.default_rng(0).normal(0.0, 3.0, (skin.CONTROL, skin.CONTROL, 2)),
+            "extent": np.array([-0.1, 0.1, -0.1, 0.1])}
+
+    corners = np.array([[-0.08, -0.08, 0.0], [0.08, -0.08, 0.0], [0.08, 0.08, 0.0], [-0.08, 0.08, 0.0]])
+
+    class Paint:
+        camera = {"scale": 1.0, "rotation": np.eye(3), "translation": np.zeros(3),
+                  "camera_rotation": np.diag([1.0, -1.0, -1.0]), "camera_shift": np.array([0.0, 0.0, 0.5]),
+                  "focal": 1000.0, "centre": np.array([500.0, 500.0]), "points": corners,
+                  "narrow_triangles": np.array([[0, 1, 2], [0, 2, 3]]),
+                  "margin_right": np.array([[0.0, 0.05, 0.0], [0.01, 0.05, 0.0], [0.0, 0.06, 0.0]]),
+                  "margin_left": np.array([[0.0, -0.05, 0.0], [0.01, -0.05, 0.0], [0.0, -0.06, 0.0]])}
+        texture_place = body.HeadPaint.texture_place
+
+        @staticmethod
+        def photo_at(places):
+            return np.c_[places[:, :2], np.zeros(len(places))], np.ones(len(places))
+    Paint.warp = warp
+    outward = np.tile([0.0, 0.0, 1.0], (len(points), 1))
+    view = body.PhotoView(Paint(), (1.0, np.eye(3), np.zeros(3)), points, outward)
+    turned = outward.copy()
+    turned[len(back):] *= -1.0  # the nearer plate turned away from the camera (a bag's inside) hides nothing
+    _, behind_turned = body.PhotoView(Paint(), (1.0, np.eye(3), np.zeros(3)), points, turned).photo_on(
+        np.zeros((1, 3)), np.array([[0.0, 0.0, 1.0]]))
+    asked = np.array([[0.0, 0.0, 0.0], [0.045, 0.0, 0.0], [0.0, 0.0, 0.03], [0.045, 0.01, 0.0], [0.005, 0.052, 0.0],
+                      [0.0, 0.11, 0.0]])
+    normals = np.array([[0.0, 0.0, 1.0]] * 3 + [[1.0, 0.0, 0.0]] + [[0.0, 0.0, 1.0]] * 2)
+    _, share = view.photo_on(asked, normals)
+    pixels, _ = view.seen(asked)
+    places = Paint().texture_place(pixels)
+    field = skin.control_field(warp["displacement"], warp["extent"], places[:, 0], places[:, 1])
+    back_to = places[:, :2] @ warp["matrix"][:, :2].T + warp["matrix"][:, 2] + field
+    colours = np.tile([0.9, 0.1, 0.1], (len(points), 1))
+    seen = np.zeros(len(points))
+    seen[:200] = 1.0
+    colours[:200] = [0.2, 0.3, 0.4]
+    fill = body.SkinFill(points, colours, seen)
+    filled = fill.at(np.array([points[0], [5.0, 5.0, 5.0]]))
+    head = body.HeadPaint.__new__(body.HeadPaint)
+    head.painted, head.scalp, head.roots = np.array([True, False, False]), np.array([False, False, True]), None
+    unbared = head.skin_on(np.arange(3)).tolist()
+    head.roots = cKDTree(np.zeros((1, 3)))
+    return [np.round(share, 2).tolist(), bool(np.abs(back_to - pixels).max() < 1e-3),
+            bool(np.allclose(filled, [0.2, 0.3, 0.4])), unbared, head.skin_on(np.arange(3)).tolist(),
+            round(float(behind_turned[0]), 2)]
 
 
 def head_share_filled():
@@ -7560,8 +7793,18 @@ def made_aside(request):
     ("the head model's face is laid level at the rest, never at the trimmed ICP's pitch", head_laid_level, 0.0),
     ("the clips' trunk, neck and head play as turns from their standing frame laid on the bind", body_clips_on_rest,
      [[-3.0], [-3.0, 2.0, -8.0], True]),
-    ("the head's lip seam is found by SOMA's mouth, followed to the corners, and pins both lips to it",
-     lip_seam_followed, [True, True, True, True]),
+    ("a face drawn through a known camera is solved again within half a pixel on every contour", aside(face_solved),
+     [True, True, True, True, True]),
+    ("the photo's iris colour is read without the pupil, its highlight and lashes; the iris picture toned to it",
+     face_iris_read, [True, True, True]),
+    ("the head's skin over the fitted face gives way to the fitted face, wound out; beside and behind it stays",
+     face_target_swapped, [True, True, True, True]),
+    ("SOMA's lid rims land on the fitted margins at their turn, both lips on the fitted seam, nose and menton the face's",
+     face_marks_placed, [True, True, True, True]),
+    ("the lashes are rooted on the fitted margins, their shape kept; the wet line's middle on them, its width kept",
+     face_lashes_rooted, [True, True, True]),
+    ("the fitted eyes' record holds every array the renders read, its iris the photo's colour",
+     face_eyes_recorded, [True, True]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",
      bared_found, [[1], 0.21, [0.0, 2.0, 0.048], [[0.0, 1.0, 0.0], [0.0, 0.2, 0.0]], [0.8, 0.6, 0.5], True,
                   [[0.0, 1.0, 0.0], [0.1, 1.0, 0.0]]]),
@@ -7580,11 +7823,10 @@ def made_aside(request):
      [True, True, True]),
     ("the paint's texels are found in their faces on the texture places", texels_found, [True] * 4),
     ("a texel reads the head along its normal, never its closest place", read_along_normal, [True, [True, False]]),
-    ("the photo is read at the head's place", photo_read_at_place, 0.25),
     ("a query its nearest triangles all turn from reads an agreeing one further off, or the closest any way",
      closest_never_lost, [True, 0.001, 1.0]),
     ("an ear's fold the skin step missed wears the ear's skin and is no hair; one in the beard's room keeps its own",
-     ear_folds_filled, [0.6, 0.2, 0.0, 1.0]),
+     ear_folds_filled, [True, False, 0.0, 1.0]),
     ("the relief's low pass counts only the head's points", relief_low_masked, 2.0),
     ("a cheek the photo did not see wears its mirror image's beard, a seen bare cheek and a seen beard their own",
      beard_mirrored_unseen, [1.0, 0.0, 1.0]),
@@ -7884,6 +8126,8 @@ def made_aside(request):
      body_girdle_held, [0.0, 0.25, 0.75, 1.0]),
     ("the clips' rest is the person's own bones: played at the bind's turns every joint stands on its bind",
      body_rests_laid, [0.0, [0.0, 0.0, 0.0]]),
+    ("the person's own bind is a rigid skeleton: each bone's turn the rotation nearest its posed frame, places kept",
+     body_own_bind, [True, [1.0, 1.0], True, [[0.0, 0.9, 0.0], [0.5, 1.0, 0.1]]]),
     ("a person read in a camera looking down is stood head over feet both ways, on the floor, hips over the origin",
      own_body_stood, [True, True, 0.0, 0.0, 0.0, True]),
     ("the clips' hips travel is scaled to the person's hips, other keys kept, a shared accessor once",
@@ -7902,6 +8146,9 @@ def made_aside(request):
      [True, 0, True, True]),
     ("a surface asked for no closest places answers none", surface_asked_nothing, [[0, 3], [0], [0, 3], [0]]),
     ("a body point under a rooted scalp reads scalp, under a rootless one skin", scalp_rooted_where_read, [1.0, 0.0]),
+    ("the photo is laid through the fitted camera: a hidden or edge-on point wears none of it, a seen point all, the "
+     "warp undone lands on its pixel and the skin fill spreads the seen skin", photo_through_camera,
+     [[0.0, 1.0, 1.0, 0.0, 0.0, 0.0], True, True, [True, False, False], [True, True, False], 1.0]),
     ("the head's share is whole over the jaw ring, none under the band and falls smoothly across it",
      head_share_filled, [1.0, 0.0, 0.5, True]),
     ("a bag's rim is registered with the head, its inside never", bag_rims_region, [8, False, True, False]),

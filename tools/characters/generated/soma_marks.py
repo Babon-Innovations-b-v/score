@@ -7,7 +7,7 @@ Written to data/people/head/soma.json:
 - `landmarks`: the skull's and face's points of SCORE's landmark set (score/stages/sim_body/inside/landmarks, its
   heaviest corner on SOMA's mid detail): nasion, menton, head_vertex, forehead, opisthocranion, head_side_l/r and the
   jugular notch (the neck's measure, `head_fit.neck_ratio`); the
-  nose's tip (`body.nose_tip` on the mean); the mouth's two corners (its rim's ends across).
+  nose's tip (`nose_tip` on the mean); the mouth's two corners (its rim's ends across).
 - `eye_rims` (two closed loops, the lid margins: the rims of SOMA's eye bags) and `mouth_rim` (the lips' seam: the
   mouth bag's rim).
 - `jaw_outline`: the lower face's outline seen from the front, JAW_LEVELS levels per side from the mouth's corners
@@ -37,6 +37,8 @@ LANDMARK_FOLDER = REPO / "score/stages/sim_body/inside"
 TABLE_MARKS = ("nasion", "menton", "head_vertex", "forehead", "opisthocranion", "head_side_l", "head_side_r",
                "jugular_notch")
 FRAME = np.eye(3)  # SOMA's across, up and front are its x, y and z (its metadata: +Y up, +Z forward)
+NOSE_ACROSS = 0.012  # m: the nose's tip is sought this near the middle between the eyes, across
+NOSE_UNDER_EYES = (0.015, 0.06)  # m: and between these under the eyes
 JAW_UNDER_MENTON = 0.012  # m: the jaw ring meets the throat's front this far under the menton (the submental crease)
 NECK_UNDER_JAW = 0.04  # m: the neck ring lies level this far under the jaw ring's lowest point (over the collar)
 MIDLINE_M = 0.006  # a point this near the midline (either side) is on it
@@ -61,9 +63,20 @@ def bag_rims(faces, bag):
     return [loop for loop in body.bag_margins(faces, bag) if len(loop) > RIM_LEAST]
 
 
+def nose_tip(points, eyes_middle, frame):
+    """The most forward point within NOSE_ACROSS of the middle between the eyes and NOSE_UNDER_EYES under them."""
+    across, up, front = frame
+    relative = points - eyes_middle
+    rise = relative @ up
+    near = (np.abs(relative @ across) < NOSE_ACROSS) & (rise < -NOSE_UNDER_EYES[0]) & (rise > -NOSE_UNDER_EYES[1])
+    if not near.any():
+        raise SystemExit("no nose under the eyes")
+    return points[near][np.argmax(relative[near] @ front)]
+
+
 def nose_tip_id(points, skin, eyes_middle):
-    """The nose's tip (`body.nose_tip` over the `skin` points on SOMA's frame under `eyes_middle`): its point's id."""
-    tip = body.nose_tip(points[skin], eyes_middle, FRAME)
+    """The nose's tip (`nose_tip` over the `skin` points on SOMA's frame under `eyes_middle`): its point's id."""
+    tip = nose_tip(points[skin], eyes_middle, FRAME)
     return int(np.argmin(np.linalg.norm(points - tip, axis=1)))
 
 
