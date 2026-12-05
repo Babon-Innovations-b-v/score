@@ -1136,7 +1136,8 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         return
     if wear.startswith("fabrics"):
         # every strip mark runs on across its repeat; the denim's shade varies under 5% over a centimetre (its 3 cm
-        # wear clouds, 10%, read as an acid wash tiled every 10 cm, #225 round 9)
+        # wear clouds, 10%, read as an acid wash tiled every 10 cm, #225 round 9; its wash's patches not cut at
+        # `wash_longest_mm`, 6.6%, #223 denim30)
         broken, blotches = fabric_repeats()
         assert broken == 0 and blotches < failed, (broken, blotches)
         return
