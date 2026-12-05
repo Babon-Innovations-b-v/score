@@ -1027,11 +1027,12 @@ def skin_triangles(points, triangles, likeness, shares):
     return painted | (shares[triangles].mean(axis=1) > 0.5)
 
 
-def written(out, scale, grid, coarse, points, triangles, tip, stats, skin):
+def written(out, scale, grid, coarse, points, triangles, tip, stats, skin, warp):
     """skin.npz (the model's own units; each point's paint gain and how dark its paint was where the photo does not
     reach, `paint_shade`, or how far it wears the photo's beard: the skin light under it and its T-zone oil go,
     round 2 of the photo's beard, 2026-11-28: under the library's skin light its hairs blurred into warm, glossy
-    skin), stats.json and the check pictures under `out`."""
+    skin; the `warp` from the front onto the photo, `warp_matrix` over x and y in the model's units, the body reads
+    the face texture at a photo pixel by it), stats.json and the check pictures under `out`."""
     shares = point_shares(grid, coarse, points)
     front = visible(grid, points)
     hairs = np.where(front, np.clip(at_points(grid, coarse["beard"], points), 0.0, 1.0), 0.0)
@@ -1051,7 +1052,7 @@ def written(out, scale, grid, coarse, points, triangles, tip, stats, skin):
                         paint_gain=point_gain.astype(np.float32), thin_dark=thin_dark.astype(np.float32),
                         skin_centres=(points[triangles[skin]].mean(axis=1) / scale).astype(np.float32),
                         tzone=zone.astype(np.float32), box=np.asarray(grid["box"]) / scale,
-                        close_point=close_point(grid, tip) / scale)
+                        close_point=close_point(grid, tip) / scale, **warp_in_units(warp, scale))
     stats.update({"points_with_photo": int((shares > 0.5).sum()), "points": len(points),
                   "shading_range": [round(float(coarse["shading"][coarse["share"] > 0.5].min()), 3),
                                     round(float(coarse["shading"][coarse["share"] > 0.5].max()), 3)],
@@ -1064,6 +1065,14 @@ def written(out, scale, grid, coarse, points, triangles, tip, stats, skin):
     both = np.where(board, grid["colour"], encoded(coarse["photo"]))
     check = np.concatenate([both, encoded(coarse["photo"]), share], axis=1)[::-1]
     Image.fromarray(np.round(np.clip(check, 0, 1) * 255).astype(np.uint8)).save(out / "check.png")
+
+
+def warp_in_units(warp, scale):
+    """skin.npz's warp arrays: the `warp` (metres onto photo pixels) over the model's units (`scale` its to metres)."""
+    matrix = np.asarray(warp["matrix"], float).copy()
+    matrix[:, :2] *= scale
+    return {"warp_matrix": matrix, "warp_displacement": np.asarray(warp["displacement"], float),
+            "warp_extent": np.asarray(warp["extent"], float) / scale}
 
 
 def corner_split(points, triangles, corner_uv):
@@ -1124,7 +1133,7 @@ def repainted_written(mesh, painted, texture, photo, model_pupils, floor, out, s
     out.mkdir(parents=True, exist_ok=True)
     face_texture(grid, warp, photo, coarse, out / "face.png")
     Image.fromarray(np.round(toned * 255.0).astype(np.uint8)).save(out / "paint.png")
-    written(out, scale, grid, coarse, points, triangles, tip, stats, skin)
+    written(out, scale, grid, coarse, points, triangles, tip, stats, skin, warp)
     return stats, toned
 
 

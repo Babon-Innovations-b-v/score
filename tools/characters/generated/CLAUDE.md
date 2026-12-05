@@ -387,8 +387,20 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   picture toned to the photo's iris ring in CIELAB (pupil and highlights left out), and the face itself, which
   stands in the registration's target for the sheet's face (`head_fit.face_target`) and gives SOMA's marks
   (`head_fit.face_marks`). Open: the eyeball's iris ring is about 20% smaller than the photo's iris (6 to 7 px of
-  radius); the texture is still the sheet's paint registered to the photo, not projected through the fit's camera;
-  `menton_lift` still reads the sheet. A beardless hairline is drawn
+  radius); `menton_lift` still reads the sheet. **The photo is laid through the fit's camera** (#223 face52,
+  2026-12-05: read where the body's normal met the head model, whose shell no longer lies under SOMA's fitted face,
+  the older woman's wrinkles were dragged sideways and her nose patched, the stairwell woman wore a flat beige mask,
+  the hoodie man an orange cast and torn hair and hood paint at his sideburn and neck): each texel's own place goes
+  through face.npz's camera to a photo pixel, the skin step's warp (skin.npz's `warp_*`, a head made before it is
+  refused) undone there to the face texture's place (`HeadPaint.texture_place`), worn by the texture's alpha, how
+  squarely the texel faces the camera (PHOTO_FACING) and only where no nearer body point stands in front of it (a
+  depth buffer, `PhotoView`). Where the photo has no good view the skin wears the person's own skin, the seen skin's
+  broad colour spread by distance (`SkinFill`), the library finish giving it its detail; TRELLIS.2's paint is read
+  only on the scalp and, on a head the hair step never bared, its hair (`HeadPaint.skin_on`); on a bared bearded
+  head nothing past SOMA's beard zone wears the hair's finish or relief (the hood's edge round his neck drew as torn
+  hair-finished patches), and no leftover face counts as hair over a beardless jaw (`HeadPaint.hair_at`: c's chin
+  and cheek lost the paint and showed the body's plain skin, grey beside the photo). The paint is read only through
+  faces turned toward the camera (the depth buffer skips SOMA's mouth and eye bags). A beardless hairline is drawn
   where the hair share smoothed over HAIRLINE_ROUNDS crosses a half (`hairline_even`); the torn notches that remain
   are the head model's own hair shell rim. Open: the stairwell woman's mouth is bent and soft (its rim lies on her
   head model's surface within 0.1 mm, so the shape is the head's; pinning the rim to the photo's lip seam, the face

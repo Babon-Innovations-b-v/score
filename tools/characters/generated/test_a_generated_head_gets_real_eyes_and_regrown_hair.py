@@ -419,10 +419,9 @@ neck read at the eyes' height (the face's colour); a texel taken in its nearest 
 across the islands' gaps).
 Round 2 (2026-11-30, the route's own close-up head again; the bare-neck head's face was a narrower man's): a texel's
 colour is read
-where its normal meets the head, never its closest place (`along_normals`), and the photo at that place, never at the
-query (`HeadPaint.colour_on`); the relief's low pass counts only the head's own points (`masked_smooth`). Breaks
-(each applied once, seen red, reverted): the nearest place by distance (the off-axis sliver read); the photo read at the
-place shifted off it (the ghost); the mask dropped from the smooth (the neck's zeros pulled the head's mean). A pale
+where its normal meets the head, never its closest place (`along_normals`) (the photo is read through the fitted
+camera since face52, below); the relief's low pass counts only the head's own points (`masked_smooth`). Breaks
+(each applied once, seen red, reverted): the nearest place by distance (the off-axis sliver read); the mask dropped from the smooth (the neck's zeros pulled the head's mean). A pale
 blot in the beard's rim takes the beard's colour round it, never a darker hair lightened (`beard_darkened`), the
 beard read in SOMA's beard zone alone (`beard_of`, #223 head33); breaks: the beard's colour laid over every point
 (the dark hair lightened); the zone ignored (the point over the eyes and the nape's a beard).
@@ -604,7 +603,7 @@ the stretch leaves short is searched again with the part outward of the pupils a
 The ears (#223 ears, 2026-12-01: black specks and a flat dark-brown lobe in the hoodie man's ears, read off his body's
 paint): a query none of its nearest triangles agrees with reads the agreeing one among more, or the closest of any
 way, never the first triangle with no share of its corners (`body.Surface.closest`); the ears' folds the skin step
-missed wear the ear's skin round them and are no hair, a fold in the beard's room keeps its own
+missed are skin (wearing the skin's paint) and no hair, a fold in the beard's room keeps its own
 (`HeadPaint.ears_filled`). Breaks (each applied once, seen red, reverted): the wider and any-way looks dropped (the
 first triangle, infinitely far, with no share); the fill skipped (the fold's own dark paint, read as hair).
 A sewn pattern's sheet worn as the garment (#223 pattern step, `patterned`): its hood's panels are its `over` and
@@ -812,6 +811,18 @@ is rooted where it is read, not at the body point under it (`body.paint_read`: a
 scalp, read bald). Breaks (each applied once, seen red, reverted): `unsheared` returning the posed rest (the fold
 kept); the band's move filled off the posed rest (the fold kept); `among` starting from empty lists (ValueError); `paint_read`
 asking the roots at the body point (the rooted scalp read as skin).
+The photo is laid through the camera face_fit fitted, at the body point itself (#223 face52, 2026-12-05: read where
+the body's normal met the head model, c's wrinkles were dragged sideways and her nose patched): a point hidden behind
+a nearer surface or edge-on to the camera wears none of it, a seen one all (`body.PhotoView`); the skin step's warp is
+undone at a photo pixel onto the front place it takes there (`HeadPaint.texture_place`); the photo is trusted on
+the fitted narrow face grown a little, never in its lid openings nor off it (`PhotoView.face_region`); where the photo
+has no good view the skin wears the seen skin's broad colour, never the unseen paint's (`body.SkinFill`); painted skin
+and, on a bared head, every face but its scalp wear the skin's paint (`HeadPaint.skin_on`: the man's sideburn and collar drew
+torn hair and hood paint). Breaks (each applied once, seen red, reverted): the bared head's leftovers kept as hair
+(the second list's middle False); the depth test dropped (the hidden point wears the photo); the facing ramp dropped (the
+edge-on point wears it); the face region dropped (the lid's and the far point wear it); the displacement left out of the inversion (the round trip misses); the fill read off every
+point, not the seen ones (the far point takes the unseen red); the depth buffer of every point, turned away or not
+(the point behind a plate turned away is hidden: SOMA's mouth and eye bags hid c's chin and eye).
 Wired into the body (#223 head33, steps 5 and 6): the head's paint is its share over SOMA's band (`head_fit.band_share`:
 whole over the jaw ring, the harmonic fill across the band, none under it), never kept on hair over bare skin and
 eased in from the hair's edge (`body.head_kept`); a bag's rim is registered with the head and its inside laid after
@@ -3966,24 +3977,6 @@ def read_along_normal():
     return [bool(np.allclose(places[0], 0.0, atol=1e-9)), found.tolist()]
 
 
-def photo_read_at_place():
-    """the photo's colour at a head place whose photo is a ramp across: read at the place (x 0.25), the paint under
-    it whatever it is."""
-    paint = body.HeadPaint.__new__(body.HeadPaint)
-    paint.points = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    paint.faces, paint.atlas = np.array([[0, 1, 2]]), np.zeros((3, 2))
-    paint.gain, paint.front, paint.painted = np.ones((3, 3)), np.ones(3), np.array([True])
-    paint.scalp, paint.scalp_colour = np.array([False]), np.zeros((3, 3))
-    paint.filled, paint.fill = np.array([False]), np.zeros((3, 3))
-    paint.box = np.array([0.0, 1.0, 0.0, 1.0])
-    paint.paint = np.zeros((8, 8, 3))
-    ramp = np.linspace(0.0, 1.0, 64)
-    paint.face = np.repeat(np.repeat(ramp[None, :, None], 64, 0), 3, 2)
-    paint.face_share = np.ones((64, 64, 1))
-    colour = paint.colour_on(np.array([0]), np.array([[0.5, 0.25, 0.25]]))
-    return round(float(colour[0, 0]), 2)
-
-
 def closest_never_lost():
     """[a query on a flat grid whose normal only a wall 2 cm off agrees with reads that wall (among the wider
     candidates), one whose normal nothing agrees with reads the grid under it 1 mm off, its shares summing to one]."""
@@ -3997,22 +3990,17 @@ def closest_never_lost():
 
 
 def ear_folds_filled():
-    """[the colour of an ear's fold the skin step missed (its own paint 0.2, its skin round it lifted to 0.6), and
-    of a missed fold in the beard's room; how much each is hair]."""
+    """[whether an ear's fold the skin step missed, and a missed fold in the beard's room, are skin; how much each is
+    hair]."""
     paint = body.HeadPaint.__new__(body.HeadPaint)
     paint.points = np.array([[0, 0.05, 0.0], [0, 0.06, 0.0], [0, 0.05, 0.01], [0, 0.05, -0.01], [0, 0.04, -0.01],
                              [0, 0.05, 0.05], [0, 0.06, 0.05], [0, 0.05, 0.06]], float)
     paint.faces = np.array([[0, 1, 2], [0, 3, 4], [5, 6, 7]])
     paint.painted, paint.scalp = np.array([True, False, False]), np.zeros(3, bool)
-    paint.atlas, paint.gain = np.zeros((8, 2)), np.full((8, 3), 3.0)
-    paint.front, paint.thin, paint.scalp_colour = np.ones(8), np.zeros(8), np.zeros((8, 3))
-    paint.box, paint.paint = np.array([-1.0, 1.0, -1.0, 1.0]), np.full((4, 4, 3), 0.2)
-    paint.face, paint.face_share = np.zeros((4, 4, 3)), np.zeros((4, 4, 1))
-    paint.filled, paint.fill = np.zeros(3, bool), np.zeros((8, 3))
+    paint.thin = np.zeros(8)
     paint.ears_filled(np.zeros(3), np.array([[-0.03, 0.1, 0.1], [0.03, 0.1, 0.1]]), 1.0)
     middles = np.full((2, 3), 1.0 / 3.0)
-    colour = paint.colour_on(np.array([1, 2]), middles)
-    return [round(float(value), 3) for value in colour[:, 0]] + paint.hair_on(np.array([1, 2]), middles)[0].tolist()
+    return paint.painted[1:].tolist() + paint.hair_on(np.array([1, 2]), middles)[0].tolist()
 
 
 def relief_low_masked():
@@ -4054,17 +4042,24 @@ def beard_mirrored_unseen():
             return np.zeros(len(triangles)), np.where(right[triangles], 1.0, 0.0)
 
         @staticmethod
-        def seen_on(triangles, shares):
-            return np.where(right[triangles] | ~low[triangles], 1.0, 0.1)
-
-        @staticmethod
         def rootless(queries, reach):
             return np.zeros(len(queries), bool)
+
+    class View:
+        @staticmethod
+        def photo_on(at, normals):
+            return np.zeros((len(at), 3)), np.where((at[:, 0] > 0.0) | (at[:, 1] >= 0.0), 1.0, 0.1)
+
+    class Fill:
+        @staticmethod
+        def at(queries):
+            return np.zeros((len(queries), 3))
     Paint.points, Paint.faces, Paint.scalp = points, faces, np.zeros(len(faces), bool)
+    Paint.skin_on = staticmethod(lambda triangles: np.ones(len(triangles), bool))
     mesh = trimesh.Trimesh(points, faces, process=False)
     queries = np.array([[-0.05, -0.05, 0.002], [-0.05, 0.05, 0.002], [0.05, -0.05, 0.002]])
     read = body.sides_read(Paint, mesh, queries, np.tile([0.0, 0.0, 1.0], (3, 1)), (1.0, np.eye(3), np.zeros(3)),
-                           ([0.03, 0.05, 0.0], [-0.03, 0.05, 0.0]))
+                           ([0.03, 0.05, 0.0], [-0.03, 0.05, 0.0]), View, Fill)
     return [round(float(value), 2) for value in read[:, 4]]
 
 
@@ -7389,17 +7384,82 @@ def scalp_rooted_where_read():
             return np.zeros(len(triangles)), np.zeros(len(triangles))
 
         @staticmethod
-        def seen_on(triangles, shares):
-            return np.ones(len(triangles))
-
-        @staticmethod
         def rootless(queries, reach):
             return ~np.isfinite(roots.query(queries, distance_upper_bound=reach)[0])
+
+    class View:
+        @staticmethod
+        def photo_on(points, normals):
+            return np.zeros((len(points), 3)), np.zeros(len(points))
     Paint.points, Paint.faces, Paint.scalp = points, faces, np.ones(len(faces), bool)
+    Paint.skin_on = staticmethod(lambda triangles: np.zeros(len(triangles), bool))
     mesh = trimesh.Trimesh(points, faces, process=False)
+
+    class Fill:
+        @staticmethod
+        def at(queries):
+            return np.zeros((len(queries), 3))
     read = body.paint_read(Paint, mesh, np.array([[-0.04, -0.04, 0.0], [0.04, 0.04, 0.0]]),
-                           np.tile([0.0, 0.0, 1.0], (2, 1)), (1.0, np.eye(3), np.zeros(3)))
+                           np.tile([0.0, 0.0, 1.0], (2, 1)), (1.0, np.eye(3), np.zeros(3)), View, Fill)
     return read[:, 7].tolist()
+
+
+def photo_through_camera():
+    """[the shares of a point hidden behind a nearer plate, of one beside it, of one on the plate, of one edge-on, of
+    one in a lid opening, of one off the fitted face (`PhotoView.face_region`); whether the warp undone at the pixels
+    takes them back onto those pixels; whether a seen point wears its colour and one far from every seen point their
+    median; which faces wear the skin's paint on a head not bared and on a bared one (`HeadPaint.skin_on`); the share
+    of the hidden point when the nearer plate is turned away]: the photo laid through the fitted camera
+    (`body.PhotoView`, `HeadPaint.texture_place`, `SkinFill`)."""
+    back, back_faces = flat_grid(count=121, step=0.001)
+    front, front_faces = flat_grid(count=41, step=0.001)
+    points = np.r_[back - [0.06, 0.06, 0.0], front - [0.02, 0.02, -0.03]]
+    warp = {"matrix": np.array([[2000.0, 0.0, 500.0], [0.0, -2000.0, 500.0]]),
+            "displacement": np.random.default_rng(0).normal(0.0, 3.0, (skin.CONTROL, skin.CONTROL, 2)),
+            "extent": np.array([-0.1, 0.1, -0.1, 0.1])}
+
+    corners = np.array([[-0.08, -0.08, 0.0], [0.08, -0.08, 0.0], [0.08, 0.08, 0.0], [-0.08, 0.08, 0.0]])
+
+    class Paint:
+        camera = {"scale": 1.0, "rotation": np.eye(3), "translation": np.zeros(3),
+                  "camera_rotation": np.diag([1.0, -1.0, -1.0]), "camera_shift": np.array([0.0, 0.0, 0.5]),
+                  "focal": 1000.0, "centre": np.array([500.0, 500.0]), "points": corners,
+                  "narrow_triangles": np.array([[0, 1, 2], [0, 2, 3]]),
+                  "margin_right": np.array([[0.0, 0.05, 0.0], [0.01, 0.05, 0.0], [0.0, 0.06, 0.0]]),
+                  "margin_left": np.array([[0.0, -0.05, 0.0], [0.01, -0.05, 0.0], [0.0, -0.06, 0.0]])}
+        texture_place = body.HeadPaint.texture_place
+
+        @staticmethod
+        def photo_at(places):
+            return np.c_[places[:, :2], np.zeros(len(places))], np.ones(len(places))
+    Paint.warp = warp
+    outward = np.tile([0.0, 0.0, 1.0], (len(points), 1))
+    view = body.PhotoView(Paint(), (1.0, np.eye(3), np.zeros(3)), points, outward)
+    turned = outward.copy()
+    turned[len(back):] *= -1.0  # the nearer plate turned away from the camera (a bag's inside) hides nothing
+    _, behind_turned = body.PhotoView(Paint(), (1.0, np.eye(3), np.zeros(3)), points, turned).photo_on(
+        np.zeros((1, 3)), np.array([[0.0, 0.0, 1.0]]))
+    asked = np.array([[0.0, 0.0, 0.0], [0.045, 0.0, 0.0], [0.0, 0.0, 0.03], [0.045, 0.01, 0.0], [0.005, 0.052, 0.0],
+                      [0.0, 0.11, 0.0]])
+    normals = np.array([[0.0, 0.0, 1.0]] * 3 + [[1.0, 0.0, 0.0]] + [[0.0, 0.0, 1.0]] * 2)
+    _, share = view.photo_on(asked, normals)
+    pixels, _ = view.seen(asked)
+    places = Paint().texture_place(pixels)
+    field = skin.control_field(warp["displacement"], warp["extent"], places[:, 0], places[:, 1])
+    back_to = places[:, :2] @ warp["matrix"][:, :2].T + warp["matrix"][:, 2] + field
+    colours = np.tile([0.9, 0.1, 0.1], (len(points), 1))
+    seen = np.zeros(len(points))
+    seen[:200] = 1.0
+    colours[:200] = [0.2, 0.3, 0.4]
+    fill = body.SkinFill(points, colours, seen)
+    filled = fill.at(np.array([points[0], [5.0, 5.0, 5.0]]))
+    head = body.HeadPaint.__new__(body.HeadPaint)
+    head.painted, head.scalp, head.roots = np.array([True, False, False]), np.array([False, False, True]), None
+    unbared = head.skin_on(np.arange(3)).tolist()
+    head.roots = cKDTree(np.zeros((1, 3)))
+    return [np.round(share, 2).tolist(), bool(np.abs(back_to - pixels).max() < 1e-3),
+            bool(np.allclose(filled, [0.2, 0.3, 0.4])), unbared, head.skin_on(np.arange(3)).tolist(),
+            round(float(behind_turned[0]), 2)]
 
 
 def head_share_filled():
@@ -7749,11 +7809,10 @@ def made_aside(request):
      [True, True, True]),
     ("the paint's texels are found in their faces on the texture places", texels_found, [True] * 4),
     ("a texel reads the head along its normal, never its closest place", read_along_normal, [True, [True, False]]),
-    ("the photo is read at the head's place", photo_read_at_place, 0.25),
     ("a query its nearest triangles all turn from reads an agreeing one further off, or the closest any way",
      closest_never_lost, [True, 0.001, 1.0]),
     ("an ear's fold the skin step missed wears the ear's skin and is no hair; one in the beard's room keeps its own",
-     ear_folds_filled, [0.6, 0.2, 0.0, 1.0]),
+     ear_folds_filled, [True, False, 0.0, 1.0]),
     ("the relief's low pass counts only the head's points", relief_low_masked, 2.0),
     ("a cheek the photo did not see wears its mirror image's beard, a seen bare cheek and a seen beard their own",
      beard_mirrored_unseen, [1.0, 0.0, 1.0]),
@@ -8073,6 +8132,9 @@ def made_aside(request):
      [True, 0, True, True]),
     ("a surface asked for no closest places answers none", surface_asked_nothing, [[0, 3], [0], [0, 3], [0]]),
     ("a body point under a rooted scalp reads scalp, under a rootless one skin", scalp_rooted_where_read, [1.0, 0.0]),
+    ("the photo is laid through the fitted camera: a hidden or edge-on point wears none of it, a seen point all, the "
+     "warp undone lands on its pixel and the skin fill spreads the seen skin", photo_through_camera,
+     [[0.0, 1.0, 1.0, 0.0, 0.0, 0.0], True, True, [True, False, False], [True, True, False], 1.0]),
     ("the head's share is whole over the jaw ring, none under the band and falls smoothly across it",
      head_share_filled, [1.0, 0.0, 0.5, True]),
     ("a bag's rim is registered with the head, its inside never", bag_rims_region, [8, False, True, False]),
