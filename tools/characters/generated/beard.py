@@ -53,7 +53,10 @@ OVER_NOSE_M = 0.004  # and up to just over the nose's tip (the moustache under i
 # and some 5 mm high, passed and stood through his beard as pale lumps (2026-11-28)
 TAUBIN = (4000, 0.5, -0.5025)
 DENSITY = 0.8e6  # hairs a m2 (a full beard; a style's `beard_density_m2`, read off the close-up, before it)
-FULL_FROM_EDGE_M = 0.012  # a beard hair's length rises from stubble at the beard's edge to full this far in
+FULL_FROM_EDGE_M = 0.004  # a beard hair's length rises from stubble at the beard's edge to full this far in: the
+# photo's beard is trimmed, full to within some 4 mm of its cheek line and neckline. At 0.012 half the hoodie man's
+# roots (SAM 3's edge is ragged, with holes) were stubble, his strands' median 4.7 mm for a style of 5 and 9
+# (#223 beard55, 2026-12-05)
 DARKEST = 30  # the beard's colour read on its darkest this percent (the paint mixes the skin between its hairs)
 LENGTH_SPREAD = 0.3
 OUT_ANGLE = 0.12  # the share of a strand's first direction straight out of the skin (a trimmed beard's hairs lie
@@ -68,7 +71,11 @@ MOUSTACHE_THINNER = 0.7  # a moustache strand's radius over RADIUS: the photo's 
 GREY_FULL_M = 0.03  # the chin's grey share (a style's `beard_chin_white_share`) holds this far from the chin's point,
 GREY_REACH_M = 0.06  # and fades out to the beard's own by this far: the photo's grey runs over the chin and under the
 # mouth's corners and thins out up the cheeks; over CHIN_REACH_M it showed on the chin's point alone (beard4)
-PHOTO_HAIRS = 50  # percent: the beard's hairs are the photo beard's darker half (the skin between them the rest)
+HAIR_SHARE = 15  # percent: the beard's hairs are the darkest this share of the photo beard's pigmented pixels, the
+# dense jaw's own (the hoodie man's jaw median L 10.1, this share 12.6). The darker half mixed in the lit skin between
+# the hairs (L 23.1, chroma 15: fitted melanin 0.68, the beard drawn ginger, #223 beard55, 2026-12-05)
+GREY_HAIR = {"light": 40.0, "chroma": 10.0}  # a grey hair's pixel: lighter and greyer than this (the hoodie man's grey
+# chin hairs L 64, chroma 6: 1.6% of his beard), their own share (`beard_white`), never in the pigmented hairs' colour
 SEED = 226
 UNDER_FACING = 0.0  # the jaw's underside: its outward normal points down (the neck's front, under it, faces up)
 JAW_RECEDE_M = 0.01  # the head's own jaw front runs down from the photo's jaw line while it stays within this of the
@@ -376,13 +383,20 @@ def beard_thinned(places, chin, frame, style, rng):
 
 
 def photo_beard_colour(path, marks):
-    """The close-up photo's (at `path`) beard hairs' colour: (sRGB, CIELAB) median over the darker PHOTO_HAIRS percent of its beard
-    (`skin.photo_beard`, off its `marks`, marks.json's with `beard_read.py`'s beard). The model's painted beard read
-    darker (the hoodie man's L 11.4 against the photo's hairs' 14.1, 2026-12-01)."""
+    """The close-up photo's (at `path`) beard hairs' colour (`hairs_colour`) over its beard (`skin.photo_beard`, off
+    its `marks`, marks.json's with `beard_read.py`'s beard): (sRGB, CIELAB)."""
     photo = np.asarray(Image.open(path).convert("RGB"), float) / 255.0
-    beard = skin.photo_beard(marks, photo.shape[:2])
+    return hairs_colour(photo, skin.photo_beard(marks, photo.shape[:2]))
+
+
+def hairs_colour(photo, beard):
+    """The pigmented hairs' colour of the photo's (sRGB 0..1) `beard` pixels: (sRGB, CIELAB) medians over the darkest
+    HAIR_SHARE percent of its pixels that are not a grey hair's (GREY_HAIR). The model's painted beard read darker
+    (the hoodie man's L 11.4 against the photo's hairs' 14.1, 2026-12-01)."""
     lab = rgb2lab(photo)
-    hairs = beard & (lab[..., 0] <= np.percentile(lab[..., 0][beard], PHOTO_HAIRS))
+    grey = (lab[..., 0] > GREY_HAIR["light"]) & (np.hypot(lab[..., 1], lab[..., 2]) < GREY_HAIR["chroma"])
+    pigmented = beard & ~grey
+    hairs = pigmented & (lab[..., 0] <= np.percentile(lab[..., 0][pigmented], HAIR_SHARE))
     return np.median(photo[hairs], axis=0), np.median(lab[hairs], axis=0)
 
 

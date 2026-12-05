@@ -67,7 +67,12 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   head's own jaw front while the read holds (`jaw_front`: the generated jaw is 1 to 1.7 cm bigger than the photo's),
   and the jaw's underside, facing down, within the read's depth under the jaw line (`neckline_depth`, some 1 cm on
   him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The paint's dark under the jaw past
-  that neckline is the skin's to paint, not the beard's.
+  that neckline is the skin's to paint, not the beard's. Its strands' colour is the photo beard's dense hairs
+  (`beard.hairs_colour`: the darkest HAIR_SHARE of its pixels that are no grey hair's; #223 beard55: the darker half
+  mixed in the lit skin between the hairs, CIELAB (23.1, 10.2, 11.3) for the hairs' (12.4, 4.9, 6.0), fitted melanin
+  0.68 and drawn ginger). Checked on a strand patch under the photo twin's studio light (light42's `twin.STUDIO`),
+  exposed so its bare skin reads the photo's lit cheek: melanin 0.93 drew the dark share at (9.1, 5.3, 3.7), 0.68 at
+  (15.2, 10.7, 11.9), twice the photo's chroma.
 - **The photo's groom** (`photo_groom.py` guides and groom, `blender_groom.py`; #223 hair47, experimental, nothing in
   the route runs it): guides grown from the hair step's roots over the bare head (never the shell), combed off the
   crown, layered by height over the hairline, hanging straight beside the face and cut at the photo's lines (the

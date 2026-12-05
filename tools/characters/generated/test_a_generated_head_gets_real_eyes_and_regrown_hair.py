@@ -291,6 +291,10 @@ mouth's rim (`body.mouth_held`, `beard_inset`), its chin's grey share to GREY_FU
 (`beard.grey_weight`), its grey strands WHITE_THICKER and its moustache's MOUSTACHE_THINNER. Breaks (each applied
 once, seen red, reverted): `beard_inset`'s `held` ignored (the lips moved); `grey_weight` back to `chin_weight` (under
 the mouth's corner 0.1 grey); MOUSTACHE_THINNER 1 (the moustache's strands as thick as the cheek's).
+A beard's colour is its dense hairs' (#223 beard55, 2026-12-05: the photo beard's darker half mixed in the lit skin
+between the hairs and the hoodie man's beard drew ginger): the darkest HAIR_SHARE of its pixels that are no grey
+hair's (`beard.hairs_colour`); its hairs are full FULL_FROM_EDGE_M in from its edge. Breaks (each applied once, seen
+red, reverted): HAIR_SHARE 50 (the read L 62.7, the skin, for the hairs' 6.5); FULL_FROM_EDGE_M 0.012 (the roots 5 mm in 4 mm long).
 A jeans hem resting on a shoe turns with the foot (`cloth.hem_on_shoes`). Break (applied once, seen red, reverted,
 2026-11-27): HEM_SHOE_M 0 (the hem left on the shin, sliding in and out of the shoe).
 A garment's seam to a skinned kind takes none of the cloth's move (`cloth.seam_eased`). Break (applied once, seen
@@ -2310,6 +2314,25 @@ def beard_shaped():
     return (kept[:2000].mean() < 0.05 and kept[2000:].mean() > 0.95, np.round(lengths, 3).tolist(),
             [round(float(white[:4000].mean()), 2), round(float(white[4000:].mean()), 2)],
             bool(ways[0, 0] > 0.3), bool(ways[1, 1] < -0.99))
+
+
+def beard_hairs_read():
+    """A photo beard of dense dark hairs (a quarter of its pixels), lit skin between them (three fifths), pixels
+    mixing the two and a few grey hairs: the hairs' colour is the dark hairs' own, within 1 L and 1 chroma
+    (`beard.hairs_colour`). A beard root 2 and 5 mm in from the beard's edge, a style of 7 mm from 2 mm of stubble:
+    half grown and full (`beard.beard_lengths`, FULL_FROM_EDGE_M)."""
+    rng = np.random.default_rng(5)
+    kinds = rng.choice(4, size=(80, 80), p=[0.25, 0.6, 0.13, 0.02])
+    colours = np.array([[0.10, 0.075, 0.06], [0.75, 0.55, 0.45], [0.42, 0.31, 0.25], [0.75, 0.75, 0.73]])
+    photo = colours[kinds]
+    _, lab = beard.hairs_colour(photo, np.ones((80, 80), bool))
+    hair = skin.rgb2lab(colours[:1][None])[0, 0]
+    style = {"beard_length_m": 0.007, "beard_stubble_m": 0.002}
+    edge = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 0.001], [0.001, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    lengths = beard.beard_lengths(np.array([[0.0, 0.002, 0.0], [0.0, 0.005, 0.0]]), edge,
+                                  np.array([[0, 1, 2], [1, 2, 3]]), np.array([False, True]), np.zeros(3), style)
+    return (bool(abs(lab[0] - hair[0]) < 1.0 and abs(np.hypot(*lab[1:]) - np.hypot(*hair[1:])) < 1.0),
+            np.round(lengths, 4).tolist())
 
 
 def beard_trimmed():
@@ -7478,6 +7501,8 @@ def photo_groom_cut():
     ("a beard grows as dense as its style reads off the close-up", beard_density_read, 0.5),
     ("a beard thins out to its cheek's edge, its chin longer and greyer, its moustache turned out", beard_shaped,
      (True, [0.012, 0.007], [0.25, 0.05], True, True)),
+    ("a beard's colour is its dense hairs', never the skin between them, and its hairs are full a few mm in from "
+     "its edge", beard_hairs_read, (True, [0.0045, 0.007])),
     ("a trimmed beard's skin is laid smooth but never the lips, its grey reaches under the mouth's corners, its "
      "grey hairs thicker and its moustache's finer", beard_trimmed, (0.0, True, [0.3, 0.05], True, True)),
     ("the skin under a beard is one even shade of the face's own tone, a bare place keeps its paint",
