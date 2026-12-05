@@ -10,7 +10,10 @@ job.json (written by tools/characters/garments): {"garmentcode": <GarmentCode's 
 GarmentCode mean body whose measurement file carries the rest over, ../measure.py `sized`), "resolution": <cm
 between mesh points>,
 "garments": [{"name", "design": <a design file of GarmentCode's assets/design_params>, "set": {"<dotted design
-path>": value}, "knee_ease_cm": <optional: a Pants leg taken in at the knee to the knee's girth and this, `slim_legs`>}]}.
+path>": value}, "knee_ease_cm": <optional: a Pants leg taken in at the knee to the knee's girth and this, `slim_legs`>,
+"trousers_read" or "top_read": <optional: lengths and widths read off a photo (cm), setting the design's lengths and
+widths over `set` (`trousers_read`, `top_read`)>, "open_front": <optional: a shirt left open down its front,
+`front_opened`>}]}.
 
 Writes <out>/measurements.yaml and .json (the 26 measurements the patterns are sized to) and <out>/<name>/ for each
 garment: GarmentCode's pattern (<name>_specification.json, design.yaml, the body's
@@ -53,11 +56,7 @@ def design_of(garmentcode, garment):
     import yaml
     design = yaml.safe_load((pathlib.Path(garmentcode) / "assets/design_params" / garment["design"]).read_text())
     design = design["design"]
-    for path, value in garment.get("set", {}).items():
-        node = design
-        for key in path.split("."):
-            node = node[key]
-        node["v"] = value
+    set_paths(design, garment.get("set", {}))
     return design
 
 
@@ -158,6 +157,84 @@ def slim_legs(made, body, design, legs, ease):
               f"({legs['calf_circ']:.1f})", flush=True)
 
 
+def within_range(design, path, value):
+    """`value` for the dotted design `path`, refused when outside the range GarmentCode's design file gives it."""
+    node = design
+    for key in path.split("."):
+        node = node[key]
+    low, high = node["range"][:2]
+    if not low <= value <= high:
+        raise SystemExit(f"{path} {value:.3f} read off the photo is outside GarmentCode's range {low} to {high}")
+    return value
+
+
+def trousers_read(body, legs, design, read):
+    """GarmentCode's Pants and StraightWB settings that cut trousers as a photo shows them on this body. `read` is
+    measured off the photo against the body's height (cm): `top` and `hem` over the sole, `thigh_across`,
+    `knee_across` and `hem_across` a leg's width seen from the front, each taken as a round tube's (pi times across).
+    The top is GarmentCode's cut top (`cut_top`: the hips' level, the rise's share of hips_line, the band's width),
+    the hem stands (1 - length) of the leg length over the sole; a leg's girth along its length is
+    hips/2 + (leg_circ - hips/2 + 5) * width - 4 at the thigh and that plus leg_circ * (flare - 1) at the hem
+    (pants.py PantPanel and PantsHalf), the width never under GarmentCode's least (the leg's own girth and an inch);
+    the knee is taken in to its read girth (`slim_legs`, the ease over the body's knee). By hand, the round 46 jeans
+    (length 0.77, width 1.25, flare 0.85) ended at mid-shin and stood 64 cm round at the hip over a 60 cm thigh."""
+    band = design["waistband"]["width"]["v"] * body["hips_line"]
+    reach = body["leg_circ"] - body["hips"] / 2.0 + 5.0
+    width = max((np.pi * read["thigh_across"] - body["hips"] / 2.0 + 4.0) / reach,
+                design["pants"]["width"]["range"][0])
+    thigh = body["hips"] / 2.0 + reach * width - 4.0
+    settings = {"pants.rise": (read["top"] - band - body["_leg_length"]) / body["hips_line"],
+                "pants.length": 1.0 - read["hem"] / body["_leg_length"],
+                "pants.width": width,
+                "pants.flare": 1.0 + (np.pi * read["hem_across"] - thigh) / body["leg_circ"]}
+    settings = {path: within_range(design, path, value) for path, value in settings.items()}
+    return settings, float(np.pi * read["knee_across"] - legs["knee_circ"])
+
+
+def top_read(body, design, read):
+    """GarmentCode's shirt, sleeve and collar settings that cut a top as a photo shows it on this body. `read` (cm,
+    measured off the photo against the body's height): `hem` over the sole, `sleeve_along` the sleeve's reach from the
+    shoulder joint along the arm, `sleeve_across` and `cuff_across` the sleeve's width square to the arm at its middle
+    and its cuff, `collar` a standing collar's height over the shoulder line. GarmentCode cuts the back's length as
+    shirt.length of waist_line down from the neck's base (height - head_l, tee.py), a sleeve's length as its share of
+    the arm's length, its top half-girth as the armhole depth (armscye_depth + 2.5) and connecting_width's share more
+    (bodice.py eval_dep_params) and its end as end_width of its top, a Turtle collar `depth` cm high. By hand, the
+    round 46 puffer (sleeves 37 cm round from the shoulder to the cuff band) hung as a bell at her wrists."""
+    armhole = body["armscye_depth"] + 2.5
+    settings = {"shirt.length": (body["height"] - body["head_l"] - read["hem"]) / body["waist_line"],
+                "sleeve.length": read["sleeve_along"] / body["arm_length"],
+                "sleeve.connecting_width": np.pi * read["sleeve_across"] / 2.0 / armhole - 1.0,
+                "sleeve.end_width": read["cuff_across"] / read["sleeve_across"]}
+    if "collar" in read:
+        settings["collar.component.depth"] = int(round(read["collar"]))
+    return {path: within_range(design, path, value) for path, value in settings.items()}
+
+
+def set_paths(design, settings):
+    """Each dotted design path in `settings` given its value."""
+    for path, value in settings.items():
+        node = design
+        for key in path.split("."):
+            node = node[key]
+        node["v"] = value
+
+
+def front_opened(made):
+    """The garment's shirt left open down its front: GarmentCode's Shirt sews its two halves' `front_in` (the front
+    torso's centre edge and a collar's front end) together, and has no option to leave them apart (bodice.py Shirt).
+    That one stitch is dropped, the back's kept, so a jacket's fronts and a stand collar hang open over what is under
+    it. A garment with no Shirt is refused."""
+    from assets.garment_programs.bodice import Shirt
+    shirt = next((part for part in getattr(made, "subs", []) if isinstance(part, Shirt)), None)
+    if shirt is None:
+        raise SystemExit(f"{made.name}: open_front asked of a garment with no Shirt")
+    front = shirt.right.interfaces["front_in"]
+    kept = [rule for rule in shirt.stitching_rules.rules if rule.int1 is not front]
+    if len(kept) != len(shirt.stitching_rules.rules) - 1:
+        raise SystemExit(f"{made.name}: the Shirt's front stitch not found")
+    shirt.stitching_rules.rules = kept
+
+
 def cut_top(made, body):
     """The level (cm over the floor) a garment's top is cut to be worn at, or None for one with no lower garment or
     with an upper one (a dress, worn from its shoulders):
@@ -188,9 +265,20 @@ def pattern(garmentcode, measurements_file, garment, folder, legs):
     from assets.garment_programs.meta_garment import MetaGarment
     design = design_of(garmentcode, garment)
     body = BodyParameters(str(measurements_file))
+    knee_ease = garment.get("knee_ease_cm")
+    if "trousers_read" in garment:
+        settings, knee_ease = trousers_read(body, legs, design, garment["trousers_read"])
+        set_paths(design, settings)
+        print(f"{garment['name']}: {settings}, knee ease {knee_ease:.1f} cm", flush=True)
+    if "top_read" in garment:
+        settings = top_read(body, design, garment["top_read"])
+        set_paths(design, settings)
+        print(f"{garment['name']}: {settings}", flush=True)
     made = MetaGarment(garment["name"], body, design)
-    if garment.get("knee_ease_cm") is not None:
-        slim_legs(made, body, design, legs, float(garment["knee_ease_cm"]))
+    if garment.get("open_front"):
+        front_opened(made)
+    if knee_ease is not None:
+        slim_legs(made, body, design, legs, float(knee_ease))
         stitches_matched(made)
     built = made.assembly()
     if made.is_self_intersecting():

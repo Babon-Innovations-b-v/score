@@ -103,6 +103,12 @@ runs them (an outfit file per look in `data/people/outfits/`).
   37 cm knee and gathered at the calf. Each leg seam gets a point at the knee's height as cut, moved in to the knee's
   girth (`measure.below_knee`) and the ease, and the stitches are matched again; a leg narrower than the calf is
   refused.
+- **Cut as the photo shows it** (an outfit garment's `trousers_read` or `top_read`, `inside/pattern.py`, #223 garm48):
+  lengths and widths read off the photo (cm, against the body's height) set GarmentCode's own lengths and widths by
+  its own formulas (the cut top and hem, the thigh, knee and hem girths as round tubes, a top's back length, its
+  sleeve's reach, armhole and cuff girths, a stand collar's height), a read outside GarmentCode's range refused; by
+  hand, a's jeans ended at mid-shin and her puffer's sleeves hung as bells. `open_front` drops the Shirt's one
+  centre-front stitch (GarmentCode has no jacket opening), so a jacket's fronts and its stand collar hang open.
 - **Neckline holds keep a point from going further out, never pull it in** past where the pattern lays it (drawn in
   at once, a dress's and a jacket's neckline ends were gathered into lumps on the shoulders).
 - **Bands** (`bands.py`, an outfit garment's `bands`: tape round the torso over the hem and round each sleeve over
