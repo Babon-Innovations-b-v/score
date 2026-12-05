@@ -1851,9 +1851,9 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     Image.fromarray(picture, "RGBA").save(out / "paint.png")
     Image.fromarray(finish, "RGB").save(out / "finish.png")
 
-    own, split_faces, split_places = split_by_places(faces, places)
+    mapping, split_faces, split_places = split_by_places(faces, places)
     laid = {"points": points, "faces": faces, "weights": point_weights, "normals": vertex_normals(points, faces),
-            "mapping": own, "places": split_places, "split_faces": split_faces,
+            "mapping": mapping, "places": split_places, "split_faces": split_faces,
             "part_of": np.full(len(faces), still_rig.PARTS.index("suit"))}
     sizes = still_rig.written(out / "body.glb", document, blob, bind, laid,
                               {"base_color": np.full((4, 4, 3), 178, np.uint8)})
