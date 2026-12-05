@@ -230,7 +230,9 @@ def main():
     if not any((run / "src" / entry).is_file() for entry in (LEVEL1, MOTOR_LEVEL1)):
         raise SystemExit(f"{run} holds no frozen code at src/{LEVEL1} or src/{MOTOR_LEVEL1}: a level 1 run runs its "
                          "own src")
-    print(chain(run, options.seeds.resolve(), options), flush=True)
+    seeds = options.seeds.resolve()
+    seeds.mkdir(parents=True, exist_ok=True)  # an input of every batch: a root not there yet fails its upload (rsync 23)
+    print(chain(run, seeds, options), flush=True)
 
 
 if __name__ == "__main__":
