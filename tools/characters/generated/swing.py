@@ -399,6 +399,8 @@ PASSED_M = 0.005  # a point this far behind its nearest place's plane was never 
 # nearest place is across a thin part or a fold (#223 hairswing: held there, points leapt through ears and folds)
 LAY_LEAST_M = 1e-6  # a laid step shorter than this along the surface is left as groomed (it has no way along it)
 LAY_TRIES = 3  # a groom's step laid on a garment (`laid_on`) is set out this often where the garment curves under it
+CONTACT_ROOM = 3.0  # a rod run's broad phase, contacts and per-capsule contact lists hold this many times what its laid
+# groom's collision has (`contact_room`): a's full head at its laid groom, 9.2M pairs, 5.5M contacts, 1219 on one capsule
 SKIN_CLEAR_M = 0.003  # a guide point stays this far off the skin (a lock is a millimetre thick)
 TO_BLENDER = np.array(((1.0, 0, 0, 0), (0, 0, -1.0, 0), (0, 1.0, 0, 0), (0, 0, 0, 1.0)))  # glTF (y up) to Blender
 
@@ -530,6 +532,20 @@ def laid_on(chains, sheets, reach=REACH_M, tries=LAY_TRIES):
                                                                           1e-12)
         laid[:, node] = landed
     return laid, np.linalg.norm(laid - chains, axis=2)
+
+
+def contact_room(pairs, shape0, shape1, shape_body, moving, room=CONTACT_ROOM):
+    """The room a rod run's contacts need, from one collision of its laid groom as Newton counts it: (`pairs`, the
+    broad phase's candidate pairs; `shape0`, `shape1`, its contacts' shapes; `shape_body` each shape's body, -1 a
+    static surface; `moving` each body's flag, False a kinematic root) to (candidate pairs, contacts, the most contacts
+    on one moving body), each `room` times its measure. A contact is listed under each moving body it touches, never
+    under a surface or a root (SolverVBD's per-body lists): sized by what touches, not by every two shapes (a's 47 448
+    capsules are 1.03e9 pairs, 8.2 GB a buffer, and the explicit list's two copies overran the 24 GB card; #223
+    hairfit29)."""
+    bodies = np.concatenate([shape_body[shape0], shape_body[shape1]])
+    bodies = bodies[bodies >= 0]
+    held = np.bincount(bodies[moving[bodies]], minlength=len(moving)).max(initial=0)
+    return tuple(int(np.ceil(room * max(int(value), 1))) for value in (pairs, len(shape0), held))
 
 
 def stretch_of(points, rest_lengths):

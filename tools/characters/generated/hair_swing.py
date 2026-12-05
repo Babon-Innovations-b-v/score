@@ -68,7 +68,8 @@ CELL_M = 0.006  # the skin's collision mesh is no finer than this (`clustered`)
 TRIANGLE_PAIRS = 1 << 22  # the mid phase's room for capsule and triangle pairs (its default overflowed on the skin)
 GAP_M = 0.004  # how far past touching a contact is looked for: a substep moves a lock under 2 mm (Newton's 0.1 m
 # default put every triangle within 10 cm of a capsule in the mid phase: 29.6M pairs, contacts dropped)
-CONTACTS_A_BODY = 512  # a capsule's contact room in the solver (its default 64 dropped a lock's contacts by the skin)
+PROBE_PAIRS = 1 << 24  # the first measuring collision's room for pairs (`measured_room`; raised to what it counts)
+PROBE_CONTACTS = 1 << 23  # and for contacts
 LAID_SLACK_M = 0.001  # a lock groomed into a garment is laid this far past where the contact starts (its clearance and
 # the capsule's radius), so the settle starts with no push (`swing.laid_on`)
 REACH_M = 0.08  # the skin and garments kept reach this far past the farthest guide point from the head
@@ -96,6 +97,17 @@ def carried(local: wp.array[wp.transform], before: wp.mat44, after: wp.mat44, sh
     body = bodies[guide]
     body_q[body] = wp.transform(here, turn * wp.transform_get_rotation(held))
     body_qd[body] = wp.spatial_vector((there - here) / dt, axis * angle / dt)
+
+
+@wp.kernel
+def peaked(pairs: wp.array[wp.int32], contacts: wp.array[wp.int32], held: wp.array[wp.int32],
+           peaks: wp.array[wp.int32]):
+    """The most candidate pairs, contacts and contacts on one body (`held`, a body each thread) a substep has had."""
+    body = wp.tid()
+    if body == 0:
+        wp.atomic_max(peaks, 0, pairs[0])
+        wp.atomic_max(peaks, 1, contacts[0])
+    wp.atomic_max(peaks, 2, held[body])
 
 
 @wp.kernel
@@ -309,31 +321,68 @@ def relative_turns(body_q, rods):
     return parents.inv() * children
 
 
-def collision_pipeline(model):
+def collision_pipeline(model, room):
     """The contacts' pipeline: the kinematic roots never meet the skin they grow from (static against kinematic pairs
-    left out), and room for every triangle a lock's capsules may near (TRIANGLE_PAIRS)."""
-    return newton.CollisionPipeline(model, include_static_kinematic_pairs=False, max_triangle_pairs=TRIANGLE_PAIRS)
+    left out), room for every triangle a lock's capsules may near (TRIANGLE_PAIRS), and the sweep-and-prune broad
+    phase with room for `room`'s pairs and contacts (`swing.contact_room`): Newton's explicit list holds every two
+    shapes that may ever meet, and its narrow phase a buffer of that length (a's 1.03e9 pairs, 8.2 GB each)."""
+    return newton.CollisionPipeline(model, include_static_kinematic_pairs=False, max_triangle_pairs=TRIANGLE_PAIRS,
+                                    broad_phase="sap", shape_pairs_max=room[0], rigid_contact_max=room[1])
 
 
-def settled(model, meshes, steps, dt, touching=True):
-    """The model's bodies after `steps` substeps with every kinematic segment and surface held where it starts; the
-    surfaces met only when `touching`."""
-    solver = newton.solvers.SolverVBD(model, iterations=ITERATIONS, rigid_body_contact_buffer_size=CONTACTS_A_BODY)
-    pipeline = collision_pipeline(model)
-    contacts = pipeline.contacts()
+def measured_room(model, meshes):
+    """The room the contacts need (`swing.contact_room`) from one collision of the laid groom with every surface at
+    the walk's first frame, its room raised until nothing it counts is past it."""
+    for surface in meshes:
+        surface.at(0, 0.0)
+    room = (PROBE_PAIRS, PROBE_CONTACTS)
+    while True:
+        pipeline = collision_pipeline(model, room)
+        contacts = pipeline.contacts()
+        pipeline.collide(model.state(), contacts)
+        counted = (int(pipeline.broad_phase_pair_count.numpy()[0]), int(contacts.rigid_contact_count.numpy()[0]))
+        if counted[0] <= room[0] and counted[1] <= room[1]:
+            break
+        room = (max(room[0], counted[0]), max(room[1], counted[1]))
+    return swing.contact_room(counted[0], contacts.rigid_contact_shape0.numpy()[:counted[1]],
+                              contacts.rigid_contact_shape1.numpy()[:counted[1]], model.shape_body.numpy(),
+                              model.body_inv_mass.numpy() > 0.0)
+
+
+def room_kept(peaks, room, stage):
+    """The most pairs, contacts and contacts on one body `stage` had (`peaks`); a stop naming them when one passed
+    its room (a contact Newton had no room for was lost)."""
+    most = [int(value) for value in peaks.numpy()]
+    if any(value > limit for value, limit in zip(most, room)):
+        raise SystemExit(f"{stage}: contacts past their room (pairs, contacts, on one body) {most} > {list(room)}")
+    return most
+
+
+def settled(model, meshes, steps, dt, room=None):
+    """The model's bodies after `steps` substeps with every kinematic segment and surface held where it starts, and
+    the most pairs, contacts and contacts on one body it had; the surfaces met only with a `room` (None: [])."""
+    solver = newton.solvers.SolverVBD(model, iterations=ITERATIONS,
+                                      rigid_body_contact_buffer_size=room[2] if room else 1)
+    pipeline = collision_pipeline(model, room) if room else None
+    contacts = pipeline.contacts() if room else None
+    peaks = wp.zeros(3, dtype=wp.int32)
     now, after, control = model.state(), model.state(), model.control()
     for surface in meshes:
         surface.at(0, 0.0)
     for _ in range(steps):
         now.clear_forces()
-        if touching:
+        if room:
             pipeline.collide(now, contacts)
-        solver.step(now, after, control, contacts if touching else None, dt)
+        solver.step(now, after, control, contacts, dt)
+        if room:
+            wp.launch(peaked, dim=model.body_count, inputs=[pipeline.broad_phase_pair_count,
+                                                            contacts.rigid_contact_count,
+                                                            solver.body_body_contact_counts, peaks])
         now, after = after, now
-    return now.body_q.numpy()
+    return now.body_q.numpy(), room_kept(peaks, room, "the settle") if room else []
 
 
-def sag_freed(model, meshes, rods, joints, dt):
+def sag_freed(model, meshes, rods, joints, dt, room):
     """The rods' rest turned until each lock, settled with the head held, stands in its groom: each round every
     joint's rest is turned by what its settled turn lacks of the groom's, under gravity raised to its whole over the
     rounds (SAG_SHARES: turned at once under the whole weight, the soft locks' fixed point ran away), each settle
@@ -342,7 +391,7 @@ def sag_freed(model, meshes, rods, joints, dt):
     drift, links stretched 10%); a lock settled to NaN keeps its rest that round (turned by NaN, its rest was lost
     for good: a 27 cm front lock folding back at its end walked 13 cm off its groom, #223 hair26). Each round's node
     drift off the groom (m, its 95th centile and most over the finite ones), the last settled touching the
-    surfaces."""
+    surfaces with `room`, and the most pairs, contacts and contacts on one body that last settle had."""
     from scipy.spatial.transform import Rotation
     groom = relative_turns(model.body_q.numpy(), rods)
     starts = np.array([[model.joint_q_start.numpy()[joint] for joint in row] for row in joints]).ravel()
@@ -360,7 +409,7 @@ def sag_freed(model, meshes, rods, joints, dt):
     drifts = []
     for share in SAG_SHARES:
         model.set_gravity((0.0, 0.0, -swing.GRAVITY * share))
-        body_q = settled(model, meshes, SAG_STEPS, dt, touching=False)
+        body_q, _ = settled(model, meshes, SAG_STEPS, dt)
         drift = np.linalg.norm(nodes_of(body_q, rods, links) - first, axis=2)
         drifts.append([float(np.nanpercentile(drift, 95)), float(np.nanmax(drift))])
         finite = np.isfinite(drift).all(axis=1)
@@ -370,10 +419,10 @@ def sag_freed(model, meshes, rods, joints, dt):
         model.joint_rest_q.assign(rest)
     model.set_gravity((0.0, 0.0, -swing.GRAVITY))
     model.joint_target_kd.assign(walking_kd)
-    body_q = settled(model, meshes, SAG_STEPS, dt)
+    body_q, peaks = settled(model, meshes, SAG_STEPS, dt, room)
     drift = np.linalg.norm(nodes_of(body_q, rods, links) - first, axis=2)
     drifts.append([float(np.percentile(drift, 95)), float(drift.max())])
-    return drifts
+    return drifts, peaks
 
 
 def link_lengths(model, rods):
@@ -385,9 +434,10 @@ def link_lengths(model, rods):
     return 2.0 * by_body[rods]
 
 
-def walked(model, meshes, rods, numbers, matrices, fps):
-    """The rods through the walk: the head's frame held SETTLE_S, then each frame's to the next in SUBSTEPS. The
-    chains' nodes at each walk frame (F x G x K x 3 in the scene)."""
+def walked(model, meshes, rods, numbers, matrices, fps, room):
+    """The rods through the walk: the head's frame held SETTLE_S, then each frame's to the next in SUBSTEPS, the
+    contacts given `room`. The chains' nodes at each walk frame (F x G x K x 3 in the scene), and the most pairs,
+    contacts and contacts on one body the walk had."""
     links = link_lengths(model, rods)
     scale = float(np.linalg.norm(matrices[0][:3, 0]))
     roots = model.body_q.numpy()[rods[:, 0]].astype(np.float64)
@@ -401,9 +451,10 @@ def walked(model, meshes, rods, numbers, matrices, fps):
     across = np.zeros(model.body_count, np.float32)
     across[rods[:, 1:]] = numbers[4][:, 1:] * SCALED
     across = wp.array(across, dtype=float)
-    solver = newton.solvers.SolverVBD(model, iterations=ITERATIONS, rigid_body_contact_buffer_size=CONTACTS_A_BODY)
-    pipeline = collision_pipeline(model)
+    solver = newton.solvers.SolverVBD(model, iterations=ITERATIONS, rigid_body_contact_buffer_size=room[2])
+    pipeline = collision_pipeline(model, room)
     contacts = pipeline.contacts()
+    peaks = wp.zeros(3, dtype=wp.int32)
     now, after, control = model.state(), model.state(), model.control()
     mats = [wp.mat44(*matrix.astype(np.float32).ravel()) for matrix in matrices]
     dt = 1.0 / fps / SUBSTEPS
@@ -424,6 +475,9 @@ def walked(model, meshes, rods, numbers, matrices, fps):
                                                              now.body_f])
             pipeline.collide(now, contacts)
             solver.step(now, after, control, contacts, dt)
+            wp.launch(peaked, dim=model.body_count, inputs=[pipeline.broad_phase_pair_count,
+                                                            contacts.rigid_contact_count,
+                                                            solver.body_body_contact_counts, peaks])
             now, after = after, now
         wp.launch(carried, dim=len(rods), inputs=[local, mats[frame], mats[following], 1.0, 1.0, dt, scale,
                                                   root_bodies, now.body_q, now.body_qd])
@@ -432,7 +486,7 @@ def walked(model, meshes, rods, numbers, matrices, fps):
             if not np.isfinite(body_q).all():
                 raise SystemExit(f"the hair blew up at frame {frame}")
             out.append(nodes_of(body_q, rods, links))
-    return np.array(out)
+    return np.array(out), room_kept(peaks, room, "the walk")
 
 
 def measured(points, guides, matrices, lengths, rest_links, fps):
@@ -482,16 +536,21 @@ def main(argv=None):
     print(f"locks laid through a garment (meeting the skin alone): {int(model_through(model, rods))}", flush=True)
     print(f"guides {int(long.sum())} rods of {rods.shape[1]} segments, {model.body_count} bodies, "
           f"{sum(len(surface.frames[0]) for surface in meshes)} surface points, {len(matrices)} frames", flush=True)
-    drifts = sag_freed(model, meshes, rods, joints, 1.0 / swing.FPS / SUBSTEPS)
-    print(f"sag-free rounds' worst drift (m): {np.round(drifts, 4).tolist()}", flush=True)
+    room = measured_room(model, meshes)
+    print(f"contact room (pairs, contacts, on one body): {list(room)}, {swing.CONTACT_ROOM} times the laid groom's",
+          flush=True)
+    drifts, settle_peaks = sag_freed(model, meshes, rods, joints, 1.0 / swing.FPS / SUBSTEPS, room)
+    print(f"sag-free rounds' worst drift (m): {np.round(drifts, 4).tolist()}; the settle's most (pairs, contacts, on "
+          f"one body): {settle_peaks}", flush=True)
     points = swing.head_carried(guides, matrices)  # a short guide rides the head whole (held at the first frame's
     # place, a's 81 short guides drifted up to 6.3 cm off her head as she walked and dragged the strands round them)
-    points[:, long] = walked(model, meshes, rods, numbers, matrices, swing.FPS)
+    points[:, long], walk_peaks = walked(model, meshes, rods, numbers, matrices, swing.FPS, room)
     rest_links = np.linalg.norm(np.diff(first, axis=1), axis=2)
     offsets, measures = measured(points, guides, matrices, lengths, rest_links, swing.FPS)
     measures.update(guides_all=int(len(guides)), swinging=int(long.sum()), frames=int(len(matrices)),
                     sag_drift_m=drifts, laid_guides=int((moved.max(axis=1) > 1e-4).sum()),
                     laid_p95_m=float(np.percentile(moved, 95)), laid_most_m=float(moved.max()),
+                    contact_room=list(room), settle_peaks=settle_peaks, walk_peaks=walk_peaks,
                     seconds=time.time() - started,
                     engine=f"newton {newton.__version__} SolverVBD rods on warp {wp.__version__}")
     out = pathlib.Path(given.out)

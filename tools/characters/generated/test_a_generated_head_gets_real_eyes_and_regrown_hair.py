@@ -758,7 +758,9 @@ turning back over 120 degrees, where Newton's rod goes chaotic; #223 hair10). Th
 (held by its own stiffness, 0.064 of a sideways lock's: a's locks combed up at the temple fell over, 17 to 27 cm);
 `swing.laid_on` setting nothing out (the lock 100 mm under the sheet: the settle pushed a's puffer locks out and
 turned them 12 cm); a step straight into the surface folded to nothing (links not kept); `swing.head_carried` held at
-the first frame (the short guides stayed behind the walking head, 6.3 cm).
+the first frame (the short guides stayed behind the walking head, 6.3 cm). The rods' contact room (#223 hairfit29,
+2026-12-05; each break applied once, seen red, reverted): `swing.contact_room` counting a contact under its first
+shape's body alone ((21, 24, 6): a capsule's contacts as the second shape were left out of its list's room).
 """
 import ast
 import concurrent.futures
@@ -6645,6 +6647,16 @@ def swing_laid_on():
             bool(moved[0, :swing.CLAMPED].max() == 0.0), float(moved[1].max()))
 
 
+def swing_contact_room():
+    """The rods' contact room from one measured collision: 7 candidate pairs and 8 contacts among a static skin (shape
+    0), a kinematic root (shape 1, body 0, in 5 contacts) and three moving segments (the busiest, body 1, in 4): (pairs,
+    contacts, the most on one moving body), each three times its measure."""
+    shape0 = np.array([2, 2, 0, 1, 1, 0, 1, 4])
+    shape1 = np.array([3, 4, 2, 2, 3, 1, 4, 1])
+    return swing.contact_room(7, shape0, shape1, np.array([-1, 0, 1, 2, 3]), np.array([False, True, True, True]),
+                              room=3.0)
+
+
 def swing_short_carried():
     """A guide carried by the head (a short one riding it whole) is the groom moved by each frame's head: raised 10 cm
     and turned a quarter about z, its tip goes with it: (the tip at the two frames, in cm)."""
@@ -7419,6 +7431,8 @@ def made_aside(request):
      swing_held_standing, (1.0, True)),
     ("a lock groomed through a garment is laid on it from the start, its links and root kept, a clear lock untouched",
      swing_laid_on, (10.0, True, True, 0.0)),
+    ("the rods' contact room is three times what one collision counts, a moving body's contacts on either side, a "
+     "root's and the skin's never", swing_contact_room, (21, 24, 12)),
     ("a short guide rides the head whole, frame by frame", swing_short_carried, [[5.0, 0.0, 0.0], [0.0, 5.0, 10.0]]),
     ("the menton is the chin's underside under lips and nose standing over it; the neck's ring shifts whole",
      body_neck_kept, [-0.11, 0.1]),
