@@ -254,7 +254,12 @@ def held_bending(chains, masses, stiffness, held=None):
     `held` (HELD_RAD when None, read at the call). A lock lies in the mass of the hair, which carries its weight near the scalp (a single fibre holds itself
     out some 5 cm, (EI / (rho A g))^(1/3) with Robbins' numbers); its tip, carrying almost nothing, keeps the lock's
     own and swings free. The weight's moment about each inner node: sum over the segments past it of (their middle -
-    the node) x (their mass) g."""
+    the node) x (their mass) g; and where the lock past the node stands over it, the weight's rise (g times the sum of
+    their mass times their height over the node) is added: gravity turns a lock standing up further the further it
+    leans (an inverted pendulum's stiffness), so a lock combed up off the scalp is held as hard as one laid out
+    sideways. Held by its tiny moment alone (its weight acts along it), a's 12 to 20 cm locks combed up at the temple
+    and crown fell over in the settle, 17 to 27 cm off their groom (#223 hair26). A hanging lock's rise is below the
+    node and adds nothing: it swings free."""
     held = HELD_RAD if held is None else held
     middles = 0.5 * (chains[:, 1:] + chains[:, :-1])
     weights = masses[:, :, None] * np.array([0.0, 0.0, -GRAVITY])
@@ -262,6 +267,7 @@ def held_bending(chains, masses, stiffness, held=None):
     for joint in range(1, chains.shape[1] - 1):
         arms = middles[:, joint:] - chains[:, joint, None]
         moments[:, joint - 1] = np.linalg.norm(np.cross(arms, weights[:, joint:]).sum(axis=1), axis=1)
+        moments[:, joint - 1] += np.maximum(GRAVITY * np.sum(masses[:, joint:] * arms[:, :, 2], axis=1), 0.0)
     return np.maximum(np.asarray(stiffness, float)[:, None], moments / held)
 
 
@@ -391,8 +397,16 @@ SETTLE_S = 0.5  # the walk's first frame held this long before it plays (the sag
 REACH_M = 0.05  # a surface keeps a point off it only within this of its nearest point there
 PASSED_M = 0.005  # a point this far behind its nearest place's plane was never pushed through it in one substep: its
 # nearest place is across a thin part or a fold (#223 hairswing: held there, points leapt through ears and folds)
+LAY_LEAST_M = 1e-6  # a laid step shorter than this along the surface is left as groomed (it has no way along it)
+LAY_TRIES = 3  # a groom's step laid on a garment (`laid_on`) is set out this often where the garment curves under it
 SKIN_CLEAR_M = 0.003  # a guide point stays this far off the skin (a lock is a millimetre thick)
 TO_BLENDER = np.array(((1.0, 0, 0, 0), (0, 0, -1.0, 0), (0, 1.0, 0, 0), (0, 0, 0, 1.0)))  # glTF (y up) to Blender
+
+
+def head_carried(guides, matrices):
+    """The chains `guides` (G x K x 3 in the groom's space) carried rigidly by the head through the groom's space at
+    each frame (`matrices` F x 4 x 4, `groom_frames`): F x G x K x 3 in the scene."""
+    return np.einsum("fij,gkj->fgki", matrices[:, :3, :3], guides) + matrices[:, None, None, :3, 3]
 
 
 def groom_frames(worlds, joints, head, head_to_rig, hair_scale):
@@ -470,14 +484,52 @@ def crossing(chains, places, triangles, centre, reach=REACH_M, passed=PASSED_M):
     the one most of its faces turn away from `centre` (a garment is wound either way). A lock the groom laid through
     the collar is never pushed out of it by a solver that takes the sheet's far side for its inside."""
     from scipy.spatial import cKDTree
-    wound = oriented(triangles)
-    normals = point_normals(places[None], wound)[0]
-    outward = np.sign(np.sum(normals * (places - centre), axis=1).sum()) or 1.0
+    normals = outward_normals(places, triangles, centre)
     flat = chains.reshape(-1, 3)
     distance, nearest = cKDTree(places).query(flat)
-    signed = np.einsum("pi,pi->p", flat - places[nearest], normals[nearest] * outward)
+    signed = np.einsum("pi,pi->p", flat - places[nearest], normals[nearest])
     behind = (distance < reach) & (signed < -passed)
     return behind.reshape(chains.shape[:2]).any(axis=1)
+
+
+def outward_normals(places, triangles, centre):
+    """The sheet `places` (V x 3, `triangles`)'s point normals turned to the side most of its faces turn away from
+    `centre` on (a garment is wound either way)."""
+    normals = point_normals(places[None], oriented(triangles))[0]
+    return normals * (np.sign(np.sum(normals * (places - centre), axis=1).sum()) or 1.0)
+
+
+def laid_on(chains, sheets, reach=REACH_M, tries=LAY_TRIES):
+    """The chains `chains` (G x K x 3, the walk's first frame, the first CLAMPED on the head) groomed to lie on the
+    surfaces `sheets` [(places V x 3, their outward normals, clearance)] from the start: followed from the root, each
+    free node is its groom's step taken from the node before (the step carried along, as `over_cloth` lays a strand),
+    and where that lands within `reach` of a surface's nearest point and less than its clearance out of it, or behind
+    it (a lock the groom laid through the puffer or the skin), it is set the clearance out along that point's normal
+    and the step given its length back, `tries` times. Left in, the solver pushed those locks out during the settle
+    and the push turned the whole lock (#223 hair26: a's locks in the puffer's 15 mm clearance and her front locks
+    groomed 2 to 13 mm into her cheek and neck, up to 12 cm off their groom at the walk's first frame). (the laid
+    chains, each node's move G x K)."""
+    from scipy.spatial import cKDTree
+    found = [(cKDTree(places), places, normals, clear) for places, normals, clear in sheets]
+    steps = np.diff(chains, axis=1)
+    links = np.linalg.norm(steps, axis=2)
+    laid = chains.copy()
+    for node in range(CLAMPED, laid.shape[1]):
+        before = laid[:, node - 1]
+        landed = before + steps[:, node - 1]
+        for _ in range(tries):
+            for tree, places, normals, clear in found:
+                distance, nearest = tree.query(landed)
+                signed = np.einsum("pi,pi->p", landed - places[nearest], normals[nearest])
+                inside = (distance < reach) & (signed < clear)
+                landed[inside] += ((clear - signed)[:, None] * normals[nearest])[inside]
+            way = landed - before
+            across = np.linalg.norm(way, axis=1) < LAY_LEAST_M  # a step straight into the surface has no way along
+            way[across] = steps[across, node - 1]  # it: it is left as groomed, for the solver
+            landed = before + links[:, node - 1, None] * way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True),
+                                                                          1e-12)
+        laid[:, node] = landed
+    return laid, np.linalg.norm(laid - chains, axis=2)
 
 
 def stretch_of(points, rest_lengths):

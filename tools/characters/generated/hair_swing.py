@@ -19,7 +19,10 @@ at the walk's first frame, each joint's rest turned by what the settled lock lac
 Twigg and Kacic-Alesic, Optimization for Sag-Free Simulations, SCA 2011), so the groom stands still where it was made
 and moves off it only as the head moves. The guides' capsules touch the skin and the garments (the body's skin and
 each garment's sheet a Newton mesh at every substep, its clearance its shape's margin; a capsule is the lock's own
-thickness; a lock the groom laid through a garment meets the skin alone) and the locks of one kind each other. The air
+thickness; a lock the groom laid through a garment meets the skin alone) and the locks of one kind each other. The
+groom is first laid on the skin and the garments (`swing.laid_on`, `laid_sheets`): a lock groomed into a surface's
+clearance or through it starts lying on it, so the settle never pushes it out and turns it whole. A short guide rides
+the head whole (`swing.head_carried`). The air
 drags each segment as a cylinder across its flow (`dragged`, swing.py's drag on the lock's diameter).
 
 Writes <out>/swing.npz as swing.py's (`offsets` F x G x K x 3 off the head-carried groom in the groom's space,
@@ -65,7 +68,11 @@ CELL_M = 0.006  # the skin's collision mesh is no finer than this (`clustered`)
 TRIANGLE_PAIRS = 1 << 22  # the mid phase's room for capsule and triangle pairs (its default overflowed on the skin)
 GAP_M = 0.004  # how far past touching a contact is looked for: a substep moves a lock under 2 mm (Newton's 0.1 m
 # default put every triangle within 10 cm of a capsule in the mid phase: 29.6M pairs, contacts dropped)
-CONTACTS_A_BODY = 512  # a capsule's contact room in the solver (its default 64 dropped a lock's contacts by the skin)
+CONTACTS_A_BODY = 1024  # a capsule's contact room in the solver (its default 64 dropped a lock's contacts by the skin;
+# 512 overflowed at 898 with every guide, hair on hair)
+RIGID_CONTACTS = 10_000_000  # the pipeline's contact room: every guide met 4.71M contacts (its default 2.38M dropped them)
+LAID_SLACK_M = 0.001  # a lock groomed into a garment is laid this far past where the contact starts (its clearance and
+# the capsule's radius), so the settle starts with no push (`swing.laid_on`)
 REACH_M = 0.08  # the skin and garments kept reach this far past the farthest guide point from the head
 
 
@@ -192,6 +199,19 @@ def inputs(given):
     return guides, lengths, matrices, surfaces
 
 
+def laid_sheets(surfaces, centre, radius):
+    """The surfaces at the walk's first frame as `swing.laid_on` takes them: (places, outward normals, the clearance
+    where a capsule of `radius` starts to touch plus LAID_SLACK_M). The skin's normals as it is wound (a closed body
+    wound outward; `swing.oriented` on its clustered mesh, joined at single points, turned 4 in 10 of them inward), a
+    garment's turned away from the head's `centre` (`swing.outward_normals`: a garment is wound either way)."""
+    sheets = []
+    for number, (places, triangles, clear) in enumerate(surfaces):
+        normals = (swing.point_normals(places[:1], triangles)[0] if number == 0
+                   else swing.outward_normals(places[0], triangles, centre))
+        sheets.append((places[0], normals, clear + radius + LAID_SLACK_M))
+    return sheets
+
+
 def lock_numbers(first, count):
     """Per guide of the chains `first` (G x K x 3 in metres at the first frame), with `count` guides on the head:
     (segment lengths G x S, segment masses G x S, bending G x (S-1) N m/rad, twist G x (S-1), drag across G x S)."""
@@ -293,8 +313,10 @@ def relative_turns(body_q, rods):
 
 def collision_pipeline(model):
     """The contacts' pipeline: the kinematic roots never meet the skin they grow from (static against kinematic pairs
-    left out), and room for every triangle a lock's capsules may near (TRIANGLE_PAIRS)."""
-    return newton.CollisionPipeline(model, include_static_kinematic_pairs=False, max_triangle_pairs=TRIANGLE_PAIRS)
+    left out), room for every triangle a lock's capsules may near (TRIANGLE_PAIRS) and every contact of a full head's
+    locks (RIGID_CONTACTS); sweep and prune finds the pairs (the explicit list tested 925M shape pairs a call)."""
+    return newton.CollisionPipeline(model, include_static_kinematic_pairs=False, max_triangle_pairs=TRIANGLE_PAIRS,
+                                    rigid_contact_max=RIGID_CONTACTS, broad_phase="sap")
 
 
 def settled(model, meshes, steps, dt, touching=True):
@@ -321,8 +343,10 @@ def sag_freed(model, meshes, rods, joints, dt):
     rounds (SAG_SHARES: turned at once under the whole weight, the soft locks' fixed point ran away), each settle
     damped SAG_DAMPING_S (its equilibrium is the same, reached sooner) and meeting no surface (met, a lock the groom
     laid inside a garment's clearance had the push out turned into its rest, and fought it the whole walk: 3.8 cm
-    drift, links stretched 10%). Each round's node drift off the groom (m, its 95th centile and most), the last
-    settled touching the surfaces."""
+    drift, links stretched 10%); a lock settled to NaN keeps its rest that round (turned by NaN, its rest was lost
+    for good: a 27 cm front lock folding back at its end walked 13 cm off its groom, #223 hair26). Each round's node
+    drift off the groom (m, its 95th centile and most over the finite ones), the last settled touching the
+    surfaces."""
     from scipy.spatial.transform import Rotation
     groom = relative_turns(model.body_q.numpy(), rods)
     starts = np.array([[model.joint_q_start.numpy()[joint] for joint in row] for row in joints]).ravel()
@@ -342,9 +366,11 @@ def sag_freed(model, meshes, rods, joints, dt):
         model.set_gravity((0.0, 0.0, -swing.GRAVITY * share))
         body_q = settled(model, meshes, SAG_STEPS, dt, touching=False)
         drift = np.linalg.norm(nodes_of(body_q, rods, links) - first, axis=2)
-        drifts.append([float(np.percentile(drift, 95)), float(drift.max())])
-        lacking = groom * relative_turns(body_q, rods).inv()
-        rest[slots] = (lacking * Rotation.from_quat(rest[slots])).as_quat()
+        drifts.append([float(np.nanpercentile(drift, 95)), float(np.nanmax(drift))])
+        finite = np.isfinite(drift).all(axis=1)
+        turned = slots.reshape(len(rods), -1, 4)[finite].reshape(-1, 4)
+        lacking = groom[np.repeat(finite, joints.shape[1])] * relative_turns(body_q, rods[finite]).inv()
+        rest[turned] = (lacking * Rotation.from_quat(rest[turned])).as_quat()
         model.joint_rest_q.assign(rest)
     model.set_gravity((0.0, 0.0, -swing.GRAVITY))
     model.joint_target_kd.assign(walking_kd)
@@ -415,9 +441,8 @@ def walked(model, meshes, rods, numbers, matrices, fps):
 
 def measured(points, guides, matrices, lengths, rest_links, fps):
     """The offsets off the head-carried groom (F x G x K x 3 in the groom's space) and the run's measures."""
-    carried_points = np.einsum("fij,gkj->fgki", matrices[:, :3, :3], guides) + matrices[:, None, None, :3, 3]
     inverse = np.linalg.inv(matrices[:, :3, :3])
-    offsets = np.einsum("fij,fgkj->fgki", inverse, points - carried_points)
+    offsets = np.einsum("fij,fgkj->fgki", inverse, points - swing.head_carried(guides, matrices))
     scale = float(np.linalg.norm(matrices[0][:3, 0]))
     measures = swing.swing_measures(offsets * scale, lengths * scale, fps, 0)
     measures.update(zip(("stretch_p99", "stretch_most"), swing.stretch_of(points, rest_links)))
@@ -452,20 +477,26 @@ def main(argv=None):
     scale = float(np.linalg.norm(matrices[0][:3, 0]))
     long = lengths * scale >= swing.SHORT_M
     count = int(len(guides) * given.every)  # the head's whole count: a lock is its share of the hair
+    radius = 0.5 * swing.lock_of(count)[3]
+    first[long], moved = swing.laid_on(first[long], laid_sheets(surfaces, matrices[0][:3, 3], radius))
+    print(f"guides laid on the skin and garments: {int((moved.max(axis=1) > 1e-4).sum())}, their nodes moved p95 "
+          f"{np.percentile(moved, 95):.4f} m, most {moved.max():.4f} m", flush=True)
     numbers = lock_numbers(first[long], count)
-    model, rods, joints, meshes = built(first[long], numbers, surfaces, 0.5 * swing.lock_of(count)[3],
-                                        matrices[0][:3, 3])
+    model, rods, joints, meshes = built(first[long], numbers, surfaces, radius, matrices[0][:3, 3])
     print(f"locks laid through a garment (meeting the skin alone): {int(model_through(model, rods))}", flush=True)
     print(f"guides {int(long.sum())} rods of {rods.shape[1]} segments, {model.body_count} bodies, "
           f"{sum(len(surface.frames[0]) for surface in meshes)} surface points, {len(matrices)} frames", flush=True)
     drifts = sag_freed(model, meshes, rods, joints, 1.0 / swing.FPS / SUBSTEPS)
     print(f"sag-free rounds' worst drift (m): {np.round(drifts, 4).tolist()}", flush=True)
-    points = np.repeat(first[None], len(matrices), axis=0)
+    points = swing.head_carried(guides, matrices)  # a short guide rides the head whole (held at the first frame's
+    # place, a's 81 short guides drifted up to 6.3 cm off her head as she walked and dragged the strands round them)
     points[:, long] = walked(model, meshes, rods, numbers, matrices, swing.FPS)
     rest_links = np.linalg.norm(np.diff(first, axis=1), axis=2)
     offsets, measures = measured(points, guides, matrices, lengths, rest_links, swing.FPS)
     measures.update(guides_all=int(len(guides)), swinging=int(long.sum()), frames=int(len(matrices)),
-                    sag_drift_m=drifts, seconds=time.time() - started,
+                    sag_drift_m=drifts, laid_guides=int((moved.max(axis=1) > 1e-4).sum()),
+                    laid_p95_m=float(np.percentile(moved, 95)), laid_most_m=float(moved.max()),
+                    seconds=time.time() - started,
                     engine=f"newton {newton.__version__} SolverVBD rods on warp {wp.__version__}")
     out = pathlib.Path(given.out)
     out.mkdir(parents=True, exist_ok=True)

@@ -402,7 +402,16 @@ solver's floors), contacts are looked for GAP_M out (Newton's 0.1 m default over
 contacts) with CONTACTS_A_BODY room. Every 8th guide, 40 frames: shell share 0.16, tips 0.7 cm median and 3.1 cm p95
 about their mean pose, stretch p99 0.2% (most 8.7%), sag-free drift 1.1 cm p95 without contacts and 3.8 cm with them
 (locks the groom laid inside the puffer's 15 mm clearance pushed out; 31 of 406 guides over 5 cm, a few pop out as
-straight strays): open until the whole groom's 96 frames are run and drawn. **Its numpy run is the one drawn so far** (`python -m tools.characters.generated.swing <body> <groom>
+straight strays). **Stray locks** (#223 hair26, 2026-12-05; the full run's lock standing off her temple, 17 cm off its
+groom, 48.9 cm the worst): a lock combed up off the scalp is held as hard as one laid sideways (`held_bending` adds
+the weight's rise over each joint: its moment alone is nothing when the weight acts along the lock, and it fell over
+in the settle); the groom is laid on the skin and garments before the settle (`swing.laid_on`: locks in the puffer's
+clearance or through it, and front locks groomed 2 to 13 mm into the cheek, were pushed out and turned whole); a
+lock settled to NaN keeps its rest that round (`sag_freed`); a short guide rides the head (`swing.head_carried`; held
+at the first frame's place it drifted 6.3 cm off the walking head). Every 8th guide, 40 frames, two subsets: every
+lock within 3 cm of its laid start at frame 0 and through the walk (6.4 cm p95 and 31 cm most before), shell share
+0.24 and 0.31. Open until the whole groom's 96 frames are run and drawn: at full density the locks' contacts overflow
+Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 512). **Its numpy run is the one drawn so far** (`python -m tools.characters.generated.swing <body> <groom>
   <led_in.npz> <run.npz> <out> puffer=0.015 tee=0.004`, a python pod; #223 head8, 2026-12-04): the guides swung by
   `swung` through the run's Head (`groom_frames`), kept off the skin and the named garments' sheets by `kept_off`
   (each point held only from the side it came within reach on; a push moves a point but never sets its speed), the

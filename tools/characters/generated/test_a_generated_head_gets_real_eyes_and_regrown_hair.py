@@ -746,7 +746,12 @@ took the guide's tip); a garment's faces left as wound (`swing.oriented` flippin
 each other); the style's hold dropped (`swing.HOLD_HZ` 0: a 2.5 cm head bob swung the 20 cm tip
 10 cm, the walk's 20 to 35 cm drift on the pod) or left undamped (`HOLD_DAMPING` 0: 12 cm); the links never projected
 (`swing.swung` with no passes: stretched 31%); a hook kept (`swing.hook_cut` cutting nothing: the hairpin kept 7.4 cm,
-turning back over 120 degrees, where Newton's rod goes chaotic; #223 hair10).
+turning back over 120 degrees, where Newton's rod goes chaotic; #223 hair10). The rods' stray locks (#223 hair26,
+2026-12-05; each break applied once, seen red, reverted): a standing lock's rise left out of `swing.held_bending`
+(held by its own stiffness, 0.064 of a sideways lock's: a's locks combed up at the temple fell over, 17 to 27 cm);
+`swing.laid_on` setting nothing out (the lock 100 mm under the sheet: the settle pushed a's puffer locks out and
+turned them 12 cm); a step straight into the surface folded to nothing (links not kept); `swing.head_carried` held at
+the first frame (the short guides stayed behind the walking head, 6.3 cm).
 """
 import ast
 import concurrent.futures
@@ -6510,6 +6515,49 @@ def swing_groom_framed():
     return np.round(matrix, 3).tolist()
 
 
+def swing_held_standing():
+    """A lock standing straight up off the scalp is held as hard as the same lock laid out sideways (its weight's rise
+    over each joint counted as the sideways one's moment), a lock hanging straight down keeps its own stiffness and
+    swings free: (the standing lock's first joint's stiffness over the sideways one's, the hanging one's all its own)."""
+    _, stiffness, per_metre, _ = swing.lock_of(1500)
+    along = np.linspace(0.0, 0.14, 8)[None, :, None]
+    masses = np.full((1, 7), per_metre * 0.02)
+    own = np.array([stiffness / 0.02])
+    up, sideways, down = (swing.held_bending(along * way, masses, own)
+                          for way in ([0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]))
+    return round(float(up[0, 0] / sideways[0, 0]), 3), bool(np.allclose(down, own[0]))
+
+
+def swing_laid_on():
+    """A lock groomed down through a sheet (a flat cloth under its root, 10 mm clearance) is laid on it from the start:
+    no free node under the clearance, every link its own length, its root kept; a lock clear of the sheet is untouched;
+    a lock falling straight into it keeps every link's length (a step with no way along the sheet is left as groomed,
+    never folded to nothing): (the first's lowest free node over the sheet in mm, every lock's links kept, its root
+    kept, the clear lock moved)."""
+    grid = np.stack(np.meshgrid(np.linspace(-0.2, 0.2, 41), np.linspace(-0.2, 0.2, 41)), axis=-1).reshape(-1, 2)
+    places = np.concatenate([grid, np.zeros((len(grid), 1))], axis=1)
+    normals = np.tile([0.0, 0.0, 1.0], (len(places), 1))
+    along = np.linspace(0.0, 0.15, 16)[:, None]
+    through = np.concatenate([0.5 * along, np.zeros_like(along), 0.05 - along], axis=1)
+    clear = through + [0.0, 0.0, 0.3]
+    straight = np.concatenate([np.zeros_like(along), np.zeros_like(along), 0.05 - along], axis=1)
+    groomed = np.stack([through, clear, straight])
+    laid, moved = swing.laid_on(groomed, [(places, normals, 0.01)])
+    links = np.linalg.norm(np.diff(laid, axis=1), axis=2) - np.linalg.norm(np.diff(groomed, axis=1), axis=2)
+    return (round(float(laid[0, swing.CLAMPED:, 2].min()) * 1000, 1), bool(np.abs(links).max() < 1e-9),
+            bool(moved[0, :swing.CLAMPED].max() == 0.0), float(moved[1].max()))
+
+
+def swing_short_carried():
+    """A guide carried by the head (a short one riding it whole) is the groom moved by each frame's head: raised 10 cm
+    and turned a quarter about z, its tip goes with it: (the tip at the two frames, in cm)."""
+    guide = np.array([[[0.0, 0.0, 0.0], [0.05, 0.0, 0.0]]])
+    turned = np.eye(4)
+    turned[:3, :3] = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+    turned[2, 3] = 0.1
+    return np.round(swing.head_carried(guide, np.stack([np.eye(4), turned]))[:, 0, -1] * 100, 3).tolist()
+
+
 def sheet_bound_construction_placed():
     """[an elliptic tube's (180 x 130 mm half axes, a's jeans' top) quarter way round, mm (Ramanujan's 245.9); the button's shares at
     the centre front on the waistband's middle; the fly's u share 20 mm toward her left 100 mm under the waistband, and
@@ -7260,6 +7308,11 @@ def made_aside(request):
      (6.0, False, 15.0)),
     ("the groom rides the Head from its bind through head_to_rig, shrunk by hair_scale, in Blender's axes",
      swing_groom_framed, [[0.5, 0.0, 0.0, 0.0], [0.0, 0.5, 0.0, 0.0], [0.0, 0.0, 0.5, 0.1], [0.0, 0.0, 0.0, 1.0]]),
+    ("a lock standing up off the scalp is held as hard as one laid sideways, a hanging lock swings on its own",
+     swing_held_standing, (1.0, True)),
+    ("a lock groomed through a garment is laid on it from the start, its links and root kept, a clear lock untouched",
+     swing_laid_on, (10.0, True, True, 0.0)),
+    ("a short guide rides the head whole, frame by frame", swing_short_carried, [[5.0, 0.0, 0.0], [0.0, 5.0, 10.0]]),
     ("the menton is the chin's underside under lips and nose standing over it; the neck's ring shifts whole",
      body_neck_kept, [-0.11, 0.1]),
     ("a shoulder's top over the arm joint rides the clavicle and spine; the arm's own skin stays the arm's",
