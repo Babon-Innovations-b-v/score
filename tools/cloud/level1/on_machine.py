@@ -226,6 +226,7 @@ def main():
     parser.add_argument("--python", help="a MOTOR run's Python already holding MOTOR's pins (the cluster image's)")
     parser.add_argument("--gather", type=pathlib.Path, help="a folder to copy the --bring names into at the end")
     parser.add_argument("--bring", action="append", default=[], help="a run folder name --gather copies")
+    parser.add_argument("--seeds-only", action="store_true", help="make the missing seeds and stop: no level 1")
     given = parser.parse_args()
     code = batch(given)
     if given.gather:
@@ -262,6 +263,10 @@ def batch(given):
                 log.write(f"seeds {stamp()}: {'stopped at the batch end' if code is None else f'exit {code}'}, "
                           "not every case seeded: level 1 not started\n")
             return 1
+    if given.seeds_only:  # the cases' angles were what was asked (DIAL's synthetic truth): no tuning to pay for
+        with (run / "level1.log").open("a") as log:
+            log.write(f"seeds {stamp()}: every case seeded; seeds only, level 1 not started\n")
+        return 0
     processes = given.processes and min(given.processes, memory_processes())
     line = command(run, seeds, given.every, processes, python)
     with (run / "level1.log").open("a") as log:

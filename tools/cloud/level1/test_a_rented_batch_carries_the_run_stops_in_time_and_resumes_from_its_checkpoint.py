@@ -19,6 +19,7 @@ Breaks, each seen red once (2026-11-02):
 - on_machine's `return 0` after the stop made `return child.returncode` -> a batch that ran its time reads as failed.
 - `job`'s outputs without `seeds` -> seeds built on the machine never come back; every batch builds them again.
 - on_machine's `if not seeded(run, seeds):` made `if False:` -> level 1 starts on an empty seeds root.
+- (2026-12-05) on_machine's `if given.seeds_only:` made `if False:` -> a seeds-only batch goes on into level 1's tuning.
 - on_machine's seed failure check `code != 0 or` dropped -> a seed step that failed (its angles written or not) starts level 1 anyway.
 - `chain`'s `if lines(...) <= before` check dropped -> a batch that added nothing is followed by another.
 - (2026-12-03, MOTOR #23) on_machine's `command` entry always SCORE's level1.py -> a MOTOR run is started as SCORE's;
@@ -131,6 +132,8 @@ def test_a_rented_batch_carries_the_run_stops_in_time_and_resumes_from_its_check
     assert job["args"][-2:] == ["--processes", "1"] and "215" in job["args"]  # its minutes less STOP_EARLY
     older, _, _, _ = toy_run(tmp_path / "older", processes=False)
     assert "--processes" not in cloud.job(older, seeds, 230, 3, 20)["args"]
+    assert "--seeds-only" in cloud.job(run, seeds, 230, 3, 20, seeds_only=True)["args"]
+    assert "--seeds-only" not in job["args"]
     cloud.pruned(run)
     assert sorted(path.name for path in (run / "evals").iterdir()) == ["e00002", "e00003"]
 
@@ -141,6 +144,12 @@ def test_a_rented_batch_carries_the_run_stops_in_time_and_resumes_from_its_check
                             env={**machine, "TOY_SEED_FAILS": "1"})
     assert failed.returncode == 1 and not (run / "seen.json").exists()  # level 1 never started on a failed seeding
     assert "level 1 not started" in (run / "level1.log").read_text()
+    only = tmp_path / "seeds-only"  # seeds only: every case's angles made, level 1 never started
+    made = subprocess.run([*launch[:3], "--seeds", str(only), *launch[5:], "--seeds-only"], capture_output=True,
+                          text=True, timeout=120, env=machine)
+    assert made.returncode == 0 and not (run / "seen.json").exists(), made.stdout + made.stderr
+    assert sorted(path.parent.name for path in only.glob("*/angles.npz")) == ["short_walk", "tall_walk"]
+    assert "seeds only, level 1 not started" in (run / "level1.log").read_text()
     began = time.time()
     ended = subprocess.run(launch, capture_output=True, text=True, timeout=120, env=machine)
     assert ended.returncode == 0, ended.stdout + ended.stderr
@@ -202,6 +211,8 @@ def test_a_rented_batch_carries_the_run_stops_in_time_and_resumes_from_its_check
     assert "batch 1 added no checkpoint line" in cloud.chain(run, seeds, options, lambda *_: True)
     assert "batch 1 failed" in cloud.chain(run, seeds, options, lambda *_: False)
     assert cloud.chain(run, seeds, options, adds) == "5 batches ran; resume with another call"
+    only_options = types.SimpleNamespace(batches=5, dry_run=False, seeds_only=True)
+    assert cloud.chain(run, seeds, only_options, lambda *_: True) == f"seeds made: {seeds}"  # one batch, no checkpoint
 
     # A run frozen from MOTOR (MOTOR #23): level 1 is `python -m motor.level1` in MOTOR's own Python, seeded by MOTOR's
     # level 1, every tuning body at once, its tuned segment end shifts brought back.

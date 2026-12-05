@@ -100,9 +100,11 @@ def processes(run):
     return len(json.loads((run / "split.json").read_text())["tuning"]) if takes else None
 
 
-def job(run, seeds, minutes, every, bring_every):
-    """The batch's one job for blender_cloud.py: on_machine.py in the Newton env, its outputs brought back as it runs."""
-    arguments = [run, "--seeds", seeds, "--minutes", minutes - STOP_EARLY, "--every", every]
+def job(run, seeds, minutes, every, bring_every, seeds_only=False):
+    """The batch's one job for blender_cloud.py: on_machine.py in the Newton env, its outputs brought back as it runs;
+    with `seeds_only` the machine makes the cases' seeds and stops."""
+    arguments = [run, "--seeds", seeds, "--minutes", minutes - STOP_EARLY, "--every", every,
+                 *(["--seeds-only"] if seeds_only else [])]
     wide = processes(run)
     cluster = blender_cloud.provider.on_cluster(KIND)
     imaged = (run / "src" / MOTOR_LEVEL1).is_file() and cluster
@@ -179,7 +181,8 @@ def batch(run, seeds, options):
     folder = run / "cloud"
     folder.mkdir(exist_ok=True)
     path = folder / f"{time.strftime('%Y%m%d-%H%M%S')}.json"
-    path.write_text(json.dumps(job(run, seeds, options.minutes, options.every, options.bring_every), indent=1))
+    path.write_text(json.dumps(job(run, seeds, options.minutes, options.every, options.bring_every,
+                                   getattr(options, "seeds_only", False)), indent=1))
     command = [str(blender_cloud.cloud_python()), str(blender_cloud.HERE / "blender_cloud.py"), str(path), "--who",
                options.who, "--classes", options.classes, "--kind", KIND, *(["--dry-run"] if options.dry_run else [])]
     ended = subprocess.run(command).returncode == 0
@@ -197,6 +200,8 @@ def chain(run, seeds, options, one=batch):
             return f"batch {number + 1} failed: its log is under blender_cloud's batches"
         if options.dry_run:
             return "priced, nothing rented"
+        if getattr(options, "seeds_only", False):
+            return f"seeds made: {seeds}"
         if (run / "held_out.json").exists():
             return f"level 1 settled in batch {number + 1}: {run / 'held_out.json'}"
         if lines(run / "checkpoint.jsonl") <= before:
@@ -215,6 +220,8 @@ def main():
     parser.add_argument("--bring-every", type=float, default=BRING_EVERY)
     parser.add_argument("--classes", default=",".join(CLASSES))
     parser.add_argument("--dry-run", action="store_true", help="price the first batch, rent nothing")
+    parser.add_argument("--seeds-only", action="store_true", help="one batch that makes the cases' seeds (their "
+                        "angles.npz) and stops: no level 1 tuning")
     parser.add_argument(detached.FLAG, action="store_true", help="progress to a log, one result line at the end")
     options = parser.parse_args()
     run = options.run.resolve()
