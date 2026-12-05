@@ -395,13 +395,9 @@ least clearance (`shape_fitted`). Break (applied once, seen red, reverted, 2026-
 through the garment).
 The body is one skin (2026-11-30, after four rounds of a head model stitched onto SOMA at a cut): SOMA's head refined
 by red-green splitting stays closed and keeps its surface (`refined`, on a ball with its top marked); the closest
-place on a triangle is found in each of its regions (`closest_on_triangles`, against trimesh's); a ball is pulled onto
-a larger one by a smooth move, its fixed points nowhere (`pulled`); the pull's share
-is whole over its top and none a band under it (`share_down`); a lid margin is matched point by point by its turn
-round its opening (`margin_targets`, a circle onto a wider, shifted ring); the eye bag hugs the ball and the mouth bag
-is drawn in behind its rim (`bags_in_balls`, `mouth_drawn_in`); the pull's turned faces are relaxed (`untangled`) and a
-ledge is eased in its band alone (`ledges_eased`); the head's plain neck paint fades in from its edge on one side,
-holes in it kept (`head_kept`); the photo's neck is read under the eyes (`photo_neck`) on its skin alone, the cheeks'
+place on a triangle is found in each of its regions (`closest_on_triangles`, against trimesh's); a lid margin is
+matched point by point by its turn round its opening (`margin_targets`, a circle onto a wider, shifted ring); the eye
+bag hugs the ball and the mouth bag is drawn in behind its rim (`bags_in_balls`, `mouth_drawn_in`); the photo's neck is read under the eyes (`photo_neck`) on its skin alone, the cheeks'
 under a roll-neck (reading the white tee or the knit with it turns its row red); a label the fit does not name is
 refused (read as nothing, red); grey hair stays in the head's piece (cut as a grey hood, red); no hair paint under
 a beardless mouth in front of the ears (`bare_jaw`: kept, red) and a beardless hair's underside shaded
@@ -409,23 +405,19 @@ a beardless mouth in front of the ears (`bare_jaw`: kept, red) and a beardless h
 found in their faces on the texture places (`texels_on`). Breaks that
 turn their rows red (each applied once, seen red, reverted, 2026-11-30): a face with one split edge left whole (the
 surface cracked open at every T); the edge regions' shares dropped (the closest place inside the triangle's plane,
-off it); the fixed points' strength left out (the body under the neck pulled too); the turn read off the unscaled
-loop (a wide opening's corners met by the circle's sides); a bag point behind the ball's middle left (the socket under
-the nose's bridge); `untangled` with no rounds (the nostrils' insides over the skin); `ledges_eased` ignoring its
-band (the face's shape smoothed away); the fade read both ways round the edge (the beard's rim at half its step); the
+off it); the turn read off the unscaled loop (a wide opening's corners met by the circle's sides); a bag point
+behind the ball's middle left (the socket under the nose's bridge); the
 neck read at the eyes' height (the face's colour); a texel taken in its nearest face's plane, not inside it (texels
 across the islands' gaps).
-Round 2 (2026-11-30, the route's own close-up head again; the bare-neck head's face was a narrower man's): the jaw and
-beard line is level at the face and risen at the back (`line_rise`); the head's back is found on its middle line and
-an affine fit on the face and the back takes the head's depth (`head_box`, `affine_fit`); a texel's colour is read
+Round 2 (2026-11-30, the route's own close-up head again; the bare-neck head's face was a narrower man's): a texel's
+colour is read
 where its normal meets the head, never its closest place (`along_normals`), and the photo at that place, never at the
 query (`HeadPaint.colour_on`); the relief's low pass counts only the head's own points (`masked_smooth`). Breaks
-(each applied once, seen red, reverted): the rise left unscaled (a metre at the back); the fit a
-similarity (the depth unstretched); the nearest place by distance (the off-axis sliver read); the photo read at the
+(each applied once, seen red, reverted): the nearest place by distance (the off-axis sliver read); the photo read at the
 place shifted off it (the ghost); the mask dropped from the smooth (the neck's zeros pulled the head's mean). A pale
 blot in the beard's rim takes the beard's colour round it, never a darker hair lightened (`beard_darkened`), the
-beard looked for under the eyes and in front of the ears (`beard_of`); break: the beard's colour laid over every
-point (the dark hair lightened).
+beard read in SOMA's beard zone alone (`beard_of`, #223 head33); breaks: the beard's colour laid over every point
+(the dark hair lightened); the zone ignored (the point over the eyes and the nape's a beard).
 A cheek the photo did not see wears its mirror image's beard across the face's midplane between the eyes, a seen bare
 cheek and a seen beard keep their own (`sides_read`, `mirror_share`); break (applied once, seen red, reverted,
 2026-11-30): the place's own reading alone (the hoodie man's left cheek drew bald in the three-quarter).
@@ -479,39 +471,28 @@ The women round 2 (2026-12-01): a woman's shape is Anny's female body less its n
 neutral trunk lies on SOMA's mean (`sex_field.field_of`, a bump on a mean turned a quarter and doubled); it keeps its
 surface's shape and leaves each joint's shift to the skeleton (`body.bones_kept`) and stays off the head
 (`body.off_head`); the head model's face is laid at the asked pitch, its way across and its middle kept
-(`body.pitch_laid`), at minus the standing clip's lift of the Head joint (`body.lift_of`); the lid margins are pulled to their pins PIN_PULL times as hard as the skin (`body.pinned_to`;
-`pulled` reads the strength); the mouth rim is pinned to the head's lip seam, the crease nearest SOMA's mouth
-down the nose's column and followed to the corners, both lips to one line (`body.lip_seam`, `body.seam_pins`; face4:
-SOMA's rim left to the smooth move stood open as a slit under the head's seam; break, applied once, seen red,
-reverted: the lowest crease taken, the chin's fold); the margins and the rim are laid on their pins by one smooth move
-before the pull (`body.landmarks_laid`; lip28, 2026-12-05: matched from the fit's place, the stairwell woman's lips
-were pulled a lip low and folded; break, applied once, seen red, reverted: the lay returning the points unmoved); a beardless hairline is drawn where the smoothed hair share crosses a half, a notch of
+(`body.pitch_laid`), at minus the standing clip's lift of the Head joint (`body.lift_of`); the mouth rim's places
+are the head's lip seam, the crease nearest SOMA's mouth down the nose's column and followed to the corners, both lips
+to one line (`body.lip_seam`, `body.seam_pins`; face4: SOMA's rim left to the smooth move stood open as a slit under
+the head's seam; break, applied once, seen red, reverted: the lowest crease taken, the chin's fold); a beardless
+hairline is drawn where the smoothed hair share crosses a half, a notch of
 skin in the hair and a stray of hair in the skin taking their side's colour (`body.hairline_even`); on a bared head
 the hairline is the scalp's alone and a texel's read across it wears its side's colour, the relief on the hair's side
 only (`body.hairline_drawn`; face10, 2026-12-04, breaks applied once, seen red, reverted: the leftover unlabelled
 faces counted as hair, 7 texels on the skin's side hair; the scalp's read kept on the skin's side, its red share
-1.0; the relief left on the skin's side, 0.003). Face26 (2026-12-05): the ledges' band reaches the chin's underside only
-where the skin faces back or the head is laid over the neck (`ledge_band`, `over_neck`; breaks: the 2 cm over the chin
-added everywhere, the front at the chin eased, red; the neck ignored, the head over it not eased, red); a body point reading the scalp with no strand's root within 3 mm reads skin (`HeadPaint.rootless`;
+1.0; the relief left on the skin's side, 0.003). Face26 (2026-12-05): a body point reading the scalp with no strand's root within 3 mm reads skin (`HeadPaint.rootless`;
 break: the test turned round, red), and unseen skin near the scalp wears the seen skin's colour by how near
 (`unseen_toned`; breaks: the seen share ignored, the seen texel toned, red; the scalp's reach ignored, the far one
 toned, red). Each applied once, seen red, reverted. Breaks (each
 applied once, seen red, reverted, 2026-12-01): the field left unscaled (half the bump); the joint's shift left in (the
 shifted joint's points moved 1 cm); the head's weight ignored (the head moved); the turn's sign flipped (the face 14
-degrees up); the pins pulled as the skin (strength 1); the hair share read unsmoothed (the notch stayed skin).
+degrees up); the hair share read unsmoothed (the notch stayed skin).
 Face round 2 (2026-12-01): the turn to the asked pitch's sign flipped (21.55, -13.05 and 7.71 for -4.25 each); the
 lift read without its bind (4.33 for 5): each applied once, seen red, reverted.
-The neck (#223 neck, 2026-12-01; owner: the stairwell woman's neck too long, the older woman's near): under the
-jaw and beard line the neck takes the smoothest move between the head's pull and the shoulders held under TURN_BAND
-(`body.neck_carried`), and the head's fit is eased out under SOMA's own chin (`body.own_chin`), never carried down
-the neck by height (it drew her throat 5 cm forward and her shoulders 2 to 3 cm down). Break (applied once, seen red,
-reverted, 2026-12-01): the neck left as laid ([1.0, 1.0, 0.3] for [0.0, 0.15, 0.3]).
-The neck's length and round (#223 neck, 2026-12-04; owner on a21: "the neck is still very long", "not round", "she has
-like no neck"): `body.menton` read the lowest point a hand's breadth behind the face's most forward one, which is the
-nose's or the lips' wherever they stand over the chin (the stairwell woman's head 3.7 cm over its chin), so
-`neck_lift` raised her head 0.5 cm for some 2; and the pull's move at the nape drew it 3 cm forward while the throat
-stayed (8.4 cm front to back for 11.1 across). Breaks (each applied once, seen red, reverted): the old menton (-0.075,
-the lower lip, for -0.11); `rings_kept` returning the carried points (a depth of 0.07 for 0.1).
+The neck's length (#223 neck, 2026-12-04; owner on a21: "the neck is still very long", "she has like no neck"):
+`body.menton` read the lowest point a hand's breadth behind the face's most forward one, which is the nose's or the
+lips' wherever they stand over the chin (the stairwell woman's head 3.7 cm over its chin). Break (applied once, seen
+red, reverted): the old menton (-0.075, the lower lip, for -0.11).
 The shoulders (#223 shoulders, 2026-12-04; her puffer slid off as her arms came down): SOMA's weights gave the skin 3
 to 5 cm over the arm joint 0.3 to 0.6 to the arm, so that cap rolled down with the lowering arm; `body.girdle_held`
 moves the arm's weight on a shoulder's top over the arm's axis near its joint to the clavicle and the spine, the arm's
@@ -519,10 +500,8 @@ own skin past GIRDLE_ALONG left. Break (applied once, seen red, reverted): `gird
 were ([0.5, 0.0, 0.5, 1.0] for [0.0, 0.25, 0.75, 1.0]).
 The hair layer (#223 layer 3, 2026-12-01): the head is bared as the hair step left it (`body.bared_head`: the faces
 kept.glb lacks are hair, its points and the scalp and neck tube in the head's units, the tube in the skin's colour; a
-groom from another head refused), the pull matches skin over a hair place onto the bared head and over skin onto the
-haired one (`body.on_bared`), and a strand's cast is the tree's (`over_cloth.caster`). Breaks (each applied once,
-seen red, reverted, 2026-12-01): the hair mask inverted (faces 0, 2, 3 for 1); no place read as hair (the second
-target left on the haired head); the cast never hitting.
+groom from another head refused), and a strand's cast is the tree's (`over_cloth.caster`). Breaks (each applied
+once, seen red, reverted, 2026-12-01): the hair mask inverted (faces 0, 2, 3 for 1); the cast never hitting.
 The hands (#223, 2026-12-01): on a toy hand hanging down, its palm forward, the back of the hand is found away from
 the thumb's tip (`hands.back_of`), each finger bends toward the palm and up, the ring and little finger further than
 the index, its base in the palm unmoved (`hands.bends`, `hands.curled`); the end bone's points read their place along
@@ -790,6 +769,17 @@ rim point (no closed loop); soma.json written with the band not cut off the head
 `outward` turning no piece (wound inward); `skin_piece` keeping every face (650 on the hair); STEPS' stiffness 1e-5
 (closest-place matching: areas off 0.85 to 1.6 and the facets copied); `band_blended` harmonic (the Laplacian, not
 its square: a kink at the rings) or filling no move.
+Wired into the body (#223 head33, steps 5 and 6): the head's paint is its share over SOMA's band (`head_fit.band_share`:
+whole over the jaw ring, the harmonic fill across the band, none under it), never kept on hair over bare skin and
+eased in from the hair's edge (`body.head_kept`); a bag's rim is registered with the head and its inside laid after
+(`head_fit.rim_points`, `region_of`); SOMA's head refined over its head and band carries its marks, a point between
+the head and the band the band's (`body.soma_head`); soma.json's marks become masks, the lid and mouth rims weigh
+RIM_WEIGHT, the neck's ratio is the menton over the jugular notch against the eyes over the menton
+(`head_fit.masks_of`, `landmark_weights`, `neck_ratio`) and a landmark outside the head region is refused
+(`region_laid`). Breaks (each applied once, seen red, reverted): the band's share left unsolved (none across it); a
+bag's every point its rim; a mark carried where either end holds it (a head-to-band point the head's); the band
+counted as held; the refusal dropped; the share left off the paint (the band whole); hair over bare skin never
+blocked.
 """
 import ast
 import concurrent.futures
@@ -3329,20 +3319,6 @@ def closest_on_faces():
     return bool(np.allclose(places, wanted, atol=1e-9) and np.allclose(shares.sum(1), 1.0))
 
 
-def ball_pulled():
-    """[its free points drawn onto the larger ball (within 1 mm), its fixed points where they were]."""
-    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
-    points, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
-    fixed = points[:, 1] < -0.08
-    free = points[:, 1] > -0.02
-
-    def matched_of(current):
-        return current / np.linalg.norm(current, axis=1, keepdims=True) * 0.11, free.copy()
-    laid = body.pulled(points, faces, fixed, matched_of, (0.02, 0.2, 2.0, 20.0))
-    radii = np.linalg.norm(laid[free], axis=1)
-    return [bool(np.abs(radii - 0.11).max() < 0.001), bool(np.abs(laid[fixed] - points[fixed]).max() < 1e-4)]
-
-
 def margin_matched():
     """[each circle point met at its own turn on a wider, shifted ring: its four ends (right, top, left, bottom) on
     the ring's], and how far apart the matched points' turns are at most (degrees)."""
@@ -3384,63 +3360,23 @@ def flat_grid(count=21, step=0.005):
     return points, np.array(faces)
 
 
-def folds_relaxed():
-    """[the pulled grid's faces turned over before (some), none after], and the ledge's steepest step eased under
-    a fifth of its height inside the band, none outside it."""
-    points, faces = flat_grid()
-    laid = points.copy()
-    laid[220, 0] += 0.012  # one point pulled across two neighbours: its faces turn over
-    before = body.turned_over(points, laid, faces, np.ones(len(faces), bool))
-    relaxed = body.untangled(points, laid, faces, np.ones(len(points), bool))
-    after = body.turned_over(points, relaxed, faces, np.ones(len(faces), bool))
-    step = points.copy()
-    step[:, 2] += np.where(points[:, 0] > 0.05, 0.01, 0.0)
-    band = (points[:, 1] > 0.04).astype(float)
-    eased = body.ledges_eased(points, step, faces, band)
-    inside = (points[:, 1] > 0.06) & (np.abs(points[:, 0] - 0.0525) < 0.003)
-    outside = (points[:, 1] < 0.03) & (np.abs(points[:, 0] - 0.0525) < 0.003)
-    rise = np.abs(np.diff(eased[:, 2].reshape(21, 21), axis=1)).max(1)
-    return [bool(before > 0), after == 0, bool(rise[points[::21, 1] > 0.06].max() < 0.002 and
-                                             np.allclose(eased[outside], step[outside]) and inside.any())]
-
-
-def ledge_band_under_chin():
-    """[none at the chin where the skin faces the front in front of the neck, whole 2.5 cm under it, whole 3 cm over
-    it where the skin faces back, whole at the chin where the head is laid over the neck]: the chin's underside is not
-    eased round where the head was lifted onto SOMA's neck, and the head's underside over the neck meets it without
-    a shelf."""
-    points, faces = flat_grid()  # faces wound toward +z: the front when ahead is +z, the back when it is -z
-    chin = 0.06
-    laid = points.copy()  # the neck's front at z 0; over it the chin 3 cm in front for x under 5 cm, 1 cm behind past
-    upper = points[:, 1] >= 0.05
-    laid[upper & (points[:, 0] < 0.05), 2] = 0.03
-    laid[upper & (points[:, 0] >= 0.05), 2] = -0.01
-    across, up = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
-    front = body.ledge_band(points, laid, faces, (across, up, np.array([0.0, 0.0, 1.0])), chin)
-    back = body.ledge_band(points, laid, faces, (across, up, np.array([0.0, 0.0, -1.0])), chin)
-    at = {height: np.isclose(points[:, 1], height) for height in (0.035, 0.06, 0.09)}
-    over = points[:, 0] >= 0.05
-    return [bool(np.all(front[at[0.06] & ~over] == 0.0)), bool(np.all(front[at[0.035]] == 1.0)),
-            bool(np.all(back[at[0.09]] == 1.0)), bool(np.all(front[at[0.06] & over] == 1.0))]
-
-
 def neck_paint_faded():
-    """[the head's plain neck paint none, whole 3 cm inside the edge of what it keeps, half 1.5 cm inside, a hole in
-    it the body does not reach kept whole]."""
+    """[a point under the band (none), one in the band's middle far from hair (its share), one over the band far from
+    hair (whole), one on the head's hair on bare skin (none), one 1.5 cm inside the hair's edge (half)]: the head's
+    paint is SOMA's head share (`head_fit.band_share`), never kept on hair over bare skin, eased in from there."""
     points, faces = flat_grid(count=41, step=0.005)
     points = points - [0.1, 0.1, 0.0]
+    share = np.clip((points[:, 1] + 0.05) / 0.05, 0.0, 1.0)
 
     class Paint:
         @staticmethod
-        def kept_at(queries, normals):
-            hole = np.hypot(queries[:, 0], queries[:, 1] - 0.07) < 0.012
-            return np.where((queries[:, 1] > 0.0) & ~hole, 1.0, 0.0)
-    alpha = body.head_kept(points, faces, points[:, 1] > -0.09, Paint, (1.0, np.eye(3), np.zeros(3)),
-                           points[:, 1] < 0.05, ([-0.03, 0.0, 0.0], [0.03, 0.0, 0.0]))
+        def hair_at(queries, normals):
+            return np.where(np.hypot(queries[:, 0], queries[:, 1] - 0.07) < 0.012, 1.0, 0.0)
+    alpha = body.head_kept(points, faces, share, Paint, (1.0, np.eye(3), np.zeros(3)), np.ones(len(points), bool))
 
     def at(x, y):
         return round(float(alpha[np.argmin(np.hypot(points[:, 0] - x, points[:, 1] - y))]), 2)
-    return [at(0.0, -0.05), at(0.0, 0.035), at(-0.08, 0.02), at(0.0, 0.07)]
+    return [at(0.0, -0.07), at(0.08, -0.025), at(-0.08, 0.02), at(0.0, 0.07), at(0.0, 0.04)]
 
 
 def neck_read_off_photo():
@@ -3510,48 +3446,6 @@ def head_pitch_laid():
     bind = trimesh.transformations.rotation_matrix(np.radians(30.0), [0.0, 1.0, 0.0])[:3, :3]
     posed = trimesh.transformations.rotation_matrix(np.radians(5.0), [-1.0, 0.0, 0.0])[:3, :3] @ bind
     return [found, bool(kept), round(body.lift_of(posed, bind), 2)]
-
-
-def neck_carried_between():
-    """[the move (forward) of a held row, the neck's middle row and a moved row of a tube whose top rows the head's
-    pull moved 0.3 forward and whose neck rows were laid 1.0 forward (the head's fit carried down by height); SOMA's
-    own chin's level under a fit doubling heights and raising them 0.1, the head's chin at 1.5]."""
-    around, rows = 24, 11
-    angles = np.linspace(0.0, 2.0 * np.pi, around, endpoint=False)
-    points = np.array([[np.cos(angle), row / (rows - 1.0), np.sin(angle)] for row in range(rows) for angle in angles])
-    faces = []
-    for row in range(rows - 1):
-        for step in range(around):
-            here, there = row * around + step, row * around + (step + 1) % around
-            faces += [[here, there, there + around], [here, there + around, here + around]]
-    row_of = np.repeat(np.arange(rows), around)
-    laid = points + np.where((row_of >= 8)[:, None], [0.0, 0.0, 0.3], [0.0, 0.0, 1.0])
-    carried = body.neck_carried(points, laid, np.array(faces), row_of >= 8, row_of <= 2)
-    move = carried[:, 2] - points[:, 2]
-    chin = body.own_chin(np.diag([1.0, 2.0, 1.0]), np.array([0.0, 0.1, 0.0]), np.array([0.0, 1.6, 0.1]), 1.5)
-    return [round(float(move[row_of == row].mean()), 3) for row in (2, 5, 9)] + [round(chin, 3)]
-
-
-def margins_pinned():
-    """[a pinned point's target, its pull's strength, a skin point's target and strength]."""
-    def matched_of(current):
-        return current + 1.0, np.array([True, True])
-    targets, strength = body.pinned_to(matched_of, np.array([0]), np.array([[5.0, 5.0, 5.0]]))(np.zeros((2, 3)))
-    return [targets[0].tolist(), float(strength[0]), targets[1].tolist(), float(strength[1])]
-
-
-def landmarks_laid_first():
-    """[a pinned row laid 5 mm up within 0.3 mm of its pins, the held rows unmoved, a row between them carried part of
-    the way (mm)]."""
-    points, faces = grid_mesh(np.arange(-0.03, 0.0301, 0.002), np.arange(-0.03, 0.0301, 0.002), lambda x, y: 0.0 * x)
-    kept = np.flatnonzero(np.isclose(points[:, 1], 0.0) & (np.abs(points[:, 0]) < 0.0101))
-    pins = points[kept] + np.array([0.0, 0.005, 0.0])
-    fixed = np.abs(points[:, 1]) > 0.0199
-    laid = body.landmarks_laid(points, faces, fixed, kept, pins)
-    between = np.isclose(points[:, 0], 0.0) & np.isclose(points[:, 1], -0.01)
-    return [bool(np.linalg.norm(laid[kept] - pins, axis=1).max() < 0.0003),
-            bool(np.abs(laid[fixed] - points[fixed]).max() < 1e-6),
-            bool(0.0005 < float((laid[between] - points[between])[0, 1]) < 0.0045)]
 
 
 def lip_seam_followed():
@@ -3698,23 +3592,6 @@ def unseen_toned_by_scalp():
     return [round(float(toned[np.isclose(height, up) & np.isclose(across, side), 0][0]), 2) for up, side in picks]
 
 
-def matched_on_bared():
-    """[the targets of a point over a skin face and of one over a hair face; whether each is matched]: the haired
-    head two triangles at z 0 (the second hair), the bared head one at z -0.01 under the second (each with eight far
-    triangles: the surface looks among eight candidates)."""
-    far = [[100.0 + number, 0, 0] for number in range(10)]
-    far_faces = [[number, number + 1, number + 2] for number in range(8)]
-    haired = body.Surface(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [2, 0, 0], [3, 0, 0], [2, 1, 0]] + far, float),
-                          np.array([[0, 1, 2], [3, 4, 5]] + [[a + 6, b + 6, c + 6] for a, b, c in far_faces]))
-    bared = body.Surface(np.array([[2, 0, -0.01], [3, 0, -0.01], [2, 1, -0.01]] + far),
-                         np.array([[0, 1, 2]] + [[a + 3, b + 3, c + 3] for a, b, c in far_faces]))
-    current = np.array([[0.2, 0.2, 0.005], [2.2, 0.2, 0.005], [0.2, 0.4, 0.005], [2.2, 0.4, 0.005]])
-    faces = np.array([[0, 1, 2], [1, 3, 2]])
-    hair = np.array([False, True] + [False] * 8)
-    targets, matched = body.on_bared(haired, hair, bared, np.ones(4, bool), faces)(current)
-    return [np.round(targets[:2], 3).tolist(), matched.tolist()]
-
-
 def cast_by_tree():
     """[hit, where and the face's way] of two rays cast by `over_cloth.caster` on a tree meeting only the first."""
     class Tree:
@@ -3744,8 +3621,7 @@ def grey_hair_kept():
     labels = np.where(model.vertices[model.faces].mean(1)[:, 1] > 0, 1, 2)
     reference = body.Reference(model, labels, np.array(["hair", "head and neck"]), count=20000)
     paint = np.full((len(head.faces), 3), 0.75)
-    kept = body.head_piece(np.asarray(head.vertices), np.asarray(head.faces), paint, -1.0, np.zeros(2),
-                           np.array([0.0, 0.0, 1.0]), reference)
+    kept = body.head_piece(np.asarray(head.vertices), np.asarray(head.faces), paint, reference)
     top = head.vertices[head.faces].mean(1)[:, 1] > 0.01
     low = head.vertices[head.faces].mean(1)[:, 1] < -0.01
     return [bool(kept[top].mean() > 0.9), bool(kept[low].mean() < 0.05)]
@@ -3788,29 +3664,6 @@ def hair_underside_shaded():
     shaded, _ = body.under_hair(colour, np.array([1.0, 1.0, 0.0, 1.0]), np.array([-0.9, 0.9, -0.9, 0.8]))
     return [bool(np.allclose(shaded[0], 0.5 * body.HAIR_UNDER_SHADE)), bool(np.allclose(shaded[1], colour[1])),
             bool(np.allclose(shaded[2], colour[2]))]
-
-
-def jaw_line_risen():
-    """the jaw and beard line's rise in front, halfway round to the side, at the side and at the back, in cm."""
-    half = np.radians(67.5)
-    points = np.array([[0.0, 0.0, 0.1], [0.1 * np.sin(half), 0.0, 0.1 * np.cos(half)], [0.1, 0.0, 0.0],
-                       [0.0, 0.0, -0.1]])
-    return np.round(body.line_rise(points, np.zeros(2), np.array([0.0, 0.0, 1.0])) * 100, 2).tolist()
-
-
-def depth_fitted():
-    """[an ellipsoid's backmost points found at each level on its middle line, an affine fit on a face ring, a nose
-    and the back recovering a head 1.25 times deeper and moved]."""
-    frame = np.eye(3)
-    ball = trimesh.creation.icosphere(subdivisions=5).vertices * [0.08, 0.11, 0.1]
-    box = body.head_box(ball, np.zeros(3), frame, levels=(0.0, 0.04), band=0.01)
-    turns = np.linspace(0.0, 2.0 * np.pi, 24, endpoint=False)
-    ring = np.c_[0.03 * np.cos(turns), 0.01 * np.sin(turns), np.full(24, 0.09)]
-    source = np.r_[ring, [[0.0, -0.03, 0.1]], box]
-    linear, shift = np.diag([1.0, 1.0, 1.25]), np.array([0.0, 0.01, 0.02])
-    found_linear, found_shift = body.affine_fit(source, source @ linear.T + shift)
-    return [bool(box[0, 2] < -0.095 and abs(box[0, 1]) < 0.01 and box[1, 2] < -0.08 and box[2, 1] > 0.1),
-            bool(np.allclose(found_linear, linear, atol=1e-6) and np.allclose(found_shift, shift, atol=1e-6))]
 
 
 def read_along_normal():
@@ -3884,11 +3737,10 @@ def relief_low_masked():
 
 def beard_evened():
     """[a pale blot in the beard taken to the beard's colour, halfway at half its share, a darker hair kept; the
-    beard looked for under the eyes and in front of the ears only]."""
+    beard read in SOMA's beard zone only (a point under the eyes in it, one over the eyes and one at the nape out)]."""
     colour = np.array([[0.8, 0.7, 0.6], [0.8, 0.7, 0.6], [0.05, 0.04, 0.03]])
     darkened = body.beard_darkened(colour, np.full((3, 3), 0.2), np.array([1.0, 0.5, 1.0]))
-    places = np.array([[0.0, -0.05, 0.05], [0.0, 0.02, 0.05], [0.0, -0.05, -0.1]])
-    share = body.beard_of(places, np.ones(3), np.zeros(3), np.zeros(3), np.array([0.0, 0.0, 1.0]))
+    share = body.beard_of(np.ones(3), np.zeros(3), np.array([True, False, False]))
     return np.round(darkened[:, 0], 3).tolist() + share.tolist()
 
 
@@ -6573,17 +6425,11 @@ def body_menton():
 
 
 def body_neck_kept():
-    """[the menton of a face whose lips stand over its chin and whose nose stands further out; the depth front to back
-    of a neck ring 1 cm under the chin whose nape the head's pull moved 3 cm forward and whose throat it left, after
-    `body.rings_kept`]."""
+    """The menton of a face whose lips stand over its chin and whose nose stands further out."""
     face = np.array([[0.0, -0.05, 0.13], [0.0, -0.06, 0.11], [0.0, -0.075, 0.105], [0.0, -0.09, 0.096],
                      [0.0, -0.105, 0.094], [0.0, -0.11, 0.09], [0.0, -0.115, 0.06], [0.0, -0.13, 0.05],
                      [0.0, -0.16, 0.045]])
-    turns = np.linspace(0.0, 2.0 * np.pi, 16, endpoint=False)
-    ring = np.c_[0.05 * np.sin(turns), np.full(16, -0.03), 0.05 * np.cos(turns)]
-    carried = ring + np.c_[np.zeros(16), np.zeros(16), np.where(ring[:, 2] < 0.0, 0.03, 0.0)]
-    kept = body.rings_kept(ring, carried, np.ones(16, bool), 0.0)
-    return [round(body.menton(face, np.zeros(3), np.eye(3)), 3), round(float(np.ptp(kept[:, 2])), 3)]
+    return round(body.menton(face, np.zeros(3), np.eye(3)), 3)
 
 
 def body_girdle_held():
@@ -7117,6 +6963,72 @@ def band_filled():
 
 
 
+
+def head_share_filled():
+    """[the share on the head's rows, on the neck's under the band, the band's middle row's, whether it falls row by
+    row down the band]: a tube's band filled between its head and its neck (`head_fit.band_share`)."""
+    points, faces = head_tube(height=0.12, rings=25)
+    heights = points[:, 1]
+    head = heights > 0.09 - 1e-9
+    band = (heights > 0.03 + 1e-9) & ~head
+    share = head_fit.band_share(faces, head, band).reshape(25, 24)
+    rows = share.mean(1)
+    return [float(rows[24]), float(rows[0]), round(float(rows[12]), 2), bool(np.all(np.diff(rows[6:19]) > 0))]
+
+
+def bag_rims_region():
+    """[how many points of a 3 by 3 bag in a grid are its rim, whether its middle is in the registered region, whether
+    its rim is, whether a point over the head is]: `head_fit.rim_points` and `region_of` (the bags' insides are laid
+    after, never registered)."""
+    points, faces = flat_grid(count=7, step=0.01)
+    bag = (np.abs(points[:, 0] - 0.03) < 0.011) & (np.abs(points[:, 1] - 0.03) < 0.011)
+    head = points[:, 1] < 0.055
+    masks = {"head": head, "eye": bag, "mouth": np.zeros(len(points), bool)}
+    rim = head_fit.rim_points(faces, bag)
+    region = head_fit.region_of(faces, masks)
+    middle = int(np.argmin(np.hypot(points[:, 0] - 0.03, points[:, 1] - 0.03)))
+    return [int(rim.sum()), bool(region[middle]), bool(region[rim].all()), bool(region[~head].any())]
+
+
+def soma_head_marked():
+    """[whether the refined ball is closed, its old points where they were (the carried rest), the new points on a
+    head edge's middle head, on a head-to-band edge's middle the band's (neither head nor held), the held cap
+    untouched]: `body.soma_head` refining over the head and band, carrying SOMA's marks."""
+    ball = trimesh.creation.icosphere(subdivisions=2, radius=0.1)
+    points, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    masks = {"head": points[:, 1] > 0.03, "held": points[:, 1] < -0.03}
+    refined, refined_faces, _, _, marks, parents = body.soma_head(points, faces, np.zeros((len(faces), 3, 2)),
+                                                                  np.ones((len(points), 1)), masks)
+    ends = [np.flatnonzero(row) for row in (parents[len(points):] > 0).toarray()]
+    head_edge = np.array([masks["head"][pair].all() for pair in ends])
+    mixed = np.array([masks["head"][pair].any() and not masks["head"][pair].all() and not masks["held"][pair].any()
+                      for pair in ends])
+    under = points[:, 1] < -0.06
+    return [bool(trimesh.Trimesh(refined, refined_faces, process=False).is_watertight),
+            bool(np.allclose(parents @ points, refined) and np.allclose(refined[:len(points)], points)),
+            bool(marks["head"][len(points):][head_edge].all()),
+            bool(mixed.any() and not marks["head"][len(points):][mixed].any()
+                 and not marks["held"][len(points):][mixed].any()),
+            not any(under[pair].all() for pair in ends)]
+
+
+def head_marks_masked():
+    """[the held mask (neither head nor band), the landmark weights of two rim points and two single marks, the neck's
+    ratio of a face 10 cm from eyes to chin over a 6 cm neck, whether a landmark outside the head region is refused]."""
+    record = {"masks": {"head": [0, 1], "band": [2], "beard": [1]}}
+    masks = head_fit.masks_of(record, np.zeros((4, 2), bool))
+    weights = head_fit.landmark_weights(np.arange(4), 2)
+    points = np.zeros((2, 3))
+    points[:, 1] = [1.5, 1.44]
+    ratio = head_fit.neck_ratio(points, {"landmarks": {"menton": 0, "jugular_notch": 1}}, np.array([0.0, 1.6, 0.0]))
+    grid, faces = flat_grid(count=4, step=0.01)
+    try:
+        head_fit.region_laid(grid, faces, grid[:, 1] < 0.015, None, np.array([15]), np.zeros((1, 3)), np.ones(1, int))
+        refused = False
+    except SystemExit:
+        refused = True
+    return [masks["held"].tolist(), weights.tolist(), round(ratio, 3), refused]
+
 WORKERS = 6  # the forked workers making the slow rows; more only fight the quick rows for the processor
 ASIDE = []  # the slow rows' made values (each 0.4 s or more alone), made in forked workers beside the other rows
 
@@ -7346,19 +7258,11 @@ def made_aside(request):
     ("SOMA's head refined stays closed, its surface kept, its weights and places carried", soma_head_refined,
      [True, True, True, True]),
     ("the closest place on a triangle is found in each of its regions", closest_on_faces, True),
-    ("a ball is drawn onto a larger one, its fixed points kept", ball_pulled, [True, True]),
-    ("the pull's share is whole over its top and none a band under it",
-     lambda: np.round(body.share_down(np.array([0.2, 0.1, 0.07, 0.04, 0.0]), 0.1, 0.06), 3).tolist(),
-     [1.0, 1.0, 0.5, 0.0, 0.0]),
     ("a lid margin is met point by point at its turn round the opening", margin_matched, [True] * 5),
     ("the eye bag hugs the ball behind its rim, the mouth bag is drawn in behind its", socket_behind_ball,
      [True, True, True]),
-    ("the pull's turned faces are relaxed and the head's ledges eased in their band alone", folds_relaxed,
-     [True, True, True]),
-    ("the chin's underside is not eased where the skin faces the front, the nape's ledge and the head over the neck "
-     "are", ledge_band_under_chin, [True, True, True, True]),
-    ("the head's plain neck paint fades in from its edge on one side only, a hole in it kept",
-     neck_paint_faded, [0.0, 1.0, 0.5, 1.0]),
+    ("the head's paint is its share over SOMA's band, never on hair over bare skin, eased in from the hair's edge",
+     neck_paint_faded, [0.0, 0.5, 1.0, 0.0, 0.5]),
     ("the photo's neck is read under the eyes by the pupils' distance", neck_read_off_photo, True),
     ("the photo's neck is read on its skin only, the cheeks' where cloth covers it", neck_skin_only, [True, True]),
     ("a full-person label the fit does not know is refused", unknown_label_refused, True),
@@ -7369,21 +7273,12 @@ def made_aside(request):
      head_pitch_laid, [[-4.25, -4.25, -4.25], True, 5.0]),
     ("the head's lip seam is found by SOMA's mouth, followed to the corners, and pins both lips to it",
      lip_seam_followed, [True, True, True, True]),
-    ("the lid margins and the mouth rim are laid on their pins by one smooth move before the pull, the held points "
-     "kept", landmarks_laid_first, [True, True, True]),
-    ("the neck under the head's line takes the smoothest move between the head's pull and the held shoulders, never "
-     "the head's fit carried down by height; the fit is eased out under SOMA's own chin", neck_carried_between,
-     [0.0, 0.15, 0.3, 0.7]),
-    ("the lid margins are pulled to their pins harder than the skin", margins_pinned,
-     [[5.0, 5.0, 5.0], body.PIN_PULL, [1.0, 1.0, 1.0], 1.0]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",
      bared_found, [[1], 0.21, [0.0, 2.0, 0.048], [[0.0, 1.0, 0.0], [0.0, 0.2, 0.0]], [0.8, 0.6, 0.5], True,
                   [[0.0, 1.0, 0.0], [0.1, 1.0, 0.0]]]),
     ("a body point reading the scalp with no strand's root near it reads skin", rootless_found, [False, True, False]),
     ("unseen skin near a bared head's scalp wears the seen skin's colour, by how near", unseen_toned_by_scalp,
      [0.55, 0.3, 0.3, 0.3]),
-    ("skin over a hair place is matched onto the bared head, over skin onto the haired head", matched_on_bared,
-     [[[0.2, 0.2, 0.0], [2.2, 0.2, -0.01]], [True, True, True, True]]),
     ("a strand's cast meets the cloth the tree says", cast_by_tree, [[True, False], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]),
     ("a beardless hairline is drawn where the smoothed hair crosses a half", hairline_evened,
      [[0] * 10 + [1] * 11, 1.0, 0.0]),
@@ -7395,8 +7290,6 @@ def made_aside(request):
     ("a beardless head's hair facing down takes the hair's own shaded colour", hair_underside_shaded,
      [True, True, True]),
     ("the paint's texels are found in their faces on the texture places", texels_found, [True] * 4),
-    ("the jaw and beard line is level at the face and risen at the back", jaw_line_risen, [0.0, 2.5, 5.0, 5.0]),
-    ("the head's back is found and the fit takes its depth", depth_fitted, [True, True]),
     ("a texel reads the head along its normal, never its closest place", read_along_normal, [True, [True, False]]),
     ("the photo is read at the head's place", photo_read_at_place, 0.25),
     ("a query its nearest triangles all turn from reads an agreeing one further off, or the closest any way",
@@ -7406,7 +7299,7 @@ def made_aside(request):
     ("the relief's low pass counts only the head's points", relief_low_masked, 2.0),
     ("a cheek the photo did not see wears its mirror image's beard, a seen bare cheek and a seen beard their own",
      beard_mirrored_unseen, [1.0, 0.0, 1.0]),
-    ("a pale blot in the beard takes the beard's colour, a darker hair and the nape kept", beard_evened,
+    ("a pale blot in the beard takes the beard's colour, a darker hair kept; no beard out of its zone", beard_evened,
      [0.2, 0.5, 0.05, 1.0, 0.0, 0.0]),
     ("a worn garment's push is carried over its cloth smoothly and fades out round it", worn_spread,
      [True, True, True]),
@@ -7697,8 +7590,7 @@ def made_aside(request):
     ("the rods' contact room is three times what one collision counts, a moving body's contacts on either side, a "
      "root's and the skin's never", swing_contact_room, (21, 24, 12)),
     ("a short guide rides the head whole, frame by frame", swing_short_carried, [[5.0, 0.0, 0.0], [0.0, 5.0, 10.0]]),
-    ("the menton is the chin's underside under lips and nose standing over it; the neck's ring shifts whole",
-     body_neck_kept, [-0.11, 0.1]),
+    ("the menton is the chin's underside under lips and nose standing over it", body_neck_kept, -0.11),
     ("a shoulder's top over the arm joint rides the clavicle and spine; the arm's own skin stays the arm's",
      body_girdle_held, [0.0, 0.25, 0.75, 1.0]),
     ("SOMA's jaw and neck rings are closed loops of its edges, the jaw ring wholly over the neck ring", soma_rings,
@@ -7711,6 +7603,13 @@ def made_aside(request):
      head_registered, [0, True, True, True, True]),
     ("the band between the rings fills smoothly from the head's move to the unmoved neck", band_filled,
      [0.0, True, True]),
+    ("the head's share is whole over the jaw ring, none under the band and falls smoothly across it",
+     head_share_filled, [1.0, 0.0, 0.5, True]),
+    ("a bag's rim is registered with the head, its inside never", bag_rims_region, [8, False, True, False]),
+    ("SOMA's head refined over its head and band carries its marks: a point between the head and the band is the band's",
+     soma_head_marked, [True, True, True, True, True]),
+    ("SOMA's marks become masks, the rims weigh most, the neck's ratio is read and a landmark off the head refused",
+     head_marks_masked, [[False, False, False, True], [50, 50, 10, 10], 0.6, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted, made_aside):
     made = made_aside[made_value].result() if made_value in made_aside else made_value()

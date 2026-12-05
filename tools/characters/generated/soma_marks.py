@@ -5,7 +5,8 @@
 
 Written to data/people/head/soma.json:
 - `landmarks`: the skull's and face's points of SCORE's landmark set (score/stages/sim_body/inside/landmarks, its
-  heaviest corner on SOMA's mid detail): nasion, menton, head_vertex, forehead, opisthocranion, head_side_l/r; the
+  heaviest corner on SOMA's mid detail): nasion, menton, head_vertex, forehead, opisthocranion, head_side_l/r and the
+  jugular notch (the neck's measure, `head_fit.neck_ratio`); the
   nose's tip (`body.nose_tip` on the mean); the mouth's two corners (its rim's ends across).
 - `eye_rims` (two closed loops, the lid margins: the rims of SOMA's eye bags) and `mouth_rim` (the lips' seam: the
   mouth bag's rim).
@@ -33,7 +34,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 OUT = REPO / "data/people/head/soma.json"
 LANDMARK_FOLDER = REPO / "score/stages/sim_body/inside"
-TABLE_MARKS = ("nasion", "menton", "head_vertex", "forehead", "opisthocranion", "head_side_l", "head_side_r")
+TABLE_MARKS = ("nasion", "menton", "head_vertex", "forehead", "opisthocranion", "head_side_l", "head_side_r",
+               "jugular_notch")
 FRAME = np.eye(3)  # SOMA's across, up and front are its x, y and z (its metadata: +Y up, +Z forward)
 JAW_UNDER_MENTON = 0.012  # m: the jaw ring meets the throat's front this far under the menton (the submental crease)
 NECK_UNDER_JAW = 0.04  # m: the neck ring lies level this far under the jaw ring's lowest point (over the collar)
