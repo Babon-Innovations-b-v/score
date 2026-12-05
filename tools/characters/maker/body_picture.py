@@ -4,6 +4,13 @@ written as the identity the people tools build a body from (tools/characters/peo
 `shape_params` and its 204 `mhr_model_params`, whose last 68 are the part scales and 130 to 135 the bone lengths).
 
     /root/envs/motion/bin/python body_picture.py <picture> <identity.npz> [--engine /root/sam3dbody-cpp]
+    <python with vendor/sam-3d-body's requirements> body_picture.py <picture> <identity.npz> --checkpoint <folder>
+
+The second reads with Meta's own PyTorch code (vendor/sam-3d-body) and checkpoint (<folder>/model.ckpt and
+<folder>/assets/mhr_model.pt, the SAM License's weights) on the processor, some 40 s a picture with the load: the
+route a box without the engine's build takes (#223, the generated people's own bodies). Its person is the largest
+torchvision's Faster R-CNN finds (its weights from torch's hub cache), its read named as the engine's, with the posed
+mesh (`pred_vertices`, the picture's camera, metres) the generated route inverts onto SOMA.
 
 Runs on a rented card (characters.py); the weights are never shipped, only the measured body. The person found is the
 largest in the picture. The file also keeps the 2D and 3D keypoints, which the colour picks read (where the face and
@@ -81,19 +88,65 @@ def identity(result):
             "pred_joint_coords": array("skel_3d", 127, 3)}
 
 
+def torch_person_box(rgb):
+    """The largest person torchvision's Faster R-CNN (ResNet-50 FPN v2, COCO) finds in an RGB picture, as left, top,
+    right, bottom."""
+    import torch
+    import torchvision
+    weights = torchvision.models.detection.FasterRCNN_ResNet50_FPN_V2_Weights.DEFAULT
+    detector = torchvision.models.detection.fasterrcnn_resnet50_fpn_v2(weights=weights).eval()
+    with torch.no_grad():
+        found = detector([torch.from_numpy(rgb).permute(2, 0, 1).float() / 255])[0]
+    boxes = found["boxes"][(found["labels"] == 1) & (found["scores"] > PERSON_THRESHOLD)].numpy()
+    if not len(boxes):
+        raise SystemExit("nobody found in the picture")
+    return boxes[np.argmax((boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1]))]
+
+
+def torch_read(checkpoint, picture):
+    """The identity file's arrays read by SAM 3D Body's PyTorch code (vendor/sam-3d-body) from `checkpoint` on the
+    processor, with its posed mesh."""
+    import torch
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "vendor/sam-3d-body"))
+    import sam_3d_body.models.meta_arch.sam3d_body as architecture
+    import sam_3d_body.sam_3d_body_estimator as estimator_module
+    from sam_3d_body.build_models import load_sam_3d_body
+    moved = estimator_module.recursive_to  # the vendored code sends its batches to "cuda" by name
+    estimator_module.recursive_to = architecture.recursive_to = lambda value, target: moved(value, "cpu")
+    torch.Tensor.cuda = lambda tensor, *args, **kwargs: tensor
+    model, config = load_sam_3d_body(str(checkpoint / "model.ckpt"), device="cpu",
+                                     mhr_path=str(checkpoint / "assets/mhr_model.pt"))
+    image = cv2.imread(str(picture))
+    if image is None:
+        raise SystemExit(f"cannot read {picture}")
+    rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    found = estimator_module.SAM3DBodyEstimator(model, config).process_one_image(
+        rgb, bboxes=torch_person_box(rgb)[None], inference_type="full")[0]
+    names = ("shape_params", "scale_params", "mhr_model_params", "body_pose_params", "global_rot", "pred_cam_t",
+             "focal_length", "bbox", "pred_keypoints_3d", "pred_keypoints_2d", "pred_joint_coords", "pred_vertices")
+    return {name: np.asarray(found[name], np.float32) for name in names}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("picture", type=pathlib.Path)
     parser.add_argument("out", type=pathlib.Path)
     parser.add_argument("--engine", type=pathlib.Path, default=ENGINE)
+    parser.add_argument("--checkpoint", type=pathlib.Path, help="read with the PyTorch code from this checkpoint")
     options = parser.parse_args()
+    options.out.parent.mkdir(parents=True, exist_ok=True)
+    if options.checkpoint:
+        read = torch_read(options.checkpoint, options.picture)
+        np.savez(options.out, **read)
+        print(f"identity of {options.picture.name}: box {np.round(read['bbox'], 0).tolist()}, "
+              f"focal {float(read['focal_length']):.0f} px", flush=True)
+        return
     front = frontend(options.engine)
     library, handle = load(options.engine, front)
     try:
         person = read_person(library, handle, front, options.picture)
     finally:
         library.fsb_destroy(handle)
-    options.out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(options.out, **identity(person))
     print(f"identity of {options.picture.name}: box {np.round(person.bbox, 0).tolist()}, "
           f"focal {person.focal_length:.0f} px", flush=True)

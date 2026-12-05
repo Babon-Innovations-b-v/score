@@ -3,30 +3,34 @@ full-person TRELLIS.2 model, soft tissue added from it, and SOMA's own head and 
 model and refined, one mesh, one set of texture places and one paint. Nothing of the person's shell is drawn: it is
 the reference the body is fitted into.
 
-    python -m tools.characters.generated.body <name> <person.glb> <labels.npz> <head out> <close-up> <marks.json> <out>
+    python -m tools.characters.generated.body <name> <person.glb> <labels.npz> <head out> <close-up> <marks.json>
+        <own.npz> <out>
 
 <person.glb> is the A-pose full-person TRELLIS.2 model and <labels.npz> its faces' labels (the clean-scan gate 2's
 SAM 3 + GeoSAM2 labeller: `face_label` per face, `label_names`); <head out> is head.py's folder (head.glb, eyes,
 lids, skin), the route's own, made from the head close-up, and <close-up> and <marks.json> that close-up and its
 MediaPipe marks (marks.py). (The bare-neck close-up's head gave a real neck but a narrower man's face, 2026-11-30;
-SOMA's own neck is the neck.) The person's dressed skeleton is person.PEOPLE's.
+SOMA's own neck is the neck.) <own.npz> is the person's own body and skeleton (own_body.py, read off the picture
+<person.glb> was made from); person.PEOPLE's dressed body gives only the glTF its clips ride in.
 
 The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under 8 GB):
-1. The skeleton is the dressed body's (`still_rig.skeleton_of`), each arm turned into the model's sleeve
-   (`still_rig.arms_turned`); the model is stood at the body's height over its hips (`still_rig.stood_at`). Its
-   neck and head joints are laid on SOMA's own skeleton (`neck_on_head`, after step 5's head model is laid): Neck1
-   where SOMA has it from the Chest, the Head where SOMA's eyes meet the head model's, Neck2 on SOMA's chain between
-   them, the clips' rest translations moved with them (`rest_carried`); the dressed body's own stood 4 to 6.5 cm back.
-   The clips' trunk, neck and head keys play as turns from their standing frame laid on that rest (`clips_on_rest`):
-   the person stands as their own model does and every clip keeps its own motion from there.
-2. SOMA's mid detail (SOMA_neutral.npz: 18056 points, its 128 shape directions) is laid on that bind: each clips-rig
-   joint's rigid move from SOMA's T-pose mean (its low detail points are the clips rig's) found by Procrustes on the
-   points it holds most (`joint_moves`), blended by SOMA's own weights carried onto the mid points (`mid_weights`).
+1. The skeleton is the person's own (`own_bind`: own_body.py's, SAM 3D Body's read of their picture laid on SOMA-X as
+   an MHR identity, in the picture's posture, at person.PEOPLE's height): every bone and the stand are theirs, never
+   a library body's (#223 body41: a and c stood on one borrowed body, 10 and 14 cm too tall, the man 3 cm short, every
+   bone SOMA's mean times one scale, the neck centred in slices through hair and hoods). The dressed body's clips are
+   carried onto those bones (`rests_laid`: each joint's rest place its bind's in its parent's frame; their hips'
+   travel scaled by the hips' height, `strides_scaled`), and the clips' trunk, neck and head keys play as turns from
+   their standing frame laid on that rest (`clips_on_rest`): the person stands as in their picture and every clip
+   keeps its own motion from there. The model is stood at the person's height in the picture, shoes and hair and all
+   (`still_rig.stood_at`, own.npz's `model_height_m`) over the body's hips; its arms are the picture's already.
+2. The person's own SOMA mid detail (18056 points) stands on that bind as SOMA-X posed it; each joint's move from
+   their T-pose rest (`own_moves`) carries SOMA's shape directions with SOMA's own weights carried onto the mid
+   points (`mid_weights`).
 3. Its shape (`shape_fitted`): the first SHAPES shape numbers (in standard deviations) by ICP and linear least
    squares. Skin pulls the body onto it, a garment pulls it to its fabric's EASE under it with a weight by how tight
    it is (KINDS), and every garment bounds it from outside (a body point past a garment less LEAST_CLEAR is pushed
    in); the hands, feet and head pull nothing. The joints' rings keep their middles (`joint_rings`: a shape number
-   that would lengthen a bone off the skeleton is held), and a prior holds each number near SOMA's mean.
+   that would lengthen a bone off the skeleton is held), and a prior holds each number near the person's read.
 4. Soft tissue (`soft_tissue`): what the shape numbers cannot reach, along SOMA's normals, from skin and tight
    garments only (less their EASE), smoothed over TISSUE_SMOOTH rounds, clamped to TISSUE_MOST and never past any
    garment less LEAST_CLEAR; none at the hands, feet and head or under loose cloth.
@@ -96,18 +100,6 @@ import still_rig  # noqa: E402  (its own folder's imports: people/glb, maker/pro
 
 SOMA = pathlib.Path.home() / ".cache/gemx-check/soma/SOMA_neutral.npz"
 SOMA_RIG = SOMA.parent / "SOMA_template_rig.usda"  # SOMA's own joints and skin weights, its fingers' (hands.py)
-# A woman's shape over SOMA's mean (sex_field.py: Anny's female body less its neutral one, on SOMA's topology), added
-# to the mean before a woman's fit (person.PEOPLE's "sex"): the SOMA mean is both sexes' and none of its directions is
-# a sex, so a woman in a puffer or a long coat was fitted a man's flat chest and narrow hips (women round 1, 2026-12-01)
-FEMALE_FIELD = SOMA.parent / "SOMA_female_field.npz"
-FEMALE_FIELD_MADE = ("uv run --no-project -p 3.12 --with anny==0.6.2 --with numpy python -m "
-                     "tools.characters.generated.sex_field " + str(SOMA) + " " + str(FEMALE_FIELD))
-BUST_START = 0.7  # the share of sex_field's bust (Anny's largest cup less its average, 32 mm of breast over the
-# sternum) a woman's fit starts from, and BUST_STEP of it a shape number's standard deviation: the bust is fitted as the
-# last shape number (a tee between a puffer's fronts shows it; under a coat and a scarf it stays at the start). Anny's
-# average-cup woman stands 9.4 mm of breast over her sternum, a man's 10.7; at 0.35 the women's fitted breasts stood
-# 12.5 and 5 mm and read flat (women round 2, 2026-12-01); 0.7 is some 30 mm
-BUST_STEP = 0.2
 STANDING = "standing"  # the clip whose first frame the person stands in (blender_body's standing stills and close-ups)
 # The head model's front (+z) is its close-up photo's camera axis: TRELLIS.2 builds it in the photo's view and its eyes
 # look straight along it, so a head laid with that axis level faces a level camera as the photo did. It is laid level
@@ -290,37 +282,6 @@ def mid_weights(mean, low, low_faces, low_weights):
     shares = np.clip(shares, 0.0, None)
     shares /= shares.sum(1, keepdims=True)
     return np.einsum("pc,pcj->pj", shares, low_weights[low_faces[triangles]])
-
-
-def rigid_fit(source, target):
-    """The rotation and shift taking `source` onto `target` (least squares, no scale): a 4x4."""
-    rotation = np.eye(3)
-    if len(source) >= 3:
-        _, rotation, _ = head_swap.similarity(source, target, scale=1.0)
-    move = np.eye(4)
-    move[:3, :3] = rotation
-    move[:3, 3] = target.mean(0) - rotation @ source.mean(0)
-    return move
-
-
-def joint_moves(mean_low, posed_low, weights, parents, held=0.5):
-    """Each joint's rigid move from SOMA's T-pose mean onto the posed low points: Procrustes on the points it holds
-    over `held` (a joint holding too few takes its parent's), the mean first scaled to the posed body's height."""
-    scale = np.ptp(posed_low[:, 1]) / np.ptp(mean_low[:, 1])
-    moves = np.zeros((weights.shape[1], 4, 4))
-    for joint in range(weights.shape[1]):
-        mine = weights[:, joint] > held
-        if mine.sum() >= 12:
-            moves[joint] = rigid_fit(mean_low[mine] * scale, posed_low[mine])
-        else:
-            moves[joint] = np.nan
-    for joint in range(weights.shape[1]):
-        walk = joint
-        while np.isnan(moves[joint]).any():
-            walk = parents[walk]
-            moves[joint] = moves[walk] if walk >= 0 else np.eye(4)
-    scaled = np.diag([scale, scale, scale, 1.0])
-    return moves @ scaled
 
 
 def blended(points, weights, moves):
@@ -1607,61 +1568,68 @@ def stride_times(document, blob, names, parents):
             "right_ahead": float(seconds[np.argmin(gap)])}
 
 
-def skeleton_and_model(name, model_path):
-    """The dressed skeleton with its arms turned into the model's sleeves and the model stood on it: (document, blob,
-    names, bind, parents, the clips rig's low SOMA points on the bind and their weights, the stood model and its
-    height, the arm turns, the dressed body's path)."""
+def own_bind(own, names):
+    """The person's own skeleton (own_body.py's `world`: their bones in the picture's posture) on `names`."""
+    order = [list(map(str, own["names"])).index(name) for name in names]
+    return np.asarray(own["world"], float)[order]
+
+
+def rests_laid(document, names, parents, bind):
+    """`document`'s joint nodes' rest translations laid at `bind`'s bones (each joint's place in its parent's frame
+    there), so its clips (rotation keys over those translations) carry the person's own bones; the root keeps its
+    own. The document, changed in place."""
+    joints = document["skins"][0]["joints"]
+    for number, parent in enumerate(parents):
+        if parent >= 0:
+            offset = bind[parent, :3, :3].T @ (bind[number, :3, 3] - bind[parent, :3, 3])
+            document["nodes"][joints[number]]["translation"] = offset.tolist()
+    return document
+
+
+def strides_scaled(document, blob, names, share):
+    """Every clip's Hips translation keys scaled by `share` (the person's hips' height over the clips' own), so a
+    shorter leg takes a shorter stride and the feet keep their ground; the new blob. Refused for keys stored other
+    than as floats."""
+    hips = document["skins"][0]["joints"][names.index("Hips")]
+    data, done = bytearray(blob), set()
+    for animation in document["animations"]:
+        for channel in animation["channels"]:
+            index = animation["samplers"][channel["sampler"]]["output"]
+            if channel["target"]["node"] != hips or channel["target"]["path"] != "translation" or index in done:
+                continue
+            done.add(index)
+            accessor = document["accessors"][index]
+            if accessor["componentType"] != 5126:
+                raise ValueError(f"accessor {index}: translation keys not stored as floats")
+            keys = still_rig.skel_usd.accessor(document, blob, index) * share
+            view = document["bufferViews"][accessor["bufferView"]]
+            start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            packed = keys.astype("<f4").tobytes()
+            data[start:start + len(packed)] = packed
+    return bytes(data)
+
+
+def skeleton_and_model(name, model_path, own):
+    """The person's own skeleton (`own`, own_body.py's) in the dressed body's glTF, its clips carried onto those bones
+    and their hips' travel scaled to them, and the model stood at the person's height in their picture: (document,
+    blob, names, bind, parents, the person's low SOMA points on the bind and the clips rig's weights, the stood model,
+    the person's height, the dressed body's path)."""
     measures = person.PEOPLE[name]
     library = person.LIBRARY if measures.get("dressed_in") == "props" else person.DRESSED_LIBRARY
     dressed = library / measures["dressed"]
     document, blob, names, dressed_bind, parents = still_rig.skeleton_of(dressed)
+    bind = own_bind(own, names)
+    rests_laid(document, names, parents, bind)
+    hips = names.index("Hips")
+    blob = strides_scaled(document, blob, names, bind[hips, 1, 3] / dressed_bind[hips, 1, 3])
     rig = np.load(person.CLIPS)
-    body_low, _ = still_rig.soma_on(rig, names, dressed_bind)
-    height = round(float(np.ptp(body_low.vertices[:, 1])), 2)
+    low_weights = still_rig.soma_on(rig, names, bind)[1]
+    low = soma_model()[3]
+    body_low = trimesh.Trimesh(np.asarray(own["points"], float)[low], np.asarray(rig["faces"]), process=False)
     raw = trimesh.load(model_path, force="mesh", process=False)
-    stood = still_rig.stood_at(trimesh.Trimesh(raw.vertices, raw.faces, process=False), height, body_low, names,
-                               dressed_bind)
-    bind, arm_turns = still_rig.arms_turned(dressed_bind, names, parents, body_low, still_rig.sampled_as(stood, stood))
-    body_low, low_weights = still_rig.soma_on(rig, names, bind)
-    return document, blob, names, bind, parents, body_low, low_weights, stood, height, arm_turns, dressed
-
-
-def head_under_eyes(bind, names, parents, mean_low, body_low, low_weights, mean_eyes, eyes):
-    """Where the Head joint stands for SOMA's eyes (`mean_eyes`, on its mean) laid on the bind to meet the head
-    model's (`eyes`, laid on the person's model): the joint moved across and front by the eyes' miss (SOMA's eyes are
-    the Head joint's alone, so they move with it), its height kept."""
-    moves = joint_moves(mean_low, body_low, low_weights, parents)
-    head = names.index("Head")
-    laid = moves[head] @ np.r_[mean_eyes, 1.0]
-    return bind[head, :3, 3] + (eyes - laid[:3]) * np.array([1.0, 0.0, 1.0])
-
-
-def neck_placed(bind, names, mean_bind, head):
-    """The bind with its neck and head joints placed on SOMA's own skeleton (`mean_bind`, the clips rig's): Neck1 where
-    SOMA has it from the Chest, the Head at `head`, Neck2 on SOMA's chain between them (turned and stretched with the
-    Neck1-to-Head line), HeadEnd SOMA's from the Head; every rotation kept. The dressed body's skeleton centres its
-    trunk joints in its prop's slices (prop_rig.on_trunk), and over the neck those take in the hair and the hood: on
-    the stairwell woman's prop the Head stood 64.7 mm behind SOMA's over the Chest, on the hoodie man's 43, so SOMA's
-    head was laid 4 to 6 cm back over its neck, the skin under its chin crushed from 34 to 12 mm and 70 faces turned
-    (#223 skel35)."""
-    out = np.array(bind, float)
-    joint = {name: names.index(name) for name in ("Chest", "Neck1", "Neck2", "Head", "HeadEnd")}
-
-    def turned_from(anchor, frame_of):
-        return bind[joint[frame_of], :3, :3] @ mean_bind[joint[frame_of], :3, :3].T \
-            @ (mean_bind[joint[anchor], :3, 3] - mean_bind[joint[frame_of], :3, 3])
-
-    size = (bind[joint["Head"], 1, 3] - bind[joint["Chest"], 1, 3]) \
-        / (mean_bind[joint["Head"], 1, 3] - mean_bind[joint["Chest"], 1, 3])
-    neck = bind[joint["Chest"], :3, 3] + size * turned_from("Neck1", "Chest")
-    mean_line = turned_from("Head", "Neck1")
-    line = head - neck
-    turn = still_rig.prop_rig.turn_between(mean_line, line) * np.linalg.norm(line) / np.linalg.norm(mean_line)
-    out[joint["Neck1"], :3, 3] = neck
-    out[joint["Neck2"], :3, 3] = neck + turn @ turned_from("Neck2", "Neck1")
-    out[joint["Head"], :3, 3] = head
-    out[joint["HeadEnd"], :3, 3] = head + size * turned_from("HeadEnd", "Head")
-    return out
+    stood = still_rig.stood_at(trimesh.Trimesh(raw.vertices, raw.faces, process=False), float(own["model_height_m"]),
+                               body_low, names, bind)
+    return document, blob, names, bind, parents, body_low, low_weights, stood, float(own["height_m"]), dressed
 
 
 def clips_on_rest(document, blob, names, parents, bind, joints=POSTURE_JOINTS):
@@ -1703,70 +1671,6 @@ def clips_on_rest(document, blob, names, parents, bind, joints=POSTURE_JOINTS):
     return bytes(data)
 
 
-def rest_carried(document, names, parents, before, after):
-    """`document`'s joint nodes' rest translations moved as the bind moved from `before` to `after`, so its clips
-    (rotation keys over those translations) carry the joints where the bind lays them; the document, changed in place.
-    The rest frames stand turned from the bind's by one turn (the Root's rest to its bind), which the moves take."""
-    from scipy.spatial.transform import Rotation
-    joints = document["skins"][0]["joints"]
-    rest = np.zeros((len(names), 3, 3))
-    for number in range(len(names)):
-        local = Rotation.from_quat(document["nodes"][joints[number]].get("rotation", [0, 0, 0, 1])).as_matrix()
-        rest[number] = local if parents[number] < 0 else rest[parents[number]] @ local
-    root = int(np.flatnonzero(parents < 0)[0])
-    to_rest = rest[root] @ before[root, :3, :3].T
-    shift = after[:, :3, 3] - before[:, :3, 3]
-    for number in np.flatnonzero(np.abs(shift).max(1) > 0):
-        parent = parents[number]
-        moved = shift[number] - (shift[parent] if parent >= 0 else 0.0)
-        node = document["nodes"][joints[number]]
-        node["translation"] = (np.asarray(node.get("translation", [0, 0, 0]), float)
-                               + (rest[parent].T if parent >= 0 else np.eye(3)) @ to_rest @ moved).tolist()
-    return document
-
-
-def neck_on_head(document, names, parents, bind, body_low, low_weights, eyes):
-    """The skeleton's neck and head joints laid on SOMA's own skeleton under the head model's `eyes` (`head_under_eyes`,
-    `neck_placed`) and its clips carried with them (`rest_carried`): (bind, the clips rig's low SOMA points on it and
-    their weights, the Head joint's move in m)."""
-    rig = np.load(person.CLIPS)
-    order = [list(map(str, rig["names"])).index(name) for name in names]
-    mean, _, _, low, _ = soma_model()
-    record = head_fit.soma_record()
-    mean_eyes = mean[np.concatenate([np.asarray(loop) for loop in record["eye_rims"]])].mean(0)
-    head = head_under_eyes(bind, names, parents, mean[low], body_low.vertices, low_weights, mean_eyes, eyes)
-    placed = neck_placed(bind, names, np.asarray(rig["bind"], float)[order], head)
-    rest_carried(document, names, parents, bind, placed)
-    body_low, low_weights = still_rig.soma_on(rig, names, placed)
-    return placed, body_low, low_weights, head - bind[names.index("Head"), :3, 3]
-
-
-def female_field(path=FEMALE_FIELD):
-    """sex_field.py's woman's shape over SOMA's mean and her bust (each points, 3), refused with the command that
-    makes them when missing."""
-    if not path.exists():
-        raise SystemExit(f"{path} missing: make it with {FEMALE_FIELD_MADE}")
-    made = np.load(path)
-    if "bust" not in made.files:
-        raise SystemExit(f"{path} has no bust: make it again with {FEMALE_FIELD_MADE}")
-    return made["field"].astype(float), made["bust"].astype(float)
-
-
-def bones_kept(field, weights):
-    """The field less each joint's own shift (its points' weighted mean move), blended back by the weights: the
-    shape it gives the surface kept, the bones' lengths and places left to the skeleton (Anny's woman is shorter, her
-    limbs too)."""
-    shifts = (weights.T @ field) / np.maximum(weights.sum(0), 1e-9)[:, None]
-    return field - weights @ shifts
-
-
-def off_head(field, weights, names):
-    """The field faded out by each point's weight on the head (Head, HeadEnd): the head is the head model's, and
-    Anny's woman's face moved SOMA's mouth bag under the pull (a's lower lip flattened, a slit at its corner)."""
-    head = [number for number, name in enumerate(names) if name in ("Head", "HeadEnd")]
-    return field * (1.0 - weights[:, head].sum(1))[:, None]
-
-
 def girdle_held(points, weights, bind, names, along=GIRDLE_ALONG, over=GIRDLE_OVER, spine=GIRDLE_SPINE):
     """`weights` with the arm's share on each shoulder's top moved to the girdle: on the skin over the upper arm's axis
     (toward the trunk's up, eased in from `over`'s first to its second) and short of `along` from its joint along the
@@ -1795,33 +1699,30 @@ def girdle_held(points, weights, bind, names, along=GIRDLE_ALONG, over=GIRDLE_OV
     return held
 
 
-def soma_fitted(names, bind, parents, body_low, low_weights, reference, sex=None):
-    """SOMA's mid body laid on the bind, shaped and given soft tissue (module steps 2 to 4), from a woman's mean for
-    `sex` "female": (points, faces, weights, record)."""
-    mean, directions, mid_faces, low, low_faces = soma_model()
-    weights = mid_weights(mean, low, low_faces, low_weights)
-    directions = directions[:SHAPES]
-    if sex == "female":
-        field, bust = female_field()
-        mean = mean + off_head(bones_kept(field + BUST_START * bust, weights), weights, names)
-        directions = np.concatenate([directions, off_head(bones_kept(BUST_STEP * bust, weights), weights, names)[None]])
-    elif sex is not None:
-        raise SystemExit(f"sex {sex!r}: only 'female' has a field (none is SOMA's mean)")
-    moves = joint_moves(mean[low], body_low.vertices, low_weights, parents)
-    base = blended(mean, weights, moves)
-    posed_directions = turned(directions, weights, moves)
-    laying_rms = float(np.sqrt(((base[low] - body_low.vertices) ** 2).sum(1).mean()))
+def own_moves(own, names):
+    """Each joint's move from the person's own T-pose rest onto their bind (own_body.py's `rest_world` to `world`),
+    on `names`."""
+    order = [list(map(str, own["names"])).index(name) for name in names]
+    return np.asarray(own["world"], float)[order] @ np.linalg.inv(np.asarray(own["rest_world"], float)[order])
+
+
+def soma_fitted(names, own, body_low, low_weights, reference, bind):
+    """The person's own SOMA body (own_body.py's) on their bind, shaped and given soft tissue inside the model
+    (module steps 2 to 4): (points, faces, weights, record)."""
+    _, directions, mid_faces, low, low_faces = soma_model()
+    rest = np.asarray(own["rest_points"], float)
+    weights = mid_weights(rest, low, low_faces, low_weights)
+    moves = own_moves(own, names)
+    base = np.asarray(own["points"], float)
+    posed_directions = turned(directions[:SHAPES], weights, moves)
+    laying_rms = float(np.sqrt(((blended(rest, weights, moves)[low] - body_low.vertices) ** 2).sum(1).mean()))
     numbers, shaped, rounds = shape_fitted(base, posed_directions, mid_faces, weights, names, bind, reference)
     tissue, offsets = soft_tissue(shaped, mid_faces, weights, names, reference)
     record = {"soma_laying_rms_m": round(laying_rms, 4), "shape_numbers": np.round(numbers, 3).tolist(),
               "fit_rounds": rounds, "tissue_most_m": round(float(offsets.max()), 4),
               "tissue_mean_m": round(float(offsets[offsets > 0].mean()), 4) if (offsets > 0).any() else 0.0,
               "outside_after_m": round(float(outside(reference, tissue)[0].max()), 4)}
-    if sex == "female":
-        record["bust_share"] = round(float(BUST_START + BUST_STEP * numbers[-1]), 3)
     return tissue, mid_faces, weights, record
-
-
 
 
 def menton(points, eyes_middle, frame):
@@ -1886,21 +1787,18 @@ def head_parts(head, head_out, placement):
     return laid, balls, eye_mesh
 
 
-def made(name, model_path, labels_path, head_out, photo, marks, out):
+def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     """The body as one skin into `out` (module docstring); the record."""
     out.mkdir(parents=True, exist_ok=True)
-    document, blob, names, bind, parents, body_low, low_weights, stood, height, arm_turns, dressed = \
-        skeleton_and_model(name, model_path)
+    own = np.load(own_path)
+    document, blob, names, bind, parents, body_low, low_weights, stood, height, dressed = \
+        skeleton_and_model(name, model_path, own)
     labels = np.load(labels_path)
     reference = Reference(stood, labels["face_label"].astype(int), labels["label_names"])
     head = trimesh.load(head_out / "head.glb", process=False).geometry["head"]
     blob = clips_on_rest(document, blob, names, parents, bind)
     (scale, rotation, translation, rms), chin, _ = head_laid(np.asarray(head.vertices, float), reference, height)
-    balls = head_parts(head, head_out, (scale, rotation, translation))[1]
-    bind, body_low, low_weights, head_moved = neck_on_head(document, names, parents, bind, body_low, low_weights,
-                                                           (balls[0][0] + balls[1][0]) / 2.0)
-    tissue, mid_faces, weights, fit_record = soma_fitted(names, bind, parents, body_low, low_weights, reference,
-                                                         person.PEOPLE[name].get("sex"))
+    tissue, mid_faces, weights, fit_record = soma_fitted(names, own, body_low, low_weights, reference, bind)
     weights = girdle_held(tissue, weights, bind, names)
     template_points, joint_places, hand_weights = hands.template(SOMA_RIG)
     tissue, hand_joints, hand_moves = hands.relaxed(tissue, template_points, joint_places, hand_weights)
@@ -1924,7 +1822,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
     skin = paint.painted if bare is None else ~bare["hair"][kept]
     target = head_fit.head_target(np.asarray(skin_points), np.asarray(laid_head.faces), skin, balls, frame)
     masks = head_fit.masks_of(soma, bags)
-    mean = model["mean"].astype(float) / 100.0
+    mean = np.asarray(own["rest_points"], float)
     clean, reference = head_fit.unsheared(tissue, mean, mid_faces, masks, soma)
     laid, ids, pins, pulls = head_fit.mid_laid(clean, mid_faces, masks, soma, target, laid_head, eye_mesh, balls,
                                                frame, reference)
@@ -1968,11 +1866,10 @@ def made(name, model_path, labels_path, head_out, photo, marks, out):
                         hands_points=points[hand_points], hands_first=hand_first, hands_second=hand_second,
                         **{f"walking/{point}": seconds for point, seconds in times.items()})
     lengths = np.linalg.norm(points[faces] - points[np.roll(faces, 1, axis=1)], axis=2)
-    record = {"person": name, "model": str(model_path), "dressed": str(dressed), "height_m": height,
-              "arm_turns_degrees": arm_turns, **fit_record,
+    record = {"person": name, "model": str(model_path), "own": str(own_path), "dressed": str(dressed),
+              "height_m": round(height, 4), "model_height_m": round(float(own["model_height_m"]), 4), **fit_record,
               "head": {"scale": round(float(scale), 4), "rms_m": round(float(rms), 4), "chin_m": round(chin, 4),
                        "menton_lift_m": round(float(lifted), 4),
-                       "head_joint_moved_m": np.round(head_moved, 4).tolist(),
                        "piece_faces": int(kept.sum()), "target_faces": int(len(target.faces)),
                        **pull_record},
               "skin": {"points": int(len(points)), "faces": int(len(faces)),
@@ -1992,10 +1889,11 @@ def main():
     parser.add_argument("head", type=pathlib.Path)
     parser.add_argument("photo", type=pathlib.Path)
     parser.add_argument("marks", type=pathlib.Path)
+    parser.add_argument("own", type=pathlib.Path)
     parser.add_argument("out", type=pathlib.Path)
     options = parser.parse_args()
     record = made(options.name, options.model, options.labels, options.head, options.photo, options.marks,
-                  options.out)
+                  options.own, options.out)
     print(f"body: shape {record['shape_numbers'][:4]}..., tissue most {record['tissue_most_m']} m, head rms "
           f"{record['head']['rms_m']} m, pull {record['head']}, skin {record['skin']}; {options.out / 'body.json'}",
           flush=True)

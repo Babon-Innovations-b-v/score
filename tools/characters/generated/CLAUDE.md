@@ -270,9 +270,19 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   the hair's place). Open: the back of the older woman's scarf ring under her bob, unseen, still falls in her hair's
   cluster by height (over half its texels 12 L under the lifted scarf's median).
 - **The clean foundation's body** (`body.py`, drawn by `blender_body.py`; #223, 2026-11-30, the design's layer 1):
-  the naked body with the route's own head, the full-person TRELLIS.2 model only its reference. SOMA's mid detail
-  (SOMA_neutral.npz) laid on the dressed skeleton by per-joint Procrustes onto the clips rig's low points (they are
-  SOMA's low detail, posed), its first 24 shape numbers fitted inside the A-pose model by ICP and linear least squares
+  the naked body with the route's own head, the full-person TRELLIS.2 model only its reference. **The person's own
+  body and skeleton** (`own_body.py`, #223 body41, 2026-12-05): SAM 3D Body reads the picture TRELLIS.2 was made from
+  (`maker/body_picture.py --checkpoint`, Meta's PyTorch code on the processor; on this PC its env and checkpoint are
+  the jl-spikes ones), the read is laid on SOMA-X as an MHR identity (its bones, part scales and shape: the person's),
+  its posed mesh inverted onto SOMA's joints (SOMA-X's PoseInversion, 5 mm mean), stood with the Head over the ankles
+  (the made pictures look down: the read pitched 7 to 13.5 degrees) and scaled to PEOPLE's `height_m`; the clips ride
+  those bones (`rests_laid`, `strides_scaled`). It replaced a borrowed library body (a and c on one, 1.78 m for 1.68
+  and 1.64, every bone SOMA's mean times one scale) and its patches (`arms_turned` here, `neck_on_head`,
+  `rest_carried`, the female field). Run: `<SAM 3D Body env> maker/body_picture.py <picture> <read.npz> --checkpoint
+  <folder>`, then `~/kimodo-env/bin/python -m tools.characters.generated.own_body <height m> <read.npz> <own.npz>`
+  (half a minute), and body.py takes <own.npz>. Open: the read's neck from a front picture leans 26 to 31 degrees
+  (SOMA's rest 14.5), its head 5 to 7 cm in front of the chest where the TRELLIS.2 model's stands over it; the
+  refinement against the picture (keypoints, the person mask, PyTorch3D or DRTK) is not built yet. Its first 24 shape numbers fitted inside the A-pose model by ICP and linear least squares
   (skin pulls, each garment pulls to its fabric's ease by how tight it is and bounds the body, the joints' rings hold
   their middles), soft tissue along SOMA's normals from skin and tight garments only. **A loose sleeve says nothing
   of the arm**: pulled and bounded by the overshirt's sleeves the fit grew a lump over each elbow, so the arms, hands,
@@ -297,14 +307,7 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   so the posing crushed the skin under the chin from 34 to 13 mm and turned 39 faces over, a fold the registration
   kept and the band drew across the throat as a line and a double chin (jaw ring bend 92 degrees); the band's move is
   filled off SOMA's mean laid on the neck, and turned faces are counted against the mean (7 against the posed rest
-  hid 35): a now 0, the jaw ring's bend 34 and the neck ring's 31 (SOMA's mean 23 and 15). **The skeleton's head sits over its neck
-  as SOMA's does** (#223 skel35): the dressed body's neck and head joints were centred in its prop's slices
-  (`prop_rig.on_trunk`), which take in hair and hood, so its Head stood 6.5 cm (the woman's prop) and 4.3 cm (the
-  hoodie man's) behind SOMA's over the Chest; that was the crush. `body.neck_on_head` lays Neck1 where SOMA has it
-  from the Chest, the Head where SOMA's eyes meet the head model's, Neck2 on SOMA's chain between, and moves the clips'
-  rest translations with them (`rest_carried`; rotations, hands and feet unchanged). Posed on it SOMA's under-chin is
-  34, 33 and 20 mm (a, man, c; 12 to 14 before) with no face turned, and the head model's eyes lie within 4 mm of
-  SOMA's in front. Open: SOMA's under-chin
+  hid 35): a now 0, the jaw ring's bend 34 and the neck ring's 31 (SOMA's mean 23 and 15). Open: SOMA's under-chin
   (36 mm) does not reach the head model's (about 60 mm, its turn into the throat 5 cm behind the menton), so the band
   still runs some 14 mm (median) outside that turn; looser or local registrations of the band and lower face pulled it
   on (1 mm) but kinked the rings and squashed faces. SOMA's weights stay its own. One set of texture places (SOMA's
@@ -317,7 +320,7 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   temple, registered 6 to 12 mm under her scalp, read as bald skin to a hard edge inside her hair (#223 head34). One material (`blender_body.one_skin`):
   score_lib's skin over the paint by its alpha over the tone, the photo's own neck read under the eyes
   (`photo_neck`), its mottle and spots moved as the tone is. Run: `python -m tools.characters.generated.body <name>
-  <A-pose model.glb> <labels.npz> <head out> <close-up> <marks.json> <out>` (2 min, 10 GB), then `blender -b --python
+  <A-pose model.glb> <labels.npz> <head out> <close-up> <marks.json> <own.npz> <out>` (2 min, 10 GB), then `blender -b --python
   blender_body.py -- <repo> <out> <head out> <library> <renders> <samples> <size> <film samples> <film size> <film
   frames> <height m>` (the card or the cluster, `tools/cloud/people_cloud.py`; the stills undenoised). Look at the
   full-size close-ups of the neck from the front, side and back, standing and walking: the pull's measures (turned
@@ -353,14 +356,8 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   and hair facing down takes the hair's own colour shaded (`under_hair`: TRELLIS.2's paint of the hair's inside
   tore dark-brown under a bob's rim).
   Women round 2 (2026-12-01, the coordinator's full-size judgment: both women a man's build, the older woman looking
-  at the sky as she walks, the stairwell woman staring). **A woman is fitted from a woman's mean**: SOMA_neutral's
-  mean is both sexes' (its breast 0.8 cm over the sternum) and no shape direction is a sex (each moves the bust under
-  0.7 cm a standard deviation), so under a puffer or a coat the fit came back at that mean. `person.PEOPLE`'s `"sex":
-  "female"` adds `sex_field.py`'s field (Anny's female body less its neutral one, both on SOMA's topology; Anny is not
-  a repo dependency, so the field is made once in a throwaway environment into SOMA's cache folder, `FEMALE_FIELD`,
-  and body.py names the command when it is missing) with each joint's own shift taken out (`bones_kept`: Anny's woman
-  is shorter) and faded off the head (`off_head`: on the face it bent the mouth), and BUST_START of its bust (Anny's
-  largest cup less its average: Anny's average-cup woman has a man's 1 cm of breast) as the fit's last shape number.
+  at the sky as she walks, the stairwell woman staring). A woman's body is her own read (own_body.py), never SOMA's
+  mean of both sexes under a field.
   The head model's front (+z, its close-up photo's camera axis) is laid level at the rest (`pitch_laid` at 0): the
   trimmed ICP on a round bob turned it 6.4 degrees up, so her face read 6 degrees up of the photo's and her chin stood
   15 mm over the full model's own (a longer neck; face round 2). **The clips play from the person's rest**

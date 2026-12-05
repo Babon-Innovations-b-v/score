@@ -467,10 +467,7 @@ silhouette's outline left out: the camera shrank into the garment); the phase sc
 check laid half a repeat off). A paint laid from the pictures is toned at contrast 1, any other widened toward the
 photo's spread up to 2 (`worn.contrast_most`, step2i: at 2 the pictures' fold shade read as dark smears on the
 sleeves). Break (applied once, seen red, reverted, 2026-12-01): the painted model's material left unnamed (toned at 2).
-The women round 2 (2026-12-01): a woman's shape is Anny's female body less its neutral one turned and scaled as the
-neutral trunk lies on SOMA's mean (`sex_field.field_of`, a bump on a mean turned a quarter and doubled); it keeps its
-surface's shape and leaves each joint's shift to the skeleton (`body.bones_kept`) and stays off the head
-(`body.off_head`); the head model's face is laid at the asked pitch, its way across and its middle kept
+The women round 2 (2026-12-01): the head model's face is laid at the asked pitch, its way across and its middle kept
 (`body.pitch_laid`), level at the rest (`body.head_laid`); the mouth rim's places
 are the head's lip seam, the crease nearest SOMA's mouth down the nose's column and followed to the corners, both lips
 to one line (`body.lip_seam`, `body.seam_pins`; face4: SOMA's rim left to the smooth move stood open as a slit under
@@ -498,13 +495,15 @@ to 5 cm over the arm joint 0.3 to 0.6 to the arm, so that cap rolled down with t
 moves the arm's weight on a shoulder's top over the arm's axis near its joint to the clavicle and the spine, the arm's
 own skin past GIRDLE_ALONG left. Break (applied once, seen red, reverted): `girdle_held` returning the weights as they
 were ([0.5, 0.0, 0.5, 1.0] for [0.0, 0.25, 0.75, 1.0]).
-The head over the neck (#223 skel35, 2026-12-05): the dressed body's skeleton centres its neck and head joints in its
-prop's slices (`prop_rig.on_trunk`), which take in the hair and the hood, so the Head stood 4.3 to 6.5 cm behind
-SOMA's over the Chest and SOMA's posed head was laid that far back over its neck (the skin under the chin crushed 34 to
-12 mm, 70 faces turned). `body.neck_placed` lays Neck1 where SOMA has it from the Chest, the Head under the head
-model's eyes and Neck2 on SOMA's chain between them; `body.rest_carried` moves the clips' rest translations with the
-bind. Breaks (each applied once, seen red, reverted): Neck2 left where the dressed body had it; the rest moved by the
-bind's move without the rest frames' turn.
+The person's own skeleton (#223 body41, 2026-12-05): every person stood on a borrowed library body (SOMA's mean bones
+times one scale, its neck centred in slices through hair and hoods). The bind is now the person's own (own_body.py),
+and the clips are carried onto it: each joint's rest place is its bind's in its parent's frame (`body.rests_laid`, so
+played at the bind's own turns every joint stands on its bind) and the hips' travel is scaled to the person's hips
+(`body.strides_scaled`, other keys kept, an accessor two clips share scaled once). Breaks (each applied once, seen
+red, reverted): the rest place read in the world's frame, not the parent's (the hips turned 30 degrees: the arm 125 mm
+off); the travel scaled twice. The person read in a camera looking down is stood head over feet front to back as
+prop_rig stands one across (`own_body.stood`, `pitch_levelled`). Break (applied once, seen red, reverted): no pitch
+levelling (the toy's head top leant 9.1 degrees over its feet).
 The posture from the rest (#223 post38, 2026-12-05): the clips' standing frame leant the trunk 3.2 to 4.5 degrees
 back and turned the head 4.3 up from the bind, so the head was laid 4.25 down at the rest to stand level (its chin 10
 to 20 mm into the throat against the person's own model) and stood 2 to 3 cm behind the model's face. Every clip's
@@ -819,7 +818,7 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
                                         fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
-                                        patterned, projected, proportion, sex_field, sheet_bound, shoes, skin, strands,
+                                        own_body, patterned, projected, proportion, sheet_bound, shoes, skin, strands,
                                         soma_marks, swing, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.garments import fabrics
@@ -3427,29 +3426,6 @@ def texels_found():
     again = np.einsum("pc,pck->pk", shares, places[faces])
     return [len(texels) == 64, len({tuple(texel) for texel in texels}) == 64, bool(np.allclose(shares.sum(1), 1.0)),
             bool(np.allclose(again, centres))]
-
-
-def female_field_laid():
-    """[the laid field's largest move (m), whether the neutral body lay exactly on the mean]: a 1 cm bump on a
-    neutral body, the mean that body turned a quarter round its height and doubled."""
-    neutral = np.random.default_rng(3).normal(size=(200, 3)) * 0.1
-    female = neutral.copy()
-    female[0, 2] += 0.01
-    turn = trimesh.transformations.rotation_matrix(np.pi / 2.0, [0.0, 1.0, 0.0])[:3, :3]
-    (field,), rms = sex_field.field_of([female], neutral, 2.0 * neutral @ turn.T + 0.3)
-    return [round(float(np.linalg.norm(field, axis=1).max()), 4), rms < 1e-9]
-
-
-def female_field_on_bones():
-    """[the largest move left on a joint's points all shifted 1 cm, the move left on a 1 cm bump on one of another
-    joint's two points (half: the other half is its joint's shift), the move off_head leaves on a point the head holds
-    whole and one it holds none of]."""
-    weights = np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0]])
-    field = np.array([[0.01, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.0, 0.01], [0.0, 0.0, 0.0]])
-    kept = body.bones_kept(field, weights)
-    headed = body.off_head(np.ones((2, 3)), np.array([[1.0, 0.0], [0.0, 1.0]]), ["Head", "Chest"])
-    return [round(float(np.abs(kept[:2]).max()), 4), round(float(kept[2, 2]), 4),
-            np.round(headed[:, 0], 3).tolist()]
 
 
 def head_pitch_laid():
@@ -6516,60 +6492,76 @@ def body_girdle_held():
             round(float(held[1, 2]), 3)]
 
 
-NECK_NAMES = ["Chest", "Neck1", "Neck2", "Head", "HeadEnd"]
-
-
-def neck_binds(backs):
-    """SOMA's toy neck chain (identity frames, the head 4 cm in front of the neck's base) and a dressed one whose
-    joints stand `backs` m further back than SOMA's."""
-    mean = np.tile(np.eye(4), (len(NECK_NAMES), 1, 1))
-    mean[:, :3, 3] = [[0.0, 1.2, 0.0], [0.0, 1.46, 0.0], [0.0, 1.54, 0.02], [0.0, 1.6, 0.04], [0.0, 1.76, 0.02]]
-    dressed = mean.copy()
-    dressed[:, 2, 3] -= np.asarray(backs)
-    return mean, dressed
-
-
-def body_neck_placed():
-    """[the neck's base, its middle and the head's end (front, mm) with the Head laid back where SOMA has it; the
-    middle with the Head laid 3 cm behind SOMA's (the chain leans back); the most a rotation changed]: a dressed neck
-    chain standing 2, 3 and 6 cm behind SOMA's (`body.neck_placed`)."""
-    mean, dressed = neck_binds([0.0, 0.02, 0.03, 0.06, 0.04])
-    kept = body.neck_placed(dressed, NECK_NAMES, mean, mean[3, :3, 3])
-    leaning = body.neck_placed(dressed, NECK_NAMES, mean, mean[3, :3, 3] - [0.0, 0.0, 0.03])
-    return [[round(float(kept[joint, 2, 3]) * 1000, 1) for joint in (1, 2, 4)],
-            round(float(leaning[2, 2, 3]) * 1000, 1) < 20.0,
-            round(float(np.abs(kept[:, :3, :3] - dressed[:, :3, :3]).max()), 6)]
-
-
-def body_rest_carried():
-    """[the Head's rest place moved (mm) as its bind moved 5 cm forward, read in the rest frames, which stand turned a
-    quarter round from the bind's; the Neck's rest place unmoved]: `body.rest_carried` on a toy document."""
+def body_rests_laid():
+    """[the most a joint stands off its bind (mm) when the clips' rest is played at the bind's own turns, after
+    `body.rests_laid`; the root's translation kept]: a toy Root, Hips and Arm whose bind holds the hips turned 30 degrees and the
+    arm a quarter round, the root's rest turned a quarter round too (the dressed body's)."""
     from scipy.spatial.transform import Rotation
-    names, parents = ["Root", "Neck", "Head"], np.array([-1, 0, 1])
+    parents = np.array([-1, 0, 1])
     quarter = Rotation.from_euler("y", 90, degrees=True)
     document = {"skins": [{"joints": [0, 1, 2]}],
-                "nodes": [{"rotation": quarter.as_quat().tolist(), "translation": [0.0, 1.0, 0.0]},
-                          {"translation": [0.0, 0.3, 0.0]}, {"translation": [0.0, 0.1, 0.0]}]}
+                "nodes": [{"rotation": quarter.as_quat().tolist(), "translation": [0.0, 0.0, 0.0]},
+                          {"translation": [0.0, 1.0, 0.0]}, {"translation": [0.0, 0.3, 0.0]}]}
     bind = np.tile(np.eye(4), (3, 1, 1))
-    bind[:, :3, 3] = [[0.0, 1.0, 0.0], [0.0, 1.3, 0.0], [0.0, 1.4, 0.0]]
-    after = bind.copy()
-    after[2, 2, 3] += 0.05
+    bind[1, :3, :3] = Rotation.from_euler("y", 30, degrees=True).as_matrix()
+    bind[1, :3, 3] = [0.1, 0.9, 0.05]
+    bind[2, :3, :3] = Rotation.from_euler("z", 90, degrees=True).as_matrix()
+    bind[2, :3, 3] = [0.35, 1.3, 0.05]
+    body.rests_laid(document, ["Root", "Hips", "Arm"], parents, bind)
+    world = [bind[0]]
+    for number in (1, 2):
+        local = np.eye(4)
+        local[:3, :3] = bind[parents[number], :3, :3].T @ bind[number, :3, :3]
+        local[:3, 3] = document["nodes"][number]["translation"]
+        world.append(world[parents[number]] @ local)
+    return [round(float(np.abs(np.array(world)[:, :3, 3] - bind[:, :3, 3]).max()) * 1000, 3),
+            document["nodes"][0]["translation"]]
 
-    def rest_places():
-        world, places = [], []
-        for number in range(3):
-            node = document["nodes"][number]
-            local = np.eye(4)
-            local[:3, :3] = Rotation.from_quat(node.get("rotation", [0, 0, 0, 1])).as_matrix()
-            local[:3, 3] = node["translation"]
-            world.append(local if parents[number] < 0 else world[parents[number]] @ local)
-            places.append(world[-1][:3, 3])
-        return np.array(places)
 
-    before = rest_places()
-    body.rest_carried(document, names, parents, bind, after)
-    moved = (rest_places() - before) * 1000
-    return [np.round(moved[2], 1).tolist(), np.round(moved[1], 1).tolist()]
+def own_body_stood():
+    """[whether the head top leans over the feet's middle under half a degree front to back and across, the soles' height, the hips'
+    place across and front to back, the Hips joint carried with the points]: `own_body.stood` on a toy person (a
+    column with feet in front and arms out), pitched 10 degrees toward the camera and turned 20 round its height, as
+    SAM 3D Body reads it in a camera looking down."""
+    from scipy.spatial.transform import Rotation
+    rng = np.random.default_rng(5)
+    column = np.c_[rng.uniform(-0.15, 0.15, 3000), rng.uniform(0.0, 1.7, 3000), rng.uniform(-0.1, 0.1, 3000)]
+    feet = np.c_[rng.uniform(-0.15, 0.15, 400), rng.uniform(0.0, 0.06, 400), rng.uniform(-0.1, 0.18, 400)]
+    arms = np.c_[rng.uniform(-0.8, 0.8, 600), rng.uniform(1.35, 1.45, 600), rng.uniform(-0.05, 0.05, 600)]
+    points = np.r_[column, feet, arms]
+    world = np.tile(np.eye(4), (2, 1, 1))
+    world[1, :3, 3] = [0.0, 0.95, 0.0]
+    turn = (Rotation.from_euler("y", 20, degrees=True) * Rotation.from_euler("x", 10, degrees=True)).as_matrix()
+    move = np.eye(4)
+    move[:3, :3] = turn
+    move[:3, 3] = [0.3, 0.5, 2.0]
+    stood_world, stood_points = own_body.stood(move @ world, points @ turn.T + move[:3, 3], ["Root", "Hips"])
+    low, high = stood_points[:, 1].min(), stood_points[:, 1].max()
+    head = stood_points[stood_points[:, 1] > high - 0.06 * (high - low)].mean(0)
+    base = stood_points[stood_points[:, 1] < low + 0.08 * (high - low)].mean(0)
+    lean = lambda axis: abs(float(np.degrees(np.arctan2(head[axis] - base[axis], head[1] - base[1])))) < 0.5
+    hips = stood_world[1, :3, 3]
+    carried = np.allclose(np.linalg.inv(stood_world[0]) @ stood_world[1], np.linalg.inv(world[0]) @ world[1])
+    return [lean(2), lean(0), round(float(low), 6), round(float(hips[0]), 6), round(float(hips[2]), 6), carried]
+
+
+def body_strides_scaled():
+    """[the Hips' translation keys scaled by 0.9; another node's rotation keys kept; one accessor shared by two clips
+    scaled once]: `body.strides_scaled` on a toy two-clip document."""
+    hips_keys = np.array([[0.0, 1.0, 0.0], [0.1, 1.02, 0.5]])
+    turns = np.array([[0.0, 0.0, 0.0, 1.0]])
+    blob = hips_keys.astype("<f4").tobytes() + turns.astype("<f4").tobytes()
+    channels = [{"sampler": 0, "target": {"node": 0, "path": "translation"}},
+                {"sampler": 1, "target": {"node": 1, "path": "rotation"}}]
+    document = {"skins": [{"joints": [0, 1]}], "nodes": [{"name": "Hips"}, {"name": "Spine"}],
+                "bufferViews": [{"byteOffset": 0}, {"byteOffset": 24}],
+                "accessors": [{"bufferView": 0, "componentType": 5126, "type": "VEC3", "count": 2},
+                              {"bufferView": 1, "componentType": 5126, "type": "VEC4", "count": 1}],
+                "animations": [{"name": name, "samplers": [{"output": 0}, {"output": 1}], "channels": channels}
+                               for name in ("standing", "walking")]}
+    scaled = body.strides_scaled(document, blob, ["Hips", "Spine"], 0.9)
+    read = lambda index: body.still_rig.skel_usd.accessor(document, scaled, index)
+    return [np.round(read(0).astype(float), 4).tolist(), bool(np.allclose(read(1), turns))]
 
 
 def swing_chain(count=8, link=0.02):
@@ -7447,9 +7439,6 @@ def made_aside(request):
     ("the photo's neck is read under the eyes by the pupils' distance", neck_read_off_photo, True),
     ("the photo's neck is read on its skin only, the cheeks' where cloth covers it", neck_skin_only, [True, True]),
     ("a full-person label the fit does not know is refused", unknown_label_refused, True),
-    ("a woman's field is laid on SOMA's mean as her neutral body lies on it", female_field_laid, [0.02, True]),
-    ("a woman's field keeps its surface, leaves the bones' shifts and stays off the head", female_field_on_bones,
-     [0.0, 0.005, [0.0, 1.0]]),
     ("the head model's face is laid at the asked pitch, its way across and middle kept", head_pitch_laid,
      [[-4.25, -4.25, -4.25], True]),
     ("the head model's face is laid level at the rest, never at the trimmed ICP's pitch", head_laid_level, 0.0),
@@ -7777,10 +7766,12 @@ def made_aside(request):
     ("the menton is the chin's underside under lips and nose standing over it", body_neck_kept, -0.11),
     ("a shoulder's top over the arm joint rides the clavicle and spine; the arm's own skin stays the arm's",
      body_girdle_held, [0.0, 0.25, 0.75, 1.0]),
-    ("the neck and head joints stand on SOMA's own chain under the head, leaning with it, their turns kept",
-     body_neck_placed, [[0.0, 20.0, 20.0], True, 0.0]),
-    ("a joint's rest moves as its bind moved, through the rest frames' own turn", body_rest_carried,
-     [[50.0, 0.0, 0.0], [0.0, 0.0, 0.0]]),
+    ("the clips' rest is the person's own bones: played at the bind's turns every joint stands on its bind",
+     body_rests_laid, [0.0, [0.0, 0.0, 0.0]]),
+    ("a person read in a camera looking down is stood head over feet both ways, on the floor, hips over the origin",
+     own_body_stood, [True, True, 0.0, 0.0, 0.0, True]),
+    ("the clips' hips travel is scaled to the person's hips, other keys kept, a shared accessor once",
+     body_strides_scaled, [[[0.0, 0.9, 0.0], [0.09, 0.918, 0.45]], True]),
     ("SOMA's jaw and neck rings are closed loops of its edges, the jaw ring wholly over the neck ring", soma_rings,
      [True, True, True]),
     ("soma.json's marks are SOMA's mid points and its head, band, beard and scalp share none", soma_marks_written,

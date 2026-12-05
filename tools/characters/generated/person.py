@@ -58,10 +58,10 @@ CLIPS = pathlib.Path(os.environ.get("SCORE_PEOPLE_CLIPS",
 # (`collar_depth`, `head_swap`'s hood: the stairwell woman's puffer collar reaches 0.13, her chin above it stays the
 # head's; `hood_open_front` where it is
 # open under the chin, a hoodie's, so the chin and beard stay the head's), the dressed body whose
-# skeleton and clips she plays (in DRESSED_LIBRARY, or in LIBRARY when `dressed_in` says "props": the hoodie man's
-# dress_person_made_v2 is only there); `tether` a garment's longest tether where her clothes want other than
-# cloth_tether.TETHER_M (`cloth.made`'s reach: a long coat's hem); `sex` "female" fits her body from a woman's mean
-# (`body.FEMALE_FIELD`; none is SOMA's mean of both).
+# clips she plays (in DRESSED_LIBRARY, or in LIBRARY when `dressed_in` says "props": the hoodie man's
+# dress_person_made_v2 is only there; its glTF carries the clips, her bones are her own, body.py's own.npz); `tether`
+# a garment's longest tether where her clothes want other than cloth_tether.TETHER_M (`cloth.made`'s reach: a long
+# coat's hem); `sex` as she reads.
 PEOPLE = {"a_stairwell_woman": {"height_m": 1.68, "head_m": 0.42, "collar_depth": 0.125, "sex": "female",
                                 "dressed": "character/dress_woman_stair_made/1/body.glb"},
           "c_older_woman": {"height_m": 1.64, "head_m": 0.42, "sex": "female",
