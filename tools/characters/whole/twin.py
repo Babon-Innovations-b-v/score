@@ -5,6 +5,7 @@ Blender and in the test; `render.py` builds the studio from it.
     capture = capture_of(photo, regions)        # the photo's framing, backdrop, garments and the studio's light
     stops, gain = exposure_fitted(rendered, photo_regions)  # the twin's exposure and its backdrop's albedo gain
     neutral(linear)                             # Khronos PBR Neutral, the people's view transform (VIEW)
+    framing(sole, crown, capture)               # the camera that frames her as the photo does
 
 The park (`render.place`) stays the people's shipped light; the twin is the comparison render and the light check,
 never the shipped look (owner, 2026-11-25: the white studio read flat and overexposed). Every judged round draws
@@ -133,6 +134,18 @@ def capture_of(photo, regions=None, studio=STUDIO):
             "regions": {name: np.median(picture[mask].astype(np.float64), axis=0).round(1).tolist()
                         for name, mask in (regions or {}).items()},
             **{key: value for key, value in studio.items()}}
+
+
+def framing(sole, crown, capture, sensor_mm=36.0):
+    """The photo's framing for a person standing from `sole` to `crown` (m, up): {"distance_m" (the camera back from
+    her), "eye_m" (its height, `camera_share` of hers, looking level), "shift" (the frame's vertical shift, frame
+    heights, so she fills `photo_share` of it with `photo_under` of it under her soles)}, through the capture's lens
+    on an upright sensor `sensor_mm` high."""
+    height = float(crown) - float(sole)
+    seen = height / capture["photo_share"]
+    eye = float(sole) + capture["camera_share"] * height
+    centre = float(sole) - capture["photo_under"] * seen + seen / 2.0
+    return {"distance_m": seen * capture["lens_mm"] / sensor_mm, "eye_m": eye, "shift": (centre - eye) / seen}
 
 
 def stops_to(rendered_linear, photo_srgb):

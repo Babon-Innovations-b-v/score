@@ -49,7 +49,8 @@ back to ("Standard", "None") (the tee clips again); PBR Neutral's offset left ou
 shows 0.5, not 0.463); the person's rows read one short (`rows[-1]` for `rows[-1] + 1`: share 0.7475); the twin
 exposed in linear light without the transform's inverse (`shown` for `neutral_grey_inverse(shown)`: its band shows
 0.04 darker than the photo's); the twin exposed by its backdrop band (`exposure_fitted` returning the band's
-stops for the mean of `person`); each seen red 2026-12-05)."""
+stops for the mean of `person`); each seen red 2026-12-05); the twin's frame shifted the other way (`eye - centre`
+for `centre - eye`: her soles 0.17 of the frame under its bottom; seen red 2026-12-06, #223 wire58)."""
 import functools
 import math
 
@@ -169,7 +170,8 @@ def toy_hands():
                                   "ring round its finger",
                                   "watch round its wrist", "chain round the neck", "ring pushed in",
                                   "chain carried by the skin", "fingers relaxed", "a sky metered at the person",
-                                  "developed in PBR Neutral", "a photo's capture read", "the twin exposed by its photo"])
+                                  "developed in PBR Neutral", "a photo's capture read", "the twin exposed by its photo",
+                                  "the twin framed as its photo"])
 def test_a_whole_person_wears_its_own_skin_hair_and_jewellery(case):
     if case == "developed in PBR Neutral":  # Blender 5.2's own PBR Neutral of these greys and colours, 2026-12-05
         assert twin.VIEW == ("Khronos PBR Neutral", "None")
@@ -194,6 +196,15 @@ def test_a_whole_person_wears_its_own_skin_hair_and_jewellery(case):
                                             {"backdrop": [190.0] * 3, "tee": [240.0] * 3, "jeans": [90.0] * 3})
         assert fitted == pytest.approx((tee + jeans) / 2.0)  # her regions' mean, not the backdrop's
         assert gain == pytest.approx(2.0 ** (stops - fitted))  # the backdrop's albedo carries the rest
+    if case == "the twin framed as its photo":  # a 1.6 m person filling 0.8 of the frame, 0.05 of it under her soles
+        capture = {"photo_share": 0.8, "photo_under": 0.05, "camera_share": 0.7, "lens_mm": 85.0}
+        found = twin.framing(0.0, 1.6, capture)
+        seen = 2.0  # the frame's height at her
+        bottom = found["eye_m"] + found["shift"] * seen - seen / 2.0
+        assert found["distance_m"] == pytest.approx(seen * 85.0 / 36.0)  # an 85 mm lens on a 36 mm upright sensor
+        assert found["eye_m"] == pytest.approx(1.12)
+        assert (0.0 - bottom) / seen == pytest.approx(0.05)  # her soles where the photo's are
+        assert (1.6 - bottom) / seen == pytest.approx(0.85)  # her crown 0.8 of the frame over them
     if case == "a sky metered at the person":
         even = np.ones((64, 128, 3))
         found = meter.metered(even, 37.0)

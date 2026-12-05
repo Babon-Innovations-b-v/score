@@ -452,6 +452,22 @@ def framed(camera, middle, high, margin, height, fstop):
     aimed(camera, Vector((middle.x, middle.y - distance, height)), aim, fstop, aim)
 
 
+def twin_framed(camera, middle, low, high, capture):
+    """The camera framing the person standing from `low` to `high` as her photo is (`twin.framing`: level at the
+    photo's camera height, shifted so she fills its share of the frame), its lens the capture's, focused on her
+    `middle`; `twin_unframed` takes the shift off again."""
+    found = twin.framing(low.z, high.z, capture, camera.data.sensor_height)
+    camera.data.lens = capture["lens_mm"]
+    camera.data.shift_y = found["shift"]
+    location = Vector((middle.x, middle.y - found["distance_m"], found["eye_m"]))
+    aimed(camera, location, Vector((middle.x, middle.y, found["eye_m"])), STOPS["side"], middle)
+
+
+def twin_unframed(camera):
+    """The camera as `camera_made` made it: no shift, its own lens."""
+    camera.data.shift_y, camera.data.lens = 0.0, LENS_MM
+
+
 def photo_framed(camera, middle, high, frame_m, bottom):
     """The photograph's camera at the person's eye height, back so the frame holds `frame_m` from `bottom` up, focused
     on her eyes (just in front of the head's middle)."""
