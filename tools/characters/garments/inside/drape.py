@@ -368,7 +368,7 @@ class Garment:
             left = np.flatnonzero(inside(self.points))
             if len(left):
                 raise RuntimeError(f"{self.name}: {len(left)} of its box mesh's points still inside the body as laid")
-            self.points = np.concatenate([self.points, quilting.shell_laid(self.points, welded, record, lofts,
+            self.points = np.concatenate([self.points, quilting.shell_laid(self.points, welded, record, copies, lofts,
                                                                            shell_of, quilted, skin)])
         for index, point in enumerate(self.points):
             builder.particle_q[self.first + index] = wp.vec3(*point)
@@ -381,7 +381,7 @@ class Garment:
                      for _, (one, other) in sides]
         rests = [0.0] * len(sides)
         if quilt:  # the shell bends round its channels as its puffed panel does
-            hinges, angles = quilting.shell_hinges(record, lofts, shell_of, quilted, self.points[:boxed], welded, skin)
+            hinges, angles = quilting.shell_hinges(record, lofts, shell_of, quilted, copies, skin)
             corners = np.concatenate([corners, hinges + self.first])
             stiffness += [quilt["shell"]["bending"]] * len(hinges)
             rests += angles.tolist()
@@ -392,7 +392,7 @@ class Garment:
             self.ties = (np.array([tie[0] for tie in ties]) + self.first, np.array([tie[1] for tie in ties]) + self.first,
                          np.array([tie[2] for tie in ties]))
             self.lining = (welded[quilted] + self.first,
-                           quilting.lining_signs(record, self.points[:boxed], welded, quilted, skin))
+                           quilting.lining_signs(record, copies, quilted, skin))
         builder.add_edges(corners[:, 0].tolist(), corners[:, 1].tolist(), corners[:, 2].tolist(),
                           corners[:, 3].tolist(), rest=rests,
                           edge_ke=stiffness, edge_kd=[0.0] * len(corners))

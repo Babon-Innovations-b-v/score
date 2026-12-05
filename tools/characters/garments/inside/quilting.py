@@ -1,6 +1,13 @@
 """A quilted garment's two layers, numpy only (#223 garm51): imported by drape.py in Newton's Python and by the
 garments test in score's.
 
+Experimental, out of the route (#223 garm54): a drape job asks for it only with a garment's `quilt`, and the people
+route's puffer is one cloth again. In a's full run (garm51) the two-cloth puffer fell 1.15 m off her and dragged her
+tee and jeans down with it; its collar fronts' shells had been held on the body's side of the lining (the panel's
+outside then read off the box mesh as laid, now off its pattern's placement), and with that fixed, sewn alone on her
+it still folds its fronts over (a third to a half of each front's shell nearer her skin than its lining) and sinks
+37 cm in her turn. Proven when a quilted puffer sewn over her tee and jeans passes the walk gates.
+
 A down puffer is a shell and a lining stitched together along its channel lines, the down between them pushing the
 shell out. Cut as one cloth, a's puffer hung flat as a shirt jacket. Newton's VBD has no inner pressure or volume for
 cloth, and GarmentCode no quilting; a single cloth given curved rests between the lines is pulled flat by its own
@@ -158,18 +165,23 @@ def box_lofts(record, lofts):
     return np.where(np.isfinite(least), least, 0.0)
 
 
-def panel_signs(record, points, welded, skin):
-    """`outward_signs` of a record's panels laid at `points` round the body's `skin` points."""
+def panel_signs(record, copies, skin):
+    """`outward_signs` of a record's panels where GarmentCode places each flat panel round the body (`copies`, the
+    record's copies in metres at the garment's offset) round the body's `skin` points: a panel's outside is its own,
+    so it is read where each panel lies flat and whole, never off the box mesh as laid (laid out, a's puffer's collar
+    fronts were voted inward by their far triangles, so their shells were held on the body's side of the lining and
+    the jacket fell off her, garm51)."""
     from scipy.spatial import cKDTree
     tree, skin = cKDTree(skin), np.asarray(skin, dtype=float)
-    return outward_signs(points, welded, record["flat"], np.asarray(record["faces"]), record["panel"],
+    faces = np.asarray(record["faces"])
+    return outward_signs(copies, faces, record["flat"], faces, record["panel"],
                          lambda centres: skin[tree.query(centres)[1]])
 
 
-def shell_laid(points, welded, record, lofts, shell_of, quilted, skin):
+def shell_laid(points, welded, record, copies, lofts, shell_of, quilted, skin):
     """The shell's points laid over the lining's (`points`, the box mesh's as laid): each its loft out along the
     lining's normal there, turned away from the body (`panel_signs`), its quilted triangles' alone."""
-    signs = panel_signs(record, points, welded, skin)
+    signs = panel_signs(record, copies, skin)
     faces, flat = np.asarray(record["faces"])[quilted], np.asarray(record["flat"], dtype=float)
     laid = points[welded[quilted]]
     normals = np.cross(laid[:, 1] - laid[:, 0], laid[:, 2] - laid[:, 0])
@@ -184,9 +196,9 @@ def shell_laid(points, welded, record, lofts, shell_of, quilted, skin):
     return points[lofted] + unit * box_lofts(record, lofts)[lofted][:, None]
 
 
-def lining_signs(record, points, welded, quilted, skin):
+def lining_signs(record, copies, quilted, skin):
     """Each quilted lining triangle's sign that turns its normal (its corners' winding as laid) away from the body."""
-    signs = panel_signs(record, points, welded, skin)
+    signs = panel_signs(record, copies, skin)
     faces = np.asarray(record["faces"])[quilted]
     winding = np.sign(flat_winding(record["flat"], faces))
     return winding * np.array([signs[int(number)] for number in record["panel"][faces[:, 0]]])
@@ -206,10 +218,10 @@ def hinge_pairs(faces):
     return np.array(rows, dtype=np.int64).reshape(-1, 4)
 
 
-def shell_hinges(record, lofts, shell_of, quilted, points, welded, skin):
+def shell_hinges(record, lofts, shell_of, quilted, copies, skin):
     """The shell's bending edges inside each quilted panel (on its particles: a shell point, or the box point it
     shares with the lining) and their rest angles off the panel puffed out away from the body (`panel_signs`)."""
-    signs = panel_signs(record, points, welded, skin)
+    signs = panel_signs(record, copies, skin)
     copies = np.asarray(record["faces"])[quilted]
     side = np.array([signs.get(int(number), 1.0) for number in record["panel"]])
     puffed = np.c_[np.asarray(record["flat"], dtype=float) * 0.01, side * lofts]

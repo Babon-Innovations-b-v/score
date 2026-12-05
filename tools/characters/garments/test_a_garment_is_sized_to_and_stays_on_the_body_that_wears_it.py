@@ -88,7 +88,8 @@ fixcontact), or its collider's box read off the bind alone or off every shape's 
 outside it: c's calf swung back past it through her trousers and coat, seen red 2026-12-03, #223 fixcoat). In
 inside/quilting.py (#223 garm51): a channel's loft drawn as a parabola rather than its circular arc, the shell laid in
 toward the body rather than out, its lining's normals turned toward the body, or a hinge's second normal wound the other way from Newton's (each seen red
-2026-12-05). In measure.py: a photo's scale read off the head's top rather than the nose's tip (seen red 2026-12-05).
+2026-12-05); a panel's outside read off its box mesh as laid rather than where its pattern places it (garm51: a's collar
+fronts' shells held on the body's side of her lining). In measure.py: a photo's scale read off the head's top rather than the nose's tip (seen red 2026-12-05).
 """
 import json
 import math
@@ -783,10 +784,12 @@ def quilt_hinges():
     return angles
 
 
-def quilt_shell():
+def quilt_shell(laid_under=False):
     """A toy quilted panel (20 by 20 cm, points 5 cm apart, one stitch line across at 10 cm, a 2 cm loft eased over
     3 cm) laid level 10 cm over the skin: its shell points, where they are laid (their heights), the down's rest
-    lengths, whether its shell's rest bends, and the signs that turn its lining's triangles away from the skin."""
+    lengths, whether its shell's rest bends, and the signs that turn its lining's triangles away from the skin; its
+    pattern placing it 10 cm over the skin. `laid_under`: the box mesh laid 10 cm under the skin instead, its shell's
+    heights and its lining's signs."""
     from tools.characters.garments.inside import quilting
     grid = np.array([[x, y] for y in range(0, 25, 5) for x in range(0, 25, 5)], dtype=float)
     faces = []
@@ -794,18 +797,21 @@ def quilt_shell():
         for column in range(4):
             corner = row * 5 + column
             faces += [[corner, corner + 1, corner + 6], [corner, corner + 6, corner + 5]]
-    record = {"points": np.c_[grid, np.zeros(len(grid))], "copies": np.c_[grid, np.zeros(len(grid))],
+    record = {"points": np.c_[grid, np.zeros(len(grid))], "copies": np.c_[grid, np.full(len(grid), 10.0)],
               "box": np.arange(len(grid)), "panel": np.zeros(len(grid), dtype=np.int64), "panel_names": ["front"],
               "flat": grid, "faces": np.array(faces)}
     quilt = {"loft_m": 0.02, "reach_m": 0.03, "panels": {"front": {"axis": 1, "lines_cm": [0.0, 10.0, 20.0]}}}
     lofts, shell_of, quilted, shell_faces = quilting.layers_of(record, quilt)
     laid = np.c_[grid * 0.01, np.full(len(grid), 0.1)]
     welded = record["box"][record["faces"]]
-    shell = quilting.shell_laid(laid, welded, record, lofts, shell_of, quilted, np.c_[grid * 0.01, np.zeros(len(grid))])
+    skin, placed = np.c_[grid * 0.01, np.zeros(len(grid))], record["copies"] * 0.01
+    shell = quilting.shell_laid(laid, welded, record, placed, lofts, shell_of, quilted, skin)
     ties = quilting.down_ties(record, lofts, shell_of, np.ones(len(grid) + int((shell_of >= 0).sum())))
-    _, angles = quilting.shell_hinges(record, lofts, shell_of, quilted, laid, welded,
-                                      np.c_[grid * 0.01, np.zeros(len(grid))])
-    signs = quilting.lining_signs(record, laid, welded, quilted, np.c_[grid * 0.01, np.zeros(len(grid))])
+    _, angles = quilting.shell_hinges(record, lofts, shell_of, quilted, placed, skin)
+    signs = quilting.lining_signs(record, placed, quilted, skin)
+    if laid_under:  # the box mesh laid under the skin, its panel's outside still where its pattern places it
+        shell = quilting.shell_laid(laid * [1.0, 1.0, -1.0], welded, record, placed, lofts, shell_of, quilted, skin)
+        return sorted({round(float(value), 6) for value in shell[:, 2]}), sorted({float(sign) for sign in signs})
     return (int((shell_of >= 0).sum()), sorted({round(float(value), 6) for value in shell[:, 2]}),
             sorted({round(rest, 6) for _, _, rest, _ in ties}), bool(np.abs(angles).max() > 0.1),
             sorted({float(sign) for sign in signs}))
@@ -1143,6 +1149,7 @@ def worn_run_fastest():
     (1.0, "a quilted shell's hinges read as Newton's builder reads them", [0.0, round(-math.pi / 4.0, 6)]),
     (1.0, "a quilted shell laid at its loft off the lining, away from the body, shared on its lines and edges",
      (6, [0.12], [0.02], True, [1.0])),
+    (1.0, "a quilted shell's side where its pattern places its panel, not off its box mesh as laid", ([-0.08], [1.0])),
     (1.0, "a photo's scale from the nose's tip, not the crown", (1.55, 0.0775)),
 ])
 def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, failed, tmp_path):
@@ -1287,6 +1294,11 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # the six points off the line and the edges get a shell point, laid 2 cm out (away from the skin under it)
         # over the lining's 10 cm, the down's rest its loft, the shell's rest bent round its channels
         assert quilt_shell() == failed
+        return
+    if wear.startswith("a quilted shell's side"):
+        # laid under the skin, the shell is still laid on the panel's own outside (+z, where its pattern places it
+        # over the skin), 2 cm over the lining's -10 cm, not 2 cm under it
+        assert quilt_shell(laid_under=True) == failed
         return
     if wear.startswith("a photo's scale"):
         # the nose's tip at 1.55 m (not the chin under the window, the cheek off the midline or the crown at 1.70)

@@ -575,6 +575,9 @@ what proves it.
 - **The face** (`tools/characters/face`, PRD #223, #226; built-up route, replaced as the base by the generated person): ICT-FaceKit's face (MIT) fitted onto a SOMA body's head and
   joined into its skin, with eyes, teeth and lashes, MHR's 72 expressions its controls, its finishes score_lib's.
   Proven when a person's face reaches the people line's bodies and the owner picks its stills.
+- **The quilted puffer** (`tools/characters/garments/inside/quilting.py`, #223): a down garment drapes as a lining and
+  a lofted shell tied by its down; off unless a drape job's garment asks with `quilt`, the route's puffer one cloth.
+  Proven when a quilted puffer sewn over a tee and jeans passes the walk gates (garm51 fell off).
 - **The animal route** (`tools/characters/animals/`, `make.py --experimental`; no animal rows since #128). Proven when an
   animal moves in a scene.
 - **The reach check** (`tools/usd/reach.py`): shown, not counted. Counted once the owner sets the scenery rule and it

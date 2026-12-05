@@ -111,7 +111,10 @@ runs them (an outfit file per look in `data/people/outfits/`).
   centre-front stitch (GarmentCode has no jacket opening), so a jacket's fronts and its stand collar hang open. The
   garments are cut innermost first (`layer_m`) and a read sleeve's top is never narrower than the sleeves under it
   laid their layers' gap out (cut to the read, a's puffer crossed her tee's sleeves at both armpits, garm48).
-- **A quilted garment is two cloths** (a drape job garment's `quilt`, `inside/quilting.py`, #223 garm51): Newton's
+- **A quilted garment is two cloths, experimental and out of the route** (a drape job garment's `quilt`,
+  `inside/quilting.py`, #223 garm51; out since garm54: in a's full run it fell 1.15 m off her and dragged her tee and
+  jeans with it, and sewn alone it still folds its fronts over; the route's puffer is one cloth). A panel's outside is
+  read where its pattern places it, never off the box mesh as laid (her collar fronts' shells sat inside). Newton's
   VBD has no inner pressure for cloth and GarmentCode no quilting, and one cloth given curved rests is pulled flat by
   its own hanging weight. Each quilted panel's lining rests at its flat panel and carries the tension; its shell rests
   at the panel puffed out between its stitch lines (circular arcs, eased to the lining over the seams) with its bends
