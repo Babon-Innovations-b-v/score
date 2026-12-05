@@ -60,6 +60,11 @@ selection sets):
    2 mm across. The far tile is now the tile as a pixel there holds it (`far_tile`, FAR_BOX_M: the twill's diagonal
    and the library denim's slub streaks up each end kept), its fine texture raised to the photo's by one gain
    (`fine_gained`, reported by `texture_read`), so its shapes stay the cloth's own.
+   Denim29 (a28's waist beside the photo: the grain too coarse, a salt and pepper, no soft heather; the photo's jeans
+   Lanczos-up to the waist's 17.7 px/cm against the render there: its 0.5 mm band 2.79 L drawn 3.37, its 1 mm band 2.67
+   drawn 2.13, its 2 mm band 1.29 drawn 1.50): fitted to a photo, the far tile is averaged over the photo's own pixel,
+   the scale its fit reads, and the gain raises only the band finer than FINE_M that its fit measures, not the
+   library denim's 2 to 6 mm mottle and slub streaks.
 7. Tops (#223 bind tops, a's puffer and tee): each cloth draws its own build (`FABRIC`: its thickness, its stacked
    edges, how its relief is kept): a top's stacked edges are its hems, the body's lowest edge and each sleeve's cuff
    read along its arm (`top_places`, `sleeve_up`), and its neckline (`edges_of`; a pair of trousers is told by most
@@ -327,11 +332,16 @@ FAR_BOX_M = 0.0006  # the denim's far tile, its twill seen from where a pixel is
 # FOOTPRINT_M), so it holds what a camera's pixel holds there: the twill's diagonal and each end's slub streaks up the
 # cloth, finer than a pixel no longer (#223 jeans9: blurred over 0.4 mm the twill was 90% gone, and the photo's fine
 # texture fitted back into that blur frequency by frequency, gained up to 8 times at the photo's own pixel, drew a
-# coarse even speck 1.5 to 2 mm across, owner on a19's waist: "like glitter")
+# coarse even speck 1.5 to 2 mm across, owner on a19's waist: "like glitter"); fitted to a photo, the squares are the
+# photo's own pixel instead (`far_written`, #223 denim29: over 0.6 mm the gain fitted at the photo's 0.86 mm pixel
+# raised what lay between the two, and a28's waist at 17.7 px/cm drew its 0.5 mm band 1.20 times the photo's there and
+# its 1 mm band 0.80 times: a salt and pepper speck over a missing heather)
 FINE_M = 0.001  # the cloth's fine texture: CIELAB L less its blur over this, robust sd (1.4826 MAD)
 FINE_GAIN_ROUNDS = 4  # the far tile's fine texture's one gain fitted in this many rounds (each read by `tile_seen`)
-FINE_LONGEST_M = 0.006  # ... on its log luminance finer than this: the photo's longer light and dark (its folds, its
-# fade, a cloth's mottle) raised in a 10 cm tile drew a cross-hatch repeating every tile
+FINE_LONGEST_M = FINE_M  # ... on its log luminance finer than this, the band its fit reads (`fine_texture`): the
+# photo's longer light and dark (its folds, its fade, a cloth's mottle) raised in a 10 cm tile drew a cross-hatch
+# repeating every tile, and the gain over 6 mm raised the library denim's own 2 to 6 mm mottle and slub streaks with
+# the fine texture it was fitted on (#223 denim29: a28's waist drew its 2 mm band 1.16 times the photo's, dark clumps)
 TEXTURE_BANDS_M = (0.0005, 0.001, 0.002, 0.004)  # the fine texture's size bands reported (`texture_read`)
 FINE_ERODE_M = 0.006  # the photo's garment read this far in from its mask's edge
 DRAWN_FINE_KEPT = 0.554  # the share of the far tile's fine texture (seen at the photo's pixels a metre) a Cycles
@@ -2188,17 +2198,20 @@ def fine_gained(linear, tile_m, per_m, wanted, rounds=FINE_GAIN_ROUNDS, longest=
 
 def far_written(folder, photo=None, mask=None, length_m=None):
     """<folder>/colour_far.png: the toned tile (<folder>/colour.png) as seen from where its twill is finer than a pixel
-    (`far_tile`), its fine texture raised to the photo's garment's over what a render keeps of it (`fine_gained`,
-    DRAWN_FINE_KEPT) when the garment's `length_m` is given; the fit's record (far.json: the photo's and the fitted
-    tile's `texture_read`, the gain)."""
+    (`far_tile`: over FAR_BOX_M, or over the photo's own pixel when fitted to it), its fine texture raised to the
+    photo's garment's over what a render keeps of it (`fine_gained`, DRAWN_FINE_KEPT) when the garment's `length_m` is
+    given; the fit's record (far.json: the box, the photo's and the fitted tile's `texture_read`, the gain)."""
     from PIL import Image
     from tools.characters.garments import fabrics
     tile_m = float(json.loads((folder / "surface.json").read_text())["tile_m"])
     coded = np.asarray(Image.open(folder / "colour.png").convert("RGB"), float) / 255.0
-    far = far_tile(np.where(coded <= 0.04045, coded / 12.92, ((coded + 0.055) / 1.055) ** 2.4), tile_m)
-    record = {"box_m": FAR_BOX_M}
-    if length_m is not None:
-        lightness, cover, per_m = photo_read(photo, mask, length_m)
+    linear = np.where(coded <= 0.04045, coded / 12.92, ((coded + 0.055) / 1.055) ** 2.4)
+    read = None if length_m is None else photo_read(photo, mask, length_m)
+    box = FAR_BOX_M if read is None else 1.0 / read[2]
+    far = far_tile(linear, tile_m, box)
+    record = {"box_m": round(box, 6)}
+    if read is not None:
+        lightness, cover, per_m = read
         before = texture_read(lightness_of(tile_seen(far, tile_m, per_m)), per_m)
         far, gain = fine_gained(far, tile_m, per_m, fine_texture(lightness, per_m, cover) / DRAWN_FINE_KEPT)
         record.update({"px_per_m": round(per_m, 1), "photo": texture_read(lightness, per_m, cover), "tile": before,

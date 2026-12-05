@@ -706,6 +706,16 @@ its draw: [True, False, True, True]); `fine_gained` keeping the median luminance
 False, False]); no whiskers laid (`construction_places` without them: KeyError); the loops at a's model's 80 mm
 ([-1.0, -1.0, 0.52, 0.52]); round 8's fly shadow, 1.5 mm about 1 mm off the centre at 0.45 ([0.09, 0.41, 0.0, [nan,
 nan, nan]]).
+Denim29 (#223, a28's waist beside her photo: the denim's grain too coarse and salt and pepper, no soft heather).
+Breaks (each applied once, seen red, reverted, 2026-12-05): `far_written` averaging over FAR_BOX_M when fitted to a
+photo ([0.59, 0.5]); FINE_LONGEST_M 6 mm again, the gain over the cloth's mottle too ([1.0, 1.0]).
+Denim30 (#223, a's jeans after denim29 still streaky and grainy beside her photo: thin streaks up the warp, a sharp
+speck). Breaks (each applied once, seen red, reverted, 2026-12-05): the library denim unwashed (`heather` and
+`mottle` 0: [False, False, True, True]); jeans9's shades back (each end's depth over the tile, each float's at sd 0.5
+run over 6 floats, each weft crossing's at 0.5, no wash: [False, False, True, True]); its mean not kept ([True, True,
+True, False]); FINE_LONGEST_M 6 mm again ([1.0, 1.0], the far fit's mottle share now 0.2: the washed tile holds its
+own mottle, so the gain raises it less); the wash's blur over `wash_longest_mm` left on (the garments test's fabrics
+row: 0.066 over a centimetre).
 Jeans round 8 (#223 jeans8, owner on round 13: "It needs the zipper. It needs like the different stitching at the
 buckle"; no fly, waistband stitching, loops, pockets or rivets). Breaks (each applied once, seen red, reverted,
 2026-12-04): `front_arcs` taking the way round as turn times radius (4 loops, [..., 4, ...]); the fly laid both sides
@@ -6108,6 +6118,56 @@ def sheet_bound_denim_twill_kept():
                  and np.allclose(gained.mean(axis=(0, 1)), far.mean(axis=(0, 1)), rtol=0.001))]
 
 
+def sheet_bound_denim_washed():
+    """[the library denim (a 512 px tile) seen from a28's waist (its far tile over the photo's 0.86 mm pixel, at 17.69
+    pixels a mm): its fine texture (L less its 2 mm blur) correlates with itself 2 mm up the leg under 0.3 (no streak up
+    the warp: drawn end by end it was 0.45, the twill's diagonal unmasked 0.82) and a pixel across over 0.1 (soft
+    patches, not specks one end wide: -0.03); its twill seen close (60 pixels a cm) holds over 10 L at its
+    fundamental and harmonics (the wash on the warp alone left 2 L); its mean colour is the spec's within 0.1%]."""
+    from scipy.ndimage import gaussian_filter
+    size, waist, close = 512, 1769.0, 6000.0
+    colour = fabrics.denim_maps(fabrics.DENIM, size)[0]
+    seen = sheet_bound.tile_seen(sheet_bound.far_tile(colour, fabrics.TILE_M, 1.0 / 1159.0), fabrics.TILE_M, waist)
+    lightness = sheet_bound.lightness_of(seen)
+    fine = lightness - gaussian_filter(lightness, 0.002 * waist, mode="wrap")
+
+    def moved(down, across):
+        return float(np.corrcoef(fine.ravel(), np.roll(np.roll(fine, down, 0), across, 1).ravel())[0, 1])
+    side = int(round(fabrics.TILE_M * close))
+    near = sheet_bound.lightness_of(sheet_bound.tile_seen(colour, fabrics.TILE_M, close))[:side, :side]
+    power = np.abs(np.fft.fft2(near - near.mean()) / near.size) ** 2
+    lines = [(-harmonic * fabrics.DENIM["picks"] // 4, harmonic * fabrics.DENIM["ends"] // 4) for harmonic in (1, 2, 3)]
+    twill = np.sqrt(2.0 * sum(power[down % side, across % side] + power[-down % side, -across % side]
+                              for down, across in lines))
+    return [bool(moved(int(round(0.002 * waist)), 0) < 0.3), bool(moved(0, 1) > 0.1), bool(twill > 10.0),
+            bool(np.allclose(colour.reshape(-1, 3).mean(axis=0), fabrics.DENIM["mean"], rtol=0.001))]
+
+
+def sheet_bound_denim_far_fitted():
+    """[the far tile fitted to a photo averaged over the photo's own pixel (far.json's box over the photo's pixel); how
+    much the gain raised the cloth's coarser mottle (texture_read's 4 mm band) over how much it raised the fine texture
+    it is fitted on (each fitted over unfitted at the photo's pixels, less 1)]: a library denim tile (256 px) and a
+    small photo of a noisy jeans, 1000 pixels a metre."""
+    import tempfile
+    from PIL import Image
+    rng = np.random.default_rng(3)
+    with tempfile.TemporaryDirectory() as held:
+        folder = pathlib.Path(held) / "denim_toned"
+        folder.mkdir()
+        (folder / "surface.json").write_text(json.dumps({"tile_m": fabrics.TILE_M}))
+        Image.fromarray(np.round(fabrics.encoded(fabrics.denim_maps(fabrics.DENIM, 256)[0]) * 255).astype(np.uint8),
+                        "RGB").save(folder / "colour.png")
+        photo = np.clip(np.array([0.27, 0.40, 0.55]) + rng.normal(0.0, 0.06, (120, 80, 1)), 0.0, 1.0)
+        Image.fromarray(np.round(photo * 255).astype(np.uint8), "RGB").save(pathlib.Path(held) / "photo.png")
+        mask = np.zeros((120, 80), np.uint8)
+        mask[10:110, 10:70] = 255
+        Image.fromarray(mask, "L").save(pathlib.Path(held) / "mask.png")
+        record = sheet_bound.far_written(folder, pathlib.Path(held) / "photo.png", pathlib.Path(held) / "mask.png", 0.1)
+    raised = {band: record["fitted"][band] / record["tile"][band] for band in ("fine_L", "band_4mm")}
+    return [round(record["box_m"] * record["px_per_m"], 2),
+            round((raised["band_4mm"] - 1.0) / (raised["fine_L"] - 1.0), 1)]
+
+
 def sheet_bound_washed():
     """[a leg's wash share on its thigh's front, its thigh's outer side, its shin's front, its thigh's back; a top's
     thigh's front]."""
@@ -7418,6 +7478,11 @@ def made_aside(request):
      [1.0, 0.5, "seen"]),
     ("denim seen from a photo's distance keeps its twill's diagonal and its slubs' streaks up each end, its fine "
      "texture's contrast alone raised to the photo's", aside(sheet_bound_denim_twill_kept), [True, True, True, True]),
+    ("denim fitted to a photo is seen over the photo's own pixel, its gain raising only the fine band its fit reads, "
+     "not the cloth's coarser mottle", aside(sheet_bound_denim_far_fitted), [1.0, 0.2]),
+    ("the library denim's face is washed in soft patches over warp and weft alike: no streak up the warp from a "
+     "photo's distance, its twill kept close, its mean colour jeans9's", aside(sheet_bound_denim_washed),
+     [True, True, True, True]),
     ("a pair of jeans' wash fades each thigh's front, never its sides, shins or back, nor a top",
      sheet_bound_washed, [[1.0, 0.01, 0.0, 0.0], 0.0]),
     ("a seam's sides are told apart", sheet_bound_seam_sides, [[15.7, -15.7], True]),
