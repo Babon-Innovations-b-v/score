@@ -163,7 +163,7 @@ def head_step(given, out, person):
 
 def hair_step(given, out, person):
     run([sys.executable, "-m", "tools.characters.generated", out / "head/head.glb", given["style"], out / "hair",
-         "--height", person["head_m"], "--closeup", given["closeup"], "--marks", given["marks"]], out / "hair.log")
+         "--height", person["head_m"], "--closeup", given["closeup"], "--marks", given["marks"], "--raw", given["head"]], out / "hair.log")
 
 
 def head_alone(head_glb, path):

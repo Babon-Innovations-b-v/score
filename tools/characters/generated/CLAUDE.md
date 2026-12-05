@@ -56,9 +56,18 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   triangles labelled by the model's own paint and place), a smooth scalp closes the hole, and the hair is regrown as
   strands in the shell's own shape and flow; a man's lumpy painted beard the same way, as short facial hair on the
   beard's skin smoothed. Run: `python -m tools.characters.generated <model.glb>
-  <style.json> <out> --height <m> --closeup <photo>` (some three minutes on the CPU, under 3 GB), then `blender -b
+  <style.json> <out> --height <m> --closeup <photo>` (a bearded style also `--marks <marks.json> --raw <the TRELLIS.2
+  model>`; some three minutes on the CPU, under 3 GB), then `blender -b
   --python blender_sheet.py -- <model.glb> <out> <score_lib folder> <lift m> <samples> <renders>` (CPU), then `python
   -m tools.characters.generated.sheet <renders> <out> <photo> <sheet.jpg>`.
+- **The beard roots on the photo's own beard** (#223 beard53, 2026-12-05; read off the paint, the hoodie man's beard
+  ended under his jaw on a ragged, blotchy edge with roots on his neck). `beard.photo_on_front` lays SAM 3's read
+  (marks.json's `beard`) on the head from the front as the skin step lays the photo (`skin.registered` on the `--raw`
+  model's paint from the head step's pupils); the beard is what the head shows within the jaw line, carried down the
+  head's own jaw front while the read holds (`jaw_front`: the generated jaw is 1 to 1.7 cm bigger than the photo's),
+  and the jaw's underside, facing down, within the read's depth under the jaw line (`neckline_depth`, some 1 cm on
+  him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The paint's dark under the jaw past
+  that neckline is the skin's to paint, not the beard's.
 - **The photo's groom** (`photo_groom.py` guides and groom, `blender_groom.py`; #223 hair47, experimental, nothing in
   the route runs it): guides grown from the hair step's roots over the bare head (never the shell), combed off the
   crown, layered by height over the hairline, hanging straight beside the face and cut at the photo's lines (the
