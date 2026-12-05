@@ -732,6 +732,11 @@ the walk, its top 39 mm down). Breaks (each applied once, seen red, reverted, 20
 ([0.0, 0.0, 0.0, ...]); read on every shoulder point, the collar front drawn into the throat too (SEAT_PAST_M 0:
 [9.0, 5.0, 9.0, ...]); the sleeves lifted whole (`seat_moved` without the ease: [..., [3.0, 3.0, 3.0]]: run 25's
 first seat put a's cuffs 4.6 cm up into her forearms, 10 self-crossings as her arms came down).
+Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
+fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
+the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
+side); no finish in the open cut (OPEN_FINISH_M 0: [[5.0, 5.0, 5.0], 3.3]: the tape stood 1.7 cm into the photo's
+gap); the finish not eased under the collar's base ([[6.7, 6.7, 6.7], 5.0]).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -6091,14 +6096,14 @@ def sheet_bound_quilt_lumps_smoothed():
 def sheet_bound_front_opened():
     """[the photo's gap read row by row down two fronts to their hem, the sleeves under it left out: rows read, the
     first and last gap (px); the toy jacket cut open down its front as wide as that gap (no drape allowance, its own
-    row): kept faces in the gap, cut faces behind the body's middle, cut faces beside the gap]."""
+    row, nor the finish's): kept faces in the gap, cut faces behind the body's middle, cut faces beside the gap]."""
     mask = np.zeros((100, 60), bool)
     mask[10:81, 5:25] = mask[10:81, 36:56] = True
     mask[81:96, 0:11] = mask[81:96, 50:56] = True
     shares, gaps = sheet_bound.photo_gap(mask)
     skin = tube(0.12, 0.9, 1.6, count=64, rows=36)[0]
     model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
-    keep = sheet_bound.opened_front(model, faces, skin, 0.0, shares, gaps / 120.0, drape=(0.6, 0.8, 0.0))
+    keep = sheet_bound.opened_front(model, faces, skin, 0.0, shares, gaps / 120.0, drape=(0.6, 0.8, 0.0), finish=0.0)
     centres = model[faces].mean(axis=1)
     front, gap = centres[:, 2] > 0.0, np.abs(centres[:, 0]) < 0.045
     return [len(gaps), float(gaps[0]), float(gaps[-1]), int((keep & front & gap).sum()), int((~keep & ~front).sum()),
@@ -6213,6 +6218,21 @@ def sheet_bound_seated():
             [round(float(value) * 100, 2) for value in moved[:, 1] - shoulder_and_sleeve[:, 1]]]
 
 
+def sheet_bound_seated_on_tops():
+    """[how far (cm) an outer garment's model is lifted onto a box body's top (1.5 m): its shoulders 0.9 cm inside the
+    top and a few points 2 cm inside the box's side 4 cm under its top (the arm's steep side), read on the tops alone,
+    then on every shoulder point (SEAT_UP below every normal)]."""
+    skin = trimesh.creation.box(extents=[0.4, 0.3, 0.2])
+    skin.apply_translation([0.0, 1.35, 0.0])
+    skin = skin.subdivide_to_size(0.01)
+    across, deep = np.meshgrid(np.linspace(0.09, 0.17, 5), np.linspace(-0.06, 0.06, 5))
+    model = np.r_[np.c_[across.ravel(), np.full(across.size, 1.5 - 0.009), deep.ravel()],
+                  [[0.18, 1.46, 0.0], [0.18, 1.46, 0.03], [0.18, 1.46, -0.03]]]
+    regions = np.full(len(model), sheet_bound.REGIONS.index("left_shoulder"))
+    return [round(sheet_bound.seat_lift(model, np.asarray(skin.vertices), np.asarray(skin.faces), regions, 0.0,
+                                        up=up) * 100, 1) for up in (sheet_bound.SEAT_UP, -1.0)]
+
+
 def sheet_bound_quilt_risen():
     """[a puffer's tube's rise, mm: on a stitch line at 1.2 m, 4 and 8 cm over it, on its collar (over its base at
     1.45 m), on its hem's edge, on a sleeve, on a shoulder 6 cm off the sleeve; the photo's stitch lines (a dark row
@@ -6238,10 +6258,12 @@ def sheet_bound_collar_and_edges():
     front's rim's most way off the cut's line, mm; a front edge's finish over a rim 4 mm either side of its line: the
     turned edge's thickness and width, mm, the zip tape's way across from the line, mm, its closed pieces]."""
     shares, gaps = np.array([0.0, 0.2, 1.0]), np.array([0.2, 0.1, 0.1])
-    halves = sheet_bound.cut_half(np.array([1.5, 1.45, 1.40, 1.2]), 1.5, 1.0, shares, gaps, collar_base=1.45)
+    halves = sheet_bound.cut_half(np.array([1.5, 1.45, 1.40, 1.2]), 1.5, 1.0, shares, gaps, collar_base=1.45,
+                                  finish=0.0)
     skin = tube(0.12, 0.9, 1.6, count=64, rows=36)[0]
     model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
-    keep = sheet_bound.opened_front(model, faces, skin, 0.0, np.array([0.0, 1.0]), np.array([0.09, 0.09]))
+    keep = sheet_bound.opened_front(model, faces, skin, 0.0, np.array([0.0, 1.0]), np.array([0.09, 0.09]),
+                                    finish=0.0)
     snapped = sheet_bound.cut_snapped(model, faces, keep, 0.0, np.full(len(model), 0.045))
     loops = sheet_bound.open_edges(snapped, faces[keep])
     rim = np.concatenate(loops)
@@ -6253,7 +6275,7 @@ def sheet_bound_collar_and_edges():
                                                            ragged)[:3]
     turned, tape = points[kinds == 1], points[kinds == 2]
     return [[round(float(value) * 100, 2) for value in np.r_[halves, sheet_bound.cut_half(np.array([1.5]), 1.5, 1.0,
-                                                                                            shares, gaps)]],
+                                                                                            shares, gaps, finish=0.0)]],
             len(loops), round(float(np.abs(np.abs(snapped[rim, 0]) - 0.045).max()) * 1000, 2),
             [round(float(np.ptp(turned[:, 2])) * 1000, 1), round(float(np.ptp(turned[:, 0])) * 1000, 1)],
             [round(float(tape[:, 0].min()) * 1000, 1), round(float(tape[:, 0].max()) * 1000, 1)],
@@ -6593,8 +6615,25 @@ def fly_edge_drawn():
 def sheet_bound_open_draped():
     """[the open front's half width (cm) at 0.5, 0.7 and 0.9 of the front's height down, the photo's gap 14 cm all
     the way]: the cut widened from the waist down by what the fronts drape in."""
-    halves = sheet_bound.cut_half(np.array([1.25, 1.15, 1.05]), 1.5, 1.0, np.array([0.0, 1.0]), np.array([0.14, 0.14]))
+    halves = sheet_bound.cut_half(np.array([1.25, 1.15, 1.05]), 1.5, 1.0, np.array([0.0, 1.0]), np.array([0.14, 0.14]),
+                                  finish=0.0)
     return [round(float(value) * 100, 2) for value in halves]
+
+
+def sheet_bound_open_finished():
+    """[the open front's half width (cm) with its collar's base at 1.55 m, the photo's gap 10 cm all the way: at 1.5 m
+    (under the base by the ease and more), 1.525 and 1.55 m (the finish eased out onto the collar's own cut); a front
+    edge finished on a cut at the first over a rim 7 mm across either side of its line (a's drawn turned edge): the zip
+    tape's inner edge, cm off the middle]: the finish is drawn past the cut's line, so the cut leaves room for it."""
+    halves = sheet_bound.cut_half(np.array([1.5, 1.525, 1.55]), 1.6, 1.0, np.array([0.0, 1.0]), np.array([0.1, 0.1]),
+                                  collar_base=1.55)
+    half = float(halves[0])
+    line = np.c_[np.full(50, half), np.linspace(1.0, 1.5, 50), np.full(50, 0.15)]
+    cloth = np.c_[np.full(200, half + 0.03), np.linspace(1.0, 1.5, 200), np.full(200, 0.15)]
+    rim = line + np.c_[np.where(np.arange(50) % 2, 0.007, -0.007), np.zeros(50), np.zeros(50)]
+    points, _, kinds = sheet_bound.edge_finish(line, cloth, np.tile([0.0, 0.0, 1.0], (50, 1)),
+                                               sheet_bound.FABRIC["nylon"]["stack"], rim)[:3]
+    return [[round(float(value) * 100, 2) for value in halves], round(float(points[kinds == 2, 0].min()) * 100, 2)]
 
 
 def whiskers_faint():
@@ -7168,6 +7207,8 @@ def made_aside(request):
      [[[7.1, 8.3], [3.2, 3.6]], [37.6, 1.4], True]),
     ("an outer garment's model is lifted onto its wearer's shoulders, never into them, read past the neck",
      sheet_bound_seated, [3.0, 0.0, 9.0, [3.0, 1.33, 0.0]]),
+    ("an outer garment's model is lifted by what its shoulders' tops ask, never by the arm's steep side",
+     sheet_bound_seated_on_tops, [1.0, 4.0]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",
@@ -7189,6 +7230,8 @@ def made_aside(request):
      fly_edge_drawn, [0.6, 0.28, 0.3, [0.3, 0.42, 0.62]]),
     ("an open front's cut is widened from the waist down by what its fronts drape in as they hang",
      sheet_bound_open_draped, [7.0, 7.9, 8.8]),
+    ("an open front's cut leaves room for its drawn finish, so its zip tape's edge stands at the photo's gap",
+     sheet_bound_open_finished, [[6.7, 5.85, 5.0], 5.0]),
     ("a puffer's cloth is its shell, lining and down as one layered row, each layer sourced", aside(puffer_down_layered),
      [True, ["down", "lining", "shell"], True, 0.315]),
     ("an open front's photo is scaled by her height in it over the body's standing height", sheet_bound_photo_scale,

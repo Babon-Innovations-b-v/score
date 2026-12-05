@@ -158,7 +158,8 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         and seated on the neck (module docstring 11), its frame, paint and UV kept, and <out>.json (its jumps and
         reach inside the neck before and after).
     python -m tools.characters.generated.sheet_bound seat <glb> <matrix npz> <body npz> <out glb>: an outer garment's
-        model lifted straight up the least way that leaves none of its shoulders inside the wearer's skin
+        model lifted straight up the least way that leaves none of its shoulders' tops (over skin facing up,
+        SEAT_UP) inside the wearer's skin
         (`seat_lift`), eased out down its sleeves (`seat_moved`), so a model placed on another body rests on this
         one's shoulders; written in its own frame (the same matrix places it), and <out>.json (the lift). The open
         cut and the quilt lines then take <out glb> as the model.
@@ -356,6 +357,10 @@ QUILT_OWN_M = 0.06  # a puffer's own relief finer than this taken off its body w
 # photo's three tubes as extra creases and lopsided bulges (#223 puffer fit, owner: "the seams are a bit weird")
 SEAT_STEP_M = 0.002  # an outer garment's model lifted onto its wearer's shoulders in steps of this (`seat_lift`)
 SEAT_PAST_M = 0.08  # ... read on its shoulders past this across from the body's middle line (a's neck 11 cm across)
+SEAT_UP = 0.5  # ... and only over skin facing up at least this much (its normal's upward share: slopes under 60
+# degrees), the shoulders' tops a yoke rests on: read on the arm's side as well, 25 points of a's puffer 1 to 2 cm inside
+# her deltoid's side (its normal 0.1 to 0.4 up) set a 4.6 cm lift where her shoulders' tops asked 1.2 (median) to 3.0,
+# so her yoke stood padded up and dropped back through the walk, dragging her sleeves down her arms (#223 sil26)
 SEAT_SLEEVE_FADE_M = 0.10  # ... the lift eased out down each sleeve over this from its armhole (`seat_moved`)
 SEAT_MOST_M = 0.10  # ... never more than this (past it the model is refused: it is not this body's garment)
 NECK_BINS = 36  # a neckline read in this many turns round the neck (`neckline_of`)
@@ -400,6 +405,12 @@ FABRIC = {  # each cloth's drawn build (module docstring 7)
               "band": (0.0, QUILT_SMOOTH_M), "sheet_band": QUILT_SHEET_M, "hem_turn": 0.015, "neck_band": 0.01,
               "deep": None, "channels": True},
 }
+OPEN_FINISH_M = FABRIC["nylon"]["stack"] + TAPE_M[0]  # an open front's cut widened by this each side: its finish is
+# drawn past the cut's line into the gap (`edge_finish`: the turned edge up to its fabric's stack, the zip's tape past
+# it), and the photo's gap is read between its tapes; cut as wide as the gap, a's drawn rest's fronts stood 1.5 to 1.7
+# cm each side past their cut (her chest opening 11.4 cm cut, 8.2 drawn at 1.35 m; the photo's 11.5; #223 sil26)
+OPEN_FINISH_EASE_M = 0.05  # ... eased out over this under the collar's base: the collar keeps its cut (cut as wide as
+# the photo's flared collar tops it lost its front half and lay folded, #223 bind puffer edges)
 
 
 def region_of_bone(name):
@@ -1641,31 +1652,35 @@ def front_line(points, skin, middle_x, reach=FRONT_REACH_M):
     return levels, middles, points[line, 1].max(), points[line, 1].min()
 
 
-def cut_half(heights, top, hem, shares, gaps_m, collar_base=None, drape=OPEN_DRAPE):
+def cut_half(heights, top, hem, shares, gaps_m, collar_base=None, drape=OPEN_DRAPE, finish=OPEN_FINISH_M):
     """The open front's half width (m) at each of `heights`: half the photo's gap (`gaps_m` at `shares` of the front's
-    height from its `top` to its `hem`), plus half the `drape` allowance below its first share (OPEN_DRAPE); over
+    height from its `top` to its `hem`), plus half the `drape` allowance below its first share (OPEN_DRAPE), plus the
+    `finish` drawn past the cut's line (OPEN_FINISH_M, eased out over OPEN_FINISH_EASE_M under `collar_base`), so the
+    drawn fronts' edges stand where the photo's do; over
     `collar_base` (the collar, standing round the neck) the gap read at the collar's base: the photo's collar halves
     flare out toward their tops (her photo's gap 19 cm at the collar's top and 14 cm at its base, on a collar 19 cm
     across), and a cut that wide took the collar's whole front half, so what was left of it fell open and lay folded
     (#223 bind puffer edges)."""
-    share = (top - np.asarray(heights, float)) / (top - hem)
+    heights = np.asarray(heights, float)
+    share = (top - heights) / (top - hem)
     allowance = drape[2] * np.clip((share - drape[0]) / (drape[1] - drape[0]), 0.0, 1.0)
     if collar_base is not None:
         share = np.maximum(share, (top - collar_base) / (top - hem))
-    return 0.5 * (np.interp(share, shares, gaps_m) + allowance)
+        finish = finish * np.clip((collar_base - heights) / OPEN_FINISH_EASE_M, 0.0, 1.0)
+    return 0.5 * (np.interp(share, shares, gaps_m) + allowance) + finish
 
 
 def opened_front(points, faces, skin, middle_x, shares, gaps_m, reach=FRONT_REACH_M, collar_base=None,
-                 drape=OPEN_DRAPE):
+                 drape=OPEN_DRAPE, finish=OPEN_FINISH_M):
     """Which of the placed model's `faces` the open front keeps: cut down its centre front (the body's middle line
     `middle_x`, on the body's front) from its collar's top to its hem there, as wide at each height as the photo's
     gap (`cut_half`: `gaps_m` at `shares` of the front's height from its top, held at the collar's base over
-    `collar_base`, widened by `drape` from the waist down), so the two fronts end in free edges with the sheets under
+    `collar_base`, widened by `drape` from the waist down and by the `finish` drawn past it), so the two fronts end in free edges with the sheets under
     them between."""
     levels, middles, top, hem = front_line(points, skin, middle_x, reach)
     centres = points[faces].mean(axis=1)
     share = (top - centres[:, 1]) / (top - hem)
-    half = cut_half(centres[:, 1], top, hem, shares, gaps_m, collar_base, drape)
+    half = cut_half(centres[:, 1], top, hem, shares, gaps_m, collar_base, drape, finish)
     cut = ((centres[:, 2] > np.interp(centres[:, 1], levels, middles)) & (np.abs(centres[:, 0] - middle_x) < half)
            & (share > -FRONT_PAST) & (share < 1.0 + FRONT_PAST))
     return ~cut
@@ -1692,11 +1707,14 @@ def collar_base_of(skin, skin_regions):
                           for name in ("left_shoulder", "right_shoulder")]))
 
 
-def seat_lift(points, skin, skin_faces, regions, middle_x, past=SEAT_PAST_M, step=SEAT_STEP_M, most=SEAT_MOST_M):
+def seat_lift(points, skin, skin_faces, regions, middle_x, past=SEAT_PAST_M, up=SEAT_UP, step=SEAT_STEP_M,
+              most=SEAT_MOST_M):
     """How far (m, a multiple of `step`, never past `most`) an outer garment's placed model is lifted straight up to
     rest on its wearer's shoulders: the least lift that leaves none of its shoulders' points (`regions`, labelled
     against the skin, farther than `past` across from the body's middle line `middle_x`: past the neck, where a
-    zipped model's collar front drawn into the throat is no shoulder) inside the `skin`; none when none is. A model
+    zipped model's collar front drawn into the throat is no shoulder; over skin facing `up` or more, the shoulders'
+    tops: lifted straight up, a point inside the arm's steep side asks far more than the yoke needs) inside the
+    `skin`; none when none is. A model
     placed on another body is drawn into a wearer whose shoulders stand higher (#223 run 24: a's puffer placed on her
     earlier body, her new body's shoulders 3.5 to 4.5 cm higher by the neck; 6829 of its shoulder points up to 26 mm
     inside her, its front hem 3 cm under her photo's over the floor), its yoke sat on the slopes under the shoulders'
@@ -1705,6 +1723,8 @@ def seat_lift(points, skin, skin_faces, regions, middle_x, past=SEAT_PAST_M, ste
     top part 39 mm down, the gate's 30)."""
     shoulders = points[np.isin(regions, [REGIONS.index("left_shoulder"), REGIONS.index("right_shoulder")])
                        & (np.abs(points[:, 0] - middle_x) > past)]
+    if len(shoulders):
+        shoulders = shoulders[worn.signed_off(shoulders, skin, skin_faces)[2][:, 1] >= up]
     if not len(shoulders):
         return 0.0
     for count in range(int(round(most / step)) + 1):

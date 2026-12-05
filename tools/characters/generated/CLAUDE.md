@@ -768,6 +768,12 @@ straight strays): open until the whole groom's 96 frames are run and drawn. **It
   shoulders (`seat_lift`: the least lift leaving none of its shoulders past the neck inside her skin, eased out down
   its sleeves, `seat_moved`; a's puffer, placed on her earlier body, lay up to 26 mm inside her new body's higher,
   steeper shoulders and slid off them as each arm swung back), the open cut and quilt then taking the seated model.
+  **Read on the shoulders' tops** (#223 sil26, a25 boxy and padded up at the shoulders): only points over skin facing
+  up SEAT_UP or more count; lifted straight up, 25 points 1 to 2 cm inside her deltoid's side set 4.6 cm where the
+  tops asked 3.0, the yoke stood 5 cm over her shoulders' tops at rest, dropped 3.5 cm onto them in the lead-in and
+  dragged the fronts in and the sleeves 1.5 cm down her arms (the forearm drawn 17.1 cm across, a21's 16.2). An open
+  front's cut leaves room for its finish (OPEN_FINISH_M, eased out under the collar's base): the turned edge and zip
+  tape are drawn 1.5 to 1.7 cm past the cut's line, and the photo's gap is read between its tapes.
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives
