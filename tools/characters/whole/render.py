@@ -105,7 +105,8 @@ GRAIN = 0.006
 COVE = {"front_m": 12.0, "radius_m": 0.8, "height_m": 5.0, "half_width_m": 6.0, "steps": 12}
 CHECK_SET = {"side_m": -1.5, "grey_z": 1.45, "chrome_z": 1.2, "ball_m": 0.1, "chart_z": 0.9,
              "patch_m": 0.045, "gap_m": 0.005}
-PROBE = {"percentage": 25, "samples": 16}  # the twin's exposure probe: a quarter size, few samples, denoised
+PROBE = {"percentage": 25, "samples": 16, "rounds": 3}  # the twin's exposure probe: a quarter size, few samples,
+# denoised, fitted this many times
 
 
 def arguments():
@@ -385,21 +386,27 @@ def region_seen(render, kept, path):
 def twin_exposed(render, capture, regions, scratch):
     """The twin's exposure (stops), set on `render`, and its backdrop's albedo scaled (`twin.exposure_fitted`): a
     probe of the camera's current framing at PROBE's size, read in scene-linear light over each of `regions`
-    ({name: the object}, the names of the capture's `regions`) and the backdrop band (`twin.backdrop_band`)."""
+    ({name: the object}, the names of the capture's `regions`) and the backdrop band (`twin.backdrop_band`). Fitted
+    PROBE["rounds"] times: the cove's floor and wall light each other, so its band brightens faster than its albedo
+    (one round left a29's band at sRGB 209 for the photo's 191, 2026-12-05)."""
+    seen = {name: region_seen(render, kept, pathlib.Path(scratch) / f"twin_probe_{name}.exr")
+            for name, kept in regions.items()}
+    colour = bpy.data.materials["backdrop"].node_tree.nodes["Diffuse BSDF"].inputs["Color"]
+    photo = {**capture["regions"], "backdrop": capture["backdrop_srgb"]}
     denoise = render.cycles.use_denoising
     render.cycles.use_denoising = True
-    linear = probe_read(render, pathlib.Path(scratch) / "twin_probe.exr")[..., :3]
+    for round_index in range(PROBE["rounds"]):
+        linear = probe_read(render, pathlib.Path(scratch) / "twin_probe.exr")[..., :3]
+        rendered = {"backdrop": linear[twin.backdrop_band(*linear.shape[:2])],
+                    **{name: linear[mask] for name, mask in seen.items()}}
+        stops, gain = twin.exposure_fitted(rendered, photo)
+        colour.default_value = (*[value * gain for value in colour.default_value[:3]], 1.0)
+        drift = {name: round(twin.stops_to(rendered[name], photo[name]) - stops, 2) for name in regions}
+        print(f"twin exposure {stops:+.2f} (round {round_index + 1}), backdrop albedo x{gain:.3f} to "
+              f"{np.round(colour.default_value[:3], 3).tolist()}; each region's drift (stops, + darker than its "
+              f"photo) {drift}", flush=True)
     render.cycles.use_denoising = denoise
-    rendered = {"backdrop": linear[twin.backdrop_band(*linear.shape[:2])]}
-    for name, kept in regions.items():
-        rendered[name] = linear[region_seen(render, kept, pathlib.Path(scratch) / f"twin_probe_{name}.exr")]
-    stops, gain = twin.exposure_fitted(rendered, {**capture["regions"], "backdrop": capture["backdrop_srgb"]})
-    colour = bpy.data.materials["backdrop"].node_tree.nodes["Diffuse BSDF"].inputs["Color"]
-    colour.default_value = (*[value * gain for value in colour.default_value[:3]], 1.0)
     render.view_settings.exposure = stops
-    drift = {name: round(twin.stops_to(rendered[name], capture["regions"][name]) - stops, 2) for name in regions}
-    print(f"twin exposure {stops:+.2f}, backdrop albedo x{gain:.3f}; each region's drift (stops, + darker than its "
-          f"photo) {drift}", flush=True)
     return stops
 
 
