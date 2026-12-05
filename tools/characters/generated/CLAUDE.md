@@ -663,7 +663,10 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   slimming, no shortening); an outer garment's sheet is the closed shell round its model and the sheets under it
   together, its outermost faces (`outermost`) with its own model under them (`over_model`: not past its hem, cuffs
   and neck, nor across its front opening), so it can only start outside them. The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
-  `Layer` projection) brings it from the clean start to the model's size; the run's body is led in from the pictured
+  `Layer` projection) brings it from the clean start to the model's size (given its cloth, `name=glb=matrix=<FABRIC cloth>`, the rest lies
+  that cloth's drawn build under the model, `layered.under_model`: the drawn model is laid out over its sheet by that
+  build, so on a rest laid onto the model a's puffer's forearm drew 15.7 cm across at rest on a 13.2 cm model, #223
+  sleeve28); the run's body is led in from the pictured
   pose (`led_in`), so contact lowers the sleeves with the arms. A start crossing itself or one under it is refused and
   never run. A pair of trousers' shell is parted between the legs up to where the thighs touch (`legs_parted`):
   closed across the gap, the man's two legs were one tube from 16 cm under his crotch, a web his stride stretched to

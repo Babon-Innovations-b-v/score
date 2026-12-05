@@ -532,6 +532,13 @@ def drawn(binding, sheet, faces):
     return np.einsum("pk,pkd->pd", binding["weights"], placed)
 
 
+def drawn_build(cloth):
+    """How far a `cloth`'s (`FABRIC`) drawn outer wall's top stands over its sheet (m): `laid_out` lifts it to its
+    relief over the floor, CLEAR_M plus the cloth (`layered.under_model`: the sheet's rest laid this far under its
+    model, so the drawn garment is its model's own size)."""
+    return FABRIC[cloth]["relief"] + CLEAR_M + FABRIC[cloth]["cloth"]
+
+
 def heights_of(binding):
     """Each point's bound offset along its sheet's normal (outward positive), weighted over its triangles."""
     return np.einsum("pk,pk->p", binding["weights"], binding["offsets"][..., 2])

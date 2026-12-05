@@ -5651,6 +5651,26 @@ def layered_rest_keeps_edges():
     return [bool(np.quantile(ratio, 0.99) < 1.1), bool(ratio.max() < 1.1)]
 
 
+def layered_rest_under_build():
+    """[a puffer sleeve's rest (a 6 cm model tube under a 7 cm start round a 3.5 cm arm) given its cloth: the nylon's
+    drawn build (`sheet_bound.drawn_build`, mm), and the rest's median radius under the model by that build within a
+    millimetre (laid onto the model, the drawn sleeve stood its build wider than its model all round: a's puffer's
+    forearm 15.7 cm across drawn at rest, its model 13.2, #223 sleeve28); given no cloth, nearer the model than the
+    start]. Breaks: `layered.under_model` ignoring the cloth; one spread round (`UNDER_ROUNDS` 1: a thin tube's turning
+    moves held back)."""
+    skin, skin_faces = tube(0.035, 0.0, 0.3, count=32, rows=16)
+    start, faces = tube(0.07, 0.05, 0.25, count=64, rows=30)
+    model = tube(0.06, 0.04, 0.26, count=256, rows=60)
+    build = layered.under_model("nylon")
+    found = [round(build * 1000, 1)]
+    for depth, near in ((build, 0.06 - build), (layered.under_model(), 0.06)):
+        rest = layered.rest_of(start, faces, *model, skin, skin_faces, depth=depth)
+        middle = np.abs(rest[:, 1] - 0.15) < 0.05
+        radius = float(np.median(np.linalg.norm(rest[middle][:, [0, 2]], axis=1)))
+        found.append(abs(radius - near) < 0.001 if depth else radius < 0.07 - 0.0025)
+    return found
+
+
 def layered_rest_not_through_body():
     """[a sheet's rest over a box foot, its model drawn inside the foot, then under its sole: every rest point stays
     over the foot's top by the cloth's thickness (less a millimetre), never laid into or through it]."""
@@ -7260,6 +7280,8 @@ def made_aside(request):
      layered_rest_outside_skin, [True, True, True]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
      [True, True]),
+    ("a sheet given its cloth rests that cloth's drawn build under its model, so the drawn garment is its model's size",
+     layered_rest_under_build, [9.5, True, True]),
     ("a sheet's rest is never laid into or through the body, wherever its model is drawn", layered_rest_not_through_body,
      [True, True]),
     ("a rest point still short is topped up straight away from its closest skin point", layered_topped_up_off_closest,

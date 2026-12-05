@@ -26,7 +26,11 @@ was made alone on the bare mannequin, so the two take the same room. So:
    Each sheet is the run's start; its rest is the start laid onto its own model (worn.onto_model), never inside the
    body (`rest_of`: where the model is drawn inside the skin, on the skin plus the cloth's thickness), so the solver
    brings it from the clean start to the model's own size, its contact keeping every layer whole and apart
-   (`../garments/inside/worn.py`'s `start`).
+   (`../garments/inside/worn.py`'s `start`). A sheet given its cloth (`sheet_bound.FABRIC`) has its rest laid that
+   cloth's drawn build under its model (`laid_under`, `sheet_bound.drawn_build`): the drawn model is laid out over its
+   sheet by that build (`sheet_bound.laid_out`), so on a rest laid onto the model the drawn garment came out its build
+   wider than its own model all round (a's puffer's forearm 15.7 cm across drawn at rest, its model 13.2, its sheet
+   14.1, #223 sleeve28).
    The innermost lower garment (trousers, a skirt: `lower`) is held at its waist through the run as GarmentCode holds
    its waistband (`waist_held`: its top opening kept by worn.py's `Tether` near its rest place on the moving skin).
 4. A sheet crossing itself or any sheet under it is refused (`crossings_of`, `refused`), and no run is made of it:
@@ -34,8 +38,9 @@ was made alone on the bare mannequin, so the two take the same room. So:
 5. `led_in`: the body for the run starts in the pictured pose and turns to its bind over LEAD_FRAMES before the
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
 
-    python -m tools.characters.generated.layered sheets <body.npz> <out> <name>=<placed glb>=<matrix npz | -> ...
-        [--closing m] (innermost first; CLOSING_M by default): <out>/<name>_sim.npz (points: its rest, start, faces;
+    python -m tools.characters.generated.layered sheets <body.npz> <out> <name>=<placed glb>=<matrix npz | ->[=<cloth>]
+        ... [--closing m] (innermost first; CLOSING_M by default; a `sheet_bound.FABRIC` cloth lays its rest that
+        cloth's drawn build under its model, step 3): <out>/<name>_sim.npz (points: its rest, start, faces;
         the innermost lower garment's also weights and tether, its waist's hold), <out>/led_in.npz (the body
         for the run), <out>/sheets.json (each start's self-crossings, its crossings with every start under it, its rims,
         pieces and edge lengths; its rest's distance to its model both ways and girths against the model's; and the
@@ -86,6 +91,9 @@ SHOE_LIFT_ROUNDS = 32  # a sheet inside a shoe's hull is lifted out in so many s
 # jeans: 2 of 64 points still short after 32, by under a millimetre)
 SHOE_LIFT_STIFFNESS = 100.0  # ... spread this stiffly: at 1000 13 points were still 8 mm short after 32 rounds, at 10
 # the hem's edges came out 0.17 to 1.30 times their length against 0.31 to 1.15 (#223 r25)
+UNDER_ROUNDS = 8  # a rest laid under its model (`laid_under`) is spread toward it so many times: a stiff spread holds a
+# thin tube's turning moves back (a's puffer's forearm, laid 9.5 mm under its model, 13.1 cm across after one round,
+# 11.8 after four, 11.3 after eight against 11.3 asked; its chest 1.285, 1.266, 1.266 m round)
 TOP_UP_ROUNDS = 4  # a rest point still short after the lifts is topped up away from its closest skin point so many
 # times at most (`topped_up`)
 NECK_REACH_M = 0.15  # a shell face this near the neck's axis, across it, is round the neck (`behind_neck`)
@@ -527,7 +535,20 @@ def led_in(body, frames=LEAD_FRAMES):
     return out
 
 
-def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
+def laid_under(rest, faces, model, model_faces, depth, rounds=UNDER_ROUNDS):
+    """A rest laid `depth` under its model's surface: each point's target its nearest model point (its points and
+    faces' middles) `depth` in along the rest's own outward normal (its faces wound out), the moves spread over the
+    cloth at REST_STIFFNESS `rounds` times toward the same targets: points."""
+    samples = np.concatenate([model, model[model_faces].mean(axis=1)])
+    normals = np.asarray(trimesh.Trimesh(rest, faces, process=False).vertex_normals)
+    target = samples[cKDTree(samples).query(rest, workers=-1)[1]] - depth * normals
+    every = np.ones(len(rest), bool)
+    for _ in range(rounds):
+        rest = rest + worn.spread(target - rest, every, faces, stiffness=REST_STIFFNESS)
+    return rest
+
+
+def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None, depth=0.0):
     """A sheet's rest: its start laid onto its own model (worn.onto_model: the garment's ease where the model stands off
     the skin), the moves spread at REST_STIFFNESS so its edges keep the start's lengths over the model's drawn folds,
     but never inside the body: a point whose model point lies under the skin plus the cloth's `thickness`
@@ -540,12 +561,15 @@ def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None):
     with no gravity at all (#223, fixwaist2: 1826 of the waist's 2136 rest points inside); snapped to their nearest skin
     point instead of lifted, 4818 points fell on 539 places and 8369 triangles had no area (#223 fixrest); laid with the
     shell's own spread (stiffness 1), the model's folds left its edges up to 7.6 times shorter than the start's (p99
-    2.2), read as stretch the cloth could never undo (#223 fixband): points."""
+    2.2), read as stretch the cloth could never undo (#223 fixband). Given a `depth`, the rest is laid that far under
+    the model first (`laid_under`), then lifted out of the body as here: points."""
     if thickness is None:
         from tools.characters import garments
         thickness = garments.THICKNESS_M
     rest = worn.onto_model(start, faces, model, model_faces, stiffness=REST_STIFFNESS, skin=(skin, skin_faces),
                            clear=thickness)
+    if depth:
+        rest = laid_under(rest, faces, model, model_faces, depth)
     for _ in range(LIFT_ROUNDS):
         height, _, normals = worn.signed_off(rest, skin, skin_faces)
         under = height < thickness
@@ -634,9 +658,9 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
 
 
 def sheets_made(body, given, closing=CLOSING_M):
-    """Every garment's sheet (`given`: [(name, points, faces)] of the placed models, innermost first), each outer one
-    over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own model,
-    worn.onto_model: the model's own size, which the solver brings it to), and its record (the start's
+    """Every garment's sheet (`given`: [(name, points, faces, depth)] of the placed models, innermost first), each
+    outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
+    model, worn.onto_model, and `depth` under it: the size the solver brings it to), and its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
     start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), the innermost lower
     garment held at its waist (`lower`, `waist_held`; none else): ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
@@ -647,7 +671,7 @@ def sheets_made(body, given, closing=CLOSING_M):
     neck = tuple(posed[names.index(bone)][:3, 3] for bone in ("Neck1", "Head"))
     shoes = shoe_planes(body)
     made, records = [], {}
-    for name, model, model_faces in given:
+    for name, model, model_faces, depth in given:
         under = [(start, faces) for _, start, _, faces, _ in made]
         laid = (model, model_faces)
         if under:
@@ -656,7 +680,7 @@ def sheets_made(body, given, closing=CLOSING_M):
             start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
         start = out_of_shoes(start, faces, shoes)
-        rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces), faces, shoes)
+        rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes)
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),
@@ -664,6 +688,7 @@ def sheets_made(body, given, closing=CLOSING_M):
                          "rest": {**apart(rest, faces, model, model_faces), "edge_m": edge_lengths(rest, faces),
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
+                         "rest_under_model_m": round(depth, 4),
                          "faces": int(len(faces))}
         held = None
         if not any(hold is not None for *_, hold in made) and lower(start, skin, limbs):
@@ -682,13 +707,22 @@ def refused(records):
             if record["self_crossings"] or any(record["crossings_with_under"].values())]
 
 
+def under_model(cloth=None):
+    """How far a sheet's rest is laid under its model (m): its `cloth`'s drawn build (`sheet_bound.drawn_build`),
+    none without one."""
+    if cloth is None:
+        return 0.0
+    from tools.characters.generated import sheet_bound
+    return sheet_bound.drawn_build(cloth)
+
+
 def sheets(body_path, out, rows, closing=CLOSING_M):
     """`sheets` (module docstring): writes each sheet, the led-in body and sheets.json; exits refused on a crossing."""
     body = np.load(body_path)
     given = []
     for row in rows:
-        name, glb, matrix = row.split("=")
-        given.append((name, *placed_model(glb, matrix)))
+        name, glb, matrix, *cloth = row.split("=")
+        given.append((name, *placed_model(glb, matrix), under_model(*cloth)))
     made, records = sheets_made(body, given, closing)
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
