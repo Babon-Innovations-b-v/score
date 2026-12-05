@@ -27,6 +27,11 @@ runs them (an outfit file per look in `data/people/outfits/`).
   ends torn across them), a neckline's halves kept inside the planes either side of
   the neck (`holds`, GarmentCode's attachments: one-sided, a point inside its plane left), speeds capped only while
   sewing.
+- **A waist half-space in place of the held ring** (a garment's `waist_plane` in the drape job, #223 garm46): its
+  worn ring stays cloth, closed onto the skin by its own flat-panel rest (the band drafted 0 to 5% under the skin's
+  girth at its level), kept over a plane a centimetre under where each ring point is laid that moves with the pelvis
+  (the job's `pelvis` points), and let go after sewing (GarmentCodeData's attachment for trousers, released after a
+  set number of frames): nothing carries the band on the skin through the walk.
 - **Ready-made garments** (`inside/worn.py`, for `../generated/worn.py`, #223 step 2e): a generated person's own
   TRELLIS.2 garment models worn as cloth in one VBD world, nothing sewn or laid: each garment's sim mesh rests at its
   worn shape (triangles and hinges read off its points as added), nothing held, the pairs already crossing as worn left
@@ -98,6 +103,28 @@ runs them (an outfit file per look in `data/people/outfits/`).
   37 cm knee and gathered at the calf. Each leg seam gets a point at the knee's height as cut, moved in to the knee's
   girth (`measure.below_knee`) and the ease, and the stitches are matched again; a leg narrower than the calf is
   refused.
+- **Cut as the photo shows it** (an outfit garment's `trousers_read` or `top_read`, `inside/pattern.py`, #223 garm48):
+  lengths and widths read off the photo (cm, against the body's height) set GarmentCode's own lengths and widths by
+  its own formulas (the cut top and hem, the thigh, knee and hem girths as round tubes, a top's back length, its
+  sleeve's reach, armhole and cuff girths, a stand collar's height), a read outside GarmentCode's range refused; by
+  hand, a's jeans ended at mid-shin and her puffer's sleeves hung as bells. A leg is cut to the lower of the front hem
+  and a read `back_hem` (the front rests on the shoe, the back hangs lower: the break), and a waistband's top to the
+  girth it is worn over, the skin's laid out its `layer_m` (cut 0.97 of the bare skin's over her tee, a's band was
+  worn 7% stretched and rode up her waist, garm56). `open_front` drops the Shirt's one
+  centre-front stitch (GarmentCode has no jacket opening), so a jacket's fronts and its stand collar hang open. The
+  garments are cut innermost first (`layer_m`) and a read sleeve's top is never narrower than the sleeves under it
+  laid their layers' gap out (cut to the read, a's puffer crossed her tee's sleeves at both armpits, garm48).
+- **A quilted garment is two cloths, experimental and out of the route** (a drape job garment's `quilt`,
+  `inside/quilting.py`, #223 garm51; out since garm54: in a's full run it fell 1.15 m off her and dragged her tee and
+  jeans with it, and sewn alone it still folds its fronts over; the route's puffer is one cloth). A panel's outside is
+  read where its pattern places it, never off the box mesh as laid (her collar fronts' shells sat inside). Newton's
+  VBD has no inner pressure for cloth and GarmentCode no quilting, and one cloth given curved rests is pulled flat by
+  its own hanging weight. Each quilted panel's lining rests at its flat panel and carries the tension; its shell rests
+  at the panel puffed out between its stitch lines (circular arcs, eased to the lining over the seams) with its bends
+  read off that puffed rest, shares the lining's points on the lines and edges, and is held at its loft by the down,
+  a spring per shell point (`quilting.DOWN_SAG`). The recipe is a row with `layers` (shell, lining, down:
+  `quilt_materials`). A photo's scale is read from the nose's tip to the sole (`measure.nose_tip_height`,
+  `cm_per_pixel`), never from the crown: a's hair stands some 3 cm over her skull.
 - **Neckline holds keep a point from going further out, never pull it in** past where the pattern lays it (drawn in
   at once, a dress's and a jacket's neckline ends were gathered into lumps on the shoulders).
 - **Bands** (`bands.py`, an outfit garment's `bands`: tape round the torso over the hem and round each sleeve over

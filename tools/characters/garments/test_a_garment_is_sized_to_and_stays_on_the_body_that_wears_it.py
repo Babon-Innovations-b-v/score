@@ -74,12 +74,25 @@ __init__.py: a fabric's thickness read off another key than thickness_m, a row w
 figure out of its range (a thickness written in mm) taken; in data/physics/cloth.json, a row left without its sourced
 thickness_m (each seen red 2026-12-01, #223 step 4), or a woven row's membrane outside a real woven swatch's measured
 range (the twill row at Wang 2011's origin, young 609.6: the man's trousers stretched like rubber, seen red 2026-12-02,
-#223 fixcloth). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
+#223 fixcloth). In inside/laying.py: a waist ring's plane taken at the ring's mean height, not a centimetre
+under each point as laid (#223 garm46). In inside/pattern.py for a photo read (#223 garm48): the rise read off the
+top without the band taken off, the length as the hem's share of the leg rather than one less it, a leg's girth read
+as its width across (not a tube's, pi times), the width let under GarmentCode's least, the flare read off the hem
+without the thigh the width gives, a read outside GarmentCode's range taken, the leg cut to the front's hem resting
+on the shoe rather than the lower back's, the waistband's top cut to the bare skin's girth under a garment laid out
+over another (a's band worn 7% stretched over her tee rode up her waist, #223 garm56), a top's length from the floor
+rather than the neck's base, a sleeve's girth from the armhole's depth without GarmentCode's 2.5 cm, or a sleeve's top
+cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
 fixcontact), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
-outside it: c's calf swung back past it through her trousers and coat, seen red 2026-12-03, #223 fixcoat)."""
+outside it: c's calf swung back past it through her trousers and coat, seen red 2026-12-03, #223 fixcoat). In
+inside/quilting.py (#223 garm51): a channel's loft drawn as a parabola rather than its circular arc, the shell laid in
+toward the body rather than out, its lining's normals turned toward the body, or a hinge's second normal wound the other way from Newton's (each seen red
+2026-12-05); a panel's outside read off its box mesh as laid rather than where its pattern places it (garm51: a's collar
+fronts' shells held on the body's side of her lining). In measure.py: a photo's scale read off the head's top rather than the nose's tip (seen red 2026-12-05).
+"""
 import json
 import math
 import pathlib
@@ -723,6 +736,103 @@ def waistband_worn():
             int(np.sum(sided & (np.sign(worn[:, [0, 2]]) != np.sign(ring[:, [0, 2]])))))
 
 
+# GarmentCode's design ranges (assets/design_params at the pinned commit) for the paths a photo read sets.
+RANGES = {"pants": {"rise": [0.5, 1], "length": [0.2, 0.9], "width": [1.0, 1.5], "flare": [0.5, 1.2]},
+          "shirt": {"length": [0.5, 3.5]}, "sleeve": {"length": [0.1, 1.15], "connecting_width": [0, 2],
+                                                      "end_width": [0.2, 2]},
+          "collar": {"component": {"depth": [2, 8]}}}
+
+
+def photo_cut(kind, read):
+    """A garment's GarmentCode settings from a photo read on a toy GarmentCode body (cm: hips 100, waist 70, leg_circ
+    60, hips_line 30, leg length 80, a band 0.15 of hips_line; 170 tall, head 25, waist_line 30, arm 50, armscye 12.5):
+    trousers' (settings, knee ease) or a top's settings, rounded (a read may carry its own `layer`, a top's the
+    (layer, sleeve top half-girth) pairs `worn` with it too)."""
+    from tools.characters.garments.inside import pattern
+    ranged = lambda node: {key: ranged(value) if "range" not in value and isinstance(value, dict) else value
+                           for key, value in node.items()}
+    design = {**{group: {key: ({"range": value} if isinstance(value, list) else
+                               {inner: {"range": deeper} for inner, deeper in value.items()})
+                         for key, value in paths.items()} for group, paths in RANGES.items()},
+              "waistband": {"width": {"v": 0.15, "range": [0.1, 1.0]}, "waist": {"v": 0.97, "range": [1.0, 2.0]}}}
+    design = ranged(design)
+    body = {"hips": 100.0, "waist": 70.0, "leg_circ": 60.0, "hips_line": 30.0, "_leg_length": 80.0, "height": 170.0,
+            "head_l": 25.0,
+            "waist_line": 30.0, "arm_length": 50.0, "armscye_depth": 12.5}
+    if kind == "trousers":
+        read = dict(read)
+        settings, ease = pattern.trousers_read(body, {"knee_circ": 34.0}, design, read, read.pop("layer", 0.0))
+        return {key: round(float(value), 4) for key, value in settings.items()}, round(ease, 4)
+    read = dict(read)
+    under = pattern.sleeves_under(read.pop("worn", []), read.pop("layer", 0.0))
+    return {key: round(float(value), 4) for key, value in pattern.top_read(body, design, read, under).items()}
+
+
+def quilt_lofts():
+    """A channel's loft at its lines, its quarter, its middle and past its last line (lines 0, 10 and 20 cm, a 2 cm
+    loft), and the share kept at 0, 1.5, 3 and 5 cm off a panel's edge (eased in over 3 cm)."""
+    from tools.characters.garments.inside import quilting
+    heights = quilting.loft_heights([0.0, 0.025, 0.05, 0.1, 0.15, 0.25], [0.2, 0.0, 0.1], 0.02)
+    shares = quilting.edge_taper([0.0, 0.015, 0.03, 0.05], 0.03)
+    return [round(float(value), 5) for value in heights], [round(float(value), 4) for value in shares]
+
+
+def quilt_hinges():
+    """A hinge's angle along x as Newton's builder reads it, its second triangle's far corner lifted 0 and 1 (m) along
+    the first triangle's normal."""
+    from tools.characters.garments.inside import quilting
+    angles = []
+    for lift in (0.0, 1.0):
+        points = [[0.5, 1.0, 0.0], [0.5, -1.0, lift], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]
+        angles.append(round(float(quilting.dihedral_angles(points, [[0, 1, 2, 3]])[0]), 6))
+    return angles
+
+
+def quilt_shell(laid_under=False):
+    """A toy quilted panel (20 by 20 cm, points 5 cm apart, one stitch line across at 10 cm, a 2 cm loft eased over
+    3 cm) laid level 10 cm over the skin: its shell points, where they are laid (their heights), the down's rest
+    lengths, whether its shell's rest bends, and the signs that turn its lining's triangles away from the skin; its
+    pattern placing it 10 cm over the skin. `laid_under`: the box mesh laid 10 cm under the skin instead, its shell's
+    heights and its lining's signs."""
+    from tools.characters.garments.inside import quilting
+    grid = np.array([[x, y] for y in range(0, 25, 5) for x in range(0, 25, 5)], dtype=float)
+    faces = []
+    for row in range(4):
+        for column in range(4):
+            corner = row * 5 + column
+            faces += [[corner, corner + 1, corner + 6], [corner, corner + 6, corner + 5]]
+    record = {"points": np.c_[grid, np.zeros(len(grid))], "copies": np.c_[grid, np.full(len(grid), 10.0)],
+              "box": np.arange(len(grid)), "panel": np.zeros(len(grid), dtype=np.int64), "panel_names": ["front"],
+              "flat": grid, "faces": np.array(faces)}
+    quilt = {"loft_m": 0.02, "reach_m": 0.03, "panels": {"front": {"axis": 1, "lines_cm": [0.0, 10.0, 20.0]}}}
+    lofts, shell_of, quilted, shell_faces = quilting.layers_of(record, quilt)
+    laid = np.c_[grid * 0.01, np.full(len(grid), 0.1)]
+    welded = record["box"][record["faces"]]
+    skin, placed = np.c_[grid * 0.01, np.zeros(len(grid))], record["copies"] * 0.01
+    shell = quilting.shell_laid(laid, welded, record, placed, lofts, shell_of, quilted, skin)
+    ties = quilting.down_ties(record, lofts, shell_of, np.ones(len(grid) + int((shell_of >= 0).sum())))
+    _, angles = quilting.shell_hinges(record, lofts, shell_of, quilted, placed, skin)
+    signs = quilting.lining_signs(record, placed, quilted, skin)
+    if laid_under:  # the box mesh laid under the skin, its panel's outside still where its pattern places it
+        shell = quilting.shell_laid(laid * [1.0, 1.0, -1.0], welded, record, placed, lofts, shell_of, quilted, skin)
+        return sorted({round(float(value), 6) for value in shell[:, 2]}), sorted({float(sign) for sign in signs})
+    return (int((shell_of >= 0).sum()), sorted({round(float(value), 6) for value in shell[:, 2]}),
+            sorted({round(rest, 6) for _, _, rest, _ in ties}), bool(np.abs(angles).max() > 0.1),
+            sorted({float(sign) for sign in signs}))
+
+
+def photo_scale():
+    """A toy head's nose tip height (its midline's furthest forward point between 6 cm under the Head joint and
+    HeadEnd, a chin further forward under that and a cheek off the midline further still), and the photo's
+    centimetres a pixel with the nose's row 2000 pixels over the sole's."""
+    bind = np.array([[0.0, 0.0, 0.0], [0.0, 1.55, 0.10], [0.0, 1.60, 0.09], [0.0, 1.40, 0.2], [0.05, 1.56, 0.3],
+                     [0.0, 1.70, 0.0]])
+    joints = np.tile(np.eye(4), (2, 1, 1))
+    joints[0, 1, 3], joints[1, 1, 3] = 1.5, 1.7
+    height = measure.nose_tip_height(bind, joints, ["Head", "HeadEnd"])
+    return round(height, 6), round(measure.cm_per_pixel(height, 400, 2400), 6)
+
+
 def band_lowered(top):
     """The toy waistband's box mesh (cm) laid by pattern.py at the level `top` its top is cut for: (its worn top's
     levels, each point's and each copy's move, cm), and a tee's record (no worn top) and the band with no cut level
@@ -991,6 +1101,35 @@ def worn_run_fastest():
     (1.0, "a skin worn under the cloth sewn on it", 0.005),
     (1.0, "skins worn where two thighs face", 0.02),
     (1.0, "a waistband laid at the level it is cut for", 25.0),
+    (1.0, "trousers cut as a photo shows them",
+     ({"top": 102.5, "hem": 12.0, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
+       "hem_across": 52.0 / math.pi},
+      ({"pants.rise": 0.6, "pants.length": 0.85, "pants.width": 1.2, "pants.flare": 0.8, "waistband.waist": 1.0},
+       11.0))),
+    (1.0, "trousers cut as a photo shows them, over a tee and breaking over the shoe",
+     ({"top": 102.5, "hem": 12.0, "back_hem": 9.6, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
+       "hem_across": 52.0 / math.pi, "layer": 0.006},
+      ({"pants.rise": 0.6, "pants.length": 0.88, "pants.width": 1.2, "pants.flare": 0.8, "waistband.waist": 1.0486},
+       11.0))),
+    (1.0, "trousers cut as a photo shows them, the thigh read under the body's",
+     ({"top": 102.5, "hem": 12.0, "thigh_across": 50.0 / math.pi, "knee_across": 45.0 / math.pi,
+       "hem_across": 52.0 / math.pi},
+      ({"pants.rise": 0.6, "pants.length": 0.85, "pants.width": 1.0, "pants.flare": 0.85, "waistband.waist": 1.0},
+       11.0))),
+    (1.0, "trousers cut as a photo shows them, the hem past GarmentCode's least length",
+     ({"top": 102.5, "hem": 70.0, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
+       "hem_across": 52.0 / math.pi}, None)),
+    (1.0, "a top cut as a photo shows it",
+     ({"hem": 100.0, "sleeve_along": 50.0, "sleeve_across": 33.0 / math.pi, "cuff_across": 0.8 * 33.0 / math.pi,
+       "collar": 5.4},
+      {"shirt.length": 1.5, "sleeve.length": 1.0, "sleeve.connecting_width": 0.1, "sleeve.end_width": 0.8,
+       "collar.component.depth": 5})),
+    (1.0, "a top cut as a photo shows it, over a tee's wider sleeve",
+     ({"hem": 100.0, "sleeve_along": 50.0, "sleeve_across": 33.0 / math.pi, "cuff_across": 0.8 * 33.0 / math.pi,
+       "collar": 5.4, "worn": [(0.0, 19.5), (0.01, 30.0)], "layer": 0.005},
+      {"shirt.length": 1.5, "sleeve.length": 1.0, "sleeve.connecting_width": 0.4047, "sleeve.end_width": 0.6265,
+       "collar.component.depth": 5})),
+    (1.0, "a waistband's ring kept over its own waist plane", [0.99, 1.01, 0.97]),
     (1.0, "fabrics drawn to repeat cleanly", 0.05),
     (1.0, "fabric thicknesses sourced and in range",
      ({"cloth": 0.61, "denim": 0.68, "flannel": 0.5, "jersey": 0.786, "twill": 0.7, "puffer_shell": 0.03,
@@ -1016,6 +1155,13 @@ def worn_run_fastest():
     (1.0, "a blown worn run's fastest points", [3, 1]),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
+    (1.0, "a quilted panel lofted between its stitch lines, eased in at its edges",
+     ([0.0, 0.01555, 0.02, 0.0, 0.02, 0.0], [0.0, 0.866, 1.0, 1.0])),
+    (1.0, "a quilted shell's hinges read as Newton's builder reads them", [0.0, round(-math.pi / 4.0, 6)]),
+    (1.0, "a quilted shell laid at its loft off the lining, away from the body, shared on its lines and edges",
+     (6, [0.12], [0.02], True, [1.0])),
+    (1.0, "a quilted shell's side where its pattern places its panel, not off its box mesh as laid", ([-0.08], [1.0])),
+    (1.0, "a photo's scale from the nose's tip, not the crown", (1.55, 0.0775)),
 ])
 def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, failed, tmp_path):
     points, faces, weights, bind, built = toy_body(scale)
@@ -1140,6 +1286,47 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # `wash_longest_mm`, 6.6%, #223 denim30)
         broken, blotches = fabric_repeats()
         assert broken == 0 and blotches < failed, (broken, blotches)
+        return
+    if wear.startswith("a waistband's ring kept"):
+        # each ring point's level a centimetre under where it is laid, never the ring's mean or the laid height itself
+        laid = np.array([[0.0, 1.0, 0.0], [0.1, 1.02, 0.0], [0.2, 0.98, 0.0], [0.3, 0.5, 0.0]])
+        assert np.allclose(laying.waist_levels(laid, [0, 1, 2], 0.01), failed, atol=1e-6)
+        return
+    if wear.startswith("a quilted panel"):
+        # a circular arc over each channel, its loft at the middle, none on a line or past the last; eased in from
+        # none on the edge over its reach as a quarter circle
+        assert quilt_lofts() == failed
+        return
+    if wear.startswith("a quilted shell's hinges"):
+        # flat reads 0; the far corner lifted along the first triangle's normal reads -45 degrees, as Newton's runtime
+        assert quilt_hinges() == failed
+        return
+    if wear.startswith("a quilted shell laid"):
+        # the six points off the line and the edges get a shell point, laid 2 cm out (away from the skin under it)
+        # over the lining's 10 cm, the down's rest its loft, the shell's rest bent round its channels
+        assert quilt_shell() == failed
+        return
+    if wear.startswith("a quilted shell's side"):
+        # laid under the skin, the shell is still laid on the panel's own outside (+z, where its pattern places it
+        # over the skin), 2 cm over the lining's -10 cm, not 2 cm under it
+        assert quilt_shell(laid_under=True) == failed
+        return
+    if wear.startswith("a photo's scale"):
+        # the nose's tip at 1.55 m (not the chin under the window, the cheek off the midline or the crown at 1.70)
+        assert photo_scale() == failed
+        return
+    if wear.startswith("trousers cut") or wear.startswith("a top cut"):
+        # each length and width set as GarmentCode cuts it: the top at the cut top, the hem at its share of the leg,
+        # the thigh's girth from the width (never under GarmentCode's least), the hem's from the flare, the knee's ease,
+        # the leg to the back's hem under the front's, the band's top round the skin laid out its layer; a top's back
+        # length from the neck's base, its sleeve's share of the arm, its armhole and cuff girths
+        read, wanted = failed
+        kind = "trousers" if wear.startswith("trousers") else "top"
+        if wanted is None:
+            with pytest.raises(SystemExit):
+                photo_cut(kind, read)
+            return
+        assert photo_cut(kind, read) == wanted
         return
     if wear.startswith("a waistband laid"):
         # the top ring at its cut level (laid at 30 cm), every point and every flat copy moved down alike by the 5 cm

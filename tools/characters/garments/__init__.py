@@ -32,6 +32,8 @@ GARMENT_SCRIPT = REPO / "tools/characters/garments/inside/garment_env.sh"
 NEWTON_SCRIPT = REPO / "score/stages/physics/inside/newton_env.sh"
 CLOTH_TABLE = REPO / "data/physics/cloth.json"
 CARD_QUEUE = REPO / "tools/cloud/backends/card_queue.py"
+# An outfit garment's keys pattern.py reads besides its design and `set` (its docstring's job.json).
+PATTERN_KEYS = ("knee_ease_cm", "trousers_read", "top_read", "open_front", "layer_m")
 RATE = 30.0  # the clips rig's frames a second (score/stages/sim_body/_body.py RATE)
 # The body's turn from its bind (A-pose) to the clip's first frame: lowered over 1 s, the arms caught the sleeves'
 # underarm cloth against the torso (up to 39 mm inside the body, 2026-11-24).
@@ -177,6 +179,23 @@ def cloth_material(surface):
     return material_of(table[surface["recipe"]], triangle, np.array([[0, 1, 2]]), THICKNESS_M)
 
 
+def quilt_materials(surface):
+    """Newton's cloth values of a quilted recipe's two cloths (`inside/quilting.py`): its row's `layers`, the shell
+    carrying the down's weight (the down has no membrane or bending of its own) and the lining alone, each turned as
+    `cloth_material` turns a row (the row's own Poisson's ratio). A recipe with no shell, lining and down is refused."""
+    from score.stages.people_cloth import material_of
+    row = json.loads(CLOTH_TABLE.read_text())["recipes"].get(surface["recipe"], {})
+    layers = row.get("layers", {})
+    if not {"shell", "lining", "down"} <= set(layers):
+        raise SystemExit(f"{surface['name']}: its recipe {surface['recipe']!r} has no shell, lining and down layers")
+    edge = RESOLUTION_CM / 100.0
+    triangle = np.array([[0.0, 0.0, 0.0], [edge, 0.0, 0.0], [0.0, edge, 0.0]])
+    cloths = {"shell": {**layers["shell"], "density": layers["shell"]["density"] + layers["down"]["density"]},
+              "lining": layers["lining"]}
+    return {name: material_of({**layer, "poisson": row["poisson"]}, triangle, np.array([[0, 1, 2]]), THICKNESS_M)
+            for name, layer in cloths.items()}
+
+
 def fabric_thickness(recipe, table=CLOTH_TABLE):
     """A recipe's fabric thickness (m): its row's measured thickness_m in data/physics/cloth.json (its source in
     thickness_source). A row without a sourced figure, or one out of FABRIC_THICKNESS_RANGE_M, refuses only the
@@ -203,7 +222,7 @@ def patterns(outfit, body, out):
     job = {"garmentcode": str(GARMENT_ENV / "GarmentCode"), "out": str(folder), "measured": measured_body(body),
            "mean": outfit["mean"], "resolution": RESOLUTION_CM,
            "garments": [{"name": garment["name"], "design": garment["design"], "set": garment.get("set", {}),
-                         "knee_ease_cm": garment.get("knee_ease_cm")}
+                         **{key: garment[key] for key in PATTERN_KEYS if key in garment}}
                         for garment in outfit["garments"]]}
     (folder / "job.json").write_text(json.dumps(job, indent=1))
     environment(GARMENT_SCRIPT, GARMENT_ENV)

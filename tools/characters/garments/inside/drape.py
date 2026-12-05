@@ -15,7 +15,10 @@ garment's box points laid that much further off the skin, `laying.laid_out`), "m
 "self": {"margin", "gap" (m)}, "neck": [the body's points round its neck's base: the holds' levels move with their
 mean], "holds_until": "sewn", "turned" or "worn" (the drawn points held while sewing, through the turn too, or
 through the clip too), "belt" (optional): {"on": the garment it is worn on, "under_top", "width", "reach" (m),
-"limits": {garment name: m} (the garments it holds in), "outside": {garment name: m} (the garments over it)}}.
+"limits": {garment name: m} (the garments it holds in), "outside": {garment name: m} (the garments over it)}},
+a garment's "waist_plane" (optional): {"below_m", "until": "sewn", "turned" or "worn"} with "pelvis": [the body's
+points round the waist's level]: its worn ring is cloth, never carried on the skin, kept over a plane `below_m` under
+where each of its points is laid, moving with the pelvis's points, until it is let go (`laying.waist_levels`).
 
 The run, in the order GarmentCode's own drape goes: each garment's box mesh (its panels laid round the body, each seam's
 points shared) is one cloth whose triangles rest first as laid and go over to their flat panels' shapes in the first
@@ -39,7 +42,8 @@ the skin's normal; a point of a garment over the belt nearer the skin than its `
 own. VBD's run-to-run deterministic mode is off: on this card it took a substep from 10 ms to 180 ms (2026-11-24).
 
 out.npz: per garment `<name>` clip frames x points x 3 (m, world, each clip frame's end), `<name>/sewn` points x 3 (at
-the bind after sewing), `inside/<name>` clip frames x points (each point's signed distance to the body at that frame,
+the bind after sewing), `<name>/lead` the turn's and the stand's frames x points x 3 (each frame's end), `<name>/ring`
+its worn ring's points (empty with none), `inside/<name>` clip frames x points (each point's signed distance to the body at that frame,
 m, negative inside), `seconds/clip` (the clip's wall seconds), `seconds/sew`, `engine` (text).
 """
 import json
@@ -52,6 +56,7 @@ import numpy as np
 import warp as wp
 
 import laying
+import quilting
 
 SEW_SPEED = 0.25  # m/s, GarmentCode's global_max_velocity while the panels close (sim_config.py)
 CENTIMETRES = 0.01
@@ -107,6 +112,37 @@ def projected(positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3], parti
     is read off the projected position; #223 fixturn)."""
     velocities[particle] = velocities[particle] + (target - positions[particle]) * rate
     positions[particle] = target
+
+
+@wp.kernel
+def lining_normals(positions: wp.array[wp.vec3], faces: wp.array[wp.vec3i], signs: wp.array[wp.float32],
+                   normals: wp.array[wp.vec3]):
+    """Each quilted lining triangle's normal turned away from the body (`signs`), summed onto its corners."""
+    index = wp.tid()
+    face = faces[index]
+    normal = wp.cross(positions[face[1]] - positions[face[0]], positions[face[2]] - positions[face[0]]) * signs[index]
+    for corner in range(3):
+        wp.atomic_add(normals, face[corner], normal)
+
+
+@wp.kernel
+def lofted(linings: wp.array[wp.int32], shells: wp.array[wp.int32], rests: wp.array[wp.float32], least: float,
+           normals: wp.array[wp.vec3], rate: float, positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3]):
+    """A shell point the solver's step leaves nearer its lining than `least` of its loft along the lining's outward
+    normal (or on the body's side of it) put back out to there: the down lies between them, so the shell never
+    passes through its lining (with distance springs alone, a's puffer's shell went through her lining while the box
+    mesh closed with no self contact and bulged in on 46% of her right front, garm51 smoke)."""
+    index = wp.tid()
+    lining, shell = linings[index], shells[index]
+    normal = normals[lining]
+    length = wp.length(normal)
+    if length == 0.0:
+        return
+    normal = normal / length
+    height = wp.dot(positions[shell] - positions[lining], normal)
+    floor = least * rests[index]
+    if height < floor:
+        projected(positions, velocities, shell, positions[shell] + normal * (floor - height), rate)
 
 
 @wp.kernel
@@ -269,38 +305,61 @@ class Garment:
         self.points = record["points"] * CENTIMETRES + offset
         copies, box, faces = record["copies"] * CENTIMETRES + offset, record["box"], record["faces"]
         welded = box[faces]
-        self.faces, self.count = welded, len(self.points)
-        material = spec["material"]
-        flat = copies[faces]
+        material, quilt = spec["material"], spec.get("quilt")
+        # a quilted garment's shell is a second cloth over its lining, shared on its lines and edges (`quilting`)
+        lofts, shell_of, quilted, shell_faces = quilting.layers_of(record, quilt)
+        boxed, shells = len(self.points), int((shell_of >= 0).sum())
+        self.faces, self.count = np.concatenate([welded, shell_faces]), boxed + shells
+        cloth = np.array([quilt["lining"] if quilt and on else material for on in quilted] +
+                         [quilt["shell"]] * len(shell_faces)) if quilt else np.array([material] * len(faces))
+        flat = copies[np.concatenate([faces, faces[quilted]])]
         areas = 0.5 * np.linalg.norm(np.cross(flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]), axis=1)
         masses = np.zeros(self.count)
-        np.add.at(masses, welded.ravel(), np.repeat(areas / 3.0 * material["density"], 3))
+        np.add.at(masses, self.faces.ravel(), np.repeat(areas / 3.0 * [each["density"] for each in cloth], 3))
+        plane = spec.get("waist_plane")
         self.held, self.cut = (laying.top_ring(record, spec["worn"], CENTIMETRES) if spec.get("worn")
                                else (np.zeros(0, dtype=np.int64), np.zeros(0)))
+        self.ring = self.held
+        if plane:  # the ring is cloth, kept over its plane (`Outfit` holds), never carried on the skin
+            self.held = np.zeros(0, dtype=np.int64)
         self.holds = [(record[f"label/{hold['label']}"] + self.first, hold["axis"],
-                       levels(self.points[record[f"label/{hold['label']}"]], hold), hold["side"])
+                       levels(self.points[record[f"label/{hold['label']}"]], hold), hold["side"], "neck", None)
                       for hold in spec.get("holds", [])]
         masses[self.held] = 0.0
-        builder.add_particles([tuple(point) for point in self.points], [(0.0, 0.0, 0.0)] * self.count,
+        starting = np.concatenate([self.points, self.points[shell_of >= 0]])
+        builder.add_particles([tuple(point) for point in starting], [(0.0, 0.0, 0.0)] * self.count,
                               masses.tolist(), radius=[material["radius"]] * self.count)
         # A triangle's rest shape is read off its corners where they stand when it is added: each panel's corners are
         # put on its flat panel (laid in 3D) while its triangles go in, then every point goes back to the box mesh.
-        order = []
+        order, shell_order = [], []
         for panel in np.unique(record["panel"]):
             mine = np.flatnonzero(record["panel"] == panel)
             for copy in mine:
                 builder.particle_q[self.first + int(box[copy])] = wp.vec3(*copies[copy])
+                if shell_of[box[copy]] >= 0:
+                    builder.particle_q[self.first + int(shell_of[box[copy]])] = wp.vec3(*copies[copy])
             chosen = np.flatnonzero(record["panel"][faces[:, 0]] == panel)
-            panel_faces = welded[chosen] + self.first
-            count, before = len(panel_faces), builder.tri_count
-            builder.add_triangles(panel_faces[:, 0], panel_faces[:, 1], panel_faces[:, 2],
-                                  tri_ke=[material["mu"]] * count, tri_ka=[material["lambda"]] * count,
-                                  tri_kd=[0.0] * count, tri_drag=[0.0] * count, tri_lift=[0.0] * count)
-            if builder.tri_count - before != count:
-                raise RuntimeError(f"{self.name}: a degenerate triangle on panel {panel} left out by Newton")
+            outer = np.flatnonzero(record["panel"][faces[quilted][:, 0]] == panel)
+            for triangles, rows in ((welded[chosen], chosen), (shell_faces[outer], len(faces) + outer)):
+                panel_faces, count, before = triangles + self.first, len(triangles), builder.tri_count
+                if not count:
+                    continue
+                builder.add_triangles(panel_faces[:, 0], panel_faces[:, 1], panel_faces[:, 2],
+                                      tri_ke=[cloth[row]["mu"] for row in rows],
+                                      tri_ka=[cloth[row]["lambda"] for row in rows],
+                                      tri_kd=[0.0] * count, tri_drag=[0.0] * count, tri_lift=[0.0] * count)
+                if builder.tri_count - before != count:
+                    raise RuntimeError(f"{self.name}: a degenerate triangle on panel {panel} left out by Newton")
             order.append(chosen)
-        order = np.concatenate(order)
-        self.flat = laying.edge_lengths(copies, faces[order])  # each triangle's lengths on its flat panel, as added
+            shell_order.append(outer)
+        # each triangle's lengths at rest, as added: a lining's on its flat panel, a shell's on its panel puffed out
+        puffed = np.c_[record["flat"] * CENTIMETRES, lofts]
+        self.flat = np.concatenate(
+            [np.concatenate([laying.edge_lengths(copies, faces[chosen]),
+                             laying.edge_lengths(puffed, faces[quilted][outer])])
+             for chosen, outer in zip(order, shell_order)])
+        added = np.concatenate([np.concatenate([welded[chosen], shell_faces[outer]])
+                                for chosen, outer in zip(order, shell_order)])
         if placed is not None:
             self.points = np.asarray(placed, dtype=float)
         else:
@@ -309,21 +368,52 @@ class Garment:
             left = np.flatnonzero(inside(self.points))
             if len(left):
                 raise RuntimeError(f"{self.name}: {len(left)} of its box mesh's points still inside the body as laid")
+            self.points = np.concatenate([self.points, quilting.shell_laid(self.points, welded, record, copies, lofts,
+                                                                           shell_of, quilted, skin)])
         for index, point in enumerate(self.points):
             builder.particle_q[self.first + index] = wp.vec3(*point)
-        self.laid = laying.edge_lengths(self.points, welded[order])
+        self.laid = laying.edge_lengths(self.points, added)
+        if plane:
+            self.holds.append(waist_hold(self.ring, self.points, self.first, plane))
         sides = bending_edges(welded)
         corners = np.array([corner for corner, _ in sides], dtype=np.int64) + self.first
+        stiffness = [(quilt["lining"] if quilt and quilted[one] and quilted[other] else material)["bending"]
+                     for _, (one, other) in sides]
+        rests = [0.0] * len(sides)
+        if quilt:  # the shell bends round its channels as its puffed panel does
+            hinges, angles = quilting.shell_hinges(record, lofts, shell_of, quilted, copies, skin)
+            corners = np.concatenate([corners, hinges + self.first])
+            stiffness += [quilt["shell"]["bending"]] * len(hinges)
+            rests += angles.tolist()
+            ties = quilting.down_ties(record, lofts, shell_of, masses)
+            for lining, shell, rest, stiff in ties:
+                builder.add_spring(self.first + lining, self.first + shell, stiff, 0.0, 0.0)
+                builder.spring_rest_length[-1] = rest
+            self.ties = (np.array([tie[0] for tie in ties]) + self.first, np.array([tie[1] for tie in ties]) + self.first,
+                         np.array([tie[2] for tie in ties]))
+            self.lining = (welded[quilted] + self.first,
+                           quilting.lining_signs(record, copies, quilted, skin))
         builder.add_edges(corners[:, 0].tolist(), corners[:, 1].tolist(), corners[:, 2].tolist(),
-                          corners[:, 3].tolist(), rest=[0.0] * len(sides),
-                          edge_ke=[material["bending"]] * len(sides), edge_kd=[0.0] * len(sides))
-        self.edges = len(sides)
+                          corners[:, 3].tolist(), rest=rests,
+                          edge_ke=stiffness, edge_kd=[0.0] * len(corners))
+        self.edges = len(corners)
+        if not quilt:
+            self.ties, self.lining = None, None
+
+
+def waist_hold(ring, points, first, plane):
+    """A lower garment's waist half-space (GarmentCodeData's attachment for trousers and skirts, Korosteleva et al.
+    ECCV 2024: its waist points kept above the body's waist plane, released after a set number of frames): the ring's
+    points (`ring`, the box mesh's) kept over a level `plane["below_m"]` under where each is laid, the level moving
+    with the pelvis, one-sided (a point over it left), held through `plane["until"]` (HOLDING's), then let go."""
+    return ring + first, 1, laying.waist_levels(points, ring, plane["below_m"]), 1.0, "pelvis", plane["until"]
 
 
 def welded_faces(spec):
     """A garment's triangles on its box mesh's points (as `Garment` builds them)."""
-    record = np.load(spec["record"])
-    return record["box"][record["faces"]]
+    record = dict(np.load(spec["record"]))
+    _, _, _, shell_faces = quilting.layers_of(record, spec.get("quilt"))
+    return np.concatenate([record["box"][record["faces"]], shell_faces])
 
 
 def sewn_cloth(points, faces):
@@ -373,13 +463,30 @@ class Outfit:
         self.solving = self.solver
         self.control = self.model.control()
         self.rate, self.substeps = job["rate"], job["substeps"]
+        self.neck = np.asarray(job.get("neck", []), dtype=np.int64)
+        self.pelvis = np.asarray(job.get("pelvis", []), dtype=np.int64)
+        until = HOLDING[job.get("holds_until", "sewn")]
         self.holds = [(wp.array(points.astype(np.int32), dtype=wp.int32), axis, wp.array(levels, dtype=wp.float32),
-                       side) for garment in self.garments for points, axis, levels, side in garment.holds]
+                       side, self.pelvis if follows == "pelvis" else self.neck,
+                       until if held is None else HOLDING[held])
+                      for garment in self.garments for points, axis, levels, side, follows, held in garment.holds]
         self.frames_card = wp.array(self.frames.reshape(-1, 3), dtype=wp.vec3)
         self.held = [self.worn_on(garment) for garment in self.garments if len(garment.held)]
-        self.neck = np.asarray(job.get("neck", []), dtype=np.int64)
         self.belt = self.belted(job.get("belt"))
-        self.holding = HOLDING[job.get("holds_until", "sewn")]
+        self.down = self.lofts()
+
+    def lofts(self):
+        """The quilted garments' down ties and lining triangles on the card (`lofted`), or None with none."""
+        quilted = [garment for garment in self.garments if garment.ties is not None]
+        if not quilted:
+            return None
+        joined = lambda part: np.concatenate([part(garment) for garment in quilted])
+        return (wp.array(joined(lambda garment: garment.ties[0]).astype(np.int32), dtype=wp.int32),
+                wp.array(joined(lambda garment: garment.ties[1]).astype(np.int32), dtype=wp.int32),
+                wp.array(joined(lambda garment: garment.ties[2]).astype(np.float32), dtype=wp.float32),
+                wp.array(joined(lambda garment: garment.lining[0]).astype(np.int32), dtype=wp.vec3i),
+                wp.array(joined(lambda garment: garment.lining[1]).astype(np.float32), dtype=wp.float32),
+                wp.zeros(self.model.particle_count, dtype=wp.vec3))
 
     def contact_solver(self):
         """VBD with cloth self contact, the pairs the cloth crosses at where it stands now left out of it
@@ -450,16 +557,17 @@ class Outfit:
                 wp.array(np.concatenate(least).astype(np.float32), dtype=wp.float32),
                 wp.array(banded, dtype=wp.int32))
 
-    def moved(self, frame, axis):
-        """How far the body's neck has moved along `axis` from the bind by `frame` (m): a hold's level moves with it."""
-        if not len(self.neck):
+    def moved(self, frame, axis, follow):
+        """How far the body's points a hold follows (`follow`: the neck's, the pelvis's) have moved along `axis` from
+        the bind by `frame` (m): the hold's level moves with them."""
+        if not len(follow):
             return 0.0
-        return float(self.frames[frame][self.neck, axis].mean() - self.bind[self.neck, axis].mean())
+        return float(self.frames[frame][follow, axis].mean() - self.bind[follow, axis].mean())
 
-    def step(self, frame, share, carry, sewing, holding):
+    def step(self, frame, share, carry, sewing, stage):
         """One substep ending `share` of the way from `frame` to the next: the body there (its mesh's points and
         velocities, refitted), the held points carried `carry` of the way to the skin, then VBD; the drawn points
-        drawn while `holding`, the speeds capped while `sewing`."""
+        of each hold held through `stage` (HOLDING's) drawn, the speeds capped while `sewing`."""
         after = min(frame + 1, len(self.frames) - 1)
         wp.launch(skin_at, dim=len(self.bind), inputs=[self.frames_card, len(self.bind), frame, after, share,
                                                         self.rate, self.mesh.points, self.mesh.velocities])
@@ -472,6 +580,13 @@ class Outfit:
         self.pipeline.collide(self.now, self.contacts)
         self.solving.step(self.now, self.next, self.control, self.contacts, 1.0 / (self.rate * self.substeps))
         self.now, self.next = self.next, self.now
+        if self.down is not None:
+            linings, shells, rests, faces, signs, normals = self.down
+            normals.zero_()
+            wp.launch(lining_normals, dim=len(faces), inputs=[self.now.particle_q, faces, signs, normals])
+            wp.launch(lofted, dim=len(linings), inputs=[linings, shells, rests, quilting.DOWN_FLOOR, normals,
+                                                         self.rate * self.substeps, self.now.particle_q,
+                                                         self.now.particle_qd])
         if sewing:
             wp.launch(capped, dim=self.model.particle_count, inputs=[self.now.particle_qd, SEW_SPEED])
         if self.belt is not None and not sewing:
@@ -479,18 +594,19 @@ class Outfit:
             wp.launch(cinched, dim=len(particles), inputs=[self.mesh.id, particles, limits, least, banded, BELT_REACH,
                                                             BELT_SHARE, self.rate * self.substeps,
                                                             self.now.particle_q, self.now.particle_qd])
-        if holding:
-            after = min(frame + 1, len(self.frames) - 1) if share > 0.0 else frame
-            for particles, axis, levels, side in self.holds:
-                wp.launch(drawn, dim=len(particles), inputs=[particles, axis, levels, self.moved(after, axis), side,
-                                                             HOLD_SHARE, self.rate * self.substeps,
+        after = min(frame + 1, len(self.frames) - 1) if share > 0.0 else frame
+        for particles, axis, levels, side, follow, until in self.holds:
+            if stage <= until:
+                wp.launch(drawn, dim=len(particles), inputs=[particles, axis, levels, self.moved(after, axis, follow),
+                                                             side, HOLD_SHARE, self.rate * self.substeps,
                                                              self.now.particle_q, self.now.particle_qd])
 
-    def frame(self, frame, carry=1.0, sewing=False, moving=True, holding=False):
-        """Every substep from `frame` to the next (not `moving`: the body held at `frame`)."""
+    def frame(self, frame, carry=1.0, sewing=False, moving=True, stage=HOLDING["sewn"]):
+        """Every substep from `frame` to the next (not `moving`: the body held at `frame`), in `stage` (HOLDING's:
+        sewing, the turn and the stand, the clip)."""
         for number in range(self.substeps):
             share = (number + 1) / self.substeps * moving
-            self.step(frame, share, carry, sewing, holding or sewing)
+            self.step(frame, share, carry, sewing, stage)
 
     def points(self, garment):
         return self.now.particle_q.numpy()[garment.first:garment.first + garment.count].copy()
@@ -529,15 +645,20 @@ def worn(outfit, job, clip_start):
     points at each clip frame's end, and the clip's wall seconds. Self contact starts again with what sewing left
     crossed left out of it."""
     outfit.solver = outfit.solving = outfit.contact_solver()
+    lead = {garment.name: [] for garment in outfit.garments}
     for frame in range(clip_start):
-        outfit.frame(frame, holding=outfit.holding >= HOLDING["turned"])
+        outfit.frame(frame, stage=HOLDING["turned"])
+        for garment in outfit.garments:
+            lead[garment.name].append(outfit.points(garment))
     for _ in range(int(job["still_seconds"] * job["rate"])):
-        outfit.frame(clip_start, moving=False, holding=outfit.holding >= HOLDING["turned"])
+        outfit.frame(clip_start, moving=False, stage=HOLDING["turned"])
+        for garment in outfit.garments:
+            lead[garment.name].append(outfit.points(garment))
     found = {garment.name: [outfit.points(garment)] for garment in outfit.garments}
     wp.synchronize()
     began = time.monotonic()
     for frame in range(clip_start, len(outfit.frames) - 1):
-        outfit.frame(frame, holding=outfit.holding >= HOLDING["worn"])
+        outfit.frame(frame, stage=HOLDING["worn"])
         for garment in outfit.garments:
             found[garment.name].append(outfit.points(garment))
         if not np.isfinite(outfit.now.particle_q.numpy()).all():
@@ -546,7 +667,8 @@ def worn(outfit, job, clip_start):
             raise RuntimeError(f"the cloth blew up at clip frame {frame - clip_start}: {', '.join(blown)} (the frames "
                                f"before it in {BLOWN})")
     wp.synchronize()
-    return {name: np.asarray(value) for name, value in found.items()}, time.monotonic() - began
+    return ({name: np.asarray(value) for name, value in found.items()}, time.monotonic() - began,
+            {name: np.asarray(value) for name, value in lead.items()})
 
 
 def sewn_in_layers(job, body):
@@ -594,7 +716,7 @@ def run(job_path, out_path):
         outfit, sew_seconds = sewn_in_layers(job, body)
         sewn_points = {garment.name: outfit.points(garment) for garment in outfit.garments}
         clip_start = int(body["clip_start"])
-        found, clip_seconds = worn(outfit, job, clip_start)
+        found, clip_seconds, lead = worn(outfit, job, clip_start)
         out = {"engine": np.array(f"newton {newton.__version__} SolverVBD on warp {wp.__version__} "
                                   f"({job['iterations']} iterations, {job['substeps']} substeps a frame, not "
                                   f"run-to-run deterministic) on {wp.get_device()}"),
@@ -602,6 +724,8 @@ def run(job_path, out_path):
         for garment in outfit.garments:
             out[garment.name] = found[garment.name]
             out[f"{garment.name}/sewn"] = sewn_points[garment.name]
+            out[f"{garment.name}/lead"] = lead[garment.name]
+            out[f"{garment.name}/ring"] = garment.ring
             out[f"{garment.name}/faces"] = garment.faces
             out[f"inside/{garment.name}"] = np.array([outfit.inside(clip_start + number, points) for number, points
                                                       in enumerate(found[garment.name])])
