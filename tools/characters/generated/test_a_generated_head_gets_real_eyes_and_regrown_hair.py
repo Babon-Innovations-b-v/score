@@ -488,7 +488,12 @@ skin in the hair and a stray of hair in the skin taking their side's colour (`bo
 the hairline is the scalp's alone and a texel's read across it wears its side's colour, the relief on the hair's side
 only (`body.hairline_drawn`; face10, 2026-12-04, breaks applied once, seen red, reverted: the leftover unlabelled
 faces counted as hair, 7 texels on the skin's side hair; the scalp's read kept on the skin's side, its red share
-1.0; the relief left on the skin's side, 0.003). Breaks (each
+1.0; the relief left on the skin's side, 0.003). Face26 (2026-12-05): the ledges' band reaches the chin's underside only
+where the skin faces back or the head is laid over the neck (`ledge_band`, `over_neck`; breaks: the 2 cm over the chin
+added everywhere, the front at the chin eased, red; the neck ignored, the head over it not eased, red); a body point reading the scalp with no strand's root within 3 mm reads skin (`HeadPaint.rootless`;
+break: the test turned round, red), and unseen skin near the scalp wears the seen skin's colour by how near
+(`unseen_toned`; breaks: the seen share ignored, the seen texel toned, red; the scalp's reach ignored, the far one
+toned, red). Each applied once, seen red, reverted. Breaks (each
 applied once, seen red, reverted, 2026-12-01): the field left unscaled (half the bump); the joint's shift left in (the
 shifted joint's points moved 1 cm); the head's weight ignored (the head moved); the turn's sign flipped (the face 14
 degrees up); the pins pulled as the skin (strength 1); the hair share read unsmoothed (the notch stayed skin).
@@ -3366,6 +3371,26 @@ def folds_relaxed():
                                              np.allclose(eased[outside], step[outside]) and inside.any())]
 
 
+def ledge_band_under_chin():
+    """[none at the chin where the skin faces the front in front of the neck, whole 2.5 cm under it, whole 3 cm over
+    it where the skin faces back, whole at the chin where the head is laid over the neck]: the chin's underside is not
+    eased round where the head was lifted onto SOMA's neck, and the head's underside over the neck meets it without
+    a shelf."""
+    points, faces = flat_grid()  # faces wound toward +z: the front when ahead is +z, the back when it is -z
+    chin = 0.06
+    laid = points.copy()  # the neck's front at z 0; over it the chin 3 cm in front for x under 5 cm, 1 cm behind past
+    upper = points[:, 1] >= 0.05
+    laid[upper & (points[:, 0] < 0.05), 2] = 0.03
+    laid[upper & (points[:, 0] >= 0.05), 2] = -0.01
+    across, up = np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0])
+    front = body.ledge_band(points, laid, faces, (across, up, np.array([0.0, 0.0, 1.0])), chin)
+    back = body.ledge_band(points, laid, faces, (across, up, np.array([0.0, 0.0, -1.0])), chin)
+    at = {height: np.isclose(points[:, 1], height) for height in (0.035, 0.06, 0.09)}
+    over = points[:, 0] >= 0.05
+    return [bool(np.all(front[at[0.06] & ~over] == 0.0)), bool(np.all(front[at[0.035]] == 1.0)),
+            bool(np.all(back[at[0.09]] == 1.0)), bool(np.all(front[at[0.06] & over] == 1.0))]
+
+
 def neck_paint_faded():
     """[the head's plain neck paint none, whole 3 cm inside the edge of what it keeps, half 1.5 cm inside, a hole in
     it the body does not reach kept whole]."""
@@ -3583,7 +3608,8 @@ def bared_found():
                  scalp_triangles=np.array([[0, 1, 2]]), scalp_colours=np.full((3, 3), 0.5),
                  neck_points=np.array([[0.0, 0.042, 0.0]] * 3), neck_triangles=np.array([[0, 1, 2]]),
                  skin_colour=np.array([0.8, 0.6, 0.5]), centre=np.array([0.0, 0.2, 0.0]),
-                 eyes=np.array([[-0.03, 0.3, 0.1], [0.03, 0.3, 0.1]]))
+                 eyes=np.array([[-0.03, 0.3, 0.1], [0.03, 0.3, 0.1]]),
+                 points=np.array([[0.0, 0.21, 0.0], [0.0, 0.25, 0.0], [0.021, 0.21, 0.0]]), counts=np.array([2, 1]))
         bare = body.bared_head(folder / "head/head.glb", head_points, head_faces, body.groom_of(folder / "head"))
         try:
             body.head_start(np.asarray(whole.vertices), head_points + 1.0)
@@ -3591,7 +3617,38 @@ def bared_found():
         except SystemExit:
             refused = True
     return [np.flatnonzero(bare["hair"]).tolist(), round(bare["scale"], 3), np.round(bare["points"][4], 3).tolist(),
-            np.round(bare["scalp_points"][[0, 3]], 3).tolist(), bare["scalp_colours"][3].tolist(), refused]
+            np.round(bare["scalp_points"][[0, 3]], 3).tolist(), bare["scalp_colours"][3].tolist(), refused,
+            np.round(bare["roots"], 3).tolist()]
+
+
+def rootless_found():
+    """[a point 2 mm from a strand's root, one 5 mm from it, one with no roots at all]: whether each has no root within
+    3 mm (`HeadPaint.rootless`): a body point reading the scalp where no strand grows reads it as skin."""
+    paint = object.__new__(body.HeadPaint)
+    paint.roots = cKDTree(np.array([[0.0, 0.0, 0.0], [0.0, 0.05, 0.0]]))
+    found = paint.rootless(np.array([[0.002, 0.0, 0.0], [0.0, 0.0, 0.005]]), 0.003).tolist()
+    paint.roots = None
+    return found + paint.rootless(np.array([[0.0, 0.0, 0.0]]), 0.003).tolist()
+
+
+def unseen_toned_by_scalp():
+    """[the red of an unseen skin texel 1 cm from the scalp, one 4.5 cm off it, a seen one and a hair one 1 cm from
+    it]: on a 10 cm grid seen skin (red 0.8) at its foot, the scalp at its top and unseen skin (red 0.3) between, the
+    unseen skin near the scalp is taken halfway to the seen skin's colour, the rest kept."""
+    points, faces = flat_grid()
+    height, across = points[:, 1], points[:, 0]
+    scalp = (height >= 0.09).astype(float)
+    seen = (height <= 0.03).astype(float)
+    colour = np.where((height <= 0.03)[:, None], [0.8, 0.5, 0.4], [0.3, 0.2, 0.1])
+    corners = np.repeat(np.arange(len(points))[:, None], 3, axis=1)
+    shares = np.tile([1.0, 0.0, 0.0], (len(points), 1))
+    texel_seen, hair = seen.copy(), np.zeros(len(points))
+    texel_seen[np.isclose(height, 0.08) & np.isclose(across, 0.05)] = 1.0
+    hair[np.isclose(height, 0.08) & np.isclose(across, 0.06)] = 1.0
+    toned = body.unseen_toned(colour, hair, scalp, texel_seen, corners, shares, points, colour, scalp, seen, scalp,
+                              np.ones(len(points), bool), faces)
+    picks = [(0.08, 0.0), (0.045, 0.0), (0.08, 0.05), (0.08, 0.06)]
+    return [round(float(toned[np.isclose(height, up) & np.isclose(across, side), 0][0]), 2) for up, side in picks]
 
 
 def matched_on_bared():
@@ -3811,6 +3868,10 @@ def beard_mirrored_unseen():
         @staticmethod
         def seen_on(triangles, shares):
             return np.where(right[triangles] | ~low[triangles], 1.0, 0.1)
+
+        @staticmethod
+        def rootless(queries, reach):
+            return np.zeros(len(queries), bool)
     Paint.points, Paint.faces, Paint.scalp = points, faces, np.zeros(len(faces), bool)
     mesh = trimesh.Trimesh(points, faces, process=False)
     queries = np.array([[-0.05, -0.05, 0.002], [-0.05, 0.05, 0.002], [0.05, -0.05, 0.002]])
@@ -6992,6 +7053,8 @@ def made_aside(request):
      [True, True, True]),
     ("the pull's turned faces are relaxed and the head's ledges eased in their band alone", folds_relaxed,
      [True, True, True]),
+    ("the chin's underside is not eased where the skin faces the front, the nape's ledge and the head over the neck "
+     "are", ledge_band_under_chin, [True, True, True, True]),
     ("the head's plain neck paint fades in from its edge on one side only, a hole in it kept",
      neck_paint_faded, [0.0, 1.0, 0.5, 1.0]),
     ("the photo's neck is read under the eyes by the pupils' distance", neck_read_off_photo, True),
@@ -7010,7 +7073,11 @@ def made_aside(request):
     ("the lid margins are pulled to their pins harder than the skin", margins_pinned,
      [[5.0, 5.0, 5.0], body.PIN_PULL, [1.0, 1.0, 1.0], 1.0]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",
-     bared_found, [[1], 0.21, [0.0, 2.0, 0.048], [[0.0, 1.0, 0.0], [0.0, 0.2, 0.0]], [0.8, 0.6, 0.5], True]),
+     bared_found, [[1], 0.21, [0.0, 2.0, 0.048], [[0.0, 1.0, 0.0], [0.0, 0.2, 0.0]], [0.8, 0.6, 0.5], True,
+                  [[0.0, 1.0, 0.0], [0.1, 1.0, 0.0]]]),
+    ("a body point reading the scalp with no strand's root near it reads skin", rootless_found, [False, True, False]),
+    ("unseen skin near a bared head's scalp wears the seen skin's colour, by how near", unseen_toned_by_scalp,
+     [0.55, 0.3, 0.3, 0.3]),
     ("skin over a hair place is matched onto the bared head, over skin onto the haired head", matched_on_bared,
      [[[0.2, 0.2, 0.0], [2.2, 0.2, -0.01]], [True, True, True, True]]),
     ("a strand's cast meets the cloth the tree says", cast_by_tree, [[True, False], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]),

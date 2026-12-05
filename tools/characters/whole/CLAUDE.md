@@ -40,9 +40,9 @@ itself (`render.py`). `__init__.py`'s docstring has how the face's body is carri
   lit by the same sky, so it takes her shadow); exposure and white balance from an incident meter at her
   (`meter.py`: an 18% card reads 18% and neutral), never set by eye; an 85 mm lens with real depth of field, its
   fall-off to the corners and a fine grain. Given the face's point (`place`'s `face`; the generated route's
-  `blender_person.py` gives it), she stands in the trees' open shade with a gold and white reflector before her face
-  that lights only her head and blocks nothing (`CANOPY`, `FILL`, metered with them, white balanced before it), so the
-  face is not hot on top and dark under the cheeks (owner, 2026-11-28: "a bit overlit"). `<pose>-photo.png` and
+  `blender_person.py` gives it), she stands in the trees' open shade (`CANOPY`, metered under it), so the face is not
+  hot on top and dark under the cheeks (owner, 2026-11-28: "a bit overlit"); no reflector before it, so the jaw keeps
+  its shadow (#223, 2026-12-05). `<pose>-photo.png` and
   `-photo-portrait.png` are the photograph (three quarters, eye height, f/2) to judge her by beside a real photo.
 - **Hands at rest.** The clips rig has one joint a hand, so `relaxed_hands` reads each hand's finger joints off the
   skin and lays the hand at rest on them (`../posture`; owner, 2026-11-25: stiff splayed fingers); a hand that still
