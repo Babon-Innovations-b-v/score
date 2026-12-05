@@ -483,7 +483,9 @@ surface's shape and leaves each joint's shift to the skeleton (`body.bones_kept`
 `pulled` reads the strength); the mouth rim is pinned to the head's lip seam, the crease nearest SOMA's mouth
 down the nose's column and followed to the corners, both lips to one line (`body.lip_seam`, `body.seam_pins`; face4:
 SOMA's rim left to the smooth move stood open as a slit under the head's seam; break, applied once, seen red,
-reverted: the lowest crease taken, the chin's fold); a beardless hairline is drawn where the smoothed hair share crosses a half, a notch of
+reverted: the lowest crease taken, the chin's fold); the margins and the rim are laid on their pins by one smooth move
+before the pull (`body.landmarks_laid`; lip28, 2026-12-05: matched from the fit's place, the stairwell woman's lips
+were pulled a lip low and folded; break, applied once, seen red, reverted: the lay returning the points unmoved); a beardless hairline is drawn where the smoothed hair share crosses a half, a notch of
 skin in the hair and a stray of hair in the skin taking their side's colour (`body.hairline_even`); on a bared head
 the hairline is the scalp's alone and a texel's read across it wears its side's colour, the relief on the hair's side
 only (`body.hairline_drawn`; face10, 2026-12-04, breaks applied once, seen red, reverted: the leftover unlabelled
@@ -3505,6 +3507,20 @@ def margins_pinned():
         return current + 1.0, np.array([True, True])
     targets, strength = body.pinned_to(matched_of, np.array([0]), np.array([[5.0, 5.0, 5.0]]))(np.zeros((2, 3)))
     return [targets[0].tolist(), float(strength[0]), targets[1].tolist(), float(strength[1])]
+
+
+def landmarks_laid_first():
+    """[a pinned row laid 5 mm up within 0.3 mm of its pins, the held rows unmoved, a row between them carried part of
+    the way (mm)]."""
+    points, faces = grid_mesh(np.arange(-0.03, 0.0301, 0.002), np.arange(-0.03, 0.0301, 0.002), lambda x, y: 0.0 * x)
+    kept = np.flatnonzero(np.isclose(points[:, 1], 0.0) & (np.abs(points[:, 0]) < 0.0101))
+    pins = points[kept] + np.array([0.0, 0.005, 0.0])
+    fixed = np.abs(points[:, 1]) > 0.0199
+    laid = body.landmarks_laid(points, faces, fixed, kept, pins)
+    between = np.isclose(points[:, 0], 0.0) & np.isclose(points[:, 1], -0.01)
+    return [bool(np.linalg.norm(laid[kept] - pins, axis=1).max() < 0.0003),
+            bool(np.abs(laid[fixed] - points[fixed]).max() < 1e-6),
+            bool(0.0005 < float((laid[between] - points[between])[0, 1]) < 0.0045)]
 
 
 def lip_seam_followed():
@@ -7087,6 +7103,8 @@ def made_aside(request):
      head_pitch_laid, [[-4.25, -4.25, -4.25], True, 5.0]),
     ("the head's lip seam is found by SOMA's mouth, followed to the corners, and pins both lips to it",
      lip_seam_followed, [True, True, True, True]),
+    ("the lid margins and the mouth rim are laid on their pins by one smooth move before the pull, the held points "
+     "kept", landmarks_laid_first, [True, True, True]),
     ("the neck under the head's line takes the smoothest move between the head's pull and the held shoulders, never "
      "the head's fit carried down by height; the fit is eased out under SOMA's own chin", neck_carried_between,
      [0.0, 0.15, 0.3, 0.7]),

@@ -357,6 +357,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   as a slit across both women's mouths): `lip_seam` reads the crease nearest SOMA's mouth down the nose's column (the
   nostrils' and the chin's creases lie a centimetre and more either side) and follows it along the mouth; its middle
   is in the fit and both lips' rim points are pinned to it at their own place across (`seam_pins`).
+  **The pins are laid before the pull** (#223 lip28, 2026-12-05; her lower lip folded on her left): SOMA's mouth is
+  open (its rims 8 mm apart) and the fit left its middle 7.9 mm under the head's seam, so the closest-place pull
+  matched its lower lip to the head's lower lip and chin crease while the pinned rim was dragged 13 to 16 mm up
+  across it. One smooth move (`landmarks_laid`, LAY_WEIGHT) now lays the lid margins and the mouth rim on their pins
+  first, everything under the head's chin held (the neck under chin less 2 cm moves 0.13 mm at most).
   **The neck keeps its own place under the head's fit** (#223 neck, 2026-12-01, owner: the stairwell woman's neck
   too long, the older woman's near): the fit is an affine on a head model deeper and taller than SOMA's (1.30, 1.14
   on her), and eased out by height over TURN_BAND it was extrapolated down the neck: her throat stood 6 cm in front of
