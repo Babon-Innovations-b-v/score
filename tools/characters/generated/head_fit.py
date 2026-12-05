@@ -6,10 +6,13 @@ onto it by one landmark-guided non-rigid ICP (Amberg, Romdhani and Vetter 2007: 
 moves, stiff to loose, trimesh's `nricp_amberg`), never by closest-place projection:
 - the target is the head model's skin faces only (never its hair, beard, cloth or the hair step's scalp patch: under
   them SOMA's own skull and jaw are carried by the stiffness and the skull's landmarks), welded across the glTF's UV
-  seams, wound outward and Taubin-smoothed (`skin_target`), so its ~4 mm facets are no target;
-- the landmarks are SOMA's lid rims on the head's lid openings, its mouth rim on the head's lip seam, the nose's tip and
-  the menton (`head_marks`, from body.py's readers), the jaw ring held where the similarity start put it
-  (`similarity_start`);
+  seams, wound outward and Taubin-smoothed (`skin_target`), so its ~4 mm facets are no target; over the face the
+  sheet's skin is swapped for the face fitted to the photo (face_fit.py's ICT-FaceKit face laid on the head model,
+  `face_target`: the sheet's faces under its footprint, within FACE_REACH_M in depth, off, its narrow face in);
+- the landmarks are that fitted face's own (`face_marks`): SOMA's lid rims on its lid margins, its mouth rim on its
+  lips' seam, the nose's tip and the menton on its, the jaw ring held where the similarity start put it
+  (`similarity_start`) (#223 face45: the lid openings and lip seam re-read on the sheet missed the photo's by 4 to
+  12 px, the fitted face's by under 1.3 px);
 - SOMA's posed head is first laid again from its mean (`unsheared`: the posing crushed and folded the skin under the
   chin), and the band between its jaw ring and neck ring is filled by one bi-harmonic solve of its move off SOMA's
   mean laid on the neck (`band_blended`): the head region above, SOMA's posed neck under the neck ring, smooth across
@@ -22,8 +25,10 @@ import pathlib
 
 import numpy as np
 import trimesh
-from scipy import sparse
+from PIL import Image, ImageDraw
+from scipy import ndimage
 from scipy.sparse import linalg as splinalg
+from scipy.spatial import cKDTree
 
 from tools.characters.generated import body, head_swap
 
@@ -45,6 +50,8 @@ POINT_WEIGHT = 10  # the nose's tip and the menton
 JAW_WEIGHT = 1  # the jaw ring at its start (at 10 it pulled the skin under the chin over onto the chin's front)
 HEAD_MIDDLE_BEHIND = 0.08  # m behind the eyes' middle: the head's middle, the outer wall's rays start there
 HEAD_CORE_UNDER_EYES = 0.02  # m: the head moved whole by SOMA's Head joint alone lies over this under the eyes
+FACE_REACH_M = 0.03  # m: a head-model skin face this near the fitted face in depth, over or under it, is the face's
+FOOTPRINT_M = 0.001  # m: the grid the fitted face's footprint along its front is drawn on
 NECK_REFERENCE_UNDER = 0.03  # m: the band's reference is SOMA's mean laid on the posed neck this far under its ring
 
 
@@ -106,50 +113,46 @@ def similarity_start(source, target):
     return head_swap.similarity(np.asarray(source, float), np.asarray(target, float))
 
 
-def head_marks(points, eye_rims, mouth_rim, nose_tip, menton, head_mesh, openings, balls, frame):
-    """Each SOMA landmark's place on the head model, SOMA's `points` already laid near it (the similarity start): each
-    lid rim point on its lid opening's rim at its turn round it (`openings`: `body.lid_openings`,
-    `body.margin_targets`), each mouth rim point on the head's lip seam at its own place across (`body.lip_seam`,
-    `body.seam_pins`), the nose's tip on the head's (`body.nose_tip`) and the menton on the head's
-    (`body.menton_point`). (ids, places)."""
+def face_marks(points, eye_rims, mouth_rim, nose_tip, menton, face, balls, frame):
+    """Each SOMA landmark's place on the face fitted to the photo (`face`: `body.face_laid`'s, laid on the body),
+    SOMA's `points` already laid near it (the similarity start): each lid rim point on its eye's fitted lid margin at
+    its turn round it (`body.margin_targets`), each mouth rim point on the fitted lips' seam at its own place across
+    (`body.seam_pins`), the nose's tip and the menton on the fitted face's. (ids, places)."""
     across, up, _ = frame
     ids, places = [], []
-    for ball, (ring_points, ring_flat) in zip(balls, openings):
+    for ball in balls:
         loop = min(eye_rims, key=lambda found: np.linalg.norm(points[found].mean(0) - ball[0]))
+        margin = min(face["margins"], key=lambda found: np.linalg.norm(found.mean(0) - ball[0]))
         flat = np.c_[(points[loop] - ball[0]) @ across, (points[loop] - ball[0]) @ up]
+        margin_flat = np.c_[(margin - ball[0]) @ across, (margin - ball[0]) @ up]
         ids.append(loop)
-        places.append(body.margin_targets(flat, ring_points, ring_flat))
-    eyes_middle = (balls[0][0] + balls[1][0]) / 2.0
-    head_nose = body.nose_tip(np.asarray(head_mesh.vertices), eyes_middle, frame)
-    half_width = float(np.abs((points[mouth_rim] - head_nose) @ across).max()) + body.SEAM_PAST_M
-    columns, seams = body.lip_seam(head_mesh, head_nose, body.mouth_middle(points[mouth_rim], frame), half_width,
-                                   frame)
+        places.append(body.margin_targets(flat, margin, margin_flat))
+    seam = face["seam"][np.argsort((face["seam"] - face["nose"]) @ across)]
     ids += [mouth_rim, [nose_tip], [menton]]
-    places += [body.seam_pins(points[mouth_rim], head_nose, columns, seams, frame), head_nose[None],
-               body.menton_point(np.asarray(head_mesh.vertices), eyes_middle, frame)[None]]
+    places += [body.seam_pins(points[mouth_rim], face["nose"], (seam - face["nose"]) @ across, seam, frame),
+               face["nose"][None], face["menton"][None]]
     return np.concatenate([np.asarray(found, np.int64) for found in ids]), np.concatenate(places)
 
 
-def started(rest, head, marks, head_mesh, openings, balls, frame):
-    """SOMA's `head` region laid on the head model by similarities alone (`similarity_start`): first its eye rims'
-    middles, nose tip and menton onto the head's openings' middles, nose tip and menton, then every landmark
-    (`head_marks`) onto its place from there. (points, landmark ids, their places on the head)."""
+def started(rest, head, marks, face, balls, frame):
+    """SOMA's `head` region laid on the fitted face by similarities alone (`similarity_start`): first its eye rims'
+    middles, nose tip and menton onto the fitted margins' middles, nose tip and menton, then every landmark
+    (`face_marks`) onto its place from there. (points, landmark ids, their places)."""
     landmarks = marks["landmarks"]
     eye_rims = [np.asarray(loop) for loop in marks["eye_rims"]]
     mouth_rim = np.asarray(marks["mouth_rim"])
-    eyes_middle = (balls[0][0] + balls[1][0]) / 2.0
-    head_points = np.asarray(head_mesh.vertices)
     soma_rims = [min(eye_rims, key=lambda loop: np.linalg.norm(rest[loop].mean(0) - ball[0])) for ball in balls]
+    face_rims = [min(face["margins"], key=lambda loop: np.linalg.norm(loop.mean(0) - ball[0])) for ball in balls]
     source = np.r_[[rest[loop].mean(0) for loop in soma_rims], rest[[landmarks["nose_tip"], landmarks["menton"]]]]
-    goal = np.r_[[ring.mean(0) for ring, _ in openings], [body.nose_tip(head_points, eyes_middle, frame),
-                                                           body.menton_point(head_points, eyes_middle, frame)]]
+    goal = np.r_[[loop.mean(0) for loop in face_rims], [face["nose"], face["menton"]]]
     moved = rest.copy()
     moved[head] = head_swap.moved(rest[head], *similarity_start(source, goal))
-    ids, places = head_marks(moved, eye_rims, mouth_rim, landmarks["nose_tip"], landmarks["menton"], head_mesh,
-                             openings, balls, frame)
-    moved[head] = head_swap.moved(rest[head], *similarity_start(rest[ids], places))
-    ids, places = head_marks(moved, eye_rims, mouth_rim, landmarks["nose_tip"], landmarks["menton"], head_mesh,
-                             openings, balls, frame)
+    for _ in range(2):
+        ids, places = face_marks(moved, eye_rims, mouth_rim, landmarks["nose_tip"], landmarks["menton"], face, balls,
+                                 frame)
+        moved[head] = head_swap.moved(rest[head], *similarity_start(rest[ids], places))
+    ids, places = face_marks(moved, eye_rims, mouth_rim, landmarks["nose_tip"], landmarks["menton"], face, balls,
+                             frame)
     return moved, ids, places
 
 
@@ -288,6 +291,41 @@ def head_target(points, faces, skin, balls, frame):
     return skin_target(points, faces, skin, middle)
 
 
+def footprint(flat, triangles, cell):
+    """The fitted face seen along its front as a filled mask (its eye and mouth openings filled): (mask, the grid's
+    corner, `cell`)."""
+    corner = flat.min(0) - 2 * cell
+    size = np.ceil((flat.max(0) + 2 * cell - corner) / cell).astype(int)
+    picture = Image.new("L", tuple(size), 0)
+    draw = ImageDraw.Draw(picture)
+    for triangle in (flat[triangles] - corner) / cell:
+        draw.polygon([tuple(point) for point in triangle], fill=1)
+    return ndimage.binary_fill_holes(np.asarray(picture, bool)), corner
+
+
+def face_target(target, face_points, face_triangles, frame, reach=FACE_REACH_M, cell=FOOTPRINT_M):
+    """The registration's target with the face the photo's: the head model's skin `target` (`head_target`'s) less
+    its faces lying over or under the fitted face (seen along the face's front inside its narrow face, its openings
+    filled, on a grid of `cell`, and within `reach` of its points in depth), with the fitted narrow face
+    (`face_points`, `face_triangles`, laid) in their place, wound out as the target is."""
+    across, up, front = frame
+    mask, corner = footprint(np.c_[face_points @ across, face_points @ up], face_triangles, cell)
+    middles = np.asarray(target.triangles_center)
+    columns, rows = np.floor((np.c_[middles @ across, middles @ up] - corner) / cell).astype(int).T
+    inside = (columns >= 0) & (rows >= 0) & (columns < mask.shape[1]) & (rows < mask.shape[0])
+    over = np.zeros(len(middles), bool)
+    over[inside] = mask[rows[inside], columns[inside]]
+    near = cKDTree(face_points).query(middles)[0] < reach
+    kept = ~(over & near)
+    fitted = trimesh.Trimesh(face_points, face_triangles, process=False)
+    triangles = np.asarray(fitted.faces)
+    if (fitted.face_normals @ front).sum() < 0:
+        triangles = triangles[:, ::-1]
+    count = len(target.vertices)
+    return trimesh.Trimesh(np.r_[target.vertices, face_points], np.r_[np.asarray(target.faces)[kept], triangles + count],
+                           process=False)
+
+
 def region_of(faces, masks):
     """The points registered: the head region but the bags' insides (their rims, the lid margins and the lips' seam,
     are its landmarks)."""
@@ -295,13 +333,12 @@ def region_of(faces, masks):
     return masks["head"] & (~(masks["eye"] | masks["mouth"]) | rims)
 
 
-def mid_laid(rest, faces, masks, record, target, head_mesh, eye_mesh, balls, frame, reference):
-    """SOMA's mid detail laid on the head model: its head region `started` by similarities, registered onto the
-    `target` (`region_laid`: the lid and mouth rims, nose tip and menton on their places, the jaw ring held at its
-    start by JAW_WEIGHT) and its band filled (`band_blended` off the band's `reference`); `rest` and `reference` are
-    `unsheared`'s. (points, landmark ids, places, weights)."""
-    openings = body.lid_openings(head_mesh, eye_mesh, [ball[0] for ball in balls], frame)
-    moved, ids, places = started(rest, masks["head"], record, head_mesh, openings, balls, frame)
+def mid_laid(rest, faces, masks, record, target, face, balls, frame, reference):
+    """SOMA's mid detail laid on the head: its head region `started` by similarities on the fitted `face`'s marks,
+    registered onto the `target` (`face_target`'s: `region_laid`, the lid and mouth rims, nose tip and menton on their
+    places, the jaw ring held at its start by JAW_WEIGHT) and its band filled (`band_blended` off the band's
+    `reference`); `rest` and `reference` are `unsheared`'s. (points, landmark ids, places, weights)."""
+    moved, ids, places = started(rest, masks["head"], record, face, balls, frame)
     jaw = np.asarray(record["jaw_ring"], np.int64)
     rims = sum(len(loop) for loop in record["eye_rims"]) + len(record["mouth_rim"])
     ids, places = np.r_[ids, jaw], np.r_[places, moved[jaw]]

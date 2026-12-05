@@ -305,8 +305,8 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   model (head.glb, placed by head_swap's scale-scanned trimmed ICP, raised so its menton stands at SOMA's,
   `menton_lift`) gives its skin faces alone, Taubin-smoothed, as the target (`head_fit.head_target`); SOMA's head
   region over its jaw ring (data/people/head/soma.json, `soma_marks`) is laid on it by similarities on its landmarks,
-  then landmark-guided non-rigid ICP (trimesh's `nricp_amberg`: the lid margins on the head's lid openings, the mouth
-  rim on its lip seam, the nose's tip and menton on the head's, the jaw ring held, `head_fit.mid_laid`), the band to
+  then landmark-guided non-rigid ICP (trimesh's `nricp_amberg`: the lid margins, the mouth rim, the nose's tip and
+  the menton on the fitted face's, the jaw ring held, `head_fit.mid_laid`), the band to
   the neck ring filled bi-harmonically (`band_blended`), nothing under the neck ring moved; refined (`soma_head`,
   red-green, 4.7 mm to about 1.2 mm on the face) and laid once more (`fine_laid`), the eye bags laid on the balls and
   the mouth bag drawn in (left deep, the light under the skin came through them as a green glow). The paint's alpha
@@ -376,17 +376,26 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   some 5 degrees forward, head 3.2 up). The clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and
   lifted the Head 4.25, which `standing_lift` paid for by laying the head 4.25 down at the rest (the chin pressed 10 to
   20 mm into the throat against the person's own model, the standing head 2 to 3 cm behind the model's face).
-  The lid margins are eye-bag points, never skin: they are landmarks of the registration on the head's lid openings'
-  rims (`head_fit.RIM_WEIGHT`). A beardless hairline is drawn
+  The lid margins are eye-bag points, never skin: they are landmarks of the registration (`head_fit.RIM_WEIGHT`).
+  **The face is fitted to the photo** (#223 face45, 2026-12-05): head.py's face step (`face_fit.py`) solves
+  ICT-FaceKit (MIT; 100 identity modes, 53 ARKit expressions, its eyeballs) on the close-up's 478 MediaPipe points
+  (marks.json's `points`) through a pinhole camera: its features, its lid and lip contours (MediaPipe's points to the
+  projected chain) and its irises, identity and resting expressions held by priors. It came within 0.6 to 1.2 px
+  mean on the lids and lips at 2048 px (the sheet's lid openings and lip seam missed by 4 to 12 px). The face is
+  laid on the head model (its camera's turn, then a trimmed ICP of its narrow face for scale and place) and writes
+  head out/face/: the eyes (its balls, fitted 24 to 26 mm), the lashes and wet line on its lid margins, the iris
+  picture toned to the photo's iris ring in CIELAB (pupil and highlights left out), and the face itself, which
+  stands in the registration's target for the sheet's face (`head_fit.face_target`) and gives SOMA's marks
+  (`head_fit.face_marks`). Open: the eyeball's iris ring is about 20% smaller than the photo's iris (6 to 7 px of
+  radius); the texture is still the sheet's paint registered to the photo, not projected through the fit's camera;
+  `menton_lift` still reads the sheet. A beardless hairline is drawn
   where the hair share smoothed over HAIRLINE_ROUNDS crosses a half (`hairline_even`); the torn notches that remain
   are the head model's own hair shell rim. Open: the stairwell woman's mouth is bent and soft (its rim lies on her
   head model's surface within 0.1 mm, so the shape is the head's; pinning the rim to the photo's lip seam, the face
   texture's darkest row, opened a slit under the painted lips and lost their paint, reverted). **The mouth rim is
-  pinned to the head's own lip seam** (face4, 2026-12-01: with no point under the nose in the fit, laying the face at
-  its photo's pitch moved SOMA's seam off the head's and its rim, a mouth-bag point the pull never matches, stood open
-  as a slit across both women's mouths): `lip_seam` reads the crease nearest SOMA's mouth down the nose's column (the
-  nostrils' and the chin's creases lie a centimetre and more either side) and follows it along the mouth; its middle
-  is in the registration's landmarks, both lips' rim points laid on it at their own place across (`seam_pins`).
+  pinned to a lips' seam** (face4, 2026-12-01: SOMA's rim, a mouth-bag point the pull never matches, left to the
+  smooth move stood open as a slit across both women's mouths): since face45 the fitted face's seam (between its
+  inner lips), both lips' rim points laid on it at their own place across (`seam_pins`).
   **The neck is SOMA's own under its neck ring** (#223 neck, 2026-12-01, owner: the stairwell woman's neck too long):
   nothing under the neck ring moves, so measure the neck's length as `head_fit.neck_ratio` (menton to jugular notch
   over the eyes to the menton) against the photo's.

@@ -95,7 +95,7 @@ def cloth_module():
 
 sys.path.insert(0, str(HERE))
 cloth = loaded_with([REPO, MADE / "body.glb", "none", LIBRARY, OUT, "skinned", SAMPLES, SIZE], cloth_module)
-blender_head = loaded_with([HEAD / "head.glb", HEAD / "eyes/eyes.npz", LIBRARY, 0.42, SAMPLES, OUT, HEAD],
+blender_head = loaded_with([HEAD / "head.glb", HEAD / "face/eyes.npz", LIBRARY, 0.42, SAMPLES, OUT, HEAD],
                            lambda: __import__("blender_head"))
 import blender_eyes  # noqa: E402  (loaded above with the head's arguments)
 import over_cloth  # noqa: E402
@@ -370,10 +370,11 @@ def skinned(body, record, tone):
 
 
 def eyes_dressed(armature, body, record):
-    """The head model's eyes, corneas, wet lines and lashes riding the Head joint in the head model's own frame
-    (body.npz's head_to_rig): the body's lid margins were pinned to the head model's. (the joint's frame, eyes)."""
-    eyes = dict(np.load(HEAD / "eyes/eyes.npz", allow_pickle=False))
-    lids = dict(np.load(HEAD / "lids/lids.npz", allow_pickle=False))
+    """The eyes, corneas, wet lines and lashes fitted to the photo (face_fit.py's face/eyes.npz and face/lids.npz)
+    riding the Head joint in the head model's own frame (body.npz's head_to_rig): the body's lid margins were pinned
+    to the fitted face's. (the joint's frame, eyes)."""
+    eyes = dict(np.load(HEAD / "face/eyes.npz", allow_pickle=False))
+    lids = dict(np.load(HEAD / "face/lids.npz", allow_pickle=False))
     rest = body.matrix_world @ TO_BLENDER @ matrix_of(record["head_to_rig"]) @ TO_BLENDER.inverted()
     frame = riding(armature, rest)
     eyes.update({"wet.points": lids["wet.points"], "wet.triangles": lids["wet.triangles"]})
