@@ -297,7 +297,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   so the posing crushed the skin under the chin from 34 to 13 mm and turned 39 faces over, a fold the registration
   kept and the band drew across the throat as a line and a double chin (jaw ring bend 92 degrees); the band's move is
   filled off SOMA's mean laid on the neck, and turned faces are counted against the mean (7 against the posed rest
-  hid 35): a now 0, the jaw ring's bend 34 and the neck ring's 31 (SOMA's mean 23 and 15). Open: SOMA's under-chin
+  hid 35): a now 0, the jaw ring's bend 34 and the neck ring's 31 (SOMA's mean 23 and 15). **The skeleton's head sits over its neck
+  as SOMA's does** (#223 skel35): the dressed body's neck and head joints were centred in its prop's slices
+  (`prop_rig.on_trunk`), which take in hair and hood, so its Head stood 6.5 cm (the woman's prop) and 4.3 cm (the
+  hoodie man's) behind SOMA's over the Chest; that was the crush. `body.neck_on_head` lays Neck1 where SOMA has it
+  from the Chest, the Head where SOMA's eyes meet the head model's, Neck2 on SOMA's chain between, and moves the clips'
+  rest translations with them (`rest_carried`; rotations, hands and feet unchanged). Posed on it SOMA's under-chin is
+  34, 33 and 20 mm (a, man, c; 12 to 14 before) with no face turned, and the head model's eyes lie within 4 mm of
+  SOMA's in front. Open: SOMA's under-chin
   (36 mm) does not reach the head model's (about 60 mm, its turn into the throat 5 cm behind the menton), so the band
   still runs some 14 mm (median) outside that turn; looser or local registrations of the band and lower face pulled it
   on (1 mm) but kinked the rings and squashed faces. SOMA's weights stay its own. One set of texture places (SOMA's

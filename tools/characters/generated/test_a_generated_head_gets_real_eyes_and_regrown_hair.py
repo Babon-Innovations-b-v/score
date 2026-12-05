@@ -498,6 +498,13 @@ to 5 cm over the arm joint 0.3 to 0.6 to the arm, so that cap rolled down with t
 moves the arm's weight on a shoulder's top over the arm's axis near its joint to the clavicle and the spine, the arm's
 own skin past GIRDLE_ALONG left. Break (applied once, seen red, reverted): `girdle_held` returning the weights as they
 were ([0.5, 0.0, 0.5, 1.0] for [0.0, 0.25, 0.75, 1.0]).
+The head over the neck (#223 skel35, 2026-12-05): the dressed body's skeleton centres its neck and head joints in its
+prop's slices (`prop_rig.on_trunk`), which take in the hair and the hood, so the Head stood 4.3 to 6.5 cm behind
+SOMA's over the Chest and SOMA's posed head was laid that far back over its neck (the skin under the chin crushed 34 to
+12 mm, 70 faces turned). `body.neck_placed` lays Neck1 where SOMA has it from the Chest, the Head under the head
+model's eyes and Neck2 on SOMA's chain between them; `body.rest_carried` moves the clips' rest translations with the
+bind. Breaks (each applied once, seen red, reverted): Neck2 left where the dressed body had it; the rest moved by the
+bind's move without the rest frames' turn.
 The hair layer (#223 layer 3, 2026-12-01): the head is bared as the hair step left it (`body.bared_head`: the faces
 kept.glb lacks are hair, its points and the scalp and neck tube in the head's units, the tube in the skin's colour; a
 groom from another head refused), and a strand's cast is the tree's (`over_cloth.caster`). Breaks (each applied
@@ -6459,6 +6466,62 @@ def body_girdle_held():
             round(float(held[1, 2]), 3)]
 
 
+NECK_NAMES = ["Chest", "Neck1", "Neck2", "Head", "HeadEnd"]
+
+
+def neck_binds(backs):
+    """SOMA's toy neck chain (identity frames, the head 4 cm in front of the neck's base) and a dressed one whose
+    joints stand `backs` m further back than SOMA's."""
+    mean = np.tile(np.eye(4), (len(NECK_NAMES), 1, 1))
+    mean[:, :3, 3] = [[0.0, 1.2, 0.0], [0.0, 1.46, 0.0], [0.0, 1.54, 0.02], [0.0, 1.6, 0.04], [0.0, 1.76, 0.02]]
+    dressed = mean.copy()
+    dressed[:, 2, 3] -= np.asarray(backs)
+    return mean, dressed
+
+
+def body_neck_placed():
+    """[the neck's base, its middle and the head's end (front, mm) with the Head laid back where SOMA has it; the
+    middle with the Head laid 3 cm behind SOMA's (the chain leans back); the most a rotation changed]: a dressed neck
+    chain standing 2, 3 and 6 cm behind SOMA's (`body.neck_placed`)."""
+    mean, dressed = neck_binds([0.0, 0.02, 0.03, 0.06, 0.04])
+    kept = body.neck_placed(dressed, NECK_NAMES, mean, mean[3, :3, 3])
+    leaning = body.neck_placed(dressed, NECK_NAMES, mean, mean[3, :3, 3] - [0.0, 0.0, 0.03])
+    return [[round(float(kept[joint, 2, 3]) * 1000, 1) for joint in (1, 2, 4)],
+            round(float(leaning[2, 2, 3]) * 1000, 1) < 20.0,
+            round(float(np.abs(kept[:, :3, :3] - dressed[:, :3, :3]).max()), 6)]
+
+
+def body_rest_carried():
+    """[the Head's rest place moved (mm) as its bind moved 5 cm forward, read in the rest frames, which stand turned a
+    quarter round from the bind's; the Neck's rest place unmoved]: `body.rest_carried` on a toy document."""
+    from scipy.spatial.transform import Rotation
+    names, parents = ["Root", "Neck", "Head"], np.array([-1, 0, 1])
+    quarter = Rotation.from_euler("y", 90, degrees=True)
+    document = {"skins": [{"joints": [0, 1, 2]}],
+                "nodes": [{"rotation": quarter.as_quat().tolist(), "translation": [0.0, 1.0, 0.0]},
+                          {"translation": [0.0, 0.3, 0.0]}, {"translation": [0.0, 0.1, 0.0]}]}
+    bind = np.tile(np.eye(4), (3, 1, 1))
+    bind[:, :3, 3] = [[0.0, 1.0, 0.0], [0.0, 1.3, 0.0], [0.0, 1.4, 0.0]]
+    after = bind.copy()
+    after[2, 2, 3] += 0.05
+
+    def rest_places():
+        world, places = [], []
+        for number in range(3):
+            node = document["nodes"][number]
+            local = np.eye(4)
+            local[:3, :3] = Rotation.from_quat(node.get("rotation", [0, 0, 0, 1])).as_matrix()
+            local[:3, 3] = node["translation"]
+            world.append(local if parents[number] < 0 else world[parents[number]] @ local)
+            places.append(world[-1][:3, 3])
+        return np.array(places)
+
+    before = rest_places()
+    body.rest_carried(document, names, parents, bind, after)
+    moved = (rest_places() - before) * 1000
+    return [np.round(moved[2], 1).tolist(), np.round(moved[1], 1).tolist()]
+
+
 def swing_chain(count=8, link=0.02):
     """One guide chain hanging out sideways and curling down: K points `link` apart."""
     angles = np.linspace(0.0, 1.2, count)
@@ -7661,6 +7724,10 @@ def made_aside(request):
     ("the menton is the chin's underside under lips and nose standing over it", body_neck_kept, -0.11),
     ("a shoulder's top over the arm joint rides the clavicle and spine; the arm's own skin stays the arm's",
      body_girdle_held, [0.0, 0.25, 0.75, 1.0]),
+    ("the neck and head joints stand on SOMA's own chain under the head, leaning with it, their turns kept",
+     body_neck_placed, [[0.0, 20.0, 20.0], True, 0.0]),
+    ("a joint's rest moves as its bind moved, through the rest frames' own turn", body_rest_carried,
+     [[50.0, 0.0, 0.0], [0.0, 0.0, 0.0]]),
     ("SOMA's jaw and neck rings are closed loops of its edges, the jaw ring wholly over the neck ring", soma_rings,
      [True, True, True]),
     ("soma.json's marks are SOMA's mid points and its head, band, beard and scalp share none", soma_marks_written,
