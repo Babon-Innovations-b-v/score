@@ -297,8 +297,9 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   `st`, its first tile the head and neck, every other face on a clear texel) and one paint: each texel the head
   model's colour at its closest place as its render drew it (`HeadPaint`: the photo's face texture over its paint, the
   paint's lift capped at GAIN_MOST and the photo's highlights pressed to PHOTO_MOST: both glowed near white), its alpha
-  none on the head's plain neck paint (TRELLIS.2's, mottled and stepped) and eased in from that edge on one side only
-  over KEPT_FADE (faded both ways, the beard's rim showed at half its step). One material (`blender_body.one_skin`):
+  the head share (`head_kept`: whole over the jaw ring, none under the neck ring, never a height line), none on hair
+  over a beardless jaw and eased in from that edge on one side only over KEPT_FADE (faded both ways, the beard's rim
+  showed at half its step). One material (`blender_body.one_skin`):
   score_lib's skin over the paint by its alpha over the tone, the photo's own neck read under the eyes
   (`photo_neck`), its mottle and spots moved as the tone is. Run: `python -m tools.characters.generated.body <name>
   <A-pose model.glb> <labels.npz> <head out> <close-up> <marks.json> <out>` (2 min, 10 GB), then `blender -b --python
