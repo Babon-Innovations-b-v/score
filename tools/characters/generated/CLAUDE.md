@@ -278,17 +278,27 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   (the made pictures look down: the read pitched 7 to 13.5 degrees) and scaled to PEOPLE's `height_m`; the clips ride
   those bones (`rests_laid`, `strides_scaled`). It replaced a borrowed library body (a and c on one, 1.78 m for 1.68
   and 1.64, every bone SOMA's mean times one scale) and its patches (`arms_turned` here, `neck_on_head`,
-  `rest_carried`, the female field). Run: `<SAM 3D Body env> maker/body_picture.py <picture> <read.npz> --checkpoint
-  <folder>`, then `~/kimodo-env/bin/python -m tools.characters.generated.own_body <height m> <read.npz> <own.npz>`
-  (half a minute), and body.py takes <own.npz>. Open: the read's neck from a front picture leans 26 to 31 degrees
-  (SOMA's rest 14.5), its head 5 to 7 cm in front of the chest where the TRELLIS.2 model's stands over it; the
-  refinement against the picture (keypoints, the person mask, PyTorch3D or DRTK) is not built yet. Its first 24 shape numbers fitted inside the A-pose model by ICP and linear least squares
-  (skin pulls, each garment pulls to its fabric's ease by how tight it is and bounds the body, the joints' rings hold
-  their middles), soft tissue along SOMA's normals from skin and tight garments only. **A loose sleeve says nothing
-  of the arm**: pulled and bounded by the overshirt's sleeves the fit grew a lump over each elbow, so the arms, hands,
-  feet and head pull nothing. **The bound is weighed, not a wall**: made harder each round it drove every shape
-  number to its limit to pull in shins and shoulders that stand out of the trousers and overshirt by where the
-  skeleton puts them. **The body is one skin** (2026-11-30; four rounds stitched the head model's own head onto SOMA at
+  `rest_carried`, the female field). **It is refined against the person's own full-person model** (`own_refine.py`,
+  #223 body43, 2026-12-05): a front picture cannot show how far the neck leans (the read's neck leant 26 to 31 degrees,
+  the head 8 to 9 cm in front of the chest), the upright model can. By gradient through SOMA-X (PyTorch, processor, two
+  minutes): the MHR shape (45 numbers, 6 bone lengths; its 68 part scales stay the read's), the trunk's, neck's, head's
+  and arms' turns (the legs keep the read's: the clips play them), the model's size, turn and place. Skin and tight
+  garments pull both ways, a tee and jeans one way (each body point to its nearest pulling surface, never only the
+  nearest of all), a puffer, coat, overshirt, sleeves, collars, hood, scarf and hair only bound, and only where the body
+  faces as they do; the face's nose tip, forehead and mouth hold the model's; the picture's keypoints hold where the
+  body stands across the picture; a prior holds every number to the read. The model's normals face away from the
+  skeleton and are smoothed over 1.5 cm (TRELLIS.2's surfaces are rough). `model_matrix` stands the model where the
+  fit stood it (`body.model_placed`). Run: `<SAM 3D Body env> maker/body_picture.py <picture> <read.npz> --checkpoint
+  <folder>`, then `~/kimodo-env/bin/python -m tools.characters.generated.own_body <height m> <read.npz> <model.glb>
+  <labels.npz> <own.npz>`, and body.py takes <own.npz>. The trunk's posture reaches the clips by its world turn:
+  Spine1 turns from the Hips as the standing clip stands them (`clips_on_rest`; from the bind's own Hips a's trunk
+  leant 11.7 degrees back). Measured on a, man, c (#223 body43): see the issue. Open: a bust shows only where the
+  model's close garment does (a's tee strip between her open puffer's fronts); the standing clip itself bends both
+  knees 14 to 15 degrees. Body.py fits no shape of its own on top (its 24 SOMA shape numbers, `shape_fitted`, went
+  with the refine); soft tissue along SOMA's normals from skin and tight garments only. **A loose sleeve says nothing
+  of the arm**: pulled and bounded by the overshirt's sleeves the old fit grew a lump over each elbow, so sleeves only
+  bound. **The bound is weighed, not a wall**: made harder each round it drove every shape number to its limit to
+  pull in shins and shoulders that stand out of the trousers and overshirt by where the skeleton puts them. **The body is one skin** (2026-11-30; four rounds stitched the head model's own head onto SOMA at
   a cut and each failed at full size: two meshes, two paints and two materials met at a toothed line, flaps and a
   colour step however the edge was laid). **SOMA's head is registered, never pulled** (#223 head33, 2026-12-05; the
   closest-place pull under height bands folded the head and every later patch restated it, all deleted): the head
