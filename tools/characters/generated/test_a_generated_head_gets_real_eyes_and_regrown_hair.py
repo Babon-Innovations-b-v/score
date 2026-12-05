@@ -518,7 +518,10 @@ played at the bind's own turns every joint stands on its bind) and the hips' tra
 red, reverted): the rest place read in the world's frame, not the parent's (the hips turned 30 degrees: the arm 125 mm
 off); the travel scaled twice. The person read in a camera looking down is stood head over feet front to back as
 prop_rig stands one across (`own_body.stood`, `pitch_levelled`). Break (applied once, seen red, reverted): no pitch
-levelling (the toy's head top leant 9.1 degrees over its feet).
+levelling (the toy's head top leant 9.1 degrees over its feet). The bind's bone turns are rotations (`body.own_bind`): SOMA-X's
+posed frames are scaled up to 1.1%, and Blender's importer moved the hands' points off body.npz's hand places to its
+rigid bind (blender_body's hand fields found none, 2026-12-05). Break (applied once, seen red, reverted): the posed
+frames taken as they are.
 The posture from the rest (#223 post38, 2026-12-05): the clips' standing frame leant the trunk 3.2 to 4.5 degrees
 back and turned the head 4.3 up from the bind, so the head was laid 4.25 down at the rest to stand level (its chin 10
 to 20 mm into the throat against the person's own model) and stood 2 to 3 cm behind the model's face. Every clip's
@@ -6763,6 +6766,23 @@ def body_rests_laid():
             document["nodes"][0]["translation"]]
 
 
+def body_own_bind():
+    """[the most a bind's bone turn is off a rotation, each turn's determinant, the most a turn moved off its posed
+    frame's, the joints' places kept]: `body.own_bind` on a toy own.npz in another joint order whose posed Hand frame
+    is turned 30 degrees and scaled 1% along one axis (SOMA-X's posed frames are not pure turns)."""
+    from scipy.spatial.transform import Rotation
+    turn = Rotation.from_euler("z", 30, degrees=True).as_matrix()
+    world = np.tile(np.eye(4), (2, 1, 1))
+    world[0, :3, :3] = turn @ np.diag([1.0, 0.99, 1.0])
+    world[0, :3, 3] = [0.5, 1.0, 0.1]
+    world[1, :3, 3] = [0.0, 0.9, 0.0]
+    bind = body.own_bind({"names": np.array(["Hand", "Hips"]), "world": world}, ["Hips", "Hand"])
+    rotations = bind[:, :3, :3]
+    off = np.abs(rotations @ rotations.transpose(0, 2, 1) - np.eye(3)).max()
+    return [bool(off < 1e-12), np.round(np.linalg.det(rotations), 9).tolist(),
+            bool(np.abs(rotations[1] - turn).max() < 0.01), bind[:, :3, 3].tolist()]
+
+
 def own_body_stood():
     """[whether the head top leans over the feet's middle under half a degree front to back and across, the soles' height, the hips'
     place across and front to back, the Hips joint carried with the points]: `own_body.stood` on a toy person (a
@@ -8033,6 +8053,8 @@ def made_aside(request):
      body_girdle_held, [0.0, 0.25, 0.75, 1.0]),
     ("the clips' rest is the person's own bones: played at the bind's turns every joint stands on its bind",
      body_rests_laid, [0.0, [0.0, 0.0, 0.0]]),
+    ("the person's own bind is a rigid skeleton: each bone's turn the rotation nearest its posed frame, places kept",
+     body_own_bind, [True, [1.0, 1.0], True, [[0.0, 0.9, 0.0], [0.5, 1.0, 0.1]]]),
     ("a person read in a camera looking down is stood head over feet both ways, on the floor, hips over the origin",
      own_body_stood, [True, True, 0.0, 0.0, 0.0, True]),
     ("the clips' hips travel is scaled to the person's hips, other keys kept, a shared accessor once",

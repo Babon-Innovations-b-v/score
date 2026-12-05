@@ -1365,9 +1365,17 @@ def stride_times(document, blob, names, parents):
 
 
 def own_bind(own, names):
-    """The person's own skeleton (own_body.py's `world`: their bones in the picture's posture) on `names`."""
+    """The person's own skeleton (own_body.py's `world`: their bones in the picture's posture) on `names`, each bone's
+    turn the rotation nearest its posed frame. SOMA-X's posed frames are not pure turns (scaled up to 1.1% at the
+    fingertips, 0.03% at the hands); a glTF bind holding them is not a rigid skeleton, and Blender's importer,
+    whose bones cannot scale at rest, moves every point to its own rigid bind (the hands 0.03 to 0.07 mm, so
+    blender_body's hand fields found none of body.npz's hand places, #223 face45)."""
     order = [list(map(str, own["names"])).index(name) for name in names]
-    return np.asarray(own["world"], float)[order]
+    bind = np.asarray(own["world"], float)[order].copy()
+    left, _, right = np.linalg.svd(bind[:, :3, :3])
+    left[np.linalg.det(left @ right) < 0.0, :, -1] *= -1.0
+    bind[:, :3, :3] = left @ right
+    return bind
 
 
 def rests_laid(document, names, parents, bind):
