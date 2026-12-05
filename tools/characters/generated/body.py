@@ -2104,7 +2104,12 @@ def soma_fitted(names, bind, parents, body_low, low_weights, reference, sex=None
 
 
 def menton(points, eyes_middle, frame):
-    """The chin's underside's level (the menton): on the face's midline (`frame`: across, up, front) MENTON_SEARCH
+    """The chin's underside's level (`menton_point`'s height)."""
+    return float(menton_point(points, eyes_middle, frame)[1])
+
+
+def menton_point(points, eyes_middle, frame):
+    """The chin's underside (the menton): on the face's midline (`frame`: across, up, front) MENTON_SEARCH
     under `eyes_middle`, the face's front read level by level (MENTON_STEP apart, the most forward point of each, never
     MENTON_BEHIND behind the eyes),
     the menton the lowest point of the level whose front falls back fastest to the next one down: where the chin's
@@ -2121,7 +2126,7 @@ def menton(points, eyes_middle, frame):
     order = np.lexsort((-ahead[found], level))
     fronts = found[order][np.r_[True, np.diff(level[order]) > 0]]
     falls = (ahead[fronts[:-1]] - ahead[fronts[1:]]) / np.maximum(under[fronts[1:]] - under[fronts[:-1]], 1e-9)
-    return float(points[fronts[int(np.argmax(falls))], 1])
+    return np.asarray(points[fronts[int(np.argmax(falls))]], float)
 
 
 def neck_lift(head, head_out, placement, tissue, eye_bag):

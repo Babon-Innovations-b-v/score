@@ -778,6 +778,18 @@ turned them 12 cm); a step straight into the surface folded to nothing (links no
 the first frame (the short guides stayed behind the walking head, 6.3 cm). The rods' contact room (#223 hairfit29,
 2026-12-05; each break applied once, seen red, reverted): `swing.contact_room` counting a contact under its first
 shape's body alone ((21, 24, 6): a capsule's contacts as the second shape were left out of its list's room).
+The head's foundation (#223 head33, 2026-12-05; `soma_marks`, `head_fit`): SOMA's jaw ring (the rim of a plane rising
+to the nape) and neck ring are closed loops of its edges, the jaw ring over the neck ring; soma.json's marks are SOMA
+mid points in disjoint regions; the head model's skin target is its outer wall wound out and smoothed, never its hair;
+an ellipsoid's front registered onto one 1.3 times deeper and faceted turns no face, keeps every face's area within
+0.85 to 1.6, lands its marks within 1 mm, lies 0.2 to 1 mm off the facets and holds its rim; a band whose head moves
+3 cm is filled C1 to an unmoved neck, its rings round. Breaks that turn these rows red (each applied once, seen red,
+reverted): `soma_marks.NECK_UNDER_JAW` -0.04 (the neck ring over the jaw ring); `region_over` giving every second
+rim point (no closed loop); soma.json written with the band not cut off the head (`masks`: 4791 points shared);
+`head_fit.TAUBIN_ROUNDS` 0 (the facets kept: over 3 degrees); `WALL_NEAR` 0 (the inner wall kept: 3688 faces);
+`outward` turning no piece (wound inward); `skin_piece` keeping every face (650 on the hair); STEPS' stiffness 1e-5
+(closest-place matching: areas off 0.85 to 1.6 and the facets copied); `band_blended` harmonic (the Laplacian, not
+its square: a kink at the rings) or filling no move.
 """
 import ast
 import concurrent.futures
@@ -794,9 +806,9 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
-                                        fibre, flow, hands, head, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
+                                        fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
                                         patterned, projected, proportion, sex_field, sheet_bound, shoes, skin, strands,
-                                        swing, volume, worn)
+                                        soma_marks, swing, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.garments import fabrics
 from tools.characters.whole import hair
@@ -6990,6 +7002,121 @@ def sheet_bound_raised_held():
     return [found[0][0], found[1][0], found[1][1] == found[0][1]]
 
 
+def head_tube(radius=0.05, height=0.2, rings=41, around=24):
+    """A tube of `rings` rings of `around` points up y, its faces: (points, faces)."""
+    turns = np.linspace(0.0, 2.0 * np.pi, around, endpoint=False)
+    levels = np.linspace(0.0, height, rings)
+    points = np.array([[radius * np.sin(turn), level, radius * np.cos(turn)] for level in levels for turn in turns])
+    ring, step = np.meshgrid(np.arange(rings - 1), np.arange(around), indexing="ij")
+    first, second = (ring * around + step).ravel(), (ring * around + (step + 1) % around).ravel()
+    return points, np.r_[np.c_[first, second, first + around], np.c_[second, second + around, first + around]]
+
+
+def soma_rings():
+    """[the jaw ring cut by a plane rising to the back of a capped tube, and the neck ring NECK_UNDER_JAW under its
+    lowest point: each a closed loop of the mesh's edges; the jaw ring wholly over the neck ring]."""
+    points, faces = head_tube()
+    top = len(points)
+    points = np.r_[points, [[0.0, 0.2, 0.0]]]
+    rim = 40 * 24 + np.arange(24)
+    faces = np.r_[faces, np.c_[rim, np.full(24, top), np.roll(rim, -1)]]
+    cut = soma_marks.cut_height(points, np.array([0.12, 0.05]), np.array([0.16, -0.05]))
+    _, jaw = soma_marks.region_over(faces, points[:, 1] > cut)
+    _, neck = soma_marks.region_over(faces, points[:, 1] > points[jaw, 1].min() - soma_marks.NECK_UNDER_JAW)
+    edges = {tuple(sorted(pair)) for face in faces for pair in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0]))}
+    def closed(loop):
+        return all(tuple(sorted((loop[index], loop[(index + 1) % len(loop)]))) in edges for index in range(len(loop)))
+    return [closed(jaw), closed(neck), bool(points[jaw, 1].min() > points[neck, 1].max())]
+
+
+def soma_marks_written():
+    """[every id in data/people/head/soma.json is one of SOMA's 18056 mid points; its head, band, beard and scalp
+    marks share no point, the band holds neither ring and the beard none of the scalp]."""
+    record = json.loads((soma_marks.OUT).read_text())
+    ids = np.concatenate([np.ravel(value) for key, value in record.items() if key not in ("source", "landmarks",
+                                                                                          "masks", "eye_rims")]
+                         + [list(record["landmarks"].values())] + record["eye_rims"]
+                         + [record["masks"][name] for name in record["masks"]])
+    masks = record["masks"]
+    shared = (set(masks["head"]) & set(masks["band"])) | (set(masks["beard"]) & set(masks["scalp"])) \
+        | (set(masks["band"]) & (set(record["jaw_ring"]) | set(record["neck_ring"]))) \
+        | (set(masks["beard"]) - set(masks["head"])) | (set(masks["scalp"]) - set(masks["head"]))
+    return [bool(ids.min() >= 0 and ids.max() < 18056), not shared]
+
+
+def head_target():
+    """[a faceted open ball's skin (its points 1% in or out, its top hair, a second wall 3 mm inside it joined at its
+    open bottom as one sheet, every face wound inward and a third of them back out) made the target: its faces'
+    normals within 3 degrees of the ball's at the median (8 as faceted); how many target faces lie on the hair; how
+    many on the inner wall over the joining strip; every face over it wound outward]."""
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=0.1)
+    rng = np.random.default_rng(0)
+    open_faces = ball.faces[ball.vertices[ball.faces].mean(1)[:, 1] > -0.08]
+    rim = body.boundary_loops(open_faces)[0]
+    count = len(ball.vertices)
+    faceted = ball.vertices * (1.0 + rng.uniform(-0.01, 0.01, (count, 1)))
+    points = np.r_[faceted, ball.vertices * 0.97]
+    joined = np.c_[rim, np.roll(rim, -1), rim + count], np.c_[np.roll(rim, -1), np.roll(rim, -1) + count, rim + count]
+    faces = np.r_[open_faces[:, ::-1], open_faces + count, *joined]
+    turned = rng.random(len(faces)) < 0.3
+    faces[turned] = faces[turned][:, ::-1]
+    hair = points[faces].mean(1)[:, 1] > 0.07
+    target = head_fit.skin_target(points, faces, ~hair, np.zeros(3))
+    middles = target.triangles_center
+    ways = middles / np.linalg.norm(middles, axis=1, keepdims=True)
+    facing = np.einsum("ij,ij->i", target.face_normals, ways)
+    degrees = np.degrees(np.arccos(np.clip(facing, -1.0, 1.0)))
+    over_rim = middles[:, 1] > -0.07  # the strip joining the walls at the open bottom stands edge-on
+    return [bool(np.median(degrees) < 3.0), int((middles[:, 1] > 0.075).sum()),
+            int((over_rim & (np.linalg.norm(middles, axis=1) < 0.0975)).sum()), bool((facing[over_rim] > 0).all())]
+
+
+def head_registered():
+    """[a SOMA-like ellipsoid's front registered onto one 1.3 times deeper, faceted 1%, four marks pulled onto their
+    deeper places and its rim held at its own: faces turned over; every face's area within 0.85 to 1.6 of its own;
+    the marks within 1 mm; the median off the faceted surface between 0.2 and 1 mm (its facets not copied); the rim
+    within 2 mm of its place]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=1.0)
+    source = ball.vertices * [0.07, 0.1, 0.09]
+    mesh, _ = head_fit.region_mesh(source, ball.faces, source[:, 2] > -0.03)
+    rest, faces = np.asarray(mesh.vertices), np.asarray(mesh.faces)
+    deep = trimesh.creation.icosphere(subdivisions=5, radius=1.0)
+    rng = np.random.default_rng(1)
+    faceted = trimesh.Trimesh(deep.vertices * [0.07, 0.1, 0.117] * (1.0 + rng.uniform(-0.01, 0.01, (len(deep.vertices), 1))),
+                              deep.faces, process=False)
+    marks = np.array([np.argmax(rest[:, 2]), np.argmax(rest[:, 1]), np.argmax(rest[:, 0]), np.argmin(rest[:, 0])])
+    places = rest[marks] * [1.0, 1.0, 1.3]
+    rim = body.boundary_loops(faces)[0]
+    ids, held = head_fit.repeated(np.r_[marks, rim], np.r_[places, rest[rim]], np.r_[np.full(4, 50), np.ones(len(rim))])
+    laid = head_fit.registered(rest, faces, head_fit.smoothed(faceted), ids, held)
+    ratios = head_fit.area_ratios(rest, laid, faces)
+    _, off, _ = trimesh.proximity.closest_point(faceted, laid)
+    return [head_fit.turned_faces(rest, laid, faces), bool(ratios.min() > 0.85 and ratios.max() < 1.6),
+            bool(head_fit.mark_misses(laid, marks, places).max() < 0.001), bool(0.0002 < np.median(off) < 0.001),
+            bool(np.linalg.norm(laid[rim] - rest[rim], axis=1).max() < 0.002)]
+
+
+def band_filled():
+    """[a tube's neck under a band whose head moves 3 cm forward: the most any point under the band moves; the
+    sharpest turn down any line of the tube under 20 degrees (C1 at both rings); the band's middle ring as deep as it
+    is wide within 2%]."""
+    points, faces = head_tube(height=0.12, rings=25)
+    heights = points[:, 1]
+    head = heights > 0.09 - 1e-9
+    band = (heights > 0.03 + 1e-9) & ~head
+    laid = points.copy()
+    laid[head] += [0.0, 0.0, 0.03]
+    filled = head_fit.band_blended(points, laid, faces, band).reshape(25, 24, 3)
+    steps = np.diff(filled, axis=0)
+    steps /= np.linalg.norm(steps, axis=2, keepdims=True)
+    turns = np.degrees(np.arccos(np.clip(np.einsum("rak,rak->ra", steps[1:], steps[:-1]), -1.0, 1.0)))
+    middle = filled[12]
+    under = heights <= 0.03 + 1e-9
+    return [float(np.abs(filled.reshape(-1, 3)[under] - points[under]).max()), bool(turns.max() < 20.0),
+            bool(abs(np.ptp(middle[:, 2]) / np.ptp(middle[:, 0]) - 1.0) < 0.02)]
+
+
+
 WORKERS = 6  # the forked workers making the slow rows; more only fight the quick rows for the processor
 ASIDE = []  # the slow rows' made values (each 0.4 s or more alone), made in forked workers beside the other rows
 
@@ -7574,6 +7701,16 @@ def made_aside(request):
      body_neck_kept, [-0.11, 0.1]),
     ("a shoulder's top over the arm joint rides the clavicle and spine; the arm's own skin stays the arm's",
      body_girdle_held, [0.0, 0.25, 0.75, 1.0]),
+    ("SOMA's jaw and neck rings are closed loops of its edges, the jaw ring wholly over the neck ring", soma_rings,
+     [True, True, True]),
+    ("soma.json's marks are SOMA's mid points and its head, band, beard and scalp share none", soma_marks_written,
+     [True, True]),
+    ("the head model's skin target is its outer wall, wound out and smoothed, never its hair", head_target,
+     [True, 0, 0, True]),
+    ("SOMA's head registered onto a deeper faceted head keeps its skin, lands its marks and holds its ring",
+     head_registered, [0, True, True, True, True]),
+    ("the band between the rings fills smoothly from the head's move to the unmoved neck", band_filled,
+     [0.0, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted, made_aside):
     made = made_aside[made_value].result() if made_value in made_aside else made_value()
