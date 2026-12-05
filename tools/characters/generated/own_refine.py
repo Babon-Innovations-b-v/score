@@ -21,7 +21,13 @@ fitted to (`loss`):
 - the picture's keypoints (SAM 3D Body's 2D keypoints of the person, MHR70's body points) hold where the body
   stands in the picture (`keypoint_attached`): the body may move toward or away from the camera, which the picture
   cannot see, never across it;
-- the network's read is the anchor: each identity number and each turn is held to the read's by a prior.
+- the network's read is the anchor: each identity number and each turn is held to the read's by a prior, and every
+  body point the model's skin or a close garment does not pull keeps the read's place about its strongest joint at
+  rest (`anchored`, `anchor_weights`): under a puffer, a coat, wide jeans or hair the model's surface says only how
+  far out the body may reach, and SAM 3D Body's read already estimates the body under the clothes. MHR's shape
+  numbers are global, so with only the weak prior a few hundred points a few mm past an outer bound (her hair on the
+  nape, her sneakers round the foot) drew the whole body in: a's waist from the read's 74 cm to 54, her upper arm 30
+  to 24, her neck 42 to 32, under MHR's 5th centile for her skeleton (#223 body44).
 
 The height stays the asked one (the body is scaled to `height` at every step). Correspondences are found again each
 round (`ROUNDS`), each round minimised by L-BFGS. Returns the refined identity, posture and the model's placement
@@ -90,6 +96,8 @@ FACE_LEVELS = (0.04, -0.03)  # m over the nose's tip: the forehead's and the mou
 FACE_BAND = 0.01  # m either side of the nose's tip across, and half a level's height (0.4 of it)
 NOSE_TIP = json.loads((pathlib.Path(__file__).resolve().parents[3] / "data/people/head/soma.json").read_text())[
     "landmarks"]["nose_tip"]  # SOMA's own (data/people/head/soma.json), on its mid points
+ANCHOR_WEIGHT = 1.0  # per unpulled body point, per squared metre off the read's place about its strongest joint at
+# rest: as a pulled point weighs (a skin point 1), so the read holds where the model's skin does not show
 ROUNDS = 10
 STEPS = 60
 
@@ -279,11 +287,15 @@ class Fit:
         self.camera_t = torch.from_numpy(np.asarray(read["pred_cam_t"], np.float32))
         self.focal = float(read["focal_length"])
         self.up = torch.from_numpy(CAMERA_TO_UP.astype(np.float32))
+        self.strongest = torch.from_numpy(layer.public_skinning_weights().detach().numpy().argmax(1))
         self.numbers = {"shape": torch.zeros(1, 45), "flexibles": torch.zeros(1, 6),
                         "turns": torch.zeros(len(FREED), 3), "move": torch.zeros(3), "yaw": torch.zeros(()),
                         "across": torch.zeros(2), "size": torch.zeros(())}
         for value in self.numbers.values():
             value.requires_grad_(True)
+        with torch.no_grad():
+            self.body()
+            self.offsets0 = self.rest_offsets()
 
     def body(self):
         """(points in the stood frame, joint transforms in the read's frame, the body's rest height in the read)."""
@@ -299,6 +311,14 @@ class Fit:
         scale = self.height / rest_height
         points = scale * (out["vertices"][0] @ self.stand[:3, :3].T + self.stand[:3, 3])
         return points, out["transforms"][0], rest_height
+
+    def rest_offsets(self):
+        """Each rest point's place about its strongest joint at rest, at the asked height, as the last `body()` laid
+        the identity (torch, (points, 3))."""
+        rest = self.layer._cached_rest_shape[0]
+        joints = self.layer.public_bind_transforms_world()[0, :, :3, 3]
+        scale = self.height / (rest[:, 1].max() - rest[:, 1].min())
+        return scale * (rest - joints[self.strongest])
 
     def model_move(self):
         """The model's own size (a factor about the floor's middle), turn (yaw) and shift (across the floor) as torch
@@ -322,6 +342,21 @@ def vertex_normals(points, faces):
     for corner in range(3):
         np.add.at(found, faces[:, corner], face_normals)
     return found / np.maximum(np.linalg.norm(found, axis=1, keepdims=True), 1e-12)
+
+
+def anchor_weights(count, pairs):
+    """Each of `count` body points' hold on the read's place (`anchored`): ANCHOR_WEIGHT times what the most its
+    pulls (`pairs`' pull and back) weigh on it leaves of 1: a skin point is free, a tee's (0.3) held 0.7."""
+    pulled = np.zeros(count)
+    for name in ("pull", "back"):
+        body_ids, _, weight = pairs[name]
+        np.maximum.at(pulled, np.asarray(body_ids, int), np.asarray(weight, float))
+    return ANCHOR_WEIGHT * np.clip(1.0 - pulled, 0.0, 1.0)
+
+
+def anchored(offsets, offsets0, weights):
+    """The anchor term: the weighted squared distance of each point's place about its joint from the read's."""
+    return (weights * ((offsets - offsets0) ** 2).sum(-1)).sum()
 
 
 def loss(fit, model, pairs, keypoints):
@@ -355,6 +390,7 @@ def loss(fit, model, pairs, keypoints):
     pixels = fit.focal * seen[:, :2] / seen[:, 2:3]
     terms["keypoints"] = KEYPOINT_WEIGHT * (((pixels - wanted) * seen[:, 2:3] / fit.focal) ** 2).sum()
     terms["prior"] = fit.priors()
+    terms["anchor"] = anchored(fit.rest_offsets(), fit.offsets0, torch.from_numpy(pairs["anchor"].astype(np.float32)))
     terms["pull"] = terms["pull"] + BOTH_WAYS_WEIGHT * terms.pop("back")
     return sum(terms.values()), terms
 
@@ -366,7 +402,7 @@ def of_joints(strongest, joints):
 
 def paired(fit, model, faces, strongest):
     """This round's pairs, the body as it stands now carried into the model's own frame (`strongest`: each body
-    point's strongest joint)."""
+    point's strongest joint), and each body point's anchor weight."""
     import torch
     with torch.no_grad():
         points = fit.body()[0].numpy().astype(float)
@@ -376,9 +412,10 @@ def paired(fit, model, faces, strongest):
     pulling, bounded = (~of_joints(strongest, joints) for joints in (UNPULLED, UNBOUNDED))
     head = np.flatnonzero(of_joints(strongest, HEAD_JOINTS))
     face = [NOSE_TIP] + profile_points(in_model, in_model[NOSE_TIP], head)
-    return {"pull": pulls(model, in_model, normals, pulling), "back": pulls_back(model, in_model, normals, pulling),
-            "bound": bounding(model, in_model, normals, bounded),
-            "face": [(body, found) for body, found in zip(face, model.face) if body >= 0 and found >= 0]}
+    pairs = {"pull": pulls(model, in_model, normals, pulling), "back": pulls_back(model, in_model, normals, pulling),
+             "bound": bounding(model, in_model, normals, bounded),
+             "face": [(body, found) for body, found in zip(face, model.face) if body >= 0 and found >= 0]}
+    return pairs | {"anchor": anchor_weights(len(points), pairs)}
 
 
 def refined(fit, model, faces, strongest, keypoints, rounds=ROUNDS, steps=STEPS):

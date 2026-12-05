@@ -3369,6 +3369,18 @@ def refine_face():
     return [round(float(model.points[number, 1]), 2) for number in model.face]
 
 
+def refine_read_holds():
+    """[each body point's hold on the read's place, the anchor term (1e-4 m2) with every point 1 cm off]: five points,
+    the first pulled by a face's skin, the second by a tee, the third by the skin pulling back and by a tee, the fourth
+    by the skin pulling back, the fifth pulled by nothing (under a puffer, wide jeans or hair)."""
+    pairs = {"pull": (np.array([0, 1, 2]), np.array([10, 11, 12]), np.array([1.0, 0.3, 0.3])),
+             "back": (np.array([2, 3]), np.array([13, 14]), np.array([1.0, 1.0]))}
+    weights = own_refine.anchor_weights(5, pairs)
+    offsets0 = np.zeros((5, 3))
+    return [np.round(weights, 2).tolist(),
+            round(float(own_refine.anchored(offsets0 + [0.0, 0.01, 0.0], offsets0, weights)) * 1e4, 3)]
+
+
 def refine_joints_named():
     """[a finger and a toe are not bounded; the thigh (it pulls nothing), the arm and the chest are]."""
     strongest = np.array(["LeftHandIndex1", "RightToeBase", "LeftLeg", "LeftArm", "Chest"])
@@ -7526,6 +7538,8 @@ def made_aside(request):
      [True, True, False]),
     ("the model's face is read by its nose's tip and its forehead's and mouth's depth", refine_face,
      [1.55, 1.59, 1.52]),
+    ("a body point the model's skin or a close garment does not pull keeps the read's place, a tee's 0.7 of it",
+     refine_read_holds, [[0.0, 0.7, 0.0, 0.0, 1.0], 1.7]),
     ("a hand's fingers and a foot's toes are not bounded, the legs, arms and trunk are", refine_joints_named,
      [True, True, False, False, False]),
     ("a keypoint rides its nearest joint as the joint turns", refine_keypoint_rides, [True, 1]),

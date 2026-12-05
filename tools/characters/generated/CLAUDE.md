@@ -286,7 +286,9 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   garments pull both ways, a tee and jeans one way (each body point to its nearest pulling surface, never only the
   nearest of all), a puffer, coat, overshirt, sleeves, collars, hood, scarf and hair only bound, and only where the body
   faces as they do; the face's nose tip, forehead and mouth hold the model's; the picture's keypoints hold where the
-  body stands across the picture; a prior holds every number to the read. The model's normals face away from the
+  body stands across the picture; a prior holds every number to the read, and every body point no skin or close
+  garment pulls keeps the read's place about its joint (`own_refine.anchored`, #223 body44: under only an outer bound
+  MHR's global shape shrank a to a 54 cm waist and 24 cm upper arms; held, 70 and 28, the read's 74 and 30). The model's normals face away from the
   skeleton and are smoothed over 1.5 cm (TRELLIS.2's surfaces are rough). `model_matrix` stands the model where the
   fit stood it (`body.model_placed`). Run: `<SAM 3D Body env> maker/body_picture.py <picture> <read.npz> --checkpoint
   <folder>`, then `~/kimodo-env/bin/python -m tools.characters.generated.own_body <height m> <read.npz> <model.glb>
