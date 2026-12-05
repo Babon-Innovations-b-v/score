@@ -488,7 +488,9 @@ skin in the hair and a stray of hair in the skin taking their side's colour (`bo
 the hairline is the scalp's alone and a texel's read across it wears its side's colour, the relief on the hair's side
 only (`body.hairline_drawn`; face10, 2026-12-04, breaks applied once, seen red, reverted: the leftover unlabelled
 faces counted as hair, 7 texels on the skin's side hair; the scalp's read kept on the skin's side, its red share
-1.0; the relief left on the skin's side, 0.003). Breaks (each
+1.0; the relief left on the skin's side, 0.003). Face26 (2026-12-05): the ledges' band reaches the chin's underside only
+where the skin faces back (`ledge_band`; break: the 2 cm over the chin added everywhere, the front at the chin
+eased, red; applied once, seen red, reverted). Breaks (each
 applied once, seen red, reverted, 2026-12-01): the field left unscaled (half the bump); the joint's shift left in (the
 shifted joint's points moved 1 cm); the head's weight ignored (the head moved); the turn's sign flipped (the face 14
 degrees up); the pins pulled as the skin (strength 1); the hair share read unsmoothed (the notch stayed skin).
@@ -3354,6 +3356,18 @@ def folds_relaxed():
     rise = np.abs(np.diff(eased[:, 2].reshape(21, 21), axis=1)).max(1)
     return [bool(before > 0), after == 0, bool(rise[points[::21, 1] > 0.06].max() < 0.002 and
                                              np.allclose(eased[outside], step[outside]) and inside.any())]
+
+
+def ledge_band_under_chin():
+    """[none at the chin where the skin faces the front, whole 2.5 cm under it, whole 3 cm over it where the skin
+    faces back]: the chin's underside is not eased round where the head was lifted onto SOMA's neck."""
+    points, faces = flat_grid()  # faces wound toward +z: the front when ahead is +z, the back when it is -z
+    chin = 0.06
+    front = body.ledge_band(points, faces, np.array([0.0, 0.0, 1.0]), chin)
+    back = body.ledge_band(points, faces, np.array([0.0, 0.0, -1.0]), chin)
+    at = {height: np.isclose(points[:, 1], height) for height in (0.035, 0.06, 0.09)}
+    return [bool(np.all(front[at[0.06]] == 0.0)), bool(np.all(front[at[0.035]] == 1.0)),
+            bool(np.all(back[at[0.09]] == 1.0))]
 
 
 def neck_paint_faded():
@@ -6904,6 +6918,8 @@ def made_aside(request):
     ("the eye bag hugs the ball behind its rim, the mouth bag is drawn in behind its", socket_behind_ball,
      [True, True, True]),
     ("the pull's turned faces are relaxed and the head's ledges eased in their band alone", folds_relaxed,
+     [True, True, True]),
+    ("the chin's underside is not eased where the skin faces the front, the nape's ledge is", ledge_band_under_chin,
      [True, True, True]),
     ("the head's plain neck paint fades in from its edge on one side only, a hole in it kept",
      neck_paint_faded, [0.0, 1.0, 0.5, 1.0]),

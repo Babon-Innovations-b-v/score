@@ -209,7 +209,11 @@ PIN_PULL = 10.0  # the lid margins' pull to their pins, over the skin's to the h
 MOUTH_BACK = 0.008
 UNTANGLE_ROUNDS = 60
 LEDGE_ROUNDS = 120  # (30 left a crease round the nape where the pull began over the deeper head, 2026-11-30)
-LEDGE_OVER_CHIN = 0.02  # the ledges are eased from the chin (whole under it, none this over it)
+LEDGE_OVER_CHIN = 0.02  # the ledges are eased from the chin (whole LEDGE_BAND under it, none at it) where the skin
+# faces the front, from this over it where it faces back: the chin's own underside, read by SOMA's heights, stands up
+# to 2 cm over the head's chin once the head is lifted onto SOMA's neck (`neck_lift`, 2.25 cm on the stairwell woman),
+# and eased with the throat it was rounded 3 to 5 mm off the head model, its underside 13 to 20 mm short at the
+# midline (#223 face26, 2026-12-05)
 LEDGE_UNDER_CHIN = 0.07  # down to this under it
 LEDGE_NAPE_RISE = 0.05  # and up to this higher at the back (the hair shell's rim over the nape: a ledge, 2026-11-30)
 LEDGE_BAND = 0.02
@@ -1061,6 +1065,17 @@ def untangled(before, after, faces, movable, rounds=UNTANGLE_ROUNDS):
     return current
 
 
+def ledge_band(points, faces, ahead, chin):
+    """Each of SOMA's `points`' share of the ledges' easing: whole from LEDGE_BAND under the head's `chin` height
+    (where the skin faces `ahead`; LEDGE_OVER_CHIN plus LEDGE_NAPE_RISE over it where it faces back) down to
+    LEDGE_UNDER_CHIN under the chin, none at the chin where it faces the front, so the chin's own underside keeps
+    its shape."""
+    backward = np.clip(-(vertex_normals(points, faces) @ ahead), 0.0, 1.0)
+    top = chin + (LEDGE_OVER_CHIN + LEDGE_NAPE_RISE) * backward
+    return (1.0 - share_down(points[:, 1], top, LEDGE_BAND)) * share_down(points[:, 1], chin - LEDGE_UNDER_CHIN,
+                                                                         LEDGE_BAND)
+
+
 def ledges_eased(start, laid, faces, band, rounds=LEDGE_ROUNDS):
     """The pull's move smoothed over the mesh `rounds` times within `band` (eased in by it): the head model's hair and
     beard are shells standing off its skin, and laid on them the nape and the throat took their lower rims as a
@@ -1190,10 +1205,7 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
     lips = np.zeros(len(points), bool)
     lips[mouth_rim] = True
     laid = untangled(points, laid, faces, (share > 0) & ~lips)
-    backward = np.clip(-(vertex_normals(points, faces) @ frame[2]), 0.0, 1.0)
-    top = chin + LEDGE_OVER_CHIN + LEDGE_NAPE_RISE * backward
-    laid = ledges_eased(points, laid, faces, (1.0 - share_down(points[:, 1], top, LEDGE_BAND))
-                        * share_down(points[:, 1], chin - LEDGE_UNDER_CHIN, LEDGE_BAND))
+    laid = ledges_eased(points, laid, faces, ledge_band(points, faces, frame[2], chin))
     laid = untangled(points, laid, faces, (share > 0) & ~lips)
     eye_rims = np.zeros(len(points), bool)
     eye_rims[np.concatenate(bag_margins(faces, bags[:, 0]))] = True
