@@ -59,6 +59,19 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   <style.json> <out> --height <m> --closeup <photo>` (some three minutes on the CPU, under 3 GB), then `blender -b
   --python blender_sheet.py -- <model.glb> <out> <score_lib folder> <lift m> <samples> <renders>` (CPU), then `python
   -m tools.characters.generated.sheet <renders> <out> <photo> <sheet.jpg>`.
+- **The photo's groom** (`photo_groom.py` guides and groom, `blender_groom.py`; #223 hair47, experimental, nothing in
+  the route runs it): guides grown from the hair step's roots over the bare head (never the shell), combed off the
+  crown, layered by height over the hairline, hanging straight beside the face and cut at the photo's lines (the
+  bob's end line off `labels.photo_hair` read down to 2 pupils' distances, the fringe's tips by their greyness over
+  the forehead, the fringe as wide as the face under it); every root's strand interpolated off them in Geometry Nodes
+  by group (fringe apart from the rest), clumped per group and frizzed with Blender's own hair assets, cut again at
+  the lines, kept off the head and neck (never the bust's coat: the ends flipped out over the bare shoulders). The
+  hair assets' Frizz and Noise distances are not metres along a strand: Noise at 2 mm moved strands 2.4 cm.
+  Measured on c against the shell groom (the shell's outer surface within 3 mm: 0.50 of the length against 0.75;
+  front silhouette IoU against the photo's hair 0.65 against 0.62, widths at the eyes and mouth within 1 cm, the ends
+  0.5 cm under the photo's against 2.7 cm over), but at full size it does not beat it: the fringe a blunt shelf
+  standing off the forehead with one straight edge, the sides a flat curtain (/tmp/hair47/c_compare.png). Open: the
+  settle from the roots (Newton) before a shape is judged again.
 - **Reuse `../whole/hair.py`, never copy it.** Density, baby hairs, the parting and whorl's comb, locks, the cut,
   wave, flyaways and frizz are its functions and constants; the hair here only adds what a generated model needs (the
   labels, the scalp, the volume the guides are grown through, the beard).

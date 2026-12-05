@@ -813,6 +813,10 @@ RIM_WEIGHT, the neck's ratio is the menton over the jugular notch against the ey
 bag's every point its rim; a mark carried where either end holds it (a head-to-band point the head's); the band
 counted as held; the refusal dropped; the share left off the paint (the band whole); hair over bare skin never
 blocked.
+The photo's groom (#223 hair47, experimental): guides grown over a toy head are each cut at the photo's lines, the
+sides' at the end line and the fringe's over its own, never inside the head, and a strand reaching under its cut is
+ended at it (`photo_groom.grown`, `cut_at`). Breaks (each applied once, seen red, reverted): the cut asked 5 cm under
+its line (the sides' and fringe's ends off it); nothing in front taken for the fringe (no fringe guide).
 """
 import ast
 import concurrent.futures
@@ -7335,6 +7339,44 @@ def made_aside(request):
         yield {ASIDE[index]: pool.submit(made_at, index) for index in slow}
 
 
+def photo_groom_toy():
+    """A toy head for photo_groom: a 9 cm ball on a 5 cm neck, its surface (tree, samples, outward normals), its
+    frame and roots over its top."""
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(3)
+    ball = rng.normal(size=(40000, 3))
+    ball /= np.linalg.norm(ball, axis=1, keepdims=True)
+    turn = rng.uniform(0.0, 2.0 * np.pi, 20000)
+    neck_normals = np.c_[np.cos(turn), np.zeros(len(turn)), np.sin(turn)]
+    neck = neck_normals * 0.05 + np.c_[np.zeros(len(turn)), rng.uniform(-0.2, 0.05, len(turn)), np.zeros(len(turn))]
+    centre = np.array([0.0, 0.1, 0.0])
+    places, normals = np.vstack([centre + 0.09 * ball, neck]), np.vstack([ball, neck_normals])
+    frame = {"eyes": np.array([[-0.031, 0.1, 0.075], [0.031, 0.1, 0.075]]), "centre": centre,
+             "eyes_middle": np.array([0.0, 0.1, 0.075]), "middle_x": 0.0, "top": 0.19}
+    up = ball[(ball[:, 1] > 0.35) & (ball[:, 2] < 0.9)][:400]
+    return (cKDTree(places), places, normals), frame, centre + 0.09 * up
+
+
+def photo_groom_cut():
+    """photo_groom's guides on the toy head cut at the photo's lines: [every guide cut, the sides' ends within
+    END_SOFT_M and a step of the end line, the fringe's within FRINGE_SOFT_M and a step over its line, some fringe and
+    some sides, every point outside the ball, a strand reaching under its cut ended at it]."""
+    from tools.characters.generated import photo_groom
+    surface, frame, roots = photo_groom_toy()
+    lines = {"end_right": 0.0, "end_left": 0.0, "fringe": 0.12, "fringe_half_m": 0.06}
+    paths, ends, fringe, _ = photo_groom.grown(roots, surface, frame, lines, np.random.default_rng(1))
+    tips = paths[np.arange(len(paths)), np.minimum(ends, photo_groom.STEPS) - 1, 1]
+    step = photo_groom.STEP_M
+    sides = np.abs(tips[~fringe]) <= photo_groom.END_SOFT_M + step
+    fringed = (tips[fringe] >= 0.12 - step) & (tips[fringe] <= 0.12 + photo_groom.FRINGE_SOFT_M + step)
+    kept = [path[:end] for path, end in zip(paths, np.minimum(ends, photo_groom.STEPS + 1))]
+    outside = min(np.linalg.norm(path - frame["centre"], axis=1)[1:].min() for path in kept) > 0.09 - 0.001
+    line = np.linspace([0.0, 0.2, 0.1], [0.0, -0.1, 0.1], 32)[None]
+    cut = photo_groom.cut_at(line, np.array([0.05]))
+    return [bool((ends <= photo_groom.STEPS).all()), bool(sides.all()), bool(fringed.all()),
+            bool(fringe.any() and (~fringe).any()), bool(outside), bool(abs(cut[0, -1, 1] - 0.05) < 0.01)]
+
+
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
@@ -7909,6 +7951,8 @@ def made_aside(request):
      soma_head_marked, [True, True, True, True, True]),
     ("SOMA's marks become masks, the rims weigh most, the neck's ratio is read and a landmark off the head refused",
      head_marks_masked, [[False, False, False, True], [50, 50, 10, 10], 0.6, True]),
+    ("the photo's groom cuts each guide at its line, the fringe's over the brows, never inside the head",
+     photo_groom_cut, [True, True, True, True, True, True]),
 ])
 def test_a_generated_head_gets_real_eyes_and_regrown_hair(case, made_value, wanted, made_aside):
     made = made_aside[made_value].result() if made_value in made_aside else made_value()
