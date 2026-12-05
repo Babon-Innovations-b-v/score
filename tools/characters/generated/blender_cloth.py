@@ -39,10 +39,13 @@ sys.path.insert(0, str(pathlib.Path(REPO) / "tools/characters/generated"))
 import render  # noqa: E402
 import blender_face  # noqa: E402  (on the path render.py put it)
 import painted  # noqa: E402
+import twin  # noqa: E402  (on the path render.py put it)
 
-# The people are developed plainly (sRGB), as blender_eyes.VIEW, not in the whole route's AgX look (2026-11-27: its
-# medium high contrast look takes lit skin's chroma down and a shadow's up).
-VIEW = ("Standard", "None")
+# The people are developed in Khronos PBR Neutral (twin.VIEW): a base colour under unit light shows as its own sRGB,
+# with a highlight shoulder. Not "Standard" (a29's white tee clipped, 27% of its pixels at 250 or over, 2026-12-05)
+# nor the whole route's AgX look (2026-11-27: its medium high contrast look takes lit skin's chroma down and a
+# shadow's up; PBR Neutral raised a29's close_head skin C* from 24.3 to 27.6).
+VIEW = twin.VIEW
 SHELL = "work"  # still_rig.OUTFIT: the rigged shell's node
 SETTING = {"sky": "polyhaven_cloudy_vondelpark"}
 VIEWS = (("side", 270.0), ("three_quarter", 215.0))

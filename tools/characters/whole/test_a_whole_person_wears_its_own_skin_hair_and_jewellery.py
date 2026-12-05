@@ -17,8 +17,10 @@ under an even sky of radiance 1 on the card facing the camera and on the ground 
 change, and a sky four times as bright two stops less), a bright patch lights the card only when the sky's turn puts
 it on the camera's side, and its white balance makes the card neutral; under the park trees' canopy the sky
 overhead is held back and the horizon and ground are not, so the ground card takes less light than the front, and
-the meter given the canopy reads the canopied sky (no reflector before the face). Each row is one toy (no SOMA,
-Newton or Blender).
+the meter given the canopy reads the canopied sky (no reflector before the face); the people are developed in
+Khronos PBR Neutral, its curve Blender's own within 0.006; a photo's capture reads the person's height and the share
+under her soles off a toy photo, and its backdrop's colour at her side; the twin's exposure is her regions' mean gain
+through PBR Neutral, its backdrop's albedo scaled to the photo's band. Each row is one toy (no SOMA, Newton or Blender).
 
 Breaks that turn it red (each applied once, seen red, reverted): the limbs' turns left out (`posed_like_mean`
 returning its points: the toy arm 15 degrees off the mean's); the comb's face guard left out (`direction[front]`
@@ -42,7 +44,12 @@ the radius: the cord passes); `cut_spread` reading every end, not only the hangi
 the blunt cut); `outline_step` reading one side only
 (the ledge on the other passes; each seen red 2026-11-26); the hair read from above only within 3 mm of the scalp
 (TOP_READ near_m: the combed toy's laid hair left out, 47% of its scalp bare); the parting's line excused 3 cm either
-side (TOP_READ part_half_m: the root-free band along the parting passes; each seen red 2026-11-26)."""
+side (TOP_READ part_half_m: the root-free band along the parting passes; each seen red 2026-11-26); `twin.VIEW`
+back to ("Standard", "None") (the tee clips again); PBR Neutral's offset left out (`colour - offset` dropped: 0.5
+shows 0.5, not 0.463); the person's rows read one short (`rows[-1]` for `rows[-1] + 1`: share 0.7475); the twin
+exposed in linear light without the transform's inverse (`shown` for `neutral_grey_inverse(shown)`: its band shows
+0.04 darker than the photo's); the twin exposed by its backdrop band (`exposure_fitted` returning the band's
+stops for the mean of `person`); each seen red 2026-12-05)."""
 import functools
 import math
 
@@ -52,7 +59,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters import whole
-from tools.characters.whole import hair, jewellery, meter
+from tools.characters.whole import hair, jewellery, meter, twin
 
 NAMES = np.array(["Chest", "LeftArm"])
 
@@ -161,8 +168,32 @@ def toy_hands():
                                   "hair kept out",
                                   "ring round its finger",
                                   "watch round its wrist", "chain round the neck", "ring pushed in",
-                                  "chain carried by the skin", "fingers relaxed", "a sky metered at the person"])
+                                  "chain carried by the skin", "fingers relaxed", "a sky metered at the person",
+                                  "developed in PBR Neutral", "a photo's capture read", "the twin exposed by its photo"])
 def test_a_whole_person_wears_its_own_skin_hair_and_jewellery(case):
+    if case == "developed in PBR Neutral":  # Blender 5.2's own PBR Neutral of these greys and colours, 2026-12-05
+        assert twin.VIEW == ("Khronos PBR Neutral", "None")
+        shown = twin.neutral([[0.18] * 3, [0.5] * 3, [0.7, 0.6, 0.5], [1.5, 1.4, 1.3], [3.0] * 3, [2.0, 0.5, 0.2]])
+        blender = [[0.1409] * 3, [0.4633] * 3, [0.66, 0.5637, 0.4632], [0.9377, 0.8839, 0.8245], [0.9762] * 3,
+                   [0.9593, 0.3223, 0.1945]]
+        assert np.abs(shown - np.array(blender)).max() < 0.006
+        assert twin.neutral_grey_inverse(0.46) == pytest.approx(0.5, abs=1e-4)
+    if case == "a photo's capture read":  # a grey backdrop, a person 300 of 400 rows tall, her soles 40 rows up
+        photo = np.full((400, 200, 3), (191, 185, 182), np.uint8)
+        photo[60:360, 70:130] = (60, 90, 120)
+        found = twin.capture_of(photo)
+        assert (found["photo_share"], found["photo_under"]) == (0.75, 0.1)
+        assert found["backdrop_srgb"] == [191.0, 185.0, 182.0]
+        assert found["backdrop_linear"] == pytest.approx(twin.to_linear([191, 185, 182]).tolist(), abs=1e-4)
+    if case == "the twin exposed by its photo":  # the backdrop band at 0.1 linear against the photo's sRGB 190
+        stops = twin.stops_to(np.full((50, 3), 0.1), np.full((50, 3), 190.0))
+        assert twin.neutral(np.full(3, 0.1 * 2.0 ** stops))[0] == pytest.approx(twin.to_linear(190.0), abs=1e-4)
+        tee, jeans = twin.stops_to(np.full((9, 3), 0.2), [240.0] * 3), twin.stops_to(np.full((9, 3), 0.02), [90.0] * 3)
+        fitted, gain = twin.exposure_fitted({"backdrop": np.full((9, 3), 0.1), "tee": np.full((9, 3), 0.2),
+                                             "jeans": np.full((9, 3), 0.02)},
+                                            {"backdrop": [190.0] * 3, "tee": [240.0] * 3, "jeans": [90.0] * 3})
+        assert fitted == pytest.approx((tee + jeans) / 2.0)  # her regions' mean, not the backdrop's
+        assert gain == pytest.approx(2.0 ** (stops - fitted))  # the backdrop's albedo carries the rest
     if case == "a sky metered at the person":
         even = np.ones((64, 128, 3))
         found = meter.metered(even, 37.0)
