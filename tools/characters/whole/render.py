@@ -49,6 +49,7 @@ import blender_face  # noqa: E402  (the face's pieces, strands and library finis
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import meter  # noqa: E402  (the incident meter: exposure and white balance from the sky)
+import twin  # noqa: E402  (the photo twin: the photo's studio, its framing and exposure)
 
 SIZE = (1200, 1800)
 SAMPLES = 512
@@ -97,6 +98,14 @@ METER_SIZE = (512, 256)  # the panorama read at this size for the meter
 # spread at a linear value of 1, falling as the square root of the light, one grain for all three colours).
 VIGNETTE = {"floor": 0.1, "per_stop": 1.2}
 GRAIN = 0.006
+# The photo twin's studio (`studio`, twin.STUDIO's light): the seamless backdrop's floor reaches COVE["front_m"] in
+# front of her, its cove of COVE["radius_m"] rises into a wall COVE["height_m"] high, COVE["half_width_m"] either
+# side. The light check's set (`calibration_set`) stands CHECK_SET["side_m"] to the camera's left of her, out of the
+# twin's frames (the whole person's frame is about 1.3 m wide at her), its pieces' heights and sizes in m.
+COVE = {"front_m": 12.0, "radius_m": 0.8, "height_m": 5.0, "half_width_m": 6.0, "steps": 12}
+CHECK_SET = {"side_m": -1.5, "grey_z": 1.45, "chrome_z": 1.2, "ball_m": 0.1, "chart_z": 0.9,
+             "patch_m": 0.045, "gap_m": 0.005}
+PROBE = {"percentage": 25, "samples": 16}  # the twin's exposure probe: a quarter size, few samples, denoised
 
 
 def arguments():
@@ -227,6 +236,171 @@ def place(library, middle, setting, face=None):
     print(f"metered: front {found['front'].round(3).tolist()} ground {found['ground'].round(3).tolist()} "
           f"exposure {meter.exposure_of(found):+.2f} balance {balance.round(3).tolist()}{shade}", flush=True)
     return meter.exposure_of(found)
+
+
+def diffuse_material(name, albedo):
+    """A plain diffuse material of linear `albedo` (RGB)."""
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    tree = material.node_tree
+    tree.nodes.remove(tree.nodes["Principled BSDF"])
+    diffuse = tree.nodes.new("ShaderNodeBsdfDiffuse")
+    diffuse.inputs["Color"].default_value = (*[float(value) for value in albedo], 1.0)
+    tree.links.new(diffuse.outputs["BSDF"], tree.nodes["Material Output"].inputs["Surface"])
+    return material
+
+
+def cove(behind_m, albedo):
+    """The studio's seamless backdrop: a floor from COVE's front_m in front of the person to `behind_m` behind her,
+    curving up through a quarter circle into a wall, in diffuse `albedo`."""
+    radius, steps = COVE["radius_m"], COVE["steps"]
+    profile = [(-COVE["front_m"], 0.0)]
+    for step in range(steps + 1):
+        angle = math.pi / 2.0 * step / steps
+        profile.append((behind_m - radius + radius * math.sin(angle), radius - radius * math.cos(angle)))
+    profile.append((behind_m, COVE["height_m"]))
+    half = COVE["half_width_m"]
+    points = [(side, depth, rise) for depth, rise in profile for side in (-half, half)]
+    faces = [(2 * index, 2 * index + 1, 2 * index + 3, 2 * index + 2) for index in range(len(profile) - 1)]
+    mesh = bpy.data.meshes.new("backdrop")
+    mesh.from_pydata(points, [], faces)
+    for polygon in mesh.polygons:
+        polygon.use_smooth = True
+    mesh.materials.append(diffuse_material("backdrop", albedo))
+    item = bpy.data.objects.new("backdrop", mesh)
+    bpy.context.scene.collection.objects.link(item)
+    return item
+
+
+def studio(middle, capture):
+    """The photo twin's studio (`twin.capture_of`'s light): the seamless backdrop in the photo's backdrop colour at
+    the studio's albedo, a softbox key aimed at the person's `middle` from its azimuth and elevation, and the rest an
+    even fill (the world), their shares of the light on a card facing the camera. Its exposure is
+    `twin_exposed`'s."""
+    backdrop = np.asarray(capture["backdrop_linear"], np.float64)
+    cove(capture["behind_m"], backdrop / float(backdrop @ twin.LUMA) * capture["backdrop_albedo"])
+    world = bpy.data.worlds.new("studio")
+    world.use_nodes = True
+    background = world.node_tree.nodes["Background"]
+    background.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    background.inputs["Strength"].default_value = capture["fill_share"] / math.pi  # an even sky of L lights pi L
+    bpy.context.scene.world = world
+    key = capture["key"]
+    azimuth, elevation = math.radians(key["azimuth_degrees"]), math.radians(key["elevation_degrees"])
+    way = Vector((math.sin(azimuth) * math.cos(elevation), -math.cos(azimuth) * math.cos(elevation),
+                  math.sin(elevation)))
+    light = bpy.data.lights.new("key", "AREA")
+    light.shape, light.size = "DISK", key["size_m"]
+    light.energy = key["share"] * math.pi * key["distance_m"] ** 2  # P / (pi d^2) on the card it faces
+    item = bpy.data.objects.new("key", light)
+    item.location = middle + way * key["distance_m"]
+    item.rotation_euler = (-way).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.collection.objects.link(item)
+    print(f"studio: key {key['share']} from {key['azimuth_degrees']:+.0f}/{key['elevation_degrees']:.0f} degrees, "
+          f"{key['size_m']} m at {key['distance_m']} m, fill {capture['fill_share']}, backdrop "
+          f"{np.round(backdrop, 3).tolist()} at albedo {capture['backdrop_albedo']}", flush=True)
+
+
+def calibration_set(middle):
+    """The light check's set beside the person, out of the twin's frames (CHECK_SET): an 18% grey ball, a chrome ball
+    and a ColorChecker's 24 patches facing the camera. Returns the set's middle, for `calibration_framed`."""
+    side = middle.x + CHECK_SET["side_m"]
+    radius = CHECK_SET["ball_m"]
+    chrome = bpy.data.materials.new("chrome")
+    chrome.use_nodes = True
+    principled = chrome.node_tree.nodes["Principled BSDF"]
+    principled.inputs["Base Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+    principled.inputs["Metallic"].default_value, principled.inputs["Roughness"].default_value = 1.0, 0.0
+    for name, height, material in (("grey_ball", CHECK_SET["grey_z"], diffuse_material("grey", (twin.GREY_BALL,) * 3)),
+                                   ("chrome_ball", CHECK_SET["chrome_z"], chrome)):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=radius, segments=48, ring_count=24)
+        ball = bpy.context.active_object
+        ball.name, ball.location = name, Vector((side, middle.y, height))
+        for polygon in ball.data.polygons:
+            polygon.use_smooth = True
+        ball.data.materials.append(material)
+    step = CHECK_SET["patch_m"] + CHECK_SET["gap_m"]
+    for index, albedo in enumerate(twin.chart_albedos()):
+        row, column = divmod(index, 6)
+        x = side + (column - 2.5) * step
+        z = CHECK_SET["chart_z"] - (row - 1.5) * step
+        half = CHECK_SET["patch_m"] / 2.0
+        mesh = bpy.data.meshes.new(f"chart_{index:02d}")
+        mesh.from_pydata([(x - half, middle.y, z - half), (x + half, middle.y, z - half),
+                          (x + half, middle.y, z + half), (x - half, middle.y, z + half)], [], [(0, 1, 2, 3)])
+        mesh.materials.append(diffuse_material(f"chart_{index:02d}", albedo))
+        bpy.context.scene.collection.objects.link(bpy.data.objects.new(f"chart_{index:02d}", mesh))
+    return Vector((side, middle.y, (CHECK_SET["grey_z"] + CHECK_SET["chart_z"]) / 2.0))
+
+
+def calibration_framed(camera, set_middle):
+    """The camera straight before the light check's set, framing it whole."""
+    frame_m = CHECK_SET["grey_z"] - CHECK_SET["chart_z"] + 4.0 * CHECK_SET["ball_m"]
+    distance = frame_m / 2.0 / math.tan(camera.data.angle_y / 2.0)
+    aimed(camera, set_middle + Vector((0.0, -distance, 0.0)), set_middle, STOPS["face"], set_middle)
+
+
+def probe_read(render, path):
+    """Render the camera's view to `path` (scene-linear EXR) at PROBE's size and samples, and read it back (rows from
+    the top, RGBA); the scene's settings are put back after it."""
+    kept = (render.render.resolution_percentage, render.cycles.samples, render.cycles.use_denoising,
+            render.view_settings.exposure, render.render.image_settings.file_format,
+            render.render.image_settings.color_depth, render.render.image_settings.color_mode, render.render.filepath)
+    render.render.resolution_percentage = PROBE["percentage"]
+    render.cycles.samples = PROBE["samples"]
+    render.view_settings.exposure = 0.0
+    render.render.image_settings.file_format, render.render.image_settings.color_depth = "OPEN_EXR", "32"
+    render.render.image_settings.color_mode = "RGBA"
+    render.render.filepath = str(path)
+    bpy.ops.render.render(write_still=True)
+    (render.render.resolution_percentage, render.cycles.samples, render.cycles.use_denoising,
+     render.view_settings.exposure, render.render.image_settings.file_format,
+     render.render.image_settings.color_depth, render.render.image_settings.color_mode,
+     render.render.filepath) = kept
+    image = bpy.data.images.load(str(path))
+    width, height = image.size
+    pixels = np.empty(width * height * 4, dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    bpy.data.images.remove(image)
+    path.unlink()
+    return pixels.reshape(height, width, 4)[::-1]  # Blender's rows from the bottom
+
+
+def region_seen(render, kept, path):
+    """Where the object `kept` is seen in the probe (a boolean mask): every other mesh and strand held out, the film
+    clear, one sample."""
+    others = [thing for thing in bpy.data.objects if thing.type in ("MESH", "CURVES", "CURVE") and thing != kept]
+    held = [thing.is_holdout for thing in others]
+    samples, denoise = render.cycles.samples, render.cycles.use_denoising
+    for thing in others:
+        thing.is_holdout = True
+    render.render.film_transparent, render.cycles.use_denoising = True, False
+    seen = probe_read(render, path)[..., 3] > 0.5
+    for thing, was in zip(others, held):
+        thing.is_holdout = was
+    render.render.film_transparent, render.cycles.samples, render.cycles.use_denoising = False, samples, denoise
+    return seen
+
+
+def twin_exposed(render, capture, regions, scratch):
+    """The twin's exposure (stops), set on `render`, and its backdrop's albedo scaled (`twin.exposure_fitted`): a
+    probe of the camera's current framing at PROBE's size, read in scene-linear light over each of `regions`
+    ({name: the object}, the names of the capture's `regions`) and the backdrop band (`twin.backdrop_band`)."""
+    denoise = render.cycles.use_denoising
+    render.cycles.use_denoising = True
+    linear = probe_read(render, pathlib.Path(scratch) / "twin_probe.exr")[..., :3]
+    render.cycles.use_denoising = denoise
+    rendered = {"backdrop": linear[twin.backdrop_band(*linear.shape[:2])]}
+    for name, kept in regions.items():
+        rendered[name] = linear[region_seen(render, kept, pathlib.Path(scratch) / f"twin_probe_{name}.exr")]
+    stops, gain = twin.exposure_fitted(rendered, {**capture["regions"], "backdrop": capture["backdrop_srgb"]})
+    colour = bpy.data.materials["backdrop"].node_tree.nodes["Diffuse BSDF"].inputs["Color"]
+    colour.default_value = (*[value * gain for value in colour.default_value[:3]], 1.0)
+    render.view_settings.exposure = stops
+    drift = {name: round(twin.stops_to(rendered[name], capture["regions"][name]) - stops, 2) for name in regions}
+    print(f"twin exposure {stops:+.2f}, backdrop albedo x{gain:.3f}; each region's drift (stops, + darker than its "
+          f"photo) {drift}", flush=True)
+    return stops
 
 
 def dressed(items, subdivided, thick, cloth):
