@@ -6,6 +6,7 @@ The shell TRELLIS.2 paints is not read for the shape; the hair step's scalp and 
 `blender_groom.py` (Blender, Geometry Nodes) grows every root's strand off these guides and draws the locks.
 
     python -m tools.characters.generated.photo_groom guides <hair folder> <head.glb> <photo> <guides.npz> [--layer-scale s]
+    python -m tools.characters.generated.hair_settle <guides.npz> <hair folder> <settled.npz>  (optional: settled)
     blender -b --python blender_groom.py -- <guides.npz> <strands.npz>
     python -m tools.characters.generated.photo_groom groom <strands.npz> <guides.npz> <hair folder> <out folder>
 
@@ -50,9 +51,14 @@ FACE_UNDER_FRINGE_M = 0.015  # the face's width is read this far under the fring
 FRINGE_LAYER_M = 0.004
 FRINGE_TOP_M = 0.008  # a root combed forward over the forehead's width lies no higher than this over the skull
 FRINGE_COMB_Z = 0.3
-FRINGE_SOFT_M = 0.012  # a fringe strand's cut lies up to this over the fringe's line
-END_SOFT_M = 0.005
-LOCK_SOFT_M = 0.003  # a strand's own cut over its lock's  # an end's cut lies up to this over or under the end line
+FRINGE_SOFT_M = 0.025  # a fringe lock's cut lies up to this over the fringe's line
+END_SOFT_M = 0.005  # an end lock's cut lies up to this over or under the end line
+GUIDE_SOFT_M = 0.002  # a guide's own cut over or under its lock's
+LOCK_SOFT_M = 0.003  # a strand's own cut over its lock's
+LOCK_M = 0.012  # locks' roots lie this far apart: a lock's guides share its cut, so its tips end together
+CLUMP_TIP = 0.7  # a settled groom's strand is drawn this share of the way onto its lock's middle at its tip
+CLUMP_SHAPE = 1.5  # and by the share along it to this power (none at the root)
+SETTLED_SLACK_M = 0.02  # a settled groom's strand is cut only this far under its line (the settle lands the locks)
 SEED = 47
 
 
@@ -209,13 +215,27 @@ def layer_of(roots, frame):
     return LAYER_M[0] + LAYER_M[1] * np.clip(over / LAYER_RISE_M, 0.0, 1.0) ** 1.5
 
 
+def locks_of(places, spacing, rng):
+    """Each place's lock (an index): lock middles picked in a random order no nearer than `spacing` to one picked
+    before, each place the nearest middle's."""
+    picked = []
+    for number in rng.permutation(len(places)):
+        if not picked or np.min(np.linalg.norm(places[picked] - places[number], axis=1)) >= spacing:
+            picked.append(number)
+    return cKDTree(places[picked]).query(places, workers=-1)[1]
+
+
 def grown(roots, surface, frame, lines, rng, layer_scale=1.0):
     """The guides grown from `roots` (n x 3): (paths, STEPS + 1 points each, how many points each keeps, fringe, each
-    one's cut over its line).
-    Each is cut at its own height round the photo's line (FRINGE_SOFT_M over a fringe's, END_SOFT_M about an end's):
-    a cut that is one line reads as a wig's."""
-    fringe_soft = rng.uniform(0.0, FRINGE_SOFT_M, len(roots))
-    end_soft = rng.uniform(-END_SOFT_M, END_SOFT_M, len(roots))
+    one's cut over its line, each one's lock).
+    Each is cut at its lock's height round the photo's line (`locks_of`; FRINGE_SOFT_M over a fringe's, END_SOFT_M
+    about an end's) and GUIDE_SOFT_M of its own: a cut that is one line reads as a wig's, and one soft a guide drawn
+    apart from its neighbours' is averaged back into one line by the strands interpolated off them."""
+    locks = locks_of(roots, LOCK_M, rng)
+    fringe_soft = np.clip(rng.uniform(0.0, FRINGE_SOFT_M, locks.max() + 1)[locks]
+                          + rng.uniform(-GUIDE_SOFT_M, GUIDE_SOFT_M, len(roots)), 0.0, None)
+    end_soft = (rng.uniform(-END_SOFT_M, END_SOFT_M, locks.max() + 1)[locks]
+                + rng.uniform(-GUIDE_SOFT_M, GUIDE_SOFT_M, len(roots)))
     tree, places, normals = surface
     _, nearest = tree.query(roots, workers=-1)
     root_normals = normals[nearest]
@@ -267,7 +287,7 @@ def grown(roots, surface, frame, lines, rng, layer_scale=1.0):
         stopped = alive & (place[:, 1] <= cut)
         ends[stopped] = step + 1
         alive &= ~stopped
-    return paths, ends, fringe, np.where(fringe, fringe_soft, end_soft)
+    return paths, ends, fringe, np.where(fringe, fringe_soft, end_soft), locks
 
 
 def resampled(paths, ends, points=hair.POINTS):
@@ -289,6 +309,17 @@ def cut_at(strands_made, cut):
     under[:, 0] = False
     first = np.where(under.any(axis=1), under.argmax(axis=1), strands_made.shape[1])
     return resampled(strands_made, np.maximum(first, 2), strands_made.shape[1])
+
+
+def clumped(strands_made, lock, fringe):
+    """Each strand drawn toward its lock's middle (the mean of the strands of its lock and group, point by point) by
+    CLUMP_TIP times its share along it to CLUMP_SHAPE: the locks part at their tips, never at the root."""
+    key = np.unique(lock.astype(np.int64) * 2 + fringe.astype(np.int64), return_inverse=True)[1]
+    sizes = np.bincount(key)
+    flat = strands_made.reshape(len(key), -1)
+    middles = np.stack([np.bincount(key, flat[:, column]) for column in range(flat.shape[1])], axis=1) / sizes[:, None]
+    share = CLUMP_TIP * np.linspace(0.0, 1.0, strands_made.shape[1]) ** CLUMP_SHAPE
+    return strands_made + share[None, :, None] * (middles[key].reshape(strands_made.shape) - strands_made)
 
 
 def cuts_of(strands_made, record, frame, rng):
@@ -328,8 +359,12 @@ def groom_written(args):
     if len(counts) != len(groom["counts"]) or (counts != counts[0]).any():
         raise SystemExit(f"{args.strands}: {len(counts)} strands, the hair step's {len(groom['counts'])}")
     strands_made = made["points"].astype(float).reshape(len(counts), -1, 3)
-    strands_made = cut_at(strands_made, cuts_of(strands_made, np.load(args.guides), frame_of(groom),
-                                                np.random.default_rng(SEED)))
+    record = np.load(args.guides)
+    cuts = cuts_of(strands_made, record, frame_of(groom), np.random.default_rng(SEED))
+    if "settled_tips_m" in record:  # settled: the locks land at their lines, a strand is cut only far past its own
+        strands_made = clumped(strands_made, record["root_lock"], record["root_fringe"].astype(bool))
+        cuts -= SETTLED_SLACK_M
+    strands_made = cut_at(strands_made, cuts)
     kept, moved = strands.off_skin(strands_made, bare_skin(folder, groom))
     groom.update(counts=counts.astype(np.int64), points=kept.reshape(-1, 3).astype(np.float32))
     np.savez_compressed(out / "groom.npz", **groom)
@@ -361,14 +396,14 @@ def main():
     roots = groom["points"].reshape(len(counts), -1, 3)[:, 0].astype(float)
     rng = np.random.default_rng(SEED)
     guide_roots = roots[rng.choice(len(roots), GUIDES, replace=False)]
-    paths, ends, fringe, soft = grown(guide_roots, surface, frame, lines, rng, args.layer_scale)
+    paths, ends, fringe, soft, locks = grown(guide_roots, surface, frame, lines, rng, args.layer_scale)
     guides = strands.smoothed(resampled(paths, ends))  # bent round the forehead's corner, not folded at it
     nearest_guide = cKDTree(guide_roots).query(roots, workers=-1)[1]
-    root_fringe, root_soft = fringe[nearest_guide], soft[nearest_guide]
+    root_fringe, root_soft, root_lock = fringe[nearest_guide], soft[nearest_guide], locks[nearest_guide]
     root_up = surface[2][surface[0].query(roots, workers=-1)[1]]
     guide_up = surface[2][surface[0].query(guide_roots, workers=-1)[1]]
-    np.savez_compressed(args.out, guides=guides, fringe=fringe, roots=roots, root_fringe=root_fringe, root_soft=root_soft,
-                        root_up=root_up,
+    np.savez_compressed(args.out, guides=guides, fringe=fringe, soft=soft, locks=locks, root_lock=root_lock, roots=roots,
+                        root_fringe=root_fringe, root_soft=root_soft, root_up=root_up,
                         guide_up=guide_up, model_pupils=model_pupils,
                         end_right=lines["end_right"], end_left=lines["end_left"], fringe_line=lines["fringe"], ends=ends)
     print(json.dumps({"guides": len(guides), "fringe": int(fringe.sum()), "uncut": int((ends > STEPS).sum()),
