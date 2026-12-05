@@ -22,6 +22,8 @@ FOLLOWS = {"underbust": "bust", "back_width": "bust", "waist_back_width": "waist
 LIMBS = ("Arm", "ForeArm", "Hand", "Shoulder", "Leg", "Shin", "Foot", "Toe")
 SCAN = 25  # levels tried in each band a girth is looked for in
 BIN_M = 0.005  # the height steps a front's profile is read at
+MIDLINE_M = 0.006  # a head point this near the head joint's middle across (either side) is on the face's midline
+NOSE_UNDER_HEAD_M = 0.06  # the nose's tip is looked for over this under the Head joint (over the chin), up to HeadEnd
 
 
 def section(points, faces, origin, normal):
@@ -144,6 +146,29 @@ def below_knee(points, faces, weights, names, bind):
     calf = max(level_girths(points, leg, joint["LeftFoot"][1] + 0.05, joint["LeftShin"][1] - 0.04))
     found = {"knee_circ": knee, "knee_h": joint["LeftShin"][1] - floor, "calf_circ": calf[0], "calf_h": calf[1] - floor}
     return {key: float(value) * CENTIMETRES for key, value in found.items()}
+
+
+def nose_tip_height(bind, joints, names):
+    """The nose's tip's height over the sole (m): the face's midline point furthest forward (+z) between
+    NOSE_UNDER_HEAD_M under the Head joint and the HeadEnd joint. A photo's scale is read from it (`cm_per_pixel`),
+    never from the photo's crown: a's hair stands some 3 cm over her skull, so her crown to sole read 1.9% long and
+    every height off the photo 1.9% low (#223 garm51)."""
+    names = [str(name) for name in names]
+    head, end = (np.asarray(joints[names.index(name)])[:3, 3] for name in ("Head", "HeadEnd"))
+    bind = np.asarray(bind, dtype=float)
+    face = np.flatnonzero((np.abs(bind[:, 0] - head[0]) < MIDLINE_M) & (bind[:, 1] > head[1] - NOSE_UNDER_HEAD_M)
+                          & (bind[:, 1] < end[1]))
+    if not len(face):
+        raise ValueError("no face midline found between the Head and HeadEnd joints")
+    return float(bind[face[np.argmax(bind[face, 2])], 1] - bind[:, 1].min())
+
+
+def cm_per_pixel(height_m, row, sole_row):
+    """A photo's centimetres a pixel: a body point's height over the sole (m, its `nose_tip_height`) over its row's
+    pixels above the sole's row in the photo (the photo's nose tip, MediaPipe's landmark 1)."""
+    if sole_row <= row:
+        raise ValueError(f"the point's row {row} is not over the sole's {sole_row}")
+    return CENTIMETRES * float(height_m) / float(sole_row - row)
 
 
 def sized(mean, ours):

@@ -56,6 +56,7 @@ import numpy as np
 import warp as wp
 
 import laying
+import quilting
 
 SEW_SPEED = 0.25  # m/s, GarmentCode's global_max_velocity while the panels close (sim_config.py)
 CENTIMETRES = 0.01
@@ -111,6 +112,37 @@ def projected(positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3], parti
     is read off the projected position; #223 fixturn)."""
     velocities[particle] = velocities[particle] + (target - positions[particle]) * rate
     positions[particle] = target
+
+
+@wp.kernel
+def lining_normals(positions: wp.array[wp.vec3], faces: wp.array[wp.vec3i], signs: wp.array[wp.float32],
+                   normals: wp.array[wp.vec3]):
+    """Each quilted lining triangle's normal turned away from the body (`signs`), summed onto its corners."""
+    index = wp.tid()
+    face = faces[index]
+    normal = wp.cross(positions[face[1]] - positions[face[0]], positions[face[2]] - positions[face[0]]) * signs[index]
+    for corner in range(3):
+        wp.atomic_add(normals, face[corner], normal)
+
+
+@wp.kernel
+def lofted(linings: wp.array[wp.int32], shells: wp.array[wp.int32], rests: wp.array[wp.float32], least: float,
+           normals: wp.array[wp.vec3], rate: float, positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3]):
+    """A shell point the solver's step leaves nearer its lining than `least` of its loft along the lining's outward
+    normal (or on the body's side of it) put back out to there: the down lies between them, so the shell never
+    passes through its lining (with distance springs alone, a's puffer's shell went through her lining while the box
+    mesh closed with no self contact and bulged in on 46% of her right front, garm51 smoke)."""
+    index = wp.tid()
+    lining, shell = linings[index], shells[index]
+    normal = normals[lining]
+    length = wp.length(normal)
+    if length == 0.0:
+        return
+    normal = normal / length
+    height = wp.dot(positions[shell] - positions[lining], normal)
+    floor = least * rests[index]
+    if height < floor:
+        projected(positions, velocities, shell, positions[shell] + normal * (floor - height), rate)
 
 
 @wp.kernel
@@ -273,12 +305,17 @@ class Garment:
         self.points = record["points"] * CENTIMETRES + offset
         copies, box, faces = record["copies"] * CENTIMETRES + offset, record["box"], record["faces"]
         welded = box[faces]
-        self.faces, self.count = welded, len(self.points)
-        material = spec["material"]
-        flat = copies[faces]
+        material, quilt = spec["material"], spec.get("quilt")
+        # a quilted garment's shell is a second cloth over its lining, shared on its lines and edges (`quilting`)
+        lofts, shell_of, quilted, shell_faces = quilting.layers_of(record, quilt)
+        boxed, shells = len(self.points), int((shell_of >= 0).sum())
+        self.faces, self.count = np.concatenate([welded, shell_faces]), boxed + shells
+        cloth = np.array([quilt["lining"] if quilt and on else material for on in quilted] +
+                         [quilt["shell"]] * len(shell_faces)) if quilt else np.array([material] * len(faces))
+        flat = copies[np.concatenate([faces, faces[quilted]])]
         areas = 0.5 * np.linalg.norm(np.cross(flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0]), axis=1)
         masses = np.zeros(self.count)
-        np.add.at(masses, welded.ravel(), np.repeat(areas / 3.0 * material["density"], 3))
+        np.add.at(masses, self.faces.ravel(), np.repeat(areas / 3.0 * [each["density"] for each in cloth], 3))
         plane = spec.get("waist_plane")
         self.held, self.cut = (laying.top_ring(record, spec["worn"], CENTIMETRES) if spec.get("worn")
                                else (np.zeros(0, dtype=np.int64), np.zeros(0)))
@@ -289,26 +326,40 @@ class Garment:
                        levels(self.points[record[f"label/{hold['label']}"]], hold), hold["side"], "neck", None)
                       for hold in spec.get("holds", [])]
         masses[self.held] = 0.0
-        builder.add_particles([tuple(point) for point in self.points], [(0.0, 0.0, 0.0)] * self.count,
+        starting = np.concatenate([self.points, self.points[shell_of >= 0]])
+        builder.add_particles([tuple(point) for point in starting], [(0.0, 0.0, 0.0)] * self.count,
                               masses.tolist(), radius=[material["radius"]] * self.count)
         # A triangle's rest shape is read off its corners where they stand when it is added: each panel's corners are
         # put on its flat panel (laid in 3D) while its triangles go in, then every point goes back to the box mesh.
-        order = []
+        order, shell_order = [], []
         for panel in np.unique(record["panel"]):
             mine = np.flatnonzero(record["panel"] == panel)
             for copy in mine:
                 builder.particle_q[self.first + int(box[copy])] = wp.vec3(*copies[copy])
+                if shell_of[box[copy]] >= 0:
+                    builder.particle_q[self.first + int(shell_of[box[copy]])] = wp.vec3(*copies[copy])
             chosen = np.flatnonzero(record["panel"][faces[:, 0]] == panel)
-            panel_faces = welded[chosen] + self.first
-            count, before = len(panel_faces), builder.tri_count
-            builder.add_triangles(panel_faces[:, 0], panel_faces[:, 1], panel_faces[:, 2],
-                                  tri_ke=[material["mu"]] * count, tri_ka=[material["lambda"]] * count,
-                                  tri_kd=[0.0] * count, tri_drag=[0.0] * count, tri_lift=[0.0] * count)
-            if builder.tri_count - before != count:
-                raise RuntimeError(f"{self.name}: a degenerate triangle on panel {panel} left out by Newton")
+            outer = np.flatnonzero(record["panel"][faces[quilted][:, 0]] == panel)
+            for triangles, rows in ((welded[chosen], chosen), (shell_faces[outer], len(faces) + outer)):
+                panel_faces, count, before = triangles + self.first, len(triangles), builder.tri_count
+                if not count:
+                    continue
+                builder.add_triangles(panel_faces[:, 0], panel_faces[:, 1], panel_faces[:, 2],
+                                      tri_ke=[cloth[row]["mu"] for row in rows],
+                                      tri_ka=[cloth[row]["lambda"] for row in rows],
+                                      tri_kd=[0.0] * count, tri_drag=[0.0] * count, tri_lift=[0.0] * count)
+                if builder.tri_count - before != count:
+                    raise RuntimeError(f"{self.name}: a degenerate triangle on panel {panel} left out by Newton")
             order.append(chosen)
-        order = np.concatenate(order)
-        self.flat = laying.edge_lengths(copies, faces[order])  # each triangle's lengths on its flat panel, as added
+            shell_order.append(outer)
+        # each triangle's lengths at rest, as added: a lining's on its flat panel, a shell's on its panel puffed out
+        puffed = np.c_[record["flat"] * CENTIMETRES, lofts]
+        self.flat = np.concatenate(
+            [np.concatenate([laying.edge_lengths(copies, faces[chosen]),
+                             laying.edge_lengths(puffed, faces[quilted][outer])])
+             for chosen, outer in zip(order, shell_order)])
+        added = np.concatenate([np.concatenate([welded[chosen], shell_faces[outer]])
+                                for chosen, outer in zip(order, shell_order)])
         if placed is not None:
             self.points = np.asarray(placed, dtype=float)
         else:
@@ -317,17 +368,37 @@ class Garment:
             left = np.flatnonzero(inside(self.points))
             if len(left):
                 raise RuntimeError(f"{self.name}: {len(left)} of its box mesh's points still inside the body as laid")
+            self.points = np.concatenate([self.points, quilting.shell_laid(self.points, welded, record, lofts,
+                                                                           shell_of, quilted, skin)])
         for index, point in enumerate(self.points):
             builder.particle_q[self.first + index] = wp.vec3(*point)
-        self.laid = laying.edge_lengths(self.points, welded[order])
+        self.laid = laying.edge_lengths(self.points, added)
         if plane:
             self.holds.append(waist_hold(self.ring, self.points, self.first, plane))
         sides = bending_edges(welded)
         corners = np.array([corner for corner, _ in sides], dtype=np.int64) + self.first
+        stiffness = [(quilt["lining"] if quilt and quilted[one] and quilted[other] else material)["bending"]
+                     for _, (one, other) in sides]
+        rests = [0.0] * len(sides)
+        if quilt:  # the shell bends round its channels as its puffed panel does
+            hinges, angles = quilting.shell_hinges(record, lofts, shell_of, quilted, self.points[:boxed], welded, skin)
+            corners = np.concatenate([corners, hinges + self.first])
+            stiffness += [quilt["shell"]["bending"]] * len(hinges)
+            rests += angles.tolist()
+            ties = quilting.down_ties(record, lofts, shell_of, masses)
+            for lining, shell, rest, stiff in ties:
+                builder.add_spring(self.first + lining, self.first + shell, stiff, 0.0, 0.0)
+                builder.spring_rest_length[-1] = rest
+            self.ties = (np.array([tie[0] for tie in ties]) + self.first, np.array([tie[1] for tie in ties]) + self.first,
+                         np.array([tie[2] for tie in ties]))
+            self.lining = (welded[quilted] + self.first,
+                           quilting.lining_signs(record, self.points[:boxed], welded, quilted, skin))
         builder.add_edges(corners[:, 0].tolist(), corners[:, 1].tolist(), corners[:, 2].tolist(),
-                          corners[:, 3].tolist(), rest=[0.0] * len(sides),
-                          edge_ke=[material["bending"]] * len(sides), edge_kd=[0.0] * len(sides))
-        self.edges = len(sides)
+                          corners[:, 3].tolist(), rest=rests,
+                          edge_ke=stiffness, edge_kd=[0.0] * len(corners))
+        self.edges = len(corners)
+        if not quilt:
+            self.ties, self.lining = None, None
 
 
 def waist_hold(ring, points, first, plane):
@@ -340,8 +411,9 @@ def waist_hold(ring, points, first, plane):
 
 def welded_faces(spec):
     """A garment's triangles on its box mesh's points (as `Garment` builds them)."""
-    record = np.load(spec["record"])
-    return record["box"][record["faces"]]
+    record = dict(np.load(spec["record"]))
+    _, _, _, shell_faces = quilting.layers_of(record, spec.get("quilt"))
+    return np.concatenate([record["box"][record["faces"]], shell_faces])
 
 
 def sewn_cloth(points, faces):
@@ -401,6 +473,20 @@ class Outfit:
         self.frames_card = wp.array(self.frames.reshape(-1, 3), dtype=wp.vec3)
         self.held = [self.worn_on(garment) for garment in self.garments if len(garment.held)]
         self.belt = self.belted(job.get("belt"))
+        self.down = self.lofts()
+
+    def lofts(self):
+        """The quilted garments' down ties and lining triangles on the card (`lofted`), or None with none."""
+        quilted = [garment for garment in self.garments if garment.ties is not None]
+        if not quilted:
+            return None
+        joined = lambda part: np.concatenate([part(garment) for garment in quilted])
+        return (wp.array(joined(lambda garment: garment.ties[0]).astype(np.int32), dtype=wp.int32),
+                wp.array(joined(lambda garment: garment.ties[1]).astype(np.int32), dtype=wp.int32),
+                wp.array(joined(lambda garment: garment.ties[2]).astype(np.float32), dtype=wp.float32),
+                wp.array(joined(lambda garment: garment.lining[0]).astype(np.int32), dtype=wp.vec3i),
+                wp.array(joined(lambda garment: garment.lining[1]).astype(np.float32), dtype=wp.float32),
+                wp.zeros(self.model.particle_count, dtype=wp.vec3))
 
     def contact_solver(self):
         """VBD with cloth self contact, the pairs the cloth crosses at where it stands now left out of it
@@ -494,6 +580,13 @@ class Outfit:
         self.pipeline.collide(self.now, self.contacts)
         self.solving.step(self.now, self.next, self.control, self.contacts, 1.0 / (self.rate * self.substeps))
         self.now, self.next = self.next, self.now
+        if self.down is not None:
+            linings, shells, rests, faces, signs, normals = self.down
+            normals.zero_()
+            wp.launch(lining_normals, dim=len(faces), inputs=[self.now.particle_q, faces, signs, normals])
+            wp.launch(lofted, dim=len(linings), inputs=[linings, shells, rests, quilting.DOWN_FLOOR, normals,
+                                                         self.rate * self.substeps, self.now.particle_q,
+                                                         self.now.particle_qd])
         if sewing:
             wp.launch(capped, dim=self.model.particle_count, inputs=[self.now.particle_qd, SEW_SPEED])
         if self.belt is not None and not sewing:

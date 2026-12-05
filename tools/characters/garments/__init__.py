@@ -179,6 +179,23 @@ def cloth_material(surface):
     return material_of(table[surface["recipe"]], triangle, np.array([[0, 1, 2]]), THICKNESS_M)
 
 
+def quilt_materials(surface):
+    """Newton's cloth values of a quilted recipe's two cloths (`inside/quilting.py`): its row's `layers`, the shell
+    carrying the down's weight (the down has no membrane or bending of its own) and the lining alone, each turned as
+    `cloth_material` turns a row (the row's own Poisson's ratio). A recipe with no shell, lining and down is refused."""
+    from score.stages.people_cloth import material_of
+    row = json.loads(CLOTH_TABLE.read_text())["recipes"].get(surface["recipe"], {})
+    layers = row.get("layers", {})
+    if not {"shell", "lining", "down"} <= set(layers):
+        raise SystemExit(f"{surface['name']}: its recipe {surface['recipe']!r} has no shell, lining and down layers")
+    edge = RESOLUTION_CM / 100.0
+    triangle = np.array([[0.0, 0.0, 0.0], [edge, 0.0, 0.0], [0.0, edge, 0.0]])
+    cloths = {"shell": {**layers["shell"], "density": layers["shell"]["density"] + layers["down"]["density"]},
+              "lining": layers["lining"]}
+    return {name: material_of({**layer, "poisson": row["poisson"]}, triangle, np.array([[0, 1, 2]]), THICKNESS_M)
+            for name, layer in cloths.items()}
+
+
 def fabric_thickness(recipe, table=CLOTH_TABLE):
     """A recipe's fabric thickness (m): its row's measured thickness_m in data/physics/cloth.json (its source in
     thickness_source). A row without a sourced figure, or one out of FABRIC_THICKNESS_RANGE_M, refuses only the

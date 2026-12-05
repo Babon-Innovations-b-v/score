@@ -85,7 +85,11 @@ order, a hold, the belt) that moves a point's position and leaves its velocity, 
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
 fixcontact), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
-outside it: c's calf swung back past it through her trousers and coat, seen red 2026-12-03, #223 fixcoat)."""
+outside it: c's calf swung back past it through her trousers and coat, seen red 2026-12-03, #223 fixcoat). In
+inside/quilting.py (#223 garm51): a channel's loft drawn as a parabola rather than its circular arc, the shell laid in
+toward the body rather than out, its lining's normals turned toward the body, or a hinge's second normal wound the other way from Newton's (each seen red
+2026-12-05). In measure.py: a photo's scale read off the head's top rather than the nose's tip (seen red 2026-12-05).
+"""
 import json
 import math
 import pathlib
@@ -759,6 +763,66 @@ def photo_cut(kind, read):
     return {key: round(float(value), 4) for key, value in pattern.top_read(body, design, read, under).items()}
 
 
+def quilt_lofts():
+    """A channel's loft at its lines, its quarter, its middle and past its last line (lines 0, 10 and 20 cm, a 2 cm
+    loft), and the share kept at 0, 1.5, 3 and 5 cm off a panel's edge (eased in over 3 cm)."""
+    from tools.characters.garments.inside import quilting
+    heights = quilting.loft_heights([0.0, 0.025, 0.05, 0.1, 0.15, 0.25], [0.2, 0.0, 0.1], 0.02)
+    shares = quilting.edge_taper([0.0, 0.015, 0.03, 0.05], 0.03)
+    return [round(float(value), 5) for value in heights], [round(float(value), 4) for value in shares]
+
+
+def quilt_hinges():
+    """A hinge's angle along x as Newton's builder reads it, its second triangle's far corner lifted 0 and 1 (m) along
+    the first triangle's normal."""
+    from tools.characters.garments.inside import quilting
+    angles = []
+    for lift in (0.0, 1.0):
+        points = [[0.5, 1.0, 0.0], [0.5, -1.0, lift], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]
+        angles.append(round(float(quilting.dihedral_angles(points, [[0, 1, 2, 3]])[0]), 6))
+    return angles
+
+
+def quilt_shell():
+    """A toy quilted panel (20 by 20 cm, points 5 cm apart, one stitch line across at 10 cm, a 2 cm loft eased over
+    3 cm) laid level 10 cm over the skin: its shell points, where they are laid (their heights), the down's rest
+    lengths, whether its shell's rest bends, and the signs that turn its lining's triangles away from the skin."""
+    from tools.characters.garments.inside import quilting
+    grid = np.array([[x, y] for y in range(0, 25, 5) for x in range(0, 25, 5)], dtype=float)
+    faces = []
+    for row in range(4):
+        for column in range(4):
+            corner = row * 5 + column
+            faces += [[corner, corner + 1, corner + 6], [corner, corner + 6, corner + 5]]
+    record = {"points": np.c_[grid, np.zeros(len(grid))], "copies": np.c_[grid, np.zeros(len(grid))],
+              "box": np.arange(len(grid)), "panel": np.zeros(len(grid), dtype=np.int64), "panel_names": ["front"],
+              "flat": grid, "faces": np.array(faces)}
+    quilt = {"loft_m": 0.02, "reach_m": 0.03, "panels": {"front": {"axis": 1, "lines_cm": [0.0, 10.0, 20.0]}}}
+    lofts, shell_of, quilted, shell_faces = quilting.layers_of(record, quilt)
+    laid = np.c_[grid * 0.01, np.full(len(grid), 0.1)]
+    welded = record["box"][record["faces"]]
+    shell = quilting.shell_laid(laid, welded, record, lofts, shell_of, quilted, np.c_[grid * 0.01, np.zeros(len(grid))])
+    ties = quilting.down_ties(record, lofts, shell_of, np.ones(len(grid) + int((shell_of >= 0).sum())))
+    _, angles = quilting.shell_hinges(record, lofts, shell_of, quilted, laid, welded,
+                                      np.c_[grid * 0.01, np.zeros(len(grid))])
+    signs = quilting.lining_signs(record, laid, welded, quilted, np.c_[grid * 0.01, np.zeros(len(grid))])
+    return (int((shell_of >= 0).sum()), sorted({round(float(value), 6) for value in shell[:, 2]}),
+            sorted({round(rest, 6) for _, _, rest, _ in ties}), bool(np.abs(angles).max() > 0.1),
+            sorted({float(sign) for sign in signs}))
+
+
+def photo_scale():
+    """A toy head's nose tip height (its midline's furthest forward point between 6 cm under the Head joint and
+    HeadEnd, a chin further forward under that and a cheek off the midline further still), and the photo's
+    centimetres a pixel with the nose's row 2000 pixels over the sole's."""
+    bind = np.array([[0.0, 0.0, 0.0], [0.0, 1.55, 0.10], [0.0, 1.60, 0.09], [0.0, 1.40, 0.2], [0.05, 1.56, 0.3],
+                     [0.0, 1.70, 0.0]])
+    joints = np.tile(np.eye(4), (2, 1, 1))
+    joints[0, 1, 3], joints[1, 1, 3] = 1.5, 1.7
+    height = measure.nose_tip_height(bind, joints, ["Head", "HeadEnd"])
+    return round(height, 6), round(measure.cm_per_pixel(height, 400, 2400), 6)
+
+
 def band_lowered(top):
     """The toy waistband's box mesh (cm) laid by pattern.py at the level `top` its top is cut for: (its worn top's
     levels, each point's and each copy's move, cm), and a tee's record (no worn top) and the band with no cut level
@@ -1074,6 +1138,12 @@ def worn_run_fastest():
     (1.0, "a blown worn run's fastest points", [3, 1]),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
+    (1.0, "a quilted panel lofted between its stitch lines, eased in at its edges",
+     ([0.0, 0.01555, 0.02, 0.0, 0.02, 0.0], [0.0, 0.866, 1.0, 1.0])),
+    (1.0, "a quilted shell's hinges read as Newton's builder reads them", [0.0, round(-math.pi / 4.0, 6)]),
+    (1.0, "a quilted shell laid at its loft off the lining, away from the body, shared on its lines and edges",
+     (6, [0.12], [0.02], True, [1.0])),
+    (1.0, "a photo's scale from the nose's tip, not the crown", (1.55, 0.0775)),
 ])
 def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, failed, tmp_path):
     points, faces, weights, bind, built = toy_body(scale)
@@ -1203,6 +1273,24 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # each ring point's level a centimetre under where it is laid, never the ring's mean or the laid height itself
         laid = np.array([[0.0, 1.0, 0.0], [0.1, 1.02, 0.0], [0.2, 0.98, 0.0], [0.3, 0.5, 0.0]])
         assert np.allclose(laying.waist_levels(laid, [0, 1, 2], 0.01), failed, atol=1e-6)
+        return
+    if wear.startswith("a quilted panel"):
+        # a circular arc over each channel, its loft at the middle, none on a line or past the last; eased in from
+        # none on the edge over its reach as a quarter circle
+        assert quilt_lofts() == failed
+        return
+    if wear.startswith("a quilted shell's hinges"):
+        # flat reads 0; the far corner lifted along the first triangle's normal reads -45 degrees, as Newton's runtime
+        assert quilt_hinges() == failed
+        return
+    if wear.startswith("a quilted shell laid"):
+        # the six points off the line and the edges get a shell point, laid 2 cm out (away from the skin under it)
+        # over the lining's 10 cm, the down's rest its loft, the shell's rest bent round its channels
+        assert quilt_shell() == failed
+        return
+    if wear.startswith("a photo's scale"):
+        # the nose's tip at 1.55 m (not the chin under the window, the cheek off the midline or the crown at 1.70)
+        assert photo_scale() == failed
         return
     if wear.startswith("trousers cut") or wear.startswith("a top cut"):
         # each length and width set as GarmentCode cuts it: the top at the cut top, the hem at its share of the leg,
