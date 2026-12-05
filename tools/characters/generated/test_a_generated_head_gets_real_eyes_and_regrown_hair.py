@@ -567,6 +567,12 @@ Draw what the run solved (#223 foundation step 3, 2026-12-01), each break applie
 folder's frames turned arms-in as the model route's (`worn.sheet_folder` passing the body's arms_out_deg as arms_in:
 the drawn skinning no longer the run's, arms out 0); the flat colour left in sRGB (`worn.sheet_colour` without the
 linear step: 0.466 for 0.184); the model's own drawing kept whole in the sheet npz (every key kept: its points too).
+A pattern route's run drawn by the full-look body (#223 wire58), each break applied once, seen red, reverted: the
+flat places left in GarmentCode's centimetres (`pattern_sheet` without GARMENTCODE_UNIT_M: [20.0, 30.0]); each corner
+read at its box point, not its copy (`flat[faces]`: a panel's seam corners on the other panel's place); a tint left in
+sRGB (no `twin.to_linear`: 0.941); a run sewn from another pattern drawn on (the faces' check dropped: not refused);
+the stride's points read on the run's last walk only (`drawn_frames` with `cycle == cycle.max()`: a run cut short in
+its last walk has no passing, 0 frames).
 
 The garment pictures on the person's own mannequin (#223 garment foundation step 6, `mannequin.py`): each upper arm
 turned to 45 degrees from straight down whatever its bind (`mannequin.posed_joints`: an arm left at its bind turns
@@ -4257,6 +4263,47 @@ def worn_sheet_drawn():
         return [sorted(sheet.files), np.round(written[0]["sheet"]["colour"], 3).tolist(),
                 bool(np.allclose(frames["walking/film/skinning"], frames["walking/film/cloth_skinning"])),
                 float(frames["arms_out_deg"][0]), written[1] == shoe and (out / "shoe_left_skin.npz").exists()]
+
+
+def worn_pattern_drawn():
+    """[a pattern route's run made into blender_worn's folder: the sheet npz holds the sim's keys and each face
+    corner's flat place in metres (the record's copy 3, at 20 and 30 cm on its panel), each sheet point the weights of
+    the body's nearest bind point, a grey fabric's sRGB 240 tint in linear light and a tile's own colour left null,
+    the run's film frames kept, the stride's passing read off the last walk that reaches it (the run cut short in
+    its last walk), and a run sewn from another pattern refused]."""
+    import tempfile
+    body_record, _, stride = worn_clip()
+    skin, skin_faces = flat_grid(count=3, step=0.1)
+    weights = np.zeros((len(skin), 7))
+    weights[np.arange(len(skin)), np.arange(len(skin)) % 7] = 1.0
+    body_record = {**body_record, "bind": skin, "faces": skin_faces, "weights": weights}
+    sewn = skin[[0, 1, 3]] + [0.0, 0.0, 0.01]
+    drape = {"tee": np.repeat(sewn[None], 5, axis=0), "tee/sewn": sewn, "tee/faces": np.array([[0, 1, 2]])}
+    record = {"box": np.array([0, 1, 2, 2]), "faces": np.array([[0, 1, 3]]),
+              "flat": np.array([[0.0, 0.0], [10.0, 0.0], [0.0, 10.0], [20.0, 30.0]])}
+    with tempfile.TemporaryDirectory() as scratch:
+        root = pathlib.Path(scratch)
+        (root / "jersey").mkdir()
+        (root / "jersey" / "surface.json").write_text(json.dumps({"tile_m": 0.1}))
+        np.savez(root / "tee.npz", **record)
+        np.savez(root / "other.npz", **{**record, "faces": np.array([[0, 2, 3]])})
+        looks = [("tee", root / "tee.npz", root / "jersey", 0.3, 0.0006, [240.0, 240.0, 240.0])]
+        worn.pattern_folder(drape, body_record, stride, root / "out", looks)
+        worn.pattern_folder(drape, body_record, stride, root / "own", [(*looks[0][:5], None)])
+        sheet = np.load(root / "out" / "tee_sheet.npz")
+        written = json.loads((root / "out" / "worn.json").read_text())[0]
+        frames = np.load(root / "out" / "frames.npz")
+        try:
+            worn.pattern_folder(drape, body_record, stride, root / "bad", [(looks[0][0], root / "other.npz",
+                                                                           *looks[0][2:])])
+            refused = False
+        except ValueError:
+            refused = True
+        return [sorted(sheet.files), np.round(sheet["fabric_flat_m"][0, 2].astype(float), 3).tolist(),
+                bool(np.array_equal(sheet["sim_weights"], weights[[0, 1, 3]])),
+                np.round(written["sheet"]["colour"], 3).tolist(), written["fabric"],
+                json.loads((root / "own" / "worn.json").read_text())[0]["sheet"]["colour"],
+                frames["walking/passing/tee"].shape[0], frames["walking/film/tee"].shape[0], refused]
 
 
 def worn_drawing():
@@ -8066,6 +8113,9 @@ def photo_groom_settled():
     ("a garment drawn as its run's sheet keeps the sim's keys alone, a flat photo colour and the run's own pose",
      worn_sheet_drawn, [["outer", "outer_share", "rounds", "sim_faces", "sim_rest", "sim_weights"],
                         [0.184, 0.184, 0.184], True, 12.0, True]),
+    ("a pattern route's run is drawn as its own sheets in the library fabrics on their panels' flat places",
+     worn_pattern_drawn, [["fabric_flat_m", "rounds", "sim_faces", "sim_rest", "sim_weights"], [0.2, 0.3], True,
+                          [0.871, 0.871, 0.871], "fabric_tee", None, 1, 1, True]),
     ("an inner garment's cloth takes the outer one's offset by how near it lies", worn_outer_followed,
      [1.0, 0.5, 0.0]),
     ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),

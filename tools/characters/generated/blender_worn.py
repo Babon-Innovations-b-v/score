@@ -12,7 +12,8 @@ optionally "hide_body" (npz `points`: the body's skin in the shoes, left undrawn
 paint (png), "fabric": a fabric folder (colour.png, normal.png, orm.png, surface.json with `tile_m`),
 "metres_per_uv": the atlas' metres a texture unit, "sheen"}, or with "sheet" ({"thickness_m", "colour"},
 worn.sheet_folder's; #223 foundation step 3) the run's own sheet drawn in place of the model, its "drawing" the sim's
-keys alone (`sheet_made`)], innermost first) and
+keys alone (`sheet_made`); a pattern route's sheet (worn.pattern_folder's, #223 wire58) also carries its panels' flat
+places (`fabric_flat_m`) and wears the library fabric on them, its "colour" null for the tile's own], innermost first) and
 frames.npz (as blender_garment.py's: `<key>/time`, `<key>/skinning` the joints' moves from the bind as drawn and
 `<key>/cloth_skinning` as the run had them, `<key>/<name>` the sim mesh's points, `arms_out_deg`).
 """
@@ -261,6 +262,58 @@ def sheet_object(name, drawing):
     return item
 
 
+def sheet_fabric_places(item, flat_m, tile_m):
+    """A `fabric` texture place on the sheet's face corners: each corner's flat place on its panel (`flat_m`, faces
+    x 3 x 2, metres; a pattern route's sheet, worn.pattern_sheet) over the fabric's tile, so the tile lies on the
+    panel's grain at its real size."""
+    layer = item.data.uv_layers.new(name="fabric")
+    layer.data.foreach_set("uv", (np.asarray(flat_m, np.float64).reshape(-1, 2) / tile_m).ravel())
+
+
+def sheet_fabric_material(name, fabric, colour, sheen, shade):
+    """The library fabric on a sheet (a pattern route's): the tile's own colour, or for a grey fabric (its colour
+    the garment's own) `colour` (linear RGB) times the tile's light and dark (`fibres_laid`), times `shade` (the
+    back's), its sheen tinted by it, the tile's normal and roughness (a glossy fabric's own `roughness_range`)."""
+    surface = json.loads((fabric / "surface.json").read_text())
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    tree = material.node_tree
+    principled = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+    if colour is None:
+        base = image_node(tree, fabric / "colour.png", "fabric", "sRGB").outputs["Color"]
+    else:
+        flat = tree.nodes.new("ShaderNodeRGB")
+        flat.outputs["Color"].default_value = (*colour, 1.0)
+        base = fibres_laid(tree, flat, fabric, 1.0)
+    shaded = tree.nodes.new("ShaderNodeMix")
+    shaded.data_type, shaded.blend_type = "RGBA", "MULTIPLY"
+    shaded.inputs["Factor"].default_value = 1.0
+    sockets = [socket for socket in shaded.inputs if socket.type == "RGBA"]
+    tree.links.new(base, sockets[0])
+    sockets[1].default_value = (shade, shade, shade, 1.0)
+    colour_socket = next(socket for socket in shaded.outputs if socket.type == "RGBA")
+    tree.links.new(colour_socket, principled.inputs["Base Color"])
+    principled.inputs["Metallic"].default_value = 0.0
+    orm = image_node(tree, fabric / "orm.png", "fabric", "Non-Color")
+    split = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(orm.outputs["Color"], split.inputs["Color"])
+    rough = tree.nodes.new("ShaderNodeMapRange")
+    low, high = surface.get("roughness_range", (ROUGHNESS - 0.1, 1.0))
+    rough.inputs["To Min"].default_value, rough.inputs["To Max"].default_value = low, high
+    tree.links.new(split.outputs["Green"], rough.inputs["Value"])
+    tree.links.new(rough.outputs["Result"], principled.inputs["Roughness"])
+    normal_image = image_node(tree, fabric / "normal.png", "fabric", "Non-Color")
+    normal = tree.nodes.new("ShaderNodeNormalMap")
+    normal.uv_map = "fabric"
+    normal.inputs["Strength"].default_value = WEAVE_STRENGTH
+    tree.links.new(normal_image.outputs["Color"], normal.inputs["Color"])
+    tree.links.new(normal.outputs["Normal"], principled.inputs["Normal"])
+    principled.inputs["Sheen Weight"].default_value = sheen
+    tree.links.new(colour_socket, principled.inputs["Sheen Tint"])
+    principled.inputs["Sheen Roughness"].default_value = NAP_SHEEN_ROUGHNESS
+    return material
+
+
 def sheet_material(name, colour, sheen, rough):
     """A flat fabric: `colour` (linear RGB), its nap's sheen tinted by it, `rough` its roughness."""
     material = bpy.data.materials.new(name)
@@ -285,12 +338,20 @@ def sheet_made(folder, wanted, frame_of):
     sheet = wanted["sheet"]
     item = sheet_object(wanted["name"], drawing)
     framed(item, frame_of)
-    surface = json.loads((folder / wanted["fabric"] / "surface.json").read_text())
-    rough = float(np.mean(surface.get("roughness_range", (ROUGHNESS - 0.1, 1.0))))
-    colour = np.asarray(sheet["colour"], float)
-    item.data.materials.append(sheet_material(wanted["name"], colour, float(wanted["sheen"]), rough))
-    item.data.materials.append(sheet_material(f"{wanted['name']}_back", colour * SHEET_BACK_SHADE,
-                                              float(wanted["sheen"]), rough))
+    fabric = folder / wanted["fabric"]
+    surface = json.loads((fabric / "surface.json").read_text())
+    sheen = float(wanted["sheen"])
+    if "fabric_flat_m" in drawing.files:  # a pattern route's sheet: the library fabric on its panels' flat places
+        sheet_fabric_places(item, drawing["fabric_flat_m"], float(surface["tile_m"]))
+        colour = None if sheet["colour"] is None else [float(value) for value in sheet["colour"]]
+        for suffix, shade in (("", 1.0), ("_back", SHEET_BACK_SHADE)):
+            item.data.materials.append(sheet_fabric_material(f"{wanted['name']}{suffix}", fabric, colour, sheen,
+                                                             shade))
+    else:
+        rough = float(np.mean(surface.get("roughness_range", (ROUGHNESS - 0.1, 1.0))))
+        colour = np.asarray(sheet["colour"], float)
+        item.data.materials.append(sheet_material(wanted["name"], colour, sheen, rough))
+        item.data.materials.append(sheet_material(f"{wanted['name']}_back", colour * SHEET_BACK_SHADE, sheen, rough))
     item.data.polygons.foreach_set("use_smooth", [True] * len(item.data.polygons))
     smooth = item.modifiers.new("subdivided", "SUBSURF")
     smooth.levels = smooth.render_levels = SHEET_LEVELS

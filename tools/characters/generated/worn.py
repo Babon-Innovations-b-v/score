@@ -68,6 +68,11 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
     python -m tools.characters.generated.worn sheet <drawn folder> <body.npz> <body.json> <run.npz> <out folder>
         <name>=<thickness m> ...: blender_worn.py's folder drawing those garments as the run's own sheet, subdivided and
         solidified about it at that thickness in a flat colour, the body in the run's own pose (`sheet_folder`).
+    python -m tools.characters.generated.worn pattern <body.npz> <body.json> <drape.npz> <out folder>
+        <name>=<pattern record npz>=<library fabric folder>=<sheen>=<thickness m>[=<r,g,b sRGB>] ... [--shoes ...]
+        [--contrast <most>]: blender_worn.py's folder drawing a pattern route's run (`../garments/inside/drape.py`;
+        <body.npz> the body frames it ran on) as its own sheets in the library fabrics, a grey fabric tinted to the
+        colour given, each tile laid on its panels' flat places (`pattern_folder`).
 """
 import json
 import pathlib
@@ -1534,7 +1539,7 @@ def arms_turned(worlds, names, parents, degrees):
 
 def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     """The run's cloth at the keys blender_body.py draws (blender_garment's frames.npz): the standing rest's last
-    frame, the stride's three points on the last walk and every frame of the walks after the first as the film, each
+    frame, the stride's three points on the last walk that reaches each and every frame of the walks after the first as the film, each
     with its time in its clip, the joints' moves from the bind the run's cloth was skinned by (`cloth_skinning`) and
     those the drawing poses (`skinning`: the arms turned `arms_in` degrees back in from the run's turn out, #223 step
     2h), and the arms' turn out left."""
@@ -1557,11 +1562,12 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
 
     rest = np.flatnonzero(clip == "standing")
     put("standing/standing", [rest[-1]], [0.0])
-    last = int(cycle.max())
-    for point in ("left_ahead", "passing", "right_ahead"):
+    for point in ("left_ahead", "passing", "right_ahead"):  # on the last walk that reaches it (a run cut short)
         wanted = round(stride[point] * rate) / rate
-        chosen = np.flatnonzero((clip == "walking") & (cycle == last) & (np.abs(seconds - wanted) < 1e-6))
-        put(f"walking/{point}", chosen[:1], [wanted])
+        chosen = np.flatnonzero((clip == "walking") & (np.abs(seconds - wanted) < 1e-6))
+        if not chosen.size:
+            raise ValueError(f"the run never reaches the stride's {point} ({wanted:.3f} s into the walk)")
+        put(f"walking/{point}", chosen[cycle[chosen] == cycle[chosen].max()][:1], [wanted])
     film = np.flatnonzero((clip == "walking") & (cycle >= 1))
     put("walking/film", film, seconds[film])
     frames["arms_out_deg"] = np.array([float(body["arms_out_deg"]) - arms_in])
@@ -1609,6 +1615,55 @@ def sheet_folder(drawn, body, stride, run, out, thickness):
         shutil.copytree(drawn / entry["fabric"], out / entry["fabric"], dirs_exist_ok=True)
     (out / "worn.json").write_text(json.dumps(sheet_listing(listing, thickness), indent=1))
     names = [entry["name"] for entry in listing if "drawing" in entry]
+    np.savez_compressed(out / "frames.npz", **drawn_frames(run, names, body, stride))
+
+
+def pattern_sheet(drape, record, name, body):
+    """A pattern route's garment (`../garments/inside/drape.py`'s run `drape`, its pattern's box mesh `record`) as
+    blender_worn's sheet drawing: the run's sewn sheet at the bind as `sim_rest`, its faces, each point the skin
+    weights of the body's nearest bind point (`sim_weights`, for the drawing's offsets; the sheet is drawn at the run's
+    points), no smoothing, and each face corner's flat place on its panel in metres (`fabric_flat_m`, faces x 3 x 2:
+    the library fabric's grain and scale)."""
+    from tools.characters.generated.patterned import GARMENTCODE_UNIT_M
+    box, copies = np.asarray(record["box"]), np.asarray(record["faces"])
+    faces = np.asarray(drape[f"{name}/faces"])
+    if faces.shape != copies.shape or not np.array_equal(box[copies], faces):
+        raise ValueError(f"{name}: the run's faces are not its pattern record's (another pattern's run)")
+    sewn = np.asarray(drape[f"{name}/sewn"], np.float64)
+    nearest = cKDTree(np.asarray(body["bind"], np.float64)).query(sewn)[1]
+    flat = np.asarray(record["flat"], np.float64) * GARMENTCODE_UNIT_M
+    return {"sim_rest": sewn.astype(np.float32), "sim_faces": faces.astype(np.int32),
+            "sim_weights": np.asarray(body["weights"], np.float32)[nearest], "rounds": np.array(0),
+            "fabric_flat_m": flat[copies].astype(np.float32)}
+
+
+def pattern_folder(run, body, stride, out, looks, shoes=None, contrast=None):
+    """blender_worn.py's folder drawing a pattern route's run (#223 wire58: the drape had no link to the full-look
+    body): each garment the run's own sheet (`pattern_sheet`) in its library fabric, `looks` innermost first, each
+    (name, its pattern record npz, the fabric folder, its sheen, the cloth's thickness in m, its colour as sRGB 0-255
+    or None for the fabric tile's own); the body's skin under the sheets left undrawn (`skin_covered`), the shoes as
+    `drawn_folder`'s (`shoes_drawn`), and the run's frames with the body posed as the run had it."""
+    import shutil
+    from tools.characters.whole import twin
+    out.mkdir(parents=True, exist_ok=True)
+    listing, sheets = [], []
+    for name, record, fabric, sheen, thickness, colour in looks:
+        sheet = pattern_sheet(run, np.load(record), name, body)
+        np.savez(out / f"{name}_sheet.npz", **sheet)
+        shutil.copytree(fabric, out / f"fabric_{name}", dirs_exist_ok=True)
+        linear = None if colour is None else twin.to_linear(np.asarray(colour, np.float64)).round(5).tolist()
+        listing.append({"name": name, "drawing": f"{name}_sheet.npz", "fabric": f"fabric_{name}",
+                        "sheen": float(sheen), "hide_body": "body_hidden.npz",
+                        "sheet": {"thickness_m": float(thickness), "colour": linear}})
+        sheets.append((sheet["sim_rest"].astype(np.float64), sheet["sim_faces"]))
+    skin = np.asarray(body["bind"], np.float64)
+    hidden = skin_covered(skin, np.asarray(body["faces"]), sheets)
+    np.savez(out / "body_hidden.npz", points=skin[hidden])
+    print(f"body: {int(hidden.sum())} of {len(skin)} skin points under the sheets left undrawn", flush=True)
+    if shoes is not None:
+        listing += shoes_drawn(pathlib.Path(shoes[0]), out, shoes[1:], contrast)
+    (out / "worn.json").write_text(json.dumps(listing, indent=1))
+    names = [look[0] for look in looks]
     np.savez_compressed(out / "frames.npz", **drawn_frames(run, names, body, stride))
 
 
@@ -1782,6 +1837,14 @@ def drawn_folder(body, stride, fit, run, out, looks, shoes=None, arms_in=0.0, co
     np.savez_compressed(out / "frames.npz", **drawn_frames(run, names, body, stride, arms_in=arms_in))
 
 
+def pattern_look(item):
+    """`pattern`'s look argument <name>=<record npz>=<fabric folder>=<sheen>=<thickness m>[=<r,g,b sRGB>] as
+    `pattern_folder` takes it."""
+    name, record, fabric, sheen, thickness, *colour = item.split("=")
+    return (name, pathlib.Path(record), pathlib.Path(fabric), float(sheen), float(thickness),
+            [float(value) for value in colour[0].split(",")] if colour else None)
+
+
 def command():
     """The subcommand's arguments run (module docstring)."""
     given = sys.argv[1:]
@@ -1816,6 +1879,15 @@ def command():
         sheet_folder(pathlib.Path(given[1]), np.load(given[2]), json.loads(pathlib.Path(given[3]).read_text())["stride"],
                      dict(np.load(given[4])), pathlib.Path(given[5]), thickness)
         print("WORN SHEET DONE")
+    elif given[0] == "pattern":
+        shoes_given = given[given.index("--shoes") + 1] if "--shoes" in given else "--"
+        shoes = shoes_given.split("=") if "--shoes" in given else None
+        contrast = float(given[given.index("--contrast") + 1]) if "--contrast" in given else None
+        looks = [pattern_look(item) for item in given[5:] if "=" in item and item != shoes_given]
+        pattern_folder(dict(np.load(given[3])), np.load(given[1]),
+                       json.loads(pathlib.Path(given[2]).read_text())["stride"], pathlib.Path(given[4]), looks,
+                       shoes, contrast)
+        print("WORN PATTERN DONE")
     else:
         person = tuple(given[given.index("--person") + 1].split("=")) if "--person" in given else None
         every, centre, inputs_only = "--every" in given, "--centre-legs" in given, "--inputs-only" in given

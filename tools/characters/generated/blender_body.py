@@ -18,7 +18,9 @@ With the hair step's groom beside the head's folder (body.py's `hair_scale`), it
 `blender_sheet.strand_pieces`: score_lib's hair_strands_ash_brown fitted to the photo) ride the Head joint in the
 groom's space, the beard's roots moved onto the skin (`beard_rooted`), and at every drawn frame the head hair is laid
 on and over the worn garments and the skin under its roots as they stand (`hair_over`, over_cloth.py).
-The light, lens and development are the generated route's (`blender_cloth`: the park sky, 85 mm, plain sRGB).
+The light, lens and development are the generated route's (`blender_cloth`: the park sky, 85 mm, PBR Neutral), or
+with TWIN=<capture.json> the photo twin's (`../whole/twin.py`: its studio, the standing views framed as the photo is
+and exposed to its garments' regions) so the standing renders are judged against the photo in its light.
 
 Writes <renders>/standing_<view>.png, walk_<view>_<point>.png, walk_back_passing.png, close_<part>.png and
 film/<frame>.png (<film frames> at FILM_FPS, the walk looped, from three quarters). Under SCORE_SHARE="k/n" (card pods
@@ -26,6 +28,7 @@ side by side, tools/cloud/people_cloud.py) only every n-th picture from the k-th
 """
 import ast
 import itertools
+import json
 import math
 import os
 import pathlib
@@ -41,6 +44,9 @@ REPO, MADE, HEAD, LIBRARY, OUT, SAMPLES, SIZE, FILM_SAMPLES, FILM_SIZE, FILM_FRA
 GARMENT = pathlib.Path(ARGS[11]) if len(ARGS) > 11 and ARGS[11] != "none" else None  # blender_garment's folder:
 # a sewn garment worn ("none": none, a quick look of the body alone)
 PREVIEW = len(ARGS) > 12 and ARGS[12] == "preview"  # a garment's quick look: PREVIEW_CLOSE, denoised, no film
+# TWIN=<capture.json> (twin.capture_of's): the photo twin's studio in place of the park, the standing views framed as
+# the photo is and exposed to its regions (render.studio, twin_exposed), so a render is judged against its photo
+TWIN = os.environ.get("TWIN")
 MADE, HEAD, OUT = pathlib.Path(MADE), pathlib.Path(HEAD), pathlib.Path(OUT)
 HERE = pathlib.Path(__file__).resolve().parent
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # glTF (y up) to Blender (z up)
@@ -645,7 +651,12 @@ def main():
     middle = Vector((0.0, 0.0, (low.z + high.z) / 2))
     high = Vector((0.0, 0.0, high.z))
     print(f"standing height {high.z - low.z:.3f} m", flush=True)
-    render.film(scene, render.place(LIBRARY, middle, cloth.SETTING, blender_head_face(frame, eyes)))
+    capture = json.loads(pathlib.Path(TWIN).read_text()) if TWIN else None
+    if capture:
+        render.film(scene, 0.0)
+        render.studio(middle, capture)
+    else:
+        render.film(scene, render.place(LIBRARY, middle, cloth.SETTING, blender_head_face(frame, eyes)))
     scene.view_settings.view_transform, scene.view_settings.look = cloth.VIEW
     render.on_card(scene)
     # the stills undenoised (person.py's: the denoiser smeared the skin into wax), the film denoised
@@ -654,13 +665,19 @@ def main():
     scene.render.resolution_percentage = 100
     camera = render.camera_made(scene)
     OUT.mkdir(parents=True, exist_ok=True)
+    if capture:
+        twin_lit(scene, camera, turntable, (middle, low, high), capture)
     picture = itertools.count()
     for view, degrees in STANDING.items():
         if PREVIEW and view not in ("front", "three_quarter"):
             continue
-        render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
+        if capture:
+            render.twin_framed(camera, middle, low, high, capture)
+        else:
+            render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
         if in_share(next(picture)):
             render.drawn(scene, turntable, degrees, OUT, f"standing_{view}")
+    render.twin_unframed(camera)
     scene.render.resolution_x = int(SIZE) * 4 // 5
     if PREVIEW:
         preview(scene, camera, turntable, armature, at, middle, high)
@@ -704,6 +721,23 @@ def main():
         scene.render.filepath = str(path)
         bpy.ops.render.render(write_still=True)
     print("FILM RENDER DONE", flush=True)
+
+
+def twin_lit(scene, camera, turntable, standing, capture):
+    """The twin's picture size (the photo's shape at the run's height), its camera on the standing person (`standing`:
+    her middle, low and high corners) from the front, and its exposure fitted to the photo's regions the scene draws
+    (render.twin_exposed: each capture region an object of that name, the garments)."""
+    width, height = capture["size"]
+    scene.render.resolution_x = round(int(SIZE) * width / height)
+    regions = {name: bpy.data.objects[name] for name in capture["regions"] if name in bpy.data.objects}
+    if not regions:
+        raise SystemExit(f"TWIN: none of the photo's regions {sorted(capture['regions'])} is drawn; the twin is "
+                         f"exposed by the garments the photo shows")
+    render.twin_framed(camera, *standing, capture)
+    turntable.rotation_euler = (0.0, 0.0, -math.radians(STANDING["front"]))
+    bpy.context.view_layer.update()
+    print(f"twin: exposed {render.twin_exposed(scene, capture, regions, OUT):+.2f} stops to {sorted(regions)}",
+          flush=True)
 
 
 def preview(scene, camera, turntable, armature, at, middle, high):

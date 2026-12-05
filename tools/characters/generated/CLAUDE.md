@@ -611,6 +611,15 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   sharper than the cloth's thickness allows (most at edges turning past 90 degrees: the jacket's 145 to 165 degrees
   median, its sim non-orientable at 46 edges) and at hems: the sim's own, for the run's fix. A 0.4 mm rim bevel at
   60 degrees caught those folds too, opened 0.7 to 1.9 m of surface and doubled the added crossings: no bevel.
+- **The pattern route on the full-look body** (#223 wire58, 2026-12-06: its drape was drawn only in the plain-colour
+  drape check, the body renders were bare): `worn pattern <body frames npz> <body.json> <drape.npz> <out>
+  <name>=<pattern record>=<library fabric folder>=<sheen>=<thickness m>[=<r,g,b>] ... [--shoes ...]` writes
+  blender_worn's folder (`pattern_folder`): each garment the run's own sheet (`pattern_sheet`: sewn at the bind, its
+  faces checked against the record's), drawn per frame at the run's points (`sheet_made`), wearing the library fabric
+  tile laid on its panels' flat places in metres (`fabric_flat_m`, `sheet_fabric_material`), a grey fabric tinted to
+  the colour given; then blender_body.py with that folder. The drape must be the body's own: its frames npz is the
+  one the drape ran on, made from the same body.glb. TWIN=<capture.json> lights blender_body in the photo twin
+  (`../whole/twin.py`) instead of the park.
 - **The women's clothes** (#223 wdress, 2026-12-01; a: a puffer, a tee, wide jeans, sneakers; c: a long coat, a cable
   scarf, a roll-neck, trousers, boots) go the same worn route, each garment its own TRELLIS.2 model. A garment the
   outer one hides but for a strip (the tee, the roll-neck) is placed on the body's own skin by its trunk and arms'
