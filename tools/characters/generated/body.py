@@ -46,7 +46,9 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    its levels under the chin shifted across as one (`rings_kept`), so its section keeps its round.
    SOMA's mouth rim (its lips' inner edge, a mouth-bag point the pull never matches) is pinned to the head's lip seam
    as the lid margins are to the lids (`seam_pins`), both lips to one line: left to the smooth move it stood open
-   as a dark slit wherever SOMA's seam missed the head's (face4, 2026-12-01). Each bag is carried whole by its rim's move (`rims_carried`), the faces the pull turned over are
+   as a dark slit wherever SOMA's seam missed the head's (face4, 2026-12-01). The margins and the rim are laid on
+   their pins by one smooth move before the pull (`landmarks_laid`, held under the head's chin): matched from where
+   the fit left them, the lips were pulled a lip low and folded (lip28, 2026-12-05). Each bag is carried whole by its rim's move (`rims_carried`), the faces the pull turned over are
    relaxed (`untangled`), the head's hair and beard rims eased into slopes (`ledges_eased`), the eye bags laid on the
    balls (`bags_in_balls`) and the mouth bag drawn in (`mouth_drawn_in`). Where the hair step has grown the head's
    strands (its folder beside the head's, HAIR_FOLDER: kept.glb and groom.npz), a skin point whose closest place is
@@ -215,6 +217,10 @@ UNSEEN_REACH = 0.02  # m along the skin from a bared head's scalp: skin the phot
 # by its hair shell's shade and edged in its hair's brown: a pale, shard-edged patch at her left temple (#223 face26)
 PIN_PULL = 10.0  # the lid margins' pull to their pins, over the skin's to the head: at the skin's
 # own the stairwell woman's openings came out 15 mm tall against the head's 12 (women round 2, 2026-12-01)
+LAY_WEIGHT = 2.0  # the one round laying the lid margins and the mouth rim on their pins before the pull (at PIN_PULL:
+# within 0.3 mm). Left to the pull, SOMA's open mouth (its rims 8 mm apart, the fit's mouth 7.9 mm under the head's
+# seam) was matched a lip low: its lower lip on the head's lower lip and chin crease, its rim dragged 13 to 16 mm up
+# across it, folded into a kink at the stairwell woman's left lower lip (#223 lip28, 2026-12-05)
 MOUTH_BACK = 0.008
 UNTANGLE_ROUNDS = 60
 LEDGE_ROUNDS = 120  # (30 left a crease round the nape where the pull began over the deeper head, 2026-11-30)
@@ -1033,6 +1039,18 @@ def pinned_to(matched_of, kept, pins, pull=PIN_PULL):
     return matched
 
 
+def unmatched(current):
+    """`pulled`'s matcher matching nothing: each point its own place, none matched."""
+    return current, np.zeros(len(current), bool)
+
+
+def landmarks_laid(points, faces, fixed, kept, pins, weight=LAY_WEIGHT):
+    """The `points` moved by the smooth move (`pulled`'s graph Laplacian, one round of `weight`) taking the `kept`
+    points onto their `pins` (`pinned_to`), the `fixed` points held: the lid margins and the mouth rim laid on the
+    head's before any skin point is matched to its closest place, so the lips meet the head's lips."""
+    return pulled(points, faces, fixed, pinned_to(unmatched, kept, pins), (weight,))
+
+
 def rims_carried(before, after, faces, bags):
     """Each bag (the two eye bags apart, the mouth bag) carried whole by the similarity its rim took in the pull: a
     bag left to the smooth move alone was dragged out through the nose's bridge (2026-11-30)."""
@@ -1221,6 +1239,8 @@ def head_pulled(points, faces, bags, head_mesh, eye_balls, eye_mesh, placement, 
     start = points + share_down(points[:, 1], soma_chin, THROAT_BAND)[:, None] * (turned - points)
     mouth_pins = seam_pins(start[mouth_rim], head_nose, columns, seams, frame)
     fit_mouth_miss = float(np.linalg.norm(mouth_middle(start[mouth_rim], frame) - seam_middle))
+    start = landmarks_laid(start, faces, (share <= 0) | (start[:, 1] < chin), np.r_[margin, mouth_rim],
+                           np.r_[pins, mouth_pins])
     surface = Surface(np.asarray(head_mesh.vertices), np.asarray(head_mesh.faces))
     matchable = skin & (points[:, 1] > line)
     matcher = on_head(surface, matchable, faces)
