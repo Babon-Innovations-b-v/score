@@ -204,6 +204,15 @@ MOUTH_SHRINK = 0.3
 HAIRLINE_ROUNDS = 40  # rounds the hair's share is smoothed over the skin (some 9 mm) before the hairline is drawn at
 # its half: read face by face off the head model, a woman's painted cap met her forehead in torn notches and skin-coloured
 # strips (women round 1, 2026-12-01)
+ROOT_REACH = 0.003  # m: a body point that reads the bared head's scalp but has no strand's root this near it is skin
+# the photo did not see, never the hair's (the roots stand some 0.5 mm apart, 1.1 mm at the 90th percentile under her
+# hair). At her left temple the head model's skin shell lies over the hair step's scalp for some 1 cm: the body, laid
+# on the shell 3 to 9 mm off the scalp, read the scalp along its normals and was drawn as hair, in the scalp's
+# root-darkened colour and the hair's finish, 7 mm (median) from any root: a bare, sharp-edged patch no strand covers
+# (#223 face26, 2026-12-05)
+UNSEEN_REACH = 0.02  # m along the skin from a bared head's scalp: skin the photo did not see this near it (the temple
+# under the photo's hair) wears the seen skin's colour, eased out to none here. The head model's own paint there was lit
+# by its hair shell's shade and edged in its hair's brown: a pale, shard-edged patch at her left temple (#223 face26)
 PIN_PULL = 10.0  # the lid margins' pull to their pins, over the skin's to the head: at the skin's
 # own the stairwell woman's openings came out 15 mm tall against the head's 12 (women round 2, 2026-12-01)
 MOUTH_BACK = 0.008
@@ -1356,6 +1365,7 @@ class HeadPaint:
         self.painted = painted_faces(np.asarray(head.vertices, float)[np.asarray(head.faces)].mean(1),
                                      skin["skin_centres"])[kept]
         self.scalp = np.zeros(len(self.faces), bool)
+        self.roots = None
         self.scalp_colour = np.zeros((len(self.points), 3))
         if bare is not None:
             self.bared(bare, kept)
@@ -1373,7 +1383,8 @@ class HeadPaint:
     def bared(self, bare, kept):
         """The head as the hair step left it (`bared_head`'s `bare`): its hair's faces off, its beard laid smooth and
         its scalp added, painted the scalp's own colour (the skin darkened toward the hair where the roots are full),
-        never hair and always kept (#223 layer 3: the strands grow on it)."""
+        never hair and always kept (#223 layer 3: the strands grow on it); its strands' `roots` (a tree, the head's
+        units)."""
         hair = bare["hair"][kept]
         count = len(self.points)
         # the head's own places (the pull lays the skin on them but where the hair was): read where the step laid
@@ -1382,6 +1393,7 @@ class HeadPaint:
         self.faces = np.r_[self.faces[~hair], bare["scalp_triangles"] + count]
         self.painted = np.r_[self.painted[~hair], np.zeros(len(bare["scalp_triangles"]), bool)]
         self.scalp = np.r_[np.zeros((~hair).sum(), bool), np.ones(len(bare["scalp_triangles"]), bool)]
+        self.roots = cKDTree(bare["roots"])
         added = len(bare["scalp_points"])
         self.atlas = np.r_[self.atlas, np.zeros((added, 2))]
         self.gain, self.front, self.thin = (np.r_[values, np.full((added,) + values.shape[1:], fill)]
@@ -1432,6 +1444,13 @@ class HeadPaint:
         _, photo = self.photo_at(self.spread(self.points, triangles, shares))
         photo = photo * self.spread(self.front, triangles, shares)
         return np.where(self.painted[triangles] & ~self.scalp[triangles], photo, 1.0)
+
+    def rootless(self, queries, reach):
+        """Which `queries` (the head model's frame) have no strand's root within `reach` (its units); none without
+        the hair step's roots."""
+        if self.roots is None:
+            return np.zeros(len(queries), bool)
+        return ~np.isfinite(self.roots.query(queries, distance_upper_bound=reach)[0])
 
     def colour_on(self, triangles, shares):
         """The linear colour at the head model's places (`triangles`, barycentric `shares`), the photo read at the
@@ -1494,8 +1513,8 @@ def bared_head(head_glb, head_points, head_faces, folder):
     beard laid smooth; "faces": `head_faces`; "hair": which of `head_faces` the step took off as hair;
     "scalp_points", "scalp_triangles": the scalp closing the hole and the step's neck tube closing the jaw's corners
     under the hair (without it the pull drew the chin 1 cm toward the cheeks and opened the mouth, 2026-12-01), in
-    the head's units; "scalp_colours": their sRGB (the tube the skin's); "scale": the hair's scale; "centre", "eyes":
-    the hair step's head middle and eyes, in the head's units}."""
+    the head's units; "scalp_colours": their sRGB (the tube the skin's); "roots": the strands' roots, in the head's
+    units; "scale": the hair's scale; "centre", "eyes": the hair step's head middle and eyes, in the head's units}."""
     whole = np.asarray(trimesh.load(str(head_glb), force="mesh", process=False).vertices, float)
     kept = trimesh.load(str(folder / "kept.glb"), force="mesh", process=False)
     groom = np.load(folder / "groom.npz")
@@ -1508,13 +1527,16 @@ def bared_head(head_glb, head_points, head_faces, folder):
     own = ((faces >= start) & (faces < start + count)).all(1)
     hair = ~np.isin(face_keys(head_faces, count), face_keys(faces[own] - start, count))
     neck = np.asarray(groom["neck_points"], float)
+    roots = np.asarray(groom["points"], float)[np.r_[0, np.cumsum(groom["counts"])[:-1]]] if len(groom["counts"]) \
+        else np.zeros((0, 3))
     return {"points": np.asarray(kept.vertices, float)[start:start + count] / scale, "hair": hair,
             "faces": np.asarray(head_faces, np.int64),
             "scalp_points": np.r_[np.asarray(groom["scalp_points"], float), neck] / scale,
             "scalp_triangles": np.r_[np.asarray(groom["scalp_triangles"], np.int64),
                                      np.asarray(groom["neck_triangles"], np.int64) + len(groom["scalp_points"])],
             "scalp_colours": np.r_[np.asarray(groom["scalp_colours"], float),
-                                   np.tile(np.asarray(groom["skin_colour"], float), (len(neck), 1))], "scale": scale,
+                                   np.tile(np.asarray(groom["skin_colour"], float), (len(neck), 1))],
+            "roots": roots / scale, "scale": scale,
             "centre": np.asarray(groom["centre"], float) / scale, "eyes": np.asarray(groom["eyes"], float) / scale}
 
 
@@ -1635,13 +1657,15 @@ def beard_of(points, hair, thin, eyes_middle, front):
 def paint_read(paint, mesh, points, normals, placement):
     """The head model's paint at body `points` along their `normals` (`projected`, a cage of BAKE_CAGE): per point its
     linear colour, how much hair, how much thin dark paint, how much the photo saw (`HeadPaint.seen_on`), how far
-    the hit lies along the normal (m) and whether it is the bared head's scalp."""
+    the hit lies along the normal (m) and whether it is the bared head's scalp; a point reading the scalp with no
+    strand's root within ROOT_REACH of it (`HeadPaint.rootless`) reads as skin the photo did not see."""
     scale, rotation, translation = placement
-    _, triangles, on, lie = projected(paint, mesh, (points - translation) @ rotation / scale, normals @ rotation,
-                                      BAKE_CAGE / scale)
+    queries = (points - translation) @ rotation / scale
+    _, triangles, on, lie = projected(paint, mesh, queries, normals @ rotation, BAKE_CAGE / scale)
     hair, thin = paint.hair_on(triangles, on)
-    return np.c_[paint.colour_on(triangles, on), hair, thin, paint.seen_on(triangles, on), lie * scale,
-                 paint.scalp[triangles]]
+    bald = paint.scalp[triangles] & paint.rootless(queries, ROOT_REACH / scale)
+    return np.c_[paint.colour_on(triangles, on), hair, thin, np.where(bald, 0.0, paint.seen_on(triangles, on)),
+                 lie * scale, paint.scalp[triangles] & ~bald]
 
 
 def mirror_share(seen, mirror_seen, gap=MIRROR_GAP):
@@ -1731,6 +1755,39 @@ def hairline_drawn(colour, hair, scalp, bared, relief, facing, corners, shares, 
     return colour, hair, relief * hair * (1.0 - under)
 
 
+def scalp_reach(points, faces, scalp, reach=UNSEEN_REACH):
+    """Each point's closeness to the `scalp` points along the mesh's edges: 1 on the scalp, easing (smoothstep) to 0
+    `reach` away and beyond."""
+    pairs = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    lengths = np.linalg.norm(points[pairs[:, 0]] - points[pairs[:, 1]], axis=1)
+    graph = sparse.csr_matrix((lengths, (pairs[:, 0], pairs[:, 1])), shape=(len(points), len(points)))
+    sources = np.flatnonzero(scalp)
+    if not len(sources):
+        return np.zeros(len(points))
+    distance = csgraph.dijkstra(graph, directed=False, indices=sources, limit=reach, min_only=True)
+    return 1.0 - smoothstep(np.nan_to_num(distance, posinf=reach) / reach)
+
+
+def unseen_toned(colour, hair, kind, seen, corners, shares, points, point_colour, point_kind, point_seen, point_scalp,
+                 near, faces, rounds=HAIRLINE_ROUNDS):
+    """A bared head's skin texels (`hair`, the hairline's side, under a half) taken toward the colour of the skin the
+    photo saw round them (smoothed over `rounds` off the `near` points read as skin and seen over a half) by how
+    little the photo saw them (`seen`; none where the texel was read off hair or scalp, `kind`) and how near the
+    scalp they lie (`scalp_reach` of the `point_scalp` points): the skin between the photo's face and the hair
+    step's scalp (her temple under the photo's hair) wears the face's own skin, never the head model's paint there,
+    shaded by its hair shell and edged in its hair's brown (#223 face26, 2026-12-05)."""
+    sources = near & (point_kind <= 0.5) & (point_seen > 0.5)
+    if not sources.any():
+        return colour
+    toned = masked_smooth(point_colour, sources, faces, rounds)
+    reached = masked_smooth(sources.astype(float), near, faces, rounds) > 0
+    closeness = scalp_reach(points, faces, near & (point_scalp > 0.5)) * reached
+    seen = np.where(kind > 0.5, 0.0, np.clip(seen, 0.0, 1.0))
+    weight = (1.0 - seen) * (hair <= 0.5) * np.einsum("pc,pc->p", shares, closeness[corners])
+    target = np.einsum("pc,pck->pk", shares, toned[corners])
+    return colour + weight[:, None] * (target - colour)
+
+
 def under_hair(colour, hair, facing):
     """The linear `colour` of `hair` texels facing down (`facing`: their normal's rise) taken toward the hair's
     upward-facing median shaded by HAIR_UNDER_SHADE; (colour, each texel's share taken)."""
@@ -1767,6 +1824,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     point_colour, beard, point_hair = np.zeros((len(points), 3)), np.zeros(len(points)), np.zeros(len(points))
     point_scalp = np.zeros(len(points))
     point_colour[near], point_hair[near], point_scalp[near] = read[:, :3], read[:, 3], read[:, 7]
+    point_seen = np.zeros(len(points))
+    point_seen[near] = read[:, 5]
     beard[near] = beard_of(points[near], read[:, 3], read[:, 4], midplane(eyes)[0], rotation[:, 2]) * has_beard
     marked = beard.copy()
     lightness = point_colour @ np.array([0.2126, 0.7152, 0.0722])
@@ -1796,8 +1855,14 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, has_beard
     colour = under_beard(beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
                                         beard_share), skin, beard_share)
     if not has_beard:  # a beard's underside faces down too, and his short hair has no rim hanging off the skull
+        kind = np.maximum(hair, scalp)
         colour, hair, relief = hairline_drawn(colour, hair, scalp, bool(paint.scalp.any()), relief, toward[:, 1],
                                               corners, shares, point_colour, point_hair, point_scalp, near, faces)
+        if paint.scalp.any():  # the hairline's smoothing drew no strand's skin as hair past the roots' edge too
+            bald = paint.rootless((where - translation) @ rotation / scale, ROOT_REACH / scale)
+            hair, relief = np.where(bald, 0.0, hair), np.where(bald, 0.0, relief)
+            colour = unseen_toned(colour, hair, kind, read[:, 5], corners, shares, points, point_colour,
+                                  np.maximum(point_hair, point_scalp), point_seen, point_scalp, near, faces)
         scalp = hair
     picture[rows, columns, :3] = srgb_of_linear(colour)
     picture[texels[:, 0], texels[:, 1], 3] = share
