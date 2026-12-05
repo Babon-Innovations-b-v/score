@@ -36,7 +36,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
    A top's model (no lower garment's) is first laid out of the torso's convex hull (`torso_hull`, `hung`), so it
    hangs from the bust down and bridges the navel and the small of the back as cloth does, and is never drawn inside
    the body there: a's tee, drawn by TRELLIS.2 on the photo's person, lay 5 to 12 cm inside her bust, its sheet was
-   cut open over both breasts and its rest followed her skin into the hollow under them (#223 tee29).
+   cut open over both breasts and its rest followed her skin into the hollow under them (#223 tee29). Its detail is
+   bound from that same hung model (`top_hung`, `sheet_bound.model_rest`; #223 tee30).
 4. A sheet crossing itself or any sheet under it is refused (`crossings_of`, `refused`), and no run is made of it:
    nothing repairs it.
 5. `led_in`: the body for the run starts in the pictured pose and turns to its bind over LEAD_FRAMES before the
@@ -511,6 +512,16 @@ def hung(model, skin, hull, clear=None):
     return points, int(moved.sum())
 
 
+def top_hung(model, skin, weights, names, joints):
+    """`model` hung over the torso's hull (`torso_hull`, `hung`) when it is a top's (not `lower`), as it is otherwise:
+    the one model a top's sheet is made from (`sheets_made`) and its detail drawn from (`sheet_bound.model_rest`):
+    (points, how many moved)."""
+    limbs = cloth_mesh.limbs_of(names)[np.argmax(weights, axis=1)]
+    if lower(model, skin, limbs):
+        return np.array(model, float), 0
+    return hung(model, skin, torso_hull(skin, weights, names, joints))
+
+
 def lower(points, skin, limbs):
     """Whether a sheet is a lower garment's: less than LOWER_ARM_SHARE of its points nearest an arm's skin."""
     nearest = cKDTree(skin).query(points, workers=-1)[1]
@@ -725,13 +736,10 @@ def sheets_made(body, given, closing=CLOSING_M):
     limbs = cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]
     neck = tuple(posed[names.index(bone)][:3, 3] for bone in ("Neck1", "Head"))
     shoes = shoe_planes(body)
-    hull = torso_hull(skin, body["weights"], names, posed)
     made, records = [], {}
     for name, model, model_faces, depth in given:
         under = [(start, faces) for _, start, _, faces, _ in made]
-        hung_count = 0
-        if not lower(model, skin, limbs):
-            model, hung_count = hung(model, skin, hull)
+        model, hung_count = top_hung(model, skin, body["weights"], names, posed)
         laid = (model, model_faces)
         if under:
             (start, faces), laid = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing, neck)

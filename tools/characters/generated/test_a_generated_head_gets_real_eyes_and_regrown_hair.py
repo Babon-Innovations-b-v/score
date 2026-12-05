@@ -652,6 +652,9 @@ A top's model hangs over the torso's hull before its sheet is made (`layered.hun
 12 cm inside her bust, was cut open over it and clung under it). Breaks (each applied once, seen red, reverted,
 2026-12-05): lifted point by point onto the skin ([False, False, True, True]); moved out along the hull's face each
 point lies nearest under, not level from the spine ([True, True, True, False]).
+A top's detail is bound from the same hung model its sheet was made from (`sheet_bound.model_rest`, #223 tee30: bound
+from the model as drawn, a's tee lay 5 to 8 cm inside her bust under its hung sheet and drew torn open there). Break
+(applied once, seen red, reverted, 2026-12-05): the model bound unhung ([False, False, True]).
 A garment's detailed model is carried on its clean sheet (`sheet_bound.py`, #223 garment foundation, 2026-12-03:
 every earlier tie bound a point to whatever lay nearest, across the two legs). Breaks (each applied once, seen red,
 reverted, 2026-12-03): the regions ignored (`bound` given every triangle: the left leg's point between the legs moved
@@ -5685,6 +5688,36 @@ def layered_hung_over_torso():
             bool(growth.max() < 2.0)]
 
 
+def sheet_bound_rest_hung():
+    """[a top's model (a tube 11 cm round drawn inside a torso 12 cm round and 5 to 7 cm inside its bust, with a sleeve
+    round an arm) as it is bound (`sheet_bound.model_rest`): 4 cm under the bust it lies more than 3 cm off the skin,
+    as its sheet's hung model does (bound from the model as drawn, a's tee lay 5 to 8 cm inside her bust under its
+    sheet and drew torn open there, #223 tee30); some of its points were hung; a lower garment's (the same tube with no
+    sleeve) hung nowhere, within 2 mm of where it was drawn]."""
+    skin, _ = tube(0.12, 0.0, 0.5, count=64, rows=51)
+    front = np.clip(skin[:, 2] / 0.12, 0.0, 1.0) ** 4
+    bump = np.clip(1.0 - np.abs(skin[:, 1] - 0.33) / 0.03, 0.0, 1.0) * front
+    skin = skin + np.column_stack([np.zeros(len(skin)), np.zeros(len(skin)), 0.06 * bump])
+    arm_path = np.column_stack([np.linspace(0.16, 0.4, 13), np.full(13, 0.45), np.zeros(13)])
+    arm, _ = tube_along(arm_path, radius=0.04)
+    sleeve, sleeve_faces = tube_along(arm_path, radius=0.05)
+    names = ["Hips", "Spine1", "Spine2", "Chest", "Neck1", "LeftArm"]
+    weights = np.zeros((len(skin) + len(arm), len(names)))
+    weights[:len(skin), names.index("Spine2")] = 1.0
+    weights[len(skin):, names.index("LeftArm")] = 1.0
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    for index, place in enumerate([(0, 0, 0), (0, 0.15, 0), (0, 0.3, 0), (0, 0.4, 0), (0, 0.5, 0), (0.15, 0.45, 0)]):
+        joints[index, :3, 3] = place
+    body = np.vstack([skin, arm])
+    torso, torso_faces = tube(0.11, 0.05, 0.45, count=64, rows=41)
+    top = np.vstack([torso, sleeve]), np.vstack([torso_faces, sleeve_faces + len(torso)])
+    rest, _, hung_count = sheet_bound.model_rest(*top, body, weights, names, joints)
+    under_bust = np.flatnonzero((np.abs(rest[:, 1] - 0.29) < 0.006) & (np.abs(rest[:, 0]) < 0.02) & (rest[:, 2] > 0.0))
+    lower_rest, _, lower_count = sheet_bound.model_rest(torso, torso_faces, body, weights, names, joints)
+    return [bool(len(under_bust) and rest[under_bust, 2].min() - 0.12 > 0.03), hung_count > 0,
+            bool(lower_count == 0 and np.abs(lower_rest - sheet_bound.welded(torso, torso_faces)[0]).max() < 0.002)]
+
+
 def layered_rest_keeps_edges():
     """[a sheet's rest on a model drawn with folds (a tube 12 cm round, rippled 12 mm in and out 24 times round it,
     under a smooth start 13 cm round): its edges' start over rest at its 99th centile and most, each under 1.1 (laid
@@ -7344,6 +7377,8 @@ def made_aside(request):
      layered_rest_outside_skin, [True, True, True]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
+    ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
+     sheet_bound_rest_hung, [True, True, True]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
      [True, True]),
     ("a sheet given its cloth rests that cloth's drawn build under its model, so the drawn garment is its model's size",

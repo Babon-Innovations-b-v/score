@@ -1355,6 +1355,20 @@ def welded(points, faces):
     return unique, index.reshape(-1)[faces], index.reshape(-1)
 
 
+def model_rest(points, faces, skin, weights, names, joints):
+    """The model as it is bound: welded (`welded`), smoothed over MODEL_SMOOTH_M and, a top's, hung over the torso's
+    hull as its sheet's model was (`layered.top_hung`; `skin` and `joints` the pictured pose's): (points, faces, how
+    many were hung). Bound from the model as drawn, a's tee lay where TRELLIS.2 drew it on the photo's person, 5 to
+    8 cm inside her bust under a sheet hung 4 cm off it: 52,431 of its points lay farther than FAR_M off their sheet
+    and were filled across from the points round them, 231,810 were raised to it by up to 11 cm, and her tee drew torn
+    open over the bust (one edge 10.6 times its length) and 3.2 mm inside the skin between her breasts in the walk
+    (#223 tee30). Hung, 3,224 lie far and the torso's front lies 5 mm under its sheet (median, 19 most)."""
+    rest, faces, _ = welded(points, faces)
+    rest = smoothed(rest, surface_laplacian(rest, faces), MODEL_SMOOTH_M)
+    rest, count = layered.top_hung(rest, skin, weights, names, joints)
+    return rest, faces, count
+
+
 def edge_stretch(points, rest, faces, shortest=0.0005):
     """The edges' lengths over their rest lengths, edges at least `shortest` long at rest: 99th and 99.9th centiles
     and most."""
@@ -1442,11 +1456,10 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
     points, model_faces, uv, paint = model_of(glb, matrix)
-    rest, faces, _ = welded(points, model_faces)
-    rest = smoothed(rest, surface_laplacian(rest, faces), MODEL_SMOOTH_M)
     sheet, sheet_faces = np.asarray(run[f"{name}/rest"], float), run[f"{name}/faces"].astype(np.int64)
-    skin = layered.pictured_pose(body)[0]
+    skin, posed = layered.pictured_pose(body)
     names = [str(bone) for bone in body["names"]]
+    rest, faces, hung_count = model_rest(points, model_faces, skin, body["weights"], names, posed)
     skin_regions = labelled(skin, skin, body["weights"], names)
     rest_regions = labelled(rest, skin, body["weights"], names)
     sheet_regions = labelled(sheet, skin, body["weights"], names)
@@ -1533,6 +1546,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
              "sheet_points_per_region": {REGIONS[region]: int((sheet_regions == region).sum())
                                          for region in np.unique(sheet_regions)},
              "filled_far": int(len(fill["far"])), "bound_across_regions": across, "bound_to_other_side": other,
+             "model_hung_points": hung_count,
              "raised_deep": {"points": int(held.sum()), "most_m": round(float(deep.max()), 4)},
              "open_edges": finish, "quilt_rise_mm_p50_p90_most": [round(float(value) * 1000, 2) for value in
                                                                np.quantile(rise[rise > 0], [0.5, 0.9, 1.0])]
