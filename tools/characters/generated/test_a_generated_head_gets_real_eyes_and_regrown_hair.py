@@ -723,6 +723,10 @@ Wash31 (#223, a's jeans evenly coloured beside her photo's wash: thighs' fronts 
 the tone's wash raised the chroma with the lightness, a28's front 19.3 to 23.9 against the photo's flat 18.6 to 19.0).
 Break (applied once, seen red, reverted, 2026-12-05): `wash_places` taking the turn from the side seam ([[0.5,
 0.45], [1.0, 0.45], ...]).
+Denim35 (#223, owner on a's jeans: colour, seams, zip and stitching wrong, "a foundational method instead of a stack of
+patches"; the tone, `fine_gained` and a scratch rescale replaced by one solve of the library recipe's settings,
+denim_fit.py). Breaks (each applied once, seen red, reverted, 2026-12-05): `lines_read` reading the direction off +y
+([-20, 2.0, True, True]); the solve's residuals read flat, the render's carry left out ([False, False, True]).
 Jeans round 8 (#223 jeans8, owner on round 13: "It needs the zipper. It needs like the different stitching at the
 buckle"; no fly, waistband stitching, loops, pockets or rivets). Breaks (each applied once, seen red, reverted,
 2026-12-04): `front_arcs` taking the way round as turn times radius (4 loops, [..., 4, ...]); the fly laid both sides
@@ -800,7 +804,8 @@ import pytest
 import trimesh
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, eyes,
+from tools.characters.generated import (__main__, beard, body, cloth, cloth_mesh, cloth_tether, colour, curl, denim_fit,
+                                        eyes,
                                         fibre, flow, hands, head, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
                                         patterned, projected, proportion, sex_field, sheet_bound, shoes, skin, strands,
                                         swing, volume, worn)
@@ -6095,34 +6100,23 @@ def sheet_bound_walls_seen():
 def sheet_bound_denim_twill_kept():
     """[the far tile's fine texture (log luminance less its 2 mm blur) correlates along the twill's line (an end across,
     a pick up) more than 0.8 over across it; a warp float's shade correlates with the next float up its own end over
-    0.7, with its own end's float by float under 0.2; the far tile raised by `fine_gained` holds the fine texture
-    wanted within 1% at the photo's 1159 pixels a metre; its fine texture correlates with the far tile's own over
-    0.99 and its mean colour is kept within 0.1%]."""
+    0.7, with its own end's float by float under 0.2]."""
     from scipy.ndimage import gaussian_filter
     luminance = np.array([0.2126, 0.7152, 0.0722])
     size = 512
     far = sheet_bound.far_tile(fabrics.denim_maps(fabrics.DENIM, size)[0], fabrics.TILE_M)
 
-    def fine_of(tile):
-        logged = np.log(tile @ luminance)
-        return logged - gaussian_filter(logged, 0.002 / fabrics.TILE_M * size, mode="wrap")
-
     def along(field, down, across):
         moved = np.roll(np.roll(field, -down, 0), -across, 1)
         return float(np.corrcoef(field.ravel(), moved.ravel())[0, 1])
-    fine = fine_of(far)
+    logged = np.log(far @ luminance)
+    fine = logged - gaussian_filter(logged, 0.002 / fabrics.TILE_M * size, mode="wrap")
     step = (int(round(size / fabrics.DENIM["picks"])), int(round(size / fabrics.DENIM["ends"])))  # a pick, an end
     end, pick = np.meshgrid(np.arange(fabrics.DENIM["ends"]), np.arange(0, fabrics.DENIM["picks"], 4), indexing="xy")
     floats = [fabrics.yarn_floats(end, pick + end % 4, spec)[0] for spec in (fabrics.DENIM,
                                                                              {**fabrics.DENIM, "slub_floats": 1})]
     run = [float(np.corrcoef(shade[:-1].ravel(), shade[1:].ravel())[0, 1]) for shade in floats]
-    gained, _ = sheet_bound.fine_gained(far, fabrics.TILE_M, 1159.0, 8.0)
-    seen = sheet_bound.fine_texture(sheet_bound.lightness_of(sheet_bound.tile_seen(gained, fabrics.TILE_M, 1159.0)),
-                                    1159.0)
-    return [bool(along(fine, *step) - along(fine, step[0], -step[1]) > 0.8), bool(run[0] > 0.7 and run[1] < 0.2),
-            bool(abs(seen / 8.0 - 1.0) < 0.01),
-            bool(np.corrcoef(fine.ravel(), fine_of(gained).ravel())[0, 1] > 0.99
-                 and np.allclose(gained.mean(axis=(0, 1)), far.mean(axis=(0, 1)), rtol=0.001))]
+    return [bool(along(fine, *step) - along(fine, step[0], -step[1]) > 0.8), bool(run[0] > 0.7 and run[1] < 0.2)]
 
 
 def sheet_bound_denim_washed():
@@ -6134,14 +6128,16 @@ def sheet_bound_denim_washed():
     from scipy.ndimage import gaussian_filter
     size, waist, close = 512, 1769.0, 6000.0
     colour = fabrics.denim_maps(fabrics.DENIM, size)[0]
-    seen = sheet_bound.tile_seen(sheet_bound.far_tile(colour, fabrics.TILE_M, 1.0 / 1159.0), fabrics.TILE_M, waist)
-    lightness = sheet_bound.lightness_of(seen)
-    fine = lightness - gaussian_filter(lightness, 0.002 * waist, mode="wrap")
+
+    def lightness(linear, per_m):
+        return denim_fit.lab_of(denim_fit.flat_seen(linear, fabrics.TILE_M, per_m))[..., 0]
+    seen = lightness(sheet_bound.far_tile(colour, fabrics.TILE_M, 1.0 / 1159.0), waist)
+    fine = seen - gaussian_filter(seen, 0.002 * waist, mode="wrap")
 
     def moved(down, across):
         return float(np.corrcoef(fine.ravel(), np.roll(np.roll(fine, down, 0), across, 1).ravel())[0, 1])
     side = int(round(fabrics.TILE_M * close))
-    near = sheet_bound.lightness_of(sheet_bound.tile_seen(colour, fabrics.TILE_M, close))[:side, :side]
+    near = lightness(colour, close)[:side, :side]
     power = np.abs(np.fft.fft2(near - near.mean()) / near.size) ** 2
     lines = [(-harmonic * fabrics.DENIM["picks"] // 4, harmonic * fabrics.DENIM["ends"] // 4) for harmonic in (1, 2, 3)]
     twill = np.sqrt(2.0 * sum(power[down % side, across % side] + power[-down % side, -across % side]
@@ -6150,30 +6146,39 @@ def sheet_bound_denim_washed():
             bool(np.allclose(colour.reshape(-1, 3).mean(axis=0), fabrics.DENIM["mean"], rtol=0.001))]
 
 
-def sheet_bound_denim_far_fitted():
-    """[the far tile fitted to a photo averaged over the photo's own pixel (far.json's box over the photo's pixel); how
-    much the gain raised the cloth's coarser mottle (texture_read's 4 mm band) over how much it raised the fine texture
-    it is fitted on (each fitted over unfitted at the photo's pixels, less 1); the same for its 2 mm band]: a library
-    denim tile (256 px) and a small photo of a noisy jeans, 1000 pixels a metre."""
-    import tempfile
-    from PIL import Image
-    rng = np.random.default_rng(3)
-    with tempfile.TemporaryDirectory() as held:
-        folder = pathlib.Path(held) / "denim_toned"
-        folder.mkdir()
-        (folder / "surface.json").write_text(json.dumps({"tile_m": fabrics.TILE_M}))
-        Image.fromarray(np.round(fabrics.encoded(fabrics.denim_maps(fabrics.DENIM, 256)[0]) * 255).astype(np.uint8),
-                        "RGB").save(folder / "colour.png")
-        photo = np.clip(np.array([0.27, 0.40, 0.55]) + rng.normal(0.0, 0.06, (120, 80, 1)), 0.0, 1.0)
-        Image.fromarray(np.round(photo * 255).astype(np.uint8), "RGB").save(pathlib.Path(held) / "photo.png")
-        mask = np.zeros((120, 80), np.uint8)
-        mask[10:110, 10:70] = 255
-        Image.fromarray(mask, "L").save(pathlib.Path(held) / "mask.png")
-        record = sheet_bound.far_written(folder, pathlib.Path(held) / "photo.png", pathlib.Path(held) / "mask.png", 0.1)
-    raised = {band: record["fitted"][band] / record["tile"][band] for band in ("fine_L", "band_4mm", "band_2mm")}
-    return [round(record["box_m"] * record["px_per_m"], 2),
-            round((raised["band_4mm"] - 1.0) / (raised["fine_L"] - 1.0), 1),
-            round((raised["band_2mm"] - 1.0) / (raised["fine_L"] - 1.0), 1)]
+def denim_fit_read():
+    """[lines drawn 20 degrees off up, rising to the right, 2 mm apart, at 2000 pixels a metre: their read direction
+    (degrees), period (mm, 0.1) and whether their coherence is over 0.9; a cloth's spread and 1 mm band read on its
+    held pixels alone (a white patch outside them changes neither: True)]."""
+    rows, cols = np.meshgrid(np.arange(400), np.arange(400), indexing="ij")
+    turn = np.radians(20.0)
+    across = cols * np.cos(turn) + rows * np.sin(turn)  # the way square to lines rising to the right (rows run down)
+    linear = (0.1 + 0.05 * np.sin(2.0 * np.pi * across / 4.0))[..., None] * np.ones(3)
+    lines = denim_fit.lines_read(denim_fit.lab_of(linear)[..., 0], np.ones((400, 400), bool), 2000.0)
+    rng = np.random.default_rng(5)
+    cloth = np.clip(0.1 + 0.02 * rng.standard_normal((200, 200, 1)), 0.0, 1.0) * np.ones(3)
+    held = np.zeros((200, 200), bool)
+    held[:, :100] = True
+    patched = cloth.copy()
+    patched[:, 150:] = 0.9
+    reads = [denim_fit.cloth_read(picture, held, 2000.0) for picture in (cloth, patched)]
+    return [round(lines["lines_deg"]), round(lines["period_mm"], 1), bool(lines["coherence"] > 0.9),
+            all(abs(reads[0][key] - reads[1][key]) < 0.05 * reads[0][key] for key in ("spread_L", "band_1mm"))]
+
+
+def denim_fit_solved():
+    """[the solve started at the library denim recovers a recipe's own statistics (a 256 px tile at the photo's 1159
+    pixels a metre, carried by a render that darkens 10 L and keeps half each contrast): the solve's cost under 1, the
+    mean colour within 5% channel by channel; the fitted settings read back as the spec they were drawn into]."""
+    carry = {"L": -10.0, "hue_deg": 1.0, "chroma": 0.8,
+             **{key: 0.5 for key in ("spread_L", "spread_a", "spread_b", *(f"band_{size * 1000:g}mm"
+                                                                           for size in denim_fit.BANDS_M))}}
+    truth = {**fabrics.DENIM, "mean": (0.06, 0.1, 0.19), "heather": 0.8}
+    wanted = denim_fit.carried(denim_fit.recipe_read(truth, 1159.0, 256), carry)
+    spec, _, cost = denim_fit.fitted(wanted, 1159.0, carry, size=256, workers=1, rounds=12)
+    back = denim_fit.spec_of(denim_fit.values_of(spec))
+    return [cost < 1.0, bool(np.allclose(spec["mean"], truth["mean"], rtol=0.05)),
+            all(np.allclose(back[key], spec[key]) for key in denim_fit.recorded_spec(spec))]
 
 
 def sheet_bound_washed():
@@ -7521,10 +7526,12 @@ def made_aside(request):
      sheet_bound_worn, [1.0, [1.0, -1.0, 0.0, 1.0, 0.0], [1.0, 0.0]]),
     ("a garment's outer wall is what nothing of it covers, never what lies highest", sheet_bound_walls_seen,
      [1.0, 0.5, "seen"]),
-    ("denim seen from a photo's distance keeps its twill's diagonal and its slubs' streaks up each end, its fine "
-     "texture's contrast alone raised to the photo's", aside(sheet_bound_denim_twill_kept), [True, True, True, True]),
-    ("denim fitted to a photo is seen over the photo's own pixel, its gain raising only the fine band its fit reads, "
-     "not the cloth's coarser mottle", aside(sheet_bound_denim_far_fitted), [1.0, 0.1, 0.4]),
+    ("denim seen from a photo's distance keeps its twill's diagonal and its slubs' streaks up each end",
+     aside(sheet_bound_denim_twill_kept), [True, True]),
+    ("a cloth's lines are read in their own direction and period, its statistics on its held pixels alone",
+     denim_fit_read, [20, 2.0, True, True]),
+    ("a person's denim is the library recipe's settings solved at once against the photo's statistics through the "
+     "render's carry, never a tone or a gain", aside(denim_fit_solved), [True, True, True]),
     ("the library denim's face is washed in soft patches over warp and weft alike: no streak up the warp from a "
      "photo's distance, its twill kept close, its mean colour jeans9's", aside(sheet_bound_denim_washed),
      [True, True, True, True]),

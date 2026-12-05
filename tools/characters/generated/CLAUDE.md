@@ -709,8 +709,8 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   skin its model lies inside too (`outer_kept`'s `covered`, kept `outside` it; not other garments: round a's puffer
   it closed a cuff and its front's top), and the way off the sheet is counted outside the body only (`far_of`); the
   paint
-  keeps only its broad light and dark (`broad_shade`, `<name>_shade.png`) under the library denim toned to the photo's
-  jeans (`sheet_bound denim`), laid in metres on the bind. **Denim, not clay** (round 5, owner: "still feels more
+  keeps only its broad light and dark (`broad_shade`, `<name>_shade.png`) under the library denim at the person's
+  fitted settings (`sheet_bound denim`, below), laid in metres on the bind. **Denim, not clay** (round 5, owner: "still feels more
   like clay then denim"): the model's few-cm bumps are mostly the sheet's own (laid on the model, then the run's:
   a's drawn rest |H| p50 at 1 cm 5.77 /m, its sheet 5.74, frame 0's sheet 7.41), so cut off the offset alone
   (`band_cut`) they barely moved (5.65); each sheet frame is band-stopped too (`sheet_banded`, SHEET_BAND_M: frame 0
@@ -733,7 +733,17 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   against her photo's 19.0, flat across the leg), so the wash is a library mark now (`fabrics.wash_mark`, the faded
   indigo laid over the thighs' fronts and knees, the seat, in warp-wise clouds, each seam's edge and roping), laid per
   panel by `wash_places` (front and back patches round from the inseam or rise to the side seam, by her own knee);
-  drawn with it, the render's tone `wash` is 0. **Tops** (#223 bind tops,
+  drawn with it, the render's tone `wash` is 0. **A person's denim is one solve** (`denim_fit.py`, #223 denim35, owner:
+  "a foundational method instead of a stack of patches"): the tone, `fine_gained`'s gain and a scratch rescale each
+  undid the last's side effects. The library recipe's settings (`denim_fit.FITTED`: mean, weft grey and tint, float
+  shade, weft show, slub run, heather and mottle and their sizes) are solved at once against the photo's jeans'
+  statistics (median colour in CIELAB, spreads finer than 8 mm, L's 0.5 to 8 mm bands, the fine lines' coherence and
+  across over up), the recipe's tile read flat at the photo's pixel and carried through what the last render did to
+  the tile it drew, read on its shins (`render_carry`). The settings go to `data/people/fabrics/<person>.json`;
+  `sheet_bound denim <that json> <out>` draws the tile from them and its far tile over the photo's pixel, nothing
+  raised. Run: `python -m tools.characters.generated.denim_fit <photo> <jeans mask> <jeans length m> <render>
+  <render's jeans mask> <the fabrics folder it drew> <person> <out json>` (a few minutes, 8 processes). The photo
+  cannot show the twill's hand (its lines 1.3 mm apart, its pixel 0.86 mm): read, never fitted. **Tops** (#223 bind tops,
   2026-12-04: a's puffer and tee): the torso is parted front and back and each shoulder is its own region, a sleeve
   beside its shoulder only (hanging by her side it is never carried by the torso's side); each cloth draws its own
   build (`FABRIC`): a top's stacked edges are its hems (the body's lowest edge, each cuff read along its arm) and its

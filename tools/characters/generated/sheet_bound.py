@@ -34,8 +34,8 @@ selection sets):
    and WAIST_BAND_M under the garment's top edge lies STACK_M off the inner wall, its fold a quarter round
    (`hem_places`, `waist_places`, `hem_turn`), and within SEAM_HALF_M of a seam line SEAM_STACK_M (`seam_places`:
    each leg's inseam and side seam, the pelvis's side seams and rise; `seam_rise`, `stack_lift`, `stacked`). The
-   paint keeps only its broad light and dark (`broad_shade`); the cloth is the library denim toned to the photo's
-   jeans (`denim`), laid in metres on the bind.
+   paint keeps only its broad light and dark (`broad_shade`); the cloth is the library denim at the person's fitted
+   settings (`denim`, denim_fit.py), laid in metres on the bind.
 6. Denim, not clay (round 5, owner on round 4: "closer, and cleaner, but still feels more like clay then denim"): the
    model's own soft bumps a few cm across are taken off the outer wall's offset from its sheet (`band_cut` between
    RELIEF_BAND_M's scales) and off the sheet itself at every frame (`sheet_banded`: laid on the model, the sheet
@@ -59,12 +59,17 @@ selection sets):
    frequency, and gained up to 8 times what a 0.4 mm blur had left at the photo's own pixel it drew a granite 1.5 to
    2 mm across. The far tile is now the tile as a pixel there holds it (`far_tile`, FAR_BOX_M: the twill's diagonal
    and the library denim's slub streaks up each end kept), its fine texture raised to the photo's by one gain
-   (`fine_gained`, reported by `texture_read`), so its shapes stay the cloth's own.
+   (`fine_gained`, gone with denim35), so its shapes stay the cloth's own.
    Denim29 (a28's waist beside the photo: the grain too coarse, a salt and pepper, no soft heather; the photo's jeans
    Lanczos-up to the waist's 17.7 px/cm against the render there: its 0.5 mm band 2.79 L drawn 3.37, its 1 mm band 2.67
    drawn 2.13, its 2 mm band 1.29 drawn 1.50): fitted to a photo, the far tile is averaged over the photo's own pixel,
-   the scale its fit reads, and the gain raises only the band finer than FINE_M that its fit measures, not the
+   the scale its fit reads, and the gain raises only the band finer than 1 mm that its fit measures, not the
    library denim's 2 to 6 mm mottle and slub streaks.
+   Denim35 (owner on a's jeans: colour, seams, zip and stitching wrong; "a foundational method instead of a stack of
+   patches"): the tone, the gain and a scratch rescale each undid the last's side effects (a29's shins against the
+   photo: the 2 mm band 1.37 L to 1.18, b's spread 2.26 to 1.29, the twill's lines' coherence 0.09 to 0.21). The
+   library recipe's settings are now fitted to the photo's statistics in one solve (denim_fit.py) and the tile is
+   drawn from them; the far tile is that tile over the photo's pixel, nothing raised.
 7. Tops (#223 bind tops, a's puffer and tee): each cloth draws its own build (`FABRIC`: its thickness, its stacked
    edges, how its relief is kept): a top's stacked edges are its hems, the body's lowest edge and each sleeve's cuff
    read along its arm (`top_places`, `sleeve_up`), and its neckline (`edges_of`; a pair of trousers is told by most
@@ -124,8 +129,8 @@ selection sets):
    patch to the npz (`mark/<surface>`) for the render; the loops, the button's dome and the fly's placket stand out
    of the cloth (`construction_lift`), and the waistband's own two seams take the topstitch, its rows under the top
    edge and over its lower seam, the rise's taken off inside the fly (`waistband_stitched`, the npz's `seam`).
-   The denim's colour is carried through the render that drew it (`denim` given that render, as `tone`'s, module
-   docstring 9: round 13 drew the photo's mid-blue darker and navier under the park light).
+   The denim's colour is fitted through what the last render did to the tile it drew (denim_fit's `render_carry`:
+   round 13 drew the photo's mid-blue darker and navier under the park light).
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
@@ -144,11 +149,10 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         (the model's own paint), <out>/<name>_shade.png (its broad light and dark, half the factor) and
         <out>/<name>_bound.json (points per region, points bound across regions, the drawn mesh's stretch over the walk
         against its rest and the sheet's beside it, the drawn thickness, the sheet faces joining the two legs).
-    python -m tools.characters.generated.sheet_bound denim <photo> <jeans mask> <out> [<jeans length m> [<render>
-        <render's jeans mask> <the tone folder it drew>]]: fabrics.py's denim tile, jeans hem mark, topstitch and
-        construction marks (MARK_MM) under <out>, <out>/denim_toned (the tile's colour toned onto the photo's jeans in
-        CIELAB, carried through the render given as `tone`'s, module docstring 9) and its colour_far.png (`far_written`: the twill blurred off, its fine texture fitted
-        to the photo's jeans at the photo's own pixels a metre when the jeans' length is given; far.json).
+    python -m tools.characters.generated.sheet_bound denim <fitted json> <out>: fabrics.py's denim tile, jeans hem
+        mark, topstitch and construction marks (MARK_MM) under <out>, <out>/denim_toned (the library denim drawn at the
+        person's settings fitted by denim_fit.py, data/people/fabrics/<person>.json) and its colour_far.png (that tile
+        over the photo's pixel, `far_written`).
     python -m tools.characters.generated.sheet_bound tone <photo> <garment mask> <out> <library fabric> <name>
         [<render> <render's garment mask> <the tone folder it drew>]: the fabric's tile (`TONED`) under <out>/<library
         fabric> and <out>/<name>, its colour toned onto the photo's garment in CIELAB (module docstring 9).
@@ -343,18 +347,7 @@ FAR_BOX_M = 0.0006  # the denim's far tile, its twill seen from where a pixel is
 # photo's own pixel instead (`far_written`, #223 denim29: over 0.6 mm the gain fitted at the photo's 0.86 mm pixel
 # raised what lay between the two, and a28's waist at 17.7 px/cm drew its 0.5 mm band 1.20 times the photo's there and
 # its 1 mm band 0.80 times: a salt and pepper speck over a missing heather)
-FINE_M = 0.001  # the cloth's fine texture: CIELAB L less its blur over this, robust sd (1.4826 MAD)
-FINE_GAIN_ROUNDS = 4  # the far tile's fine texture's one gain fitted in this many rounds (each read by `tile_seen`)
-FINE_LONGEST_M = FINE_M  # ... on its log luminance finer than this, the band its fit reads (`fine_texture`): the
-# photo's longer light and dark (its folds, its fade, a cloth's mottle) raised in a 10 cm tile drew a cross-hatch
-# repeating every tile, and the gain over 6 mm raised the library denim's own 2 to 6 mm mottle and slub streaks with
-# the fine texture it was fitted on (#223 denim29: a28's waist drew its 2 mm band 1.16 times the photo's, dark clumps)
-TEXTURE_BANDS_M = (0.0005, 0.001, 0.002, 0.004)  # the fine texture's size bands reported (`texture_read`)
-FINE_ERODE_M = 0.006  # the photo's garment read this far in from its mask's edge
-DRAWN_FINE_KEPT = 0.554  # the share of the far tile's fine texture (seen at the photo's pixels a metre) a Cycles
-# render of the bound jeans keeps: the specular and the sheen lie over the albedo's light and dark (a's 50 cm close-up,
-# round 6: 3.14 drawn of 5.67 fitted; denoised at 256 samples 3.14, undenoised at 1024 3.23), so the tile's fine
-# texture is raised to the photo's over it
+FINE_ERODE_M = 0.006  # the photo's garment read this far in from its mask's edge (denim_fit.picture_read)
 TONED = ("jersey_heather_grey", "nylon_taffeta_grey", "denim_indigo_twill")  # library fabrics `tone` lays on a photo
 GAP_JUMP = 1.5  # a photo row whose gap between the fronts is past this times the median so far is under the hem
 FRONT_REACH_M = 0.05  # the body's middle front to back read off the skin within this of its middle line; the model's
@@ -2162,71 +2155,6 @@ def fabric_toned(photo, mask, out, surface, toned_name, render=None):
     return stats
 
 
-def lightness_of(rgb):
-    """CIELAB L of sRGB-coded colours (0..1)."""
-    linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
-    luminance = linear @ np.array([0.2126, 0.7152, 0.0722])
-    return np.where(luminance > 0.008856, 116.0 * np.cbrt(luminance) - 16.0, 903.3 * luminance)
-
-
-def fine_texture(lightness, per_m, cover=None, scale=FINE_M):
-    """The fine texture of a picture's `lightness` at `per_m` pixels a metre: L less its blur over `scale`, its robust
-    sd (1.4826 MAD) over `cover` (every pixel when None; a tile's blur wraps)."""
-    from scipy.ndimage import gaussian_filter
-    band = lightness - gaussian_filter(lightness, scale * per_m, mode="reflect" if cover is not None else "wrap")
-    values = band[cover] if cover is not None else band.ravel()
-    return float(1.4826 * np.median(np.abs(values - np.median(values))))
-
-
-def photo_read(photo, mask, length_m):
-    """The photo's garment's CIELAB L, its mask eroded by FINE_ERODE_M and the photo's own pixels a metre (the mask's
-    height over the garment's `length_m`)."""
-    from PIL import Image
-    from scipy.ndimage import binary_erosion
-    cover = np.asarray(Image.open(mask).convert("L")) > 127
-    rows = np.flatnonzero(cover.any(axis=1))
-    per_m = (rows.max() - rows.min()) / float(length_m)
-    kept = binary_erosion(cover, iterations=max(int(round(FINE_ERODE_M * per_m)), 1))
-    rgb = np.asarray(Image.open(photo).convert("RGB"), float) / 255.0
-    return lightness_of(rgb), kept, per_m
-
-
-def texture_read(lightness, per_m, cover=None, bands=TEXTURE_BANDS_M):
-    """A picture's fine texture at `per_m` pixels a metre over `cover` (every pixel when None; a tile's blur wraps):
-    `fine_texture`; each band's robust sd (L blurred over half its size less over its size); and its run up the
-    picture: the energy of the fine texture's (L less its blur over 2 mm, clipped at 3 robust sd) gradients across
-    over up (over 1, its features run up: a warp's slubs up the leg)."""
-    from scipy.ndimage import binary_erosion, gaussian_filter, sobel
-    mode = "reflect" if cover is not None else "wrap"
-    held = np.ones(lightness.shape, bool) if cover is None else cover
-    read = {"fine_L": round(fine_texture(lightness, per_m, cover), 2)}
-    for size in bands:
-        band = gaussian_filter(lightness, size * per_m / 2.0, mode=mode) - gaussian_filter(lightness, size * per_m,
-                                                                                            mode=mode)
-        read[f"band_{size * 1000:g}mm"] = round(float(1.4826 * np.median(np.abs(band[held] - np.median(band[held])))),
-                                                2)
-    fine = lightness - gaussian_filter(lightness, 0.002 * per_m, mode=mode)
-    spread = 1.4826 * np.median(np.abs(fine[held] - np.median(fine[held])))
-    fine = np.clip(fine - np.median(fine[held]), -3.0 * spread, 3.0 * spread)
-    inner = held if cover is None else binary_erosion(held, iterations=2)
-    across, up = sobel(fine, axis=1, mode=mode), sobel(fine, axis=0, mode=mode)
-    read["across_over_up"] = round(float(np.mean(across[inner] ** 2) / np.mean(up[inner] ** 2)), 3)
-    return read
-
-
-def tile_seen(linear, tile_m, per_m):
-    """A tile (linear colour) as a camera at `per_m` pixels a metre sees it: each pixel the mean over its square
-    (four tiles side by side, so a small picture still holds enough pixels), sRGB-coded."""
-    from PIL import Image
-    from tools.characters.garments import fabrics
-    tiled = np.tile(linear, (4, 4, 1))
-    size = max(int(round(4 * tile_m * per_m)), 8)
-    channels = [np.asarray(Image.fromarray(tiled[..., channel].astype(np.float32), "F").resize((size, size),
-                                                                                                Image.BOX))
-                for channel in range(3)]
-    return fabrics.encoded(np.stack(channels, axis=-1))
-
-
 def far_tile(linear, tile_m, box=FAR_BOX_M):
     """The tile's linear colour averaged over `box` squares, wrapping round it (a camera's pixel there: the twill's
     diagonal and the slubs' streaks kept, nothing finer)."""
@@ -2235,71 +2163,40 @@ def far_tile(linear, tile_m, box=FAR_BOX_M):
     return np.stack([uniform_filter(linear[..., channel], pixels, mode="wrap") for channel in range(3)], axis=-1)
 
 
-def fine_gained(linear, tile_m, per_m, wanted, rounds=FINE_GAIN_ROUNDS, longest=FINE_LONGEST_M):
-    """The far tile (linear colour) with its fine texture seen at `per_m` (`tile_seen`, `fine_texture`) raised to
-    `wanted` by one gain on its log luminance finer than `longest` (its own blur over it taken off and put back), so
-    its twill and streaks keep their shapes and only their contrast is fitted (a gain a frequency made them a
-    granite of the photo's pixel's size, module docstring), each pixel's colour scaled by its luminance's change, the
-    tile's mean colour kept channel by channel (a pixel holds the near tile's mean: kept at the median luminance, the
-    raised speck's bright tail lit round 7's far tile 3.6 L over its near tile's mean colour), and each pixel's
-    luminance blurred over `longest` kept (a raised log lifts a patch's mean with its specks' spread: a's a29 waist drew
-    its 2 mm band 1.39 times the photo's, a coarse salt and pepper): (tile, gain)."""
-    from scipy.ndimage import gaussian_filter
-    weights = np.array([0.2126, 0.7152, 0.0722])
-    width = longest / tile_m * linear.shape[0]
-    luminance = np.maximum(linear @ weights, 1e-6)
-    logged = np.log(luminance)
-    fine = logged - gaussian_filter(logged, width, mode="wrap")
-    broad = gaussian_filter(luminance, width, mode="wrap")
-
-    def raised(gain):
-        made = linear * np.exp(fine * (gain - 1.0))[..., None]
-        made = made * (broad / np.maximum(gaussian_filter(made @ weights, width, mode="wrap"), 1e-12))[..., None]
-        return made * linear.mean(axis=(0, 1)) / np.maximum(made.mean(axis=(0, 1)), 1e-12)
-    gain = 1.0
-    for _ in range(rounds):
-        seen = fine_texture(lightness_of(tile_seen(raised(gain), tile_m, per_m)), per_m)
-        gain *= wanted / max(seen, 1e-9)
-    return raised(gain), gain
-
-
-def far_written(folder, photo=None, mask=None, length_m=None):
-    """<folder>/colour_far.png: the toned tile (<folder>/colour.png) as seen from where its twill is finer than a pixel
-    (`far_tile`: over FAR_BOX_M, or over the photo's own pixel when fitted to it), its fine texture raised to the
-    photo's garment's over what a render keeps of it (`fine_gained`, DRAWN_FINE_KEPT) when the garment's `length_m` is
-    given; the fit's record (far.json: the box, the photo's and the fitted tile's `texture_read`, the gain)."""
+def far_written(folder, box=FAR_BOX_M):
+    """<folder>/colour_far.png: the tile (<folder>/colour.png) as seen from where its twill is finer than a pixel
+    (`far_tile` over `box`: the photo's own pixel for a fitted denim, so the far tile holds what the fit read)."""
     from PIL import Image
     from tools.characters.garments import fabrics
     tile_m = float(json.loads((folder / "surface.json").read_text())["tile_m"])
     coded = np.asarray(Image.open(folder / "colour.png").convert("RGB"), float) / 255.0
     linear = np.where(coded <= 0.04045, coded / 12.92, ((coded + 0.055) / 1.055) ** 2.4)
-    read = None if length_m is None else photo_read(photo, mask, length_m)
-    box = FAR_BOX_M if read is None else 1.0 / read[2]
-    far = far_tile(linear, tile_m, box)
-    record = {"box_m": round(box, 6)}
-    if read is not None:
-        lightness, cover, per_m = read
-        before = texture_read(lightness_of(tile_seen(far, tile_m, per_m)), per_m)
-        far, gain = fine_gained(far, tile_m, per_m, fine_texture(lightness, per_m, cover) / DRAWN_FINE_KEPT)
-        record.update({"px_per_m": round(per_m, 1), "photo": texture_read(lightness, per_m, cover), "tile": before,
-                       "fitted": texture_read(lightness_of(tile_seen(far, tile_m, per_m)), per_m),
-                       "gain": round(float(gain), 3), "kept_by_render": DRAWN_FINE_KEPT})
-    Image.fromarray(np.round(np.clip(fabrics.encoded(far), 0.0, 1.0) * 255).astype(np.uint8), "RGB").save(
-        folder / "colour_far.png")
-    (folder / "far.json").write_text(json.dumps(record, indent=1))
-    print(json.dumps(record), flush=True)
-    return record
+    Image.fromarray(np.round(np.clip(fabrics.encoded(far_tile(linear, tile_m, box)), 0.0, 1.0) * 255).astype(
+        np.uint8), "RGB").save(folder / "colour_far.png")
 
 
-def denim(photo, mask, out, length_m=None, render=None):
-    """`denim` (module docstring): the library denim toned onto the photo's jeans (`fabric_toned`, <out>/denim_toned;
-    given `render`, <picture> <its jeans mask> <the tone folder it drew>, carried through what that render did to the
-    colour it was given, `through_render`), its far tile (`far_written`, fitted to the photo's fine texture when the
-    jeans' `length_m` is given) and its hem, seam and construction marks drawn by fabrics.py (MARK_MM), their thread
-    the photo's (`thread_marks`)."""
+def denim_spec(fitted):
+    """The library denim's spec with a person's fitted settings in place (`fitted`: denim_fit's record, its
+    `denim_indigo_twill` entry's `spec` and `px_per_m`): (spec, the photo's pixel in metres)."""
     from tools.characters.garments import fabrics
-    fabric_toned(photo, mask, out, "denim_indigo_twill", "denim_toned", render)
-    far_written(out / "denim_toned", photo, mask, None if length_m is None else float(length_m))
+    entry = json.loads(pathlib.Path(fitted).read_text())["denim_indigo_twill"]
+    spec = {**fabrics.DENIM, **{key: tuple(value) if isinstance(value, list) else value
+                                for key, value in entry["spec"].items()}}
+    return spec, 1.0 / float(entry["px_per_m"])
+
+
+def denim(fitted, out):
+    """`denim` (module docstring): the library denim drawn at a person's fitted settings (`denim_spec`, denim_fit.py)
+    under <out>/denim_toned (the folder the render reads) with its far tile over the photo's pixel (`far_written`),
+    the library's own under <out>/denim_indigo_twill, and its hem, seam and construction marks drawn by fabrics.py
+    (MARK_MM), their thread the photo's (`thread_marks`)."""
+    from tools.characters.garments import fabrics
+    spec, pixel = denim_spec(fitted)
+    library = fabrics.FABRICS["denim_indigo_twill"]
+    for name, fabric in (("denim_indigo_twill", library), ("denim_toned", {**library, "spec": spec})):
+        (out / name).mkdir(parents=True, exist_ok=True)
+        fabrics.fabric_written(out / name, "denim_indigo_twill", fabric)
+    far_written(out / "denim_toned", pixel)
     for mark, entry in thread_marks(("hem_jeans_gold", "topstitch_jeans_gold", *MARK_MM)).items():
         (out / mark).mkdir(parents=True, exist_ok=True)
         fabrics.mark_written(out / mark, mark, entry)
@@ -2333,10 +2230,8 @@ def main():
     given = sys.argv[1:]
     if 6 <= len(given) <= 9 and given[0] == "draw":
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:])
-    if len(given) in (4, 5) and given[0] == "denim":
-        return denim(given[1], given[2], pathlib.Path(given[3]), *given[4:])
-    if len(given) == 8 and given[0] == "denim":
-        return denim(given[1], given[2], pathlib.Path(given[3]), given[4], given[5:])
+    if len(given) == 3 and given[0] == "denim":
+        return denim(given[1], pathlib.Path(given[2]))
     if len(given) in (6, 9) and given[0] == "tone" and given[4] in TONED:
         return fabric_toned(given[1], given[2], pathlib.Path(given[3]), given[4], given[5], given[6:] or None)
     if len(given) == 2 and given[0] == "trims":
