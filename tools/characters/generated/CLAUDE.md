@@ -908,6 +908,9 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   `shoe/frames` for the run's collision mesh, `shoes.in_body`; `--in-body <out>` adds it to shoes fitted before).
   Run: `python -m tools.characters.generated.shoes <body.npz> <shoe glb> <out>` (2 min, under 10 GB), the fit and job on `<out>/shod.npz`, `worn draw ... --shoes <out>=<photo>=<mask>=<fabric>=<sheen>`; the
   preview's close-ups by `PREVIEW_CLOSE` (`waist_front`, `knee`, `ankle`, `shoe_side`, `shoe_front`).
+- **A people round is judged by `judge/`** (#223, the plateau report's rank 1): each round's renders beside the photo
+  and the best earlier round at one framing, a DreamSim distance from the photo per region, red only past the
+  region's measured noise. Run it on every round before calling it better.
 - **A worn garment is judged by `worn_checks/`** (#223 garment foundation step 1): every gate the full-size frames
   called for, on plain arrays, the before figures on #223; a change to the worn route reports them before and after.
 - Test: one file for the module (`test_a_generated_head_gets_real_eyes_and_regrown_hair.py`), a row per step
