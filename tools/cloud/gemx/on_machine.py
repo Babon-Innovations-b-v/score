@@ -2,7 +2,7 @@
 gemx_env.sh builds, whose folder also holds the weights and the SOMA assets): each camera's video once, in turn.
 
     <env>/bin/python tools/cloud/gemx/on_machine.py <trial folder> --video Cam1=<video> [--video Cam2=<video> ...] \
-        [--fov-x Cam1=<deg> ...]
+        [--fov-x Cam1=<deg> ...] [--soma]
 
 For each camera, into <trial folder>/<camera>/:
 - motion.pt: GEM-X's whole prediction as upstream saves it (raw: no Contact/IK), so anything later is read from it
@@ -15,6 +15,8 @@ For each camera, into <trial folder>/<camera>/:
   the body in the camera: incam_global_orient, incam_transl), the frames (frame_index on GEM-X's 30 Hz timeline,
   frame_times in seconds from the video's start, fps 30, source_fps, source_frame: the video's own frame nearest each
   one) and the contact logits. World: Y up, metres (upstream's convention); camera: OpenCV, metres.
+- soma.npz, with --soma: the SOMA body tools/labval reads, from motion.pt through tools/labval/on_gemx.py (shipped
+  beside this script), as the cluster path (cluster.py) writes it.
 - done.json, written last: the seconds, the card's peak memory, the frames, the pins. A camera with it is skipped.
 
 The camera is fixed (`camera.mode static`): LabValidation's cameras stand on tripods. A camera given `--fov-x` (its
@@ -29,6 +31,7 @@ import argparse
 import json
 import os
 import pathlib
+import subprocess
 import sys
 import time
 
@@ -37,6 +40,7 @@ import numpy as np
 ENV = pathlib.Path(sys.prefix)
 WEIGHTS = ENV / "weights"
 SOMA_ASSETS = ENV / "soma"
+ON_GEMX = pathlib.Path(__file__).resolve().parents[2] / "labval" / "on_gemx.py"
 CONFIG = WEIGHTS / "body_video_native77.yaml"
 # The pins gemx_env.sh installs, recorded in each done.json.
 PINS = {"gemx_commit": "4aef1452e5df171deff4f293c08e643eb450981e",
@@ -128,7 +132,7 @@ def pinhole(video, fov_x):
     return [[focal, 0.0, width / 2.0], [0.0, focal, height / 2.0], [0.0, 0.0, 1.0]]
 
 
-def one_camera(video, folder, device, fov_x=None):
+def one_camera(video, folder, device, fov_x=None, soma=False):
     """One camera's video: the prediction, both extractions, then done.json."""
     import torch
     from gem.inference.body_video import load_body_video_config, run_body_video
@@ -156,6 +160,9 @@ def one_camera(video, folder, device, fov_x=None):
             "card_peak_gb": peak and round(peak, 2),
             "card": torch.cuda.get_device_name() if device.startswith("cuda") else None,
             "camera": {"fov_x": fov_x, "from": "given (MoGe-2)"} if fov_x is not None else {"from": "GEM-X's own"}}
+    if soma:  # before done.json, so a camera without its soma.npz is asked again
+        subprocess.run([sys.executable, str(ON_GEMX), str(folder / "motion.pt"), str(folder / "soma.npz"),
+                        "--soma-assets", str(SOMA_ASSETS), "--device", device], check=True)
     (folder / "done.json").write_text(json.dumps(done, indent=1))
     print(f"{video}: {done['frames']} frames in {done['seconds']} s, card peak {done['card_peak_gb']} GB", flush=True)
 
@@ -177,6 +184,7 @@ def main():
     parser.add_argument("--video", action="append", required=True)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--fov-x", action="append", default=[], help="<camera>=<horizontal field of view, deg>")
+    parser.add_argument("--soma", action="store_true", help="each camera's soma.npz too (tools/labval/on_gemx.py)")
     given = parser.parse_args()
     fovs = {camera: float(value) for camera, value in (pair.split("=") for pair in given.fov_x)}
     os.environ["PATH"] = f"{ENV / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"
@@ -187,7 +195,7 @@ def main():
             print(f"{camera}: done already", flush=True)
             continue
         try:
-            one_camera(video, folder, given.device, fovs.get(camera))
+            one_camera(video, folder, given.device, fovs.get(camera), given.soma)
         except Exception as error:  # one camera's failure is said and the trial's next camera still runs
             print(f"{camera}: FAILED {type(error).__name__}: {error}", flush=True)
             failed.append(camera)

@@ -60,6 +60,10 @@ POLL_SECONDS = 30
 # chain, the scene-made clips (score/stages/scene_clips) and level 1's case set (tools/cloud/level1/caseset).
 PROGRAMS = {"prop_chain.py": "maker/prop_chain.py", "scene_clips.py": "clips/scene_clips.py",
             "level1_cases.py": "../cloud/level1/caseset/on_machine.py"}
+# The characters_setup.sh steps a program needs when it needs fewer than all: level 1's case set runs Kimodo and SOMA-X
+# only, so it never builds SAM3DBody-cpp, whose ONNX Runtime download from GitHub failed two case-set makes running
+# (pl-waw-2, 2026-12-05: "Downloading ONNX Runtime 1.20.1 ... 0% complete", Could not find ORT_LIB).
+SET_UP_STEPS = {"level1_cases.py": ("motion",)}
 # The steps measured on a 16 GB card (this PC's RTX 5080, 2026-10-27: scene_clips.py's Kimodo and rig steps in 87 s,
 # card peak 3.66 GB, 1.7 GB Kimodo's) with Kimodo's text encoder on the processor (TEXT_ENCODER_DEVICE=cpu, ENCODER),
 # which then holds 16.7 GB of system memory.
@@ -100,8 +104,9 @@ def price(makes, account, classes, minutes=None):
     return found, count, batch.priced(found, minutes, count, what, account)
 
 
-def set_up(machine):
-    """The repository's tools, the token and every environment onto one machine."""
+def set_up(machine, *steps):
+    """The repository's tools, the token and the environments onto one machine: every one, or only `steps`
+    (characters_setup.sh's step names, SET_UP_STEPS)."""
     folder, host = machine["folder"], machine["host"]
     batch.remote(folder, host, f"mkdir -p /root/score/vendor /root/score/data {REMOTE}", check=True)
     for part in SHIPPED:
@@ -115,7 +120,7 @@ def set_up(machine):
         token.unlink()
     began = time.time()
     with (folder / "setup.log").open("w") as log:
-        batch.remote(folder, host, "bash /root/score/tools/cloud/characters_setup.sh", check=True, stdout=log,
+        batch.remote(folder, host, " ".join(("bash /root/score/tools/cloud/characters_setup.sh",) + steps), check=True, stdout=log,
                      stderr=subprocess.STDOUT)
     machine["setup_minutes"] = round((time.time() - began) / 60, 1)
     batch.say(f"{folder.name} set up in {machine['setup_minutes']} min")
@@ -136,6 +141,15 @@ def program_of(make):
     if program not in PROGRAMS:
         raise SystemExit(f"{make}: no maker program {program!r}")
     return PROGRAMS[program]
+
+
+def set_up_steps(makes):
+    """The set-up steps a run's makes need together: SET_UP_STEPS' when every make's program names its own, else ()
+    (every step)."""
+    programs = {json.loads((make / "in" / "spec.json").read_text()).get("program", "prop_chain.py") for make in makes}
+    if not programs <= SET_UP_STEPS.keys():
+        return ()
+    return tuple(sorted({step for program in programs for step in SET_UP_STEPS[program]}))
 
 
 def card_need(makes):
@@ -312,7 +326,8 @@ def main():
             held(run, machine, makes)
         else:
             queue = spread.Shares(makes, deadline=run.deadline)
-            spread.on_machines(run, account, found, count, KIND, queue, set_up,
+            steps = set_up_steps(makes)
+            spread.on_machines(run, account, found, count, KIND, queue, lambda machine: set_up(machine, *steps),
                                lambda machine, make, card: make_one(run, machine, make, card), DISK_GB, at_once=1)
             if not run.machines:
                 raise SystemExit("no card could be rented")

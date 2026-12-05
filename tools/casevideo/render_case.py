@@ -58,10 +58,14 @@ def empty_scene(camera, samples):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.render.threads_mode, scene.render.threads = "FIXED", 8  # never every core of the owner's PC
-    if os.environ.get("FARM_CYCLES_GPU"):  # set on the rented machines only: this PC's card is for game tests
-        use_card(scene)
     scene.cycles.samples = samples
     scene.cycles.use_denoising = True
+    if os.environ.get("FARM_CYCLES_GPU"):  # set on the rented machines only: this PC's card is for game tests
+        use_card(scene)
+        # The rented machine is the job's own: its every core, and the denoiser on the card. On 8 processor threads
+        # OpenImageDenoise took ~4.5 s of every frame's ~5 s on an L4, whatever the samples (2026-12-03).
+        scene.render.threads_mode = "AUTO"
+        scene.cycles.denoising_use_gpu = True
     scene.cycles.max_bounces = 4
     scene.render.use_persistent_data = True
     scene.render.resolution_x, scene.render.resolution_y = camera["width"], camera["height"]

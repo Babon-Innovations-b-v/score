@@ -79,9 +79,11 @@ def line_point(cone, theta, height, offset):
     return low + share * (high - low) - radial * INSET * share
 
 
-def course_lines():
-    """Every course line of the wall from the floor to the ceiling ring, in order."""
-    return [*COURSES, CEILING]
+def course_lines(cone=None):
+    """Every course line of the wall from the floor to the ceiling ring, in order: with a cone that has a knee, one
+    there too, so each flat panel lies on one of its two cones (never a chord across the knee)."""
+    knee = cone.knee if cone is not None and cone.knee is not None and 0.0 < cone.knee < COURSES[-1] else None
+    return sorted({*COURSES, CEILING, *([knee] if knee is not None else [])})
 
 
 def panel_frame(corners):
@@ -151,7 +153,7 @@ def onto_holes(cone, points, inside, holes, normal):
     move = np.zeros_like(points)
     for theta, y, radius in holes:
         middle = cone.at(math.radians(theta), y)
-        axis = cone.inward(math.radians(theta))
+        axis = cone.inward(math.radians(theta), y)
         offset = points - middle
         across = offset - np.einsum("...i,i->...", offset, axis)[..., None] * axis
         distance = np.linalg.norm(across, axis=-1)
@@ -244,7 +246,7 @@ def upright_joint(cone, theta, low, high, holes, fades, cut, which, ribbed):
     cut-away."""
     start, end = line_point(cone, theta, max(low, FOOT), 0.0), line_point(cone, theta, high, 0.0)
     across = np.array([math.cos(theta), 0.0, -math.sin(theta)])
-    inward = cone.inward(theta)
+    inward = cone.inward(theta, min((low + high) / 2, COURSES[-1]))
     back, front, wide = FRAME
     found = []
     for first, last in clear_runs(cone, walked(start, end), list(holes) + list(fades), cut, which):
@@ -330,7 +332,7 @@ def course_joint(cone, theta_a, theta_b, height, holes, fades, cut, which):
     middle = (theta_a + theta_b) / 2
     up = line_point(cone, middle, min(height + 0.05, CEILING), 0.0) - line_point(cone, middle,
                                                                                  max(height - 0.05, 0.0), 0.0)
-    inward = cone.inward(middle)
+    inward = cone.inward(middle, min(height, COURSES[-1]))
     back, front, wide = FRAME
     found = []
     for first, last in clear_runs(cone, walked(start, end), list(holes) + list(fades), cut, which):
@@ -357,7 +359,7 @@ def cabin_wall(joints=JOINTS, holes=(), fades=(), cut=None, which="main", sector
     fasteners along each panel's edges; holes, fades, cut-away, `sector` and `rise` as the module says."""
     cone = Cone(**sizes)
     angles = sorted(math.radians(value % 360.0) for value in joints)
-    lines = course_lines()
+    lines = course_lines(cone)
     found = []
     for index, theta_a in enumerate(angles):
         theta_b = angles[(index + 1) % len(angles)] + (2 * math.pi if index + 1 == len(angles) else 0.0)
@@ -695,7 +697,7 @@ def porthole(at=(76.0, 1.54), radius=0.18, wall=0.012, flange=0.05, bolts=12, ou
     fastener) and its pane out past the hull (part glass)."""
     cone = Cone(**sizes)
     angle = math.radians(at[0])
-    right, up, axis = cone.frame(angle)
+    right, up, axis = cone.frame(angle, at[1])
     middle = cone.at(angle, at[1])
     face = BACK + PANEL
     found = sleeve(cone, middle, right, up, axis, radius, wall, -cone.sizes["hull"] - outside, face, "rim", "rim")
@@ -749,7 +751,7 @@ def hatch_spot(at=(268.0, 1.0), centre=(-0.035, 0.0), depth=-0.02, high=1.21, **
     kit step takes them (its foot's middle, XYZ degrees)."""
     cone = Cone(**sizes)
     angle = math.radians(at[0])
-    right, up, axis = cone.frame(angle)
+    right, up, axis = cone.frame(angle, at[1])
     middle = cone.at(angle, at[1]) + centre[0] * right + centre[1] * up + depth * axis
     turn = Rotation.from_matrix(np.stack([right, up, axis], axis=1)).as_euler("xyz", degrees=True)
     return [round(float(value), 5) for value in middle - up * high / 2], [round(float(value), 5) for value in turn]

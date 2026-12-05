@@ -254,6 +254,8 @@ def test_a_fit_lands_on_its_wall_and_never_adds_a_crossing():
 
 
 if __name__ == "__main__":
+    import runpy
+    runpy.run_path(str(pathlib.Path(__file__).resolve().parents[5] / "conftest.py"))["refuse_outside_sandbox"]()
     if os.environ.get(IN_ENV):
         sys.exit(in_newton())
     test_a_fit_lands_on_its_wall_and_never_adds_a_crossing()

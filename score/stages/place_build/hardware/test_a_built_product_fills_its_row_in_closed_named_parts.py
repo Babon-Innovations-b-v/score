@@ -19,6 +19,8 @@ Breaks that turn this red (each applied once and seen red, then reverted):
 - cockpit.lit_key: its legend named key_legend (as first built) -> the key has no lamp_ part, so the game never lights it
 - cockpit.rectangles: a closed run kept open past its last row -> the lettering's boxes run off the cap
 - cockpit.slab: the outline not turned counter-clockwise -> the plate's top faces in, not a closed solid
+- cockpit.hand_stick: its pivot left on the floor under the base (`[0.0, 0.0, 0.0]`) -> the stick's pivot lies off
+  the parts it turns; cockpit.throttle_quadrant: the knob turned along y, not x -> its box is off the row's (2099 #265, 2026-12-03)
 - cockpit.finishes_of: a part without a FINISHES row passed over -> the record lacks that part's surface
 - cockpit.decal_picture: the ink drawn opaque -> the decal has no transparency
 - structures.filled: the deep and tall stretches swapped -> every structure's box is off its row
@@ -77,6 +79,9 @@ ROWS = [
     ("talkback", (0.016, 0.008, 0.016), {}, {"bezel", "window", "flag", "flag_face", "flag_stripe"}, False),
     ("panel_plate", (0.5, 0.005, 0.42), {"number": 3}, {"plate", "fastener", "legend"}, False),
     ("main_console", (1.6, 0.49, 0.57), {}, {"shell", "rail", "fastener", "brow"}, False),
+    ("hand_stick", (0.09, 0.09, 0.24), {}, {"plate", "fastener", "boot", "shaft", "grip", "trigger", "button", "hat"},
+     False),
+    ("throttle_quadrant", (0.07, 0.16, 0.2), {}, {"housing", "slot", "scale", "lever", "knob"}, False),
     ("velcro", (0.05, 0.003, 0.035), {}, {"patch", "pile", "stitch"}, True),
     ("checklist", (0.125, 0.036, 0.182), {}, {"card", "print", "ring"}, False),
     ("strap", (0.45, 0.018, 0.04), {}, {"strap", "buckle", "anchor", "stitch"}, False),

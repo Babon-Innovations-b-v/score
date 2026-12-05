@@ -8,6 +8,8 @@ barrier for its owner areas, applied here, so score/store, which most stages' ke
                                          room (its hold on the layer above's plan)}
     concepts/<place>/picks/<time>.json   {place, sha (None: unlocked again), by, at}
     concepts/<place>/wordings/<time>.json {place, wording (None: back to the generated), by, at}
+    concepts/<place>/views/<time>.json   a view draw's record (a draw's, with `view` and `from`): never a pick, so
+                                         an agent's process under his spend yes writes it
     blobs/<sha>                          the drawn picture (PNG)
 
 Every draw is also copied off this PC as soon as it is made (`kept_offsite`: the cloud backend's object store, the
@@ -28,7 +30,11 @@ A draw runs as a process of its own, inside the owner's yes for exactly that cal
 
 `request.json` is {marks: [{x, y, w, h, note}] (shares of the picture, 0 to 1), note, base (the sha of the draw it
 redraws, None for a first draw), wording (a first draw's: the creator's edit of the wording his page showed; absent:
-the place's wording now)}. A first draw sent with his edited wording sends exactly it (his note after it) and keeps it
+the place's wording now)}; a view draw's is {view: {yaw, pitch, fov}, from: [{sha, yaw, pitch, fov}], note} instead
+(2099 #270: the view set a rough room is measured from): the same room from the same eye, its camera turned to `view`
+in the frame of the first draw `from` names (yaw degrees right of its direction, pitch degrees up from level, fov the
+lens across), the draws sent as they are with their turns, one call, no prompt rewrite and no wording kept; its
+record keeps `view` and `from`, so the turn it was asked at goes with the picture. A first draw sent with his edited wording sends exactly it (his note after it) and keeps it
 as the place's own wording (`wordings/`, in his process only) from then on, for every first draw and Draw all and for
 which draw counts as current, until he takes it back to the generated one (`worded` with None; owner, 2026-10-20).
 A Redraw with notes is two calls inside one yes (the owner, 2026-10-20; `redraw_euros`, the measured Gemini 3.1 Pro
@@ -157,6 +163,11 @@ def draws(store, place):
     return records(store, place, "draws")
 
 
+def views(store, place):
+    """The view draws of `place` (2099 #270), oldest first: the rough room's view set, never a concept draw."""
+    return records(store, place, "views")
+
+
 def picked(store, place):
     """The sha of the draw picked for `place`, or None while none is (never picked, unlocked again, or picked under
     another version of the environment concept: out of date)."""
@@ -276,9 +287,10 @@ def handed_over(store, place, run=subprocess.run):
     return f"library: {report['did']} {report.get('address') or ''}".rstrip() + pushed
 
 
-def recorded(store, key, record):
-    """Write a draw's or a pick's record once; PermissionError in an agent's process on the framework's store."""
-    if store.is_framework_store() and running_under_agent():
+def recorded(store, key, record, owners=True):
+    """Write a draw's or a pick's record once; PermissionError in an agent's process on the framework's store, unless
+    it is no owner's record (`owners` False: a view, which is never drawn or picked as the concept)."""
+    if owners and store.is_framework_store() and running_under_agent():
         raise PermissionError(f"{key}: only the owner draws or locks a concept, from his own cockpit; an agent's "
                               "process cannot write it")
     store.write_once(key, record)
@@ -1091,16 +1103,81 @@ def kept_offsite(png, record, offsite=None):
         return {**record, "offsite": None, "offsite_refused": f"{type(failed).__name__}: {str(failed)[:300]}"}
 
 
+# --- a turned view (2099 #270): the view set a rough room is measured from -------------------------------------------
+# One eye, its camera turned: yaw in degrees to the right of the first sent draw's own direction, pitch in degrees up
+# from level, fov the lens across the picture's width. Every view of a set names the same frame, so a rough room fuses
+# them by these numbers alone (score/stages/rough_model/room).
+
+def checked_turn(turn, what):
+    """{yaw, pitch, fov} as floats: yaw in [-180, 180], pitch in [-90, 90], fov in (10, 170); Refused otherwise."""
+    try:
+        yaw, pitch, fov = (float(turn[name]) for name in ("yaw", "pitch", "fov"))
+    except (KeyError, TypeError, ValueError) as broken:
+        raise Refused(f"{what} names no yaw, pitch and fov in degrees: {turn!r}") from broken
+    if not (-180 <= yaw <= 180 and -90 <= pitch <= 90 and 10 < fov < 170):
+        raise Refused(f"{what} turns past the sphere or its lens is not one: {turn!r}")
+    return {"yaw": yaw, "pitch": pitch, "fov": fov}
+
+
+def turn_words(turn):
+    """Where a camera at `turn` looks, in words: its yaw against the first picture's direction, its pitch from level."""
+    yaw, pitch = turn["yaw"], turn["pitch"]
+    if abs(pitch) >= 89.5:
+        return f"straight {'up' if pitch > 0 else 'down'}"
+    across = ("straight ahead" if abs(yaw) < 0.5 else "straight behind" if abs(yaw) > 179.5
+              else f"turned {abs(yaw):g} degrees to the {'right' if yaw > 0 else 'left'}")
+    level = "level" if abs(pitch) < 0.5 else f"{abs(pitch):g} degrees {'up' if pitch > 0 else 'down'} from level"
+    return f"{across}, {level}"
+
+
+def view_wording(view, sent, note):
+    """A view draw's wording: what each sent picture is (its turn), the one eye kept, the new turn and lens, and the
+    note naming what lies that way."""
+    seen = "; ".join(f"image {number} looks {turn_words(turn)} with a lens {turn['fov']:g} degrees across"
+                     for number, turn in enumerate(sent, 1))
+    return (f"These pictures are one room seen from one eye point: {seen}. Paint a NEW VIEW of the very same room from "
+            f"that same eye point, the camera only turned: it looks {turn_words(view)}, with a lens "
+            f"{view['fov']:g} degrees across the picture, 16:9, no fisheye. Every wall, object, size, material, colour "
+            "and light is the one the pictures show where they show it; what none shows is the same room carried on "
+            "in the same style. Photoreal, the same light and mood. Absolutely no text, letters, digits or logos."
+            + (f" What lies that way: {note.strip()}" if note.strip() else ""))
+
+
+def view_parts(store, place, request):
+    """(wording, [PIL pictures], record fields) of a view draw: the draws `request["from"]` names ([{sha, yaw, pitch,
+    fov}], the first the base whose direction is yaw 0) sent as they are, and the view asked (`request["view"]`) worded
+    from their turns; one call, no prompt rewrite, the place's own wording untouched. Refused for a draw that is not
+    the place's or a turn that is none."""
+    sent = request.get("from") or []
+    if not sent:
+        raise Refused("a view names the draws it is turned from")
+    known = {record["sha"]: record for record in draws(store, place)}
+    turns = [checked_turn(turn, f"draw {str(turn.get('sha'))[:12]}") for turn in sent]
+    for turn in sent:
+        if turn.get("sha") not in known:
+            raise Refused(f"{str(turn.get('sha'))[:12]} is no draw of {place}")
+    view = checked_turn(request.get("view") or {}, "the view")
+    pictures = [blob_picture(store, turn["sha"]) for turn in sent]
+    fields = {"view": view, "from": [{"sha": turn["sha"], **checked} for turn, checked in zip(sent, turns)],
+              "picks": known[sent[0]["sha"]].get("picks"), "calls": []}
+    return view_wording(view, turns, str(request.get("note", ""))), pictures, fields
+
+
 def draw(store, place, request, by, caller=call, offsite=None, reviser=revise):
     """One draw of `place`'s concept inside the owner's yes (SCORE_SPEND_TICKET names it; compute.require_cleared
     refuses otherwise, and while the month's books are unknown): a first draw one call, a Redraw with notes two (the
-    prompt corrected by `reviser(question, pictures)`, then the draw); its record, copied off this PC first
-    (`offsite`: a store with the bucket's calls, None the bucket). `caller(wording, pictures)` makes the PNG bytes."""
+    prompt corrected by `reviser(question, pictures)`, then the draw), a view one (`view_parts`); its record, copied
+    off this PC first (`offsite`: a store with the bucket's calls, None the bucket). `caller(wording, pictures)` makes
+    the PNG bytes."""
     from score.adapters import compute
     yes = compute.require_cleared("a concept draw", store)
     if environment().unlocked(store):
         raise Refused("the environment concept is unlocked; lock it first")
-    if request.get("base"):
+    if request.get("view"):
+        if why := waits(store, place):
+            raise Refused(f"{place} {why}")
+        wording, pictures, fields = view_parts(store, place, request)
+    elif request.get("base"):
         wording, pictures, fields = redrawn(store, place, request, by, reviser)
     else:
         wording, pictures = first_parts(store, place, request)
@@ -1110,12 +1187,14 @@ def draw(store, place, request, by, caller=call, offsite=None, reviser=revise):
     png = caller(wording, pictures)
     sha = kept(store, png)
     record = {"place": place, "sha": sha, "name": f"{place}-concept.png", "at": now(), "by": by,
-              "euros": yes["euros"], "yes": yes["key"], "base": request.get("base") or None,
+              "euros": yes["euros"], "yes": yes["key"],
+              "base": request.get("base") or (fields.get("from") or [{}])[0].get("sha"),
               "marks": checked_marks(request.get("marks")), "note": str(request.get("note", "")), "wording": wording,
               "environment": environment().version(store),
               **fields, "calls": [*fields["calls"], {"model": tools()[0].MODEL, "asked": wording, "answered": sha}]}
     record = kept_offsite(png, record, offsite)
-    recorded(store, f"{AREA}/{place}/draws/{stamp_key(record['at'])}.json", record)
+    kind = "views" if request.get("view") else "draws"
+    recorded(store, f"{AREA}/{place}/{kind}/{stamp_key(record['at'])}.json", record, owners=kind == "draws")
     return record
 
 

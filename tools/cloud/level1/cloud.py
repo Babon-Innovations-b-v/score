@@ -51,6 +51,10 @@ ENV = blender_cloud.REPO / "score/stages/physics/inside/newton_env.sh"
 LAUNCHER = HERE / "on_machine.py"
 LEVEL1 = "score/stages/sim_body/inside/evaluation/level1.py"
 MOTOR_LEVEL1 = "motor/level1/__main__.py"  # a run frozen from MOTOR (MOTOR #23): on_machine.py runs it in MOTOR's Python
+# On the cluster a MOTOR run's job runs in the newton-mj4 image, whose /opt/newton holds MOTOR's pins (Newton 4430544f,
+# MuJoCo 4.0.1, its MuJoCo Warp): the pod has no git to build MOTOR's own env from its lock (2026-12-03).
+MOTOR_IMAGE = "newton-mj4"
+MOTOR_IMAGE_PYTHON = "/opt/newton/bin/python"
 STORED = blender_cloud.REPO / "score/stages/sim_body/inside/evaluation/stored/__init__.py"
 SLICE = "home"  # <run>/home/store: the machine's SCORE_LEVEL1_STORE (on_machine.py)
 # The owner's 4 h a batch less blender_cloud's SETUP_MINUTES and a little; level 1 stops STOP_EARLY minutes before
@@ -58,7 +62,11 @@ SLICE = "home"  # <run>/home/store: the machine's SCORE_LEVEL1_STORE (on_machine
 BATCH_MINUTES = 230
 STOP_EARLY = 15
 BRING_EVERY = 20
-LEFT_HERE = ("evals", "start.pid", "cloud")  # cloud/: the batches' job files here
+# On the cluster a batch's one output beside the seeds: what it made of BROUGHT and the slice, copied in by on_machine
+# (the cluster's runtime fails a job on a declared output it did not make, and level 1 writes its results and check
+# only as it goes; 2026-12-04, every cluster batch failed at its end on "the command made no check.jsonl").
+GATHERED = "gathered"
+LEFT_HERE = ("evals", "start.pid", "cloud", GATHERED)  # cloud/: the batches' job files here
 BROUGHT = ("checkpoint.jsonl", "check.jsonl", "steps.jsonl", "level1.log", "result_table.json", "result_weights.json",
            "result_shifts.json", "held_out.json")
 KEEP_EVALS = 2
@@ -96,10 +104,16 @@ def job(run, seeds, minutes, every, bring_every):
     """The batch's one job for blender_cloud.py: on_machine.py in the Newton env, its outputs brought back as it runs."""
     arguments = [run, "--seeds", seeds, "--minutes", minutes - STOP_EARLY, "--every", every]
     wide = processes(run)
-    found = blender_cloud.job_of(LAUNCHER, [*arguments, *(["--processes", wide] if wide else [])],
-                                 carried(run, seeds), [*(run / name for name in BROUGHT), run / SLICE, seeds], minutes,
-                                 env=ENV)
-    return {**found, "bring_every": bring_every}
+    cluster = blender_cloud.provider.on_cluster(KIND)
+    imaged = (run / "src" / MOTOR_LEVEL1).is_file() and cluster
+    made = [*BROUGHT, SLICE]
+    gathering = ["--gather", run / GATHERED, *(f"--bring={name}" for name in made)] if cluster else []
+    found = blender_cloud.job_of(LAUNCHER, [*arguments, *(["--processes", wide] if wide else []),
+                                            *(["--python", MOTOR_IMAGE_PYTHON] if imaged else []), *gathering],
+                                 carried(run, seeds),
+                                 [run / GATHERED, seeds] if cluster else [*(run / name for name in made), seeds],
+                                 minutes, env=ENV)
+    return {**found, "bring_every": bring_every, **({"image": MOTOR_IMAGE} if imaged else {})}
 
 
 def lines(path):
@@ -132,6 +146,24 @@ def brought_back(run, stored, store):
     return count
 
 
+def unpacked(run):
+    """A cluster batch's GATHERED folder's entries put in the run folder in place of its own, the folder removed; how
+    many (0 when no such folder came back)."""
+    folder = run / GATHERED
+    if not folder.is_dir():
+        return 0
+    entries = sorted(folder.iterdir())
+    for entry in entries:
+        target = run / entry.name
+        if target.is_dir():
+            shutil.rmtree(target)
+        elif target.exists():
+            target.unlink()
+        entry.rename(target)
+    folder.rmdir()
+    return len(entries)
+
+
 def sliced(run, seeds, stored, store):
     """The run's slice made for a batch: a slice left from a batch cut off here merged first, then the store's marks
     of the seeds root's cases put in it; how many."""
@@ -151,6 +183,7 @@ def batch(run, seeds, options):
     command = [str(blender_cloud.cloud_python()), str(blender_cloud.HERE / "blender_cloud.py"), str(path), "--who",
                options.who, "--classes", options.classes, "--kind", KIND, *(["--dry-run"] if options.dry_run else [])]
     ended = subprocess.run(command).returncode == 0
+    unpacked(run)
     print(f"slice: {brought_back(run, stored, store)} pieces new in the store", flush=True)
     pruned(run)
     return ended

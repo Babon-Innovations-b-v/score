@@ -10,7 +10,9 @@ topology SCORE's landmark set is on).
 
 Written: names and parents (SOMA's 78 public joints, its virtual Root first), bind (78 x 4 x 4, m: the person's bind,
 its identity's), points, faces and weights (the person's rest mesh at that bind and its skin weights folded onto the
-public joints), world (frames x 78 x 4 x 4, m, GEM-X's world frame, y up: every frame's joint transforms), fps (30:
+public joints), world (frames x 78 x 4 x 4, m, GEM-X's world frame, y up: every frame's joint transforms), rest
+(78 x 4 x 4: the joint transforms of this person posed with every rotation and the translation zero, the rest a joint
+angle is measured from, as production's lifter subtracts it), fps (30:
 GEM-X Motion's timeline), start (--start, the clip's start in the source video, s), variant ("raw": the network's own
 prediction; "active": the result's main fields, Contact/IK corrected when it was run with --postprocess), and the
 SOMA-X version. Nothing is smoothed, rescaled or fitted here."""
@@ -70,6 +72,17 @@ def body(given, assets, device):
     return adapter, output["transforms"].reshape(-1, *output["transforms"].shape[-3:]).double().cpu().numpy()
 
 
+def rest_of(adapter, given, device):
+    """The person's rest (78 x 4 x 4): the adapter at zero pose (rotations and translation zero), the clip's shape."""
+    one = {name: value[:, :1] if value.ndim >= 3 else value for name, value in given.items()}  # the first frame
+    zero = {name: torch.zeros_like(value) if name in ("global_orient", "body_pose", "transl") else value
+            for name, value in one.items()}
+    with torch.inference_mode(), torch.autocast(device.split(":")[0], enabled=False):
+        output = adapter(**{name: value.to(device) for name, value in zero.items()}, pose2rot=True,
+                         apply_correctives=True, return_joints_only=True, repose_to_bind_pose=True)
+    return output["transforms"].reshape(-1, *output["transforms"].shape[-3:])[0].double().cpu().numpy()
+
+
 def first(tensor):
     """A cached tensor's first item when it carries a batch."""
     return tensor[0] if tensor.ndim >= 3 else tensor
@@ -98,11 +111,13 @@ def main():
     parser.add_argument("--device", default="cuda")
     options = parser.parse_args()
     result = torch.load(options.motion, map_location="cpu", weights_only=False)
-    adapter, world = body(parameters(result, options.variant), options.soma_assets, options.device)
+    given = parameters(result, options.variant)
+    adapter, world = body(given, options.soma_assets, options.device)
     rig = rig_of(adapter)
+    rest = rest_of(adapter, given, options.device)
     if world.shape[1] != len(rig["names"]):
         raise ValueError(f"{world.shape[1]} transforms a frame for {len(rig['names'])} public joints")
-    np.savez_compressed(options.out, **rig, world=world, fps=FPS, start=options.start, variant=options.variant,
+    np.savez_compressed(options.out, **rig, world=world, rest=rest, fps=FPS, start=options.start, variant=options.variant,
                         soma=importlib.metadata.version("py-soma-x"))
     print(f"{options.out}: {len(world)} frames, {len(rig['names'])} joints, {len(rig['points'])} points")
 

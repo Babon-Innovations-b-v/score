@@ -15,6 +15,12 @@ a Futura-like face as Apollo's nomenclature), so nothing is a picture.
     main_console(size, ...)            the curved main display console: a crescent shell tilted back, bay rails,
                                        fasteners and a brow, its bays' frames in its record
     velcro(size), checklist(size, ...), strap(size), loom(size, ...)   the cabin's clutter
+    hand_stick(size, ...)              a hand controller on its armrest (2099 #265, capsule@37's picture-made stick
+                                       read rough): a screwed base plate, a rubber boot, a shaft and a pistol grip
+                                       leaning forward with its trigger, thumb button and hat; pitches and rolls
+    throttle_quadrant(size, ...)       a throttle lever in its quadrant (2099 #265): a housing with a rounded top, a
+                                       dark slot strip along it, ticks on its side, the lever and its T knob; it swings
+                                       from idle (aft) to full (forward)
 
 Each kind returns (parts, notes): `notes` carries `moves` (a moving part the game animates: its parts, `turn` about
 an axis through a pivot over a range of degrees or `slide` along a direction) and the console's `bays`, in the
@@ -58,6 +64,9 @@ FINISHES = {
     "patch": (CLOTH, "#d8d4c8"), "pile": (CLOTH, "#c9c4b6"), "stitch": (CLOTH, "#b8b2a2"),
     "card": (CARD, None), "print": (PAINT, "#1d1e20"), "strap": (CLOTH, "#e0641c"), "anchor": (PAINT, WALL_GREY),
     "cable": (RUBBER, "#e4e1d8"), "lacing": (CLOTH, "#d9d2bc"),
+    "boot": (RUBBER, "#161617"), "shaft": (CHROME, None), "grip": (RUBBER, "#1b1b1c"), "trigger": (ANODISED, "#18191b"),
+    "button": (PAINT, "#a2241d"), "hat": (ANODISED, "#2a2c2e"), "slot": (ANODISED, "#0e0e0f"),
+    "scale": (PAINT, "#ecebe4"),
 }
 
 
@@ -742,9 +751,91 @@ def loom(size, cables=19, wire=0.0028, lace_every=0.045):
             "connector": connector}, {}
 
 
+def hand_stick(size, throw=18.0, lean=12.0):
+    """A hand controller (Soyuz's and Dragon's rotation hand controller, a pistol grip): a base plate screwed down
+    across the row's wide and deep, a convoluted rubber boot, a chrome shaft from the pivot inside the boot, a grip of
+    stacked rounded sections leaning `lean` degrees forward up to the row's top, a trigger at its front, a red thumb
+    button and a hat at its top. It moves: pitch about x and roll about z through the pivot, `throw` degrees each way."""
+    wide, deep, tall = size
+    base_high = 0.012
+    base = kit.block(wide, base_high, deep, (0.0, base_high / 2, 0.0))
+    screws = [kit.screw(0.0045, (side_x * (wide / 2 - 0.009), base_high, side_z * (deep / 2 - 0.009)), "y")
+              for side_x in (-1, 1) for side_z in (-1, 1)]
+    boot_high, boot_radius = 0.22 * tall, 0.34 * min(wide, deep)
+    folds = 5
+    profile = [(0.0, 0.0)] + [((boot_radius if step % 2 == 0 else boot_radius * 0.8) * (1 - 0.55 * step / (2 * folds)),
+                                boot_high * step / (2 * folds)) for step in range(2 * folds + 1)] + [(0.0, boot_high)]
+    boot = kit.turned(profile, (0.0, base_high, 0.0), "y")
+    root = base_high + 0.3 * boot_high  # the gimbal inside the boot the shaft rises from
+    pivot = np.array([0.0, root, 0.0])
+    grip_low, top = base_high + boot_high + 0.035, tall - 0.012
+    shaft = kit.rod(0.0075, (0.0, root, 0.0), (0.0, grip_low + 0.01, 0.0))
+    slope = math.tan(math.radians(lean))
+    sections = []
+    for share in np.linspace(0.0, 1.0, 7):
+        height = grip_low + share * (top - grip_low)
+        swell = 1.0 + 0.18 * math.sin(math.pi * share)  # the palm swell
+        outline = kit.rounded_rect(0.034 * swell, 0.042 * swell, 0.014)
+        sections.append(np.column_stack([outline[:, 0], np.full(len(outline), height),
+                                         outline[:, 1] + slope * (height - grip_low)]))
+    grip = trimesh.convex.convex_hull(np.vstack(sections))
+    lean_at = lambda height: slope * (height - grip_low)  # noqa: E731 - the grip's forward lean at a height
+    trigger_y = grip_low + 0.55 * (top - grip_low)
+    trigger = kit.block(0.010, 0.024, 0.010, (0.0, trigger_y, lean_at(trigger_y) + 0.024))
+    button = kit.turned([(0, 0), (0.0055, 0), (0.0055, 0.006), (0, 0.006)], (0.0, top, lean_at(top) + 0.006), "y")
+    hat = kit.turned([(0, 0), (0.004, 0), (0.0035, 0.009), (0, 0.012)], (0.0, top, lean_at(top) - 0.008), "y")
+    parts = {"plate": base, "fastener": trimesh.util.concatenate(screws), "boot": boot, "shaft": shaft, "grip": grip,
+             "trigger": trigger, "button": button, "hat": hat}
+    moving = ["shaft", "grip", "trigger", "button", "hat"]
+    moves = {"stick": {"parts": moving, "turn": {"axis": [1.0, 0.0, 0.0], "pivot": pivot.tolist(),
+                                                 "degrees": [-throw, 0.0, throw], "positions": ["aft", "centre", "forward"]}},
+             "stick_roll": {"parts": moving, "turn": {"axis": [0.0, 0.0, 1.0], "pivot": pivot.tolist(),
+                                                      "degrees": [-throw, 0.0, throw],
+                                                      "positions": ["right", "centre", "left"]}}}
+    return parts, {"moves": moves}
+
+
+def throttle_quadrant(size, travel=60.0, ticks=7):
+    """A throttle lever in its quadrant: a housing across the row's wide and deep whose top is an arc along z, a dark
+    slot strip on the arc, white ticks on both sides, a lever from the arc's centre inside the housing up to a T knob
+    across x at the row's top. It moves: about x through the arc's centre over `travel` degrees, idle (aft) to full."""
+    wide, deep, tall = size
+    knob_radius = 0.012
+    housing_wide = 0.55 * wide
+    radius = deep / 2
+    centre_y = 0.42 * tall - radius * 0.55
+    arc = [math.radians(angle) for angle in np.linspace(-70.0, 70.0, 15)]
+    outline = [(0.0, -radius), (0.0, radius)] + [(centre_y + radius * math.cos(angle), radius * math.sin(angle))
+                                                 for angle in arc]
+    housing = trimesh.convex.convex_hull(np.array([[side * housing_wide / 2, y, z] for side in (-1, 1)
+                                                   for y, z in outline]))
+    strip = [math.radians(angle) for angle in np.linspace(-travel / 2 - 6, travel / 2 + 6, 11)]
+    slot = trimesh.convex.convex_hull(np.array([[side * 0.006, centre_y + (radius + lift) * math.cos(angle),
+                                                 (radius + lift) * math.sin(angle)]
+                                                for side in (-1, 1) for lift in (-0.002, 0.0015) for angle in strip]))
+    marks = []
+    for angle in np.linspace(-travel / 2, travel / 2, ticks):
+        angle = math.radians(angle)
+        for side in (-1, 1):
+            marks.append(kit.block(0.0008, 0.002, 0.009, (side * (housing_wide / 2 + 0.0004),
+                                                          centre_y + (radius - 0.006) * math.cos(angle),
+                                                          (radius - 0.006) * math.sin(angle))))
+    pivot = np.array([0.0, centre_y, 0.0])
+    lever = kit.rod(0.0055, pivot, (0.0, tall - 2 * knob_radius + 0.002, 0.0))
+    knob = trimesh.util.concatenate([
+        kit.turned([(0, 0), (knob_radius, 0), (knob_radius, wide), (0, wide)], (-wide / 2, tall - knob_radius, 0.0),
+                   "x", sections=20),
+        kit.rod(0.008, (0.0, tall - 2 * knob_radius - 0.012, 0.0), (0.0, tall - knob_radius, 0.0))])
+    parts = {"housing": housing, "slot": slot, "scale": trimesh.util.concatenate(marks), "lever": lever, "knob": knob}
+    moves = {"lever": {"parts": ["lever", "knob"], "turn": {"axis": [1.0, 0.0, 0.0], "pivot": pivot.tolist(),
+                                                           "degrees": [-travel / 2, travel / 2],
+                                                           "positions": ["idle", "full"]}}}
+    return parts, {"moves": moves}
+
+
 KINDS = {"lit_key": lit_key, "rotary": rotary, "toggle_well": toggle_well, "talkback": talkback,
          "panel_plate": panel_plate, "main_console": main_console, "velcro": velcro, "checklist": checklist,
-         "strap": strap, "loom": loom}
+         "strap": strap, "loom": loom, "hand_stick": hand_stick, "throttle_quadrant": throttle_quadrant}
 
 
 def finishes_of(product, notes):

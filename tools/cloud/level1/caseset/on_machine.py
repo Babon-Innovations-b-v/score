@@ -228,6 +228,7 @@ STEPS = {"scene clips": scene_clips.made, "clips": made_clips, "rig": prop_chain
 
 def main():
     chain = person_chain.Chain(pathlib.Path(sys.argv[1]))
+    recipe.use(chain.spec.get("set", "level1"))
     for name in chain.spec["steps"]:
         chain.step(name, lambda work=STEPS[name]: work(chain))
     print(f"made {chain.spec['name']} in {chain.record['minutes']} min", flush=True)

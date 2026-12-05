@@ -189,7 +189,8 @@ def written(call):
     if args[:2] == ["api", "graphql"]:
         if call["stdin"]:
             return ["mutation", json.loads(call["stdin"])["variables"]]
-        pairs = [args[at + 1] for at, arg in enumerate(args) if arg == "-F"]
+        pairs = [args[at + 1] for at, arg in enumerate(args)
+                 if arg in ("-F", "-f") and not args[at + 1].startswith("query=")]
         return ["mutation", dict(pair.split("=", 1) for pair in pairs)]
     return args[:3] if args[0] == "label" else args
 

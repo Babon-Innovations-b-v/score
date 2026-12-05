@@ -49,6 +49,10 @@ the file and the exact change. The Square's wording tests read kept plans of the
     concepts.py: `return f"{wording} The creator's note: {note.strip()}" if note.strip() else wording` made `return
     wording`
     concepts.py: `if corrected != own_wording(store, place): worded(` made `if False: worded(`
+    concepts.py (2099 #270, a view draw, applied and seen red 2026-12-03): checked_turn's `if not (-180 <= yaw <= 180
+    and -90 <= pitch <= 90 and 10 < fov < 170):` made `if False:`; or view_parts' `fields = {"view": view, "from"`
+    made `fields = {"from"` (the turn not kept with its picture); or draw's `kind = "views" if request.get("view")
+    else "draws"` made `kind = "draws"` (a view filed as a draw to pick)
     concepts.py: `if sha is not None and sha not in {draw["sha"] for draw in draws(store, place)}:` made `if False:`
     web.py: `env={**os.environ, "SCORE_SPEND_STORE": str(store.cache.parent)}, stdout=out,` made
     `env={**os.environ}, stdout=out,`
@@ -784,6 +788,25 @@ def test_the_owners_word_stands(tally, store, tmp_path, monkeypatch):
         failed = concepts.draw(draws_store, "campgrounds", {}, "joey", caller=stand_in(asked), offsite=Down())
         assert failed["offsite"] is None and "did not answer" in failed["offsite_refused"]  # the draw kept, says why
         assert concepts.draws(draws_store, "campgrounds") == [first, failed] and asked[-1][0] == generated
+        said_yes(draws_store, patched)  # a view: the draw sent as it is, the turn worded and kept, no wording kept
+        turned = concepts.draw(draws_store, "campgrounds", {
+            "view": {"yaw": -90, "pitch": 45, "fov": 98}, "from": [{"sha": first["sha"], "yaw": 0, "pitch": -17.2,
+                                                                     "fov": 98}], "note": "the tents"}, "joey",
+            caller=stand_in(asked))
+        assert turned["view"] == {"yaw": -90.0, "pitch": 45.0, "fov": 98.0} and turned["base"] == first["sha"]
+        assert turned["from"] == [{"sha": first["sha"], "yaw": 0.0, "pitch": -17.2, "fov": 98.0}]
+        assert "image 1 looks straight ahead, 17.2 degrees down from level" in asked[-1][0] and len(asked[-1][1]) == 1
+        assert "turned 90 degrees to the left, 45 degrees up from level" in asked[-1][0] and "the tents" in asked[-1][0]
+        assert concepts.own_wording(draws_store, "campgrounds") is None and not turned["calls"][:-1]
+        assert concepts.views(draws_store, "campgrounds") == [turned] and turned not in concepts.draws(
+            draws_store, "campgrounds")  # a view is filed apart: never a draw to pick
+        for wrong, why in (({"yaw": 0, "pitch": 95, "fov": 98}, "past the sphere"), ({"yaw": 0}, "no yaw")):
+            with pytest.raises(concepts.Refused, match=why):
+                concepts.draw(draws_store, "campgrounds", {"view": wrong, "from": [
+                    {"sha": first["sha"], "yaw": 0, "pitch": 0, "fov": 98}]}, "joey", caller=stand_in([]))
+        with pytest.raises(concepts.Refused, match="no draw of"):
+            concepts.draw(draws_store, "campgrounds", {"view": {"yaw": 0, "pitch": 0, "fov": 98}, "from": [
+                {"sha": "0" * 64, "yaw": 0, "pitch": 0, "fov": 98}]}, "joey", caller=stand_in([]))
         said_yes(draws_store, patched)
         edited = "One concept painting of the camp grounds, dusty."  # his edited wording, sent word for word
         concepts.draw(draws_store, "campgrounds", {"wording": f"  {edited}\n"}, "joey", caller=stand_in(asked))

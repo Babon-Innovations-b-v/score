@@ -20,6 +20,7 @@ import pathlib
 import sys
 
 import numpy as np
+import pytest
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -68,16 +69,26 @@ def stored_set(folder, store):
     return store.put_tree(folder)
 
 
-def test_every_case_lands_once_in_its_run_with_its_model_body_and_targets(tmp_path):
+@pytest.mark.parametrize("case_set, clips", [("level1", 15), ("range", 20)])
+def test_every_case_lands_once_in_its_run_with_its_model_body_and_targets(tmp_path, case_set, clips):
+    recipe.use(case_set)
+    try:
+        _lands_once(tmp_path, case_set, clips)
+    finally:
+        recipe.use("level1")
+
+
+def _lands_once(tmp_path, case_set, clips):
     split = recipe.split({name: target[0] for name, target in recipe.HYPERCUBE.items()})
     cases = [f"{body}_{clip}" for body in recipe.bodies() for clip in recipe.CASE_CLIPS]
     sides = [sum(body_of(case) in split[side] for side in ("tuning", "check")) for case in cases]
-    assert (len(recipe.bodies()), len(recipe.CASE_CLIPS), len(set(cases))) == (41, 15, 615)
+    assert (len(recipe.bodies()), len(recipe.CASE_CLIPS), len(set(cases))) == (41, clips, 41 * clips)
     assert (len(split["tuning"]), len(split["check"]), set(sides)) == (19, 22, {1})
     assert split["tuning"][len(recipe.FIRST_SPLIT["tuning"]):] == HYPERCUBE_TUNING
 
-    make = cloud.make_folder(tmp_path / "make")
+    make = cloud.make_folder(tmp_path / "make", case_set)
     spec = json.loads((make / "in" / "spec.json").read_text())
+    assert spec["set"] == case_set
     program = (cloud.REPO / "tools/characters" / programs()[spec["program"]]).resolve()
     assert program == HERE / "on_machine.py"
     assert set(spec["steps"]) <= set(on_machine.STEPS)

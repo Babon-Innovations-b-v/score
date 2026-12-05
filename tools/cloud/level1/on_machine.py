@@ -26,6 +26,9 @@ names, newton_env.sh: numpy and scipy for level 1 itself, Newton, Warp and MuJoC
 - At --minutes its process group is stopped (SIGTERM, SIGKILL after STOP_SECONDS) and this exits 0: the checkpoint
   holds every evaluation, and the next batch resumes from its best (tuning.resumed). A level 1 that ended by itself
   (settled: held_out.json written) gives its own exit code. A signal here stops level 1 the same way first.
+- Its --processes are at most what this machine's memory holds (`memory_processes`).
+- On the cluster (--gather) the --bring names the run folder holds are copied at the end into the batch's one
+  output folder (cloud.GATHERED): the cluster's runtime fails a job on any declared output it did not make.
 """
 import argparse
 import json
@@ -55,6 +58,10 @@ print("seeds done", len(found), flush=True)
 """
 CARD_MARGIN_GB = 2.0  # each process's own CUDA context beside its measured share, as this PC keeps its desktop's
 STOP_SECONDS = 60
+# A level 1 body process's own memory, GB, at least: 19 side by side held 44.8 GB of an L4 node's 47 four minutes in and
+# were killed for memory still rising (2026-12-04, the cluster's research run); MEMORY_MARGIN_GB for level 1 itself.
+PROCESS_GB = 3.0
+MEMORY_MARGIN_GB = 4.0
 QUEUE = pathlib.Path.home() / "score-card"  # /root on the machine
 SHIM = pathlib.Path.home() / "level1-shim"
 SEED_SCRIPT = """import json, pathlib, sys
@@ -91,6 +98,13 @@ def card_gb():
     found = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
                            check=True, capture_output=True, text=True).stdout.split()
     return round(int(found[0]) / 1024 - CARD_MARGIN_GB, 1)
+
+
+def memory_processes(meminfo=pathlib.Path("/proc/meminfo")):
+    """How many level 1 body processes this machine's memory holds side by side (MemTotal less MEMORY_MARGIN_GB, over
+    PROCESS_GB)."""
+    total = next(int(line.split()[1]) for line in meminfo.read_text().splitlines() if line.startswith("MemTotal:"))
+    return max(1, int((total / 1024 ** 2 - MEMORY_MARGIN_GB) // PROCESS_GB))
 
 
 def scope_path():
@@ -188,6 +202,20 @@ def stamp():
     return time.strftime('%Y-%m-%dT%H:%M:%S%z')
 
 
+def gathered(run, folder, names):
+    """Each of `names` the run folder holds copied into `folder`, a cluster batch's one output (cloud.GATHERED: the
+    cluster's runtime fails a job on a declared output it did not make, and level 1 writes its check and results only
+    as it goes); the names copied."""
+    folder.mkdir(parents=True, exist_ok=True)
+    found = [name for name in names if (run / name).exists()]
+    for name in found:
+        if (run / name).is_dir():
+            shutil.copytree(run / name, folder / name, dirs_exist_ok=True)
+        else:
+            shutil.copy2(run / name, folder / name)
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("run", type=pathlib.Path)
@@ -195,7 +223,18 @@ def main():
     parser.add_argument("--minutes", type=float, required=True, help="stop level 1 after this many minutes")
     parser.add_argument("--every", type=int, default=3)
     parser.add_argument("--processes", type=int, help="bodies' card processes side by side (level1.py --processes)")
+    parser.add_argument("--python", help="a MOTOR run's Python already holding MOTOR's pins (the cluster image's)")
+    parser.add_argument("--gather", type=pathlib.Path, help="a folder to copy the --bring names into at the end")
+    parser.add_argument("--bring", action="append", default=[], help="a run folder name --gather copies")
     given = parser.parse_args()
+    code = batch(given)
+    if given.gather:
+        gathered(given.run.resolve(), given.gather, given.bring)
+    return code
+
+
+def batch(given):
+    """The seeds when missing, then level 1 until its --minutes; the batch's exit code."""
     run, seeds = given.run.resolve(), given.seeds.resolve()
     ends = time.time() + given.minutes * 60
     environment = {**os.environ, "PATH": scope_path(), "SCORE_CARD_BUDGET_GB": str(card_gb()),
@@ -208,7 +247,7 @@ def main():
                                           sys.exit("stopped by signal; its process group stopped first")))
     python = sys.executable
     if is_motor(run):
-        python = motor_python(run)
+        python = given.python or motor_python(run)
         environment["PYTHONPATH"] = str(run / "src")
     if not seeded(run, seeds):
         seeds.mkdir(parents=True, exist_ok=True)
@@ -223,7 +262,8 @@ def main():
                 log.write(f"seeds {stamp()}: {'stopped at the batch end' if code is None else f'exit {code}'}, "
                           "not every case seeded: level 1 not started\n")
             return 1
-    line = command(run, seeds, given.every, given.processes, python)
+    processes = given.processes and min(given.processes, memory_processes())
+    line = command(run, seeds, given.every, processes, python)
     with (run / "level1.log").open("a") as log:
         log.write(f"started {stamp()} on a rented machine for {(ends - time.time()) / 60:.0f} min "
                   f"(card queue {environment['SCORE_CARD_BUDGET_GB']} GB): {' '.join(line)}\n")
