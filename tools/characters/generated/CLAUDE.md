@@ -603,8 +603,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
 - **Drawing what the run solved** (#223 foundation step 3, 2026-12-01; the garment plan's decisive free test): `worn
   sheet <drawn folder> <body.npz> <body.json> <run.npz> <out> <name>=<thickness m> ...` makes blender_worn's folder
   draw each named garment as the run's own single-layer sheet (`sheet_folder`: the sim's keys alone, a flat colour off
-  the photo's median, the body in the run's own arms-out pose, no `--arms-in`); `blender_worn.sheet_made` subdivides
-  it once and solidifies it about its middle (offset 0, rim on, even offset off), the back on its own darker material.
+  the photo's median, the body in the run's own arms-out pose, no `--arms-in`); `blender_worn.sheet_made` solidifies
+  it about its middle (offset 0, rim on, even offset off) and then subdivides it once, the back on its own darker
+  material. **Solidify first** (#223 wire59): subdivided first, an open edge's points (in 3 and 4 triangles in turn)
+  took swinging normals and the rim offset along them drew a sawtooth one sim edge long down a's open puffer front
+  and hem; a creased open edge drew the teeth again, so no edge is creased and the rim rounds over the thickness.
   Measured on the hoodie man, a and c (standing and walk frames 10/30/50, at a provisional 2 mm, the puffer and scarf
   3): the stack is the set thickness (p50 2.00 and 3.00 mm, 94 to 100% of rays within 0.3 mm; the model route's 9 to
   16 mm) and no surface is open (0 m; the puffer's model +17 m). The drawing adds crossings only where the sim folds
@@ -617,7 +620,13 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   blender_worn's folder (`pattern_folder`): each garment the run's own sheet (`pattern_sheet`: sewn at the bind, its
   faces checked against the record's), drawn per frame at the run's points (`sheet_made`), wearing the library fabric
   tile laid on its panels' flat places in metres (`fabric_flat_m`, `sheet_fabric_material`), a grey fabric tinted to
-  the colour given; then blender_body.py with that folder. The drape must be the body's own: its frames npz is the
+  the colour given; `--details <outfit.json>=<score_lib folder>` also lays each garment's construction marks its
+  outfit entry names (`../garments/details.py`: seams, hems, pockets, fly, loops, rivets, wear fades; score_lib
+  decals) on its panels (`pattern_marks`), drawn as `<name>_marks` (`blender_worn.marks_made`); then blender_body.py
+  with that folder. **A person's denim is fitted through the route that draws it** (#223 wire59): a's record was
+  carried through the bound route's render, which kept 40 to 62% of the tile's 0.5 to 4 mm contrast, so the fit raised
+  it some 2 times; the pattern route draws the tile at its real size and keeps 77 to 90%, and the jeans drew as
+  speckled felt (2 mm band 1.49 L on the shins, the photo's 1.10). Refitted on the pattern route's render. The drape must be the body's own: its frames npz is the
   one the drape ran on, made from the same body.glb. TWIN=<capture.json> lights blender_body in the photo twin
   (`../whole/twin.py`) instead of the park.
 - **The women's clothes** (#223 wdress, 2026-12-01; a: a puffer, a tee, wide jeans, sneakers; c: a long coat, a cable

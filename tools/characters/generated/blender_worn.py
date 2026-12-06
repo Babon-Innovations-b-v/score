@@ -13,7 +13,9 @@ paint (png), "fabric": a fabric folder (colour.png, normal.png, orm.png, surface
 "metres_per_uv": the atlas' metres a texture unit, "sheen"}, or with "sheet" ({"thickness_m", "colour"},
 worn.sheet_folder's; #223 foundation step 3) the run's own sheet drawn in place of the model, its "drawing" the sim's
 keys alone (`sheet_made`); a pattern route's sheet (worn.pattern_folder's, #223 wire58) also carries its panels' flat
-places (`fabric_flat_m`) and wears the library fabric on them, its "colour" null for the tile's own], innermost first) and
+places (`fabric_flat_m`) and wears the library fabric on them, its "colour" null for the tile's own, and may name
+"marks" ({"drawing": <name>_marks.npz, "surfaces": [mark folders]}: its construction marks, `marks_made`)], innermost
+first) and
 frames.npz (as blender_garment.py's: `<key>/time`, `<key>/skinning` the joints' moves from the bind as drawn and
 `<key>/cloth_skinning` as the run had them, `<key>/<name>` the sim mesh's points, `arms_out_deg`).
 """
@@ -244,19 +246,10 @@ def followed_by(render, drawing):
 
 
 def sheet_object(name, drawing):
-    """The run's own sheet (worn.sheet_folder's npz: its fitted sim points and faces) as a mesh, its open rims
-    creased so the subdivision keeps them where the run left them."""
+    """The run's own sheet (worn.sheet_folder's npz: its fitted sim points and faces) as a mesh."""
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(to_blender(drawing["sim_rest"]).tolist(), [], drawing["sim_faces"].tolist())
     mesh.update()
-    faces = np.asarray(drawing["sim_faces"])
-    pairs = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
-    found, counts = np.unique(pairs, axis=0, return_counts=True)
-    rims = {tuple(pair) for pair in found[counts == 1].tolist()}
-    ends = np.zeros(len(mesh.edges) * 2, np.int64)
-    mesh.edges.foreach_get("vertices", ends)
-    crease = mesh.attributes.new("crease_edge", "FLOAT", "EDGE")
-    crease.data.foreach_set("value", [float(tuple(sorted(pair)) in rims) for pair in ends.reshape(-1, 2).tolist()])
     item = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(item)
     return item
@@ -329,9 +322,13 @@ def sheet_material(name, colour, sheen, rough):
 
 
 def sheet_made(folder, wanted, frame_of):
-    """A garment drawn as the run's own sheet (worn.json's `sheet`; #223 foundation step 3): subdivided, solidified
-    about its middle (offset 0) at the fabric's thickness with its rim closed, its back on its own back-of-fabric
-    material, laid at the run's points each frame (`followed`): its follower. The rim is not bevelled: a 0.4 mm
+    """A garment drawn as the run's own sheet (worn.json's `sheet`; #223 foundation step 3): solidified about its
+    middle (offset 0) at the fabric's thickness with its rim closed, then subdivided as one closed cloth, its back on
+    its own back-of-fabric material, laid at the run's points each frame (`followed`): its follower. Solidified after
+    the subdivision (#223 wire59, a's puffer), the subdivided triangles' normals swung from point to point along an
+    open edge (its points sit in 3 and 4 triangles in turn) and the rim offset along them drew a sawtooth one sim
+    edge long down her open front and hem; uncreased and subdivided after, the rim rounds over the cloth's thickness
+    (an open edge creased drew the teeth again). The rim is not bevelled: a 0.4 mm
     bevel at edges turning past 60 degrees caught the sim's sharp folds too, opened 0.7 m of the hoodie's and 1.9 m of
     the jacket's surface and doubled the crossings the drawing added (the hoodie man, standing)."""
     drawing = np.load(folder / wanted["drawing"])
@@ -353,12 +350,12 @@ def sheet_made(folder, wanted, frame_of):
         item.data.materials.append(sheet_material(wanted["name"], colour, sheen, rough))
         item.data.materials.append(sheet_material(f"{wanted['name']}_back", colour * SHEET_BACK_SHADE, sheen, rough))
     item.data.polygons.foreach_set("use_smooth", [True] * len(item.data.polygons))
-    smooth = item.modifiers.new("subdivided", "SUBSURF")
-    smooth.levels = smooth.render_levels = SHEET_LEVELS
-    solid = item.modifiers.new("solid", "SOLIDIFY")
+    solid = item.modifiers.new("solid", "SOLIDIFY")  # on the run's own faces, then subdivided as one closed cloth
     solid.thickness, solid.offset = float(sheet["thickness_m"]), 0.0
     solid.use_rim, solid.use_even_offset = True, False
     solid.material_offset, solid.material_offset_rim = 1, 0  # the inner wall the back, the rim the front
+    smooth = item.modifiers.new("subdivided", "SUBSURF")
+    smooth.levels = smooth.render_levels = SHEET_LEVELS
     edges = np.concatenate([drawing["sim_faces"][:, pair] for pair in ([0, 1], [1, 2], [2, 0])])
     follower = {"render": item, "sheet": True, "sim_rest": drawing["sim_rest"].astype(np.float64),
                 "sim_weights": drawing["sim_weights"], "edges": np.concatenate([edges, edges[:, ::-1]]),
@@ -366,6 +363,55 @@ def sheet_made(folder, wanted, frame_of):
     print(f"{wanted['name']}: drawn as its run's sheet, {len(follower['sim_rest'])} points, "
           f"{sheet['thickness_m'] * 1000:.1f} mm", flush=True)
     return follower
+
+
+def mark_material(folder):
+    """A score_lib decal (fabrics.py's mark: decal.png's colour and coverage, normal.png's thread relief, its
+    material.usda's roughness and metallic) on the `st` uv, uncovered where its coverage is 0; a strip repeats along
+    its line, a patch is drawn once."""
+    import re
+    usda = (folder / "material.usda").read_text()
+    material = bpy.data.materials.new(folder.name)
+    material.use_nodes = True
+    tree = material.node_tree
+    principled = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+    decal = image_node(tree, folder / "decal.png", "st", "sRGB")
+    strip = json.loads((folder / "surface.json").read_text()).get("form") == "strip"
+    decal.extension = "REPEAT" if strip else "CLIP"
+    tree.links.new(decal.outputs["Color"], principled.inputs["Base Color"])
+    tree.links.new(decal.outputs["Alpha"], principled.inputs["Alpha"])
+    for name in ("roughness", "metallic"):
+        found = re.search(rf"float inputs:{name} = ([0-9.]+)", usda)
+        principled.inputs[name.capitalize()].default_value = float(found.group(1)) if found else 0.0
+    relief = image_node(tree, folder / "normal.png", "st", "Non-Color")
+    relief.extension = decal.extension
+    normal = tree.nodes.new("ShaderNodeNormalMap")
+    normal.uv_map = "st"
+    tree.links.new(relief.outputs["Color"], normal.inputs["Color"])
+    tree.links.new(normal.outputs["Normal"], principled.inputs["Normal"])
+    return material
+
+
+def marks_made(folder, wanted, frame_of):
+    """A pattern route's garment's construction marks (worn.pattern_marks: worn.json's `marks`) as one mesh of
+    library decals, laid at the marks' points each frame (frames.npz's `<key>/<name>_marks`): its follower."""
+    marks = wanted["marks"]
+    drawing = np.load(folder / marks["drawing"])
+    faces = np.asarray(drawing["faces"])
+    name = f"{wanted['name']}_marks"
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(np.zeros((int(faces.max()) + 1, 3)).tolist(), [], faces.tolist())
+    mesh.update()
+    mesh.uv_layers.new(name="st").data.foreach_set("uv", np.asarray(drawing["st"], np.float64).ravel())
+    for surface in marks["surfaces"]:
+        mesh.materials.append(mark_material(folder / surface))
+    mesh.polygons.foreach_set("material_index", np.asarray(drawing["finish"], np.int32))
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    item = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(item)
+    framed(item, frame_of)
+    print(f"{name}: {len(faces)} triangles of {len(marks['surfaces'])} library marks", flush=True)
+    return {"render": item, "sheet": True}
 
 
 def skinned_by(points, weights, skinning):
@@ -421,7 +467,8 @@ FOLLOWERS = {}
 def followed(data, key, index):
     """Every garment drawn at `key` frame `index` (blender_body's `at`, after the person is posed)."""
     skinning = np.asarray(data[f"{key}/skinning"][index], np.float64)
-    offsets = cloth_offsets(FOLLOWERS, {name: data[f"{key}/{name}"][index] for name in FOLLOWERS},
+    cloths = {name: follower for name, follower in FOLLOWERS.items() if "sim_rest" in follower}  # not the marks
+    offsets = cloth_offsets(cloths, {name: data[f"{key}/{name}"][index] for name in cloths},
                             np.asarray(data[f"{key}/cloth_skinning"][index], np.float64))
     for name, follower in FOLLOWERS.items():
         points = to_blender(data[f"{key}/{name}"][index] if follower.get("sheet") else
@@ -448,6 +495,8 @@ def made(folder, armature):
             continue
         if "sheet" in wanted:  # the run's own sheet, no model
             FOLLOWERS[name] = sheet_made(folder, wanted, skinned)
+            if "marks" in wanted:  # a pattern route's construction marks on it
+                FOLLOWERS[f"{name}_marks"] = marks_made(folder, wanted, skinned)
             continue
         render = render_object(name, folder / wanted["render"])
         framed(render, skinned)

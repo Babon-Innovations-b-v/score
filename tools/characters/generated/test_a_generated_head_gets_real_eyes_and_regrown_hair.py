@@ -573,6 +573,10 @@ read at its box point, not its copy (`flat[faces]`: a panel's seam corners on th
 sRGB (no `twin.to_linear`: 0.941); a run sewn from another pattern drawn on (the faces' check dropped: not refused);
 the stride's points read on the run's last walk only (`drawn_frames` with `cycle == cycle.max()`: a run cut short in
 its last walk has no passing, 0 frames).
+Its construction marks (#223 wire59: a's jeans drew no seam), each break applied once, seen red, reverted: the marks
+laid a whole cloth's thickness out (`pattern_marks` passing `thickness`, not half: 2.6 mm over the sheet's middle,
+not 1.6); the bind's sewn frame left among the drawn ones (each key's marks a frame off its sheet's); the marks'
+library folders not copied in.
 
 The garment pictures on the person's own mannequin (#223 garment foundation step 6, `mannequin.py`): each upper arm
 turned to 45 degrees from straight down whatever its bind (`mannequin.posed_joints`: an arm left at its bind turns
@@ -4304,6 +4308,57 @@ def worn_pattern_drawn():
                 np.round(written["sheet"]["colour"], 3).tolist(), written["fabric"],
                 json.loads((root / "own" / "worn.json").read_text())[0]["sheet"]["colour"],
                 frames["walking/passing/tee"].shape[0], frames["walking/film/tee"].shape[0], refused]
+
+
+def worn_pattern_marked():
+    """[a pattern route's garment whose outfit entry names details carries its library marks (worn.pattern_marks):
+    the marks npz's keys, the mark folders copied in (the seam's strip on each panel's side, then the patch), every
+    drawn key's marks beside its sheet's with as many frames, the marks laid CLEAR_M plus half the cloth's thickness
+    out of the sheet's middle at the frame drawn (it is solidified about it), and a garment without details drawn with no marks]."""
+    import tempfile
+    from tools.characters.garments import details
+    body_record, _, stride = worn_clip()
+    skin, skin_faces = flat_grid(count=3, step=0.1)
+    weights = np.zeros((len(skin), 7))
+    weights[:, 0] = 1.0
+    body_record = {**body_record, "bind": skin, "faces": skin_faces, "weights": weights}
+    flat = np.array([[0.0, 0.0], [10.0, 0.0], [0.0, 10.0], [10.0, 10.0],
+                     [10.0, 0.0], [20.0, 0.0], [10.0, 10.0], [20.0, 10.0]])
+    box = np.array([0, 1, 3, 4, 1, 2, 4, 5])
+    points = np.array([[0.0, 0.0], [0.1, 0.0], [0.2, 0.0], [0.0, 0.1], [0.1, 0.1], [0.2, 0.1]])
+    sewn = np.c_[points, np.full(6, 0.01)]
+    faces = np.array([[0, 1, 3], [0, 3, 2], [4, 5, 7], [4, 7, 6]])
+    record = {"box": box, "faces": faces, "flat": flat, "panel": np.array([0, 0, 0, 0, 1, 1, 1, 1]),
+              "panel_names": np.array(["front", "back"]), "copies": sewn[box] * 100.0}
+    drape = {"jeans": sewn[None] + np.arange(6)[:, None, None] * [0.0, 0.0, 0.002], "jeans/sewn": sewn,
+             "jeans/faces": box[faces]}
+    garments = {"jeans": {"name": "jeans", "details": {
+        "seam": {"name": "stitch", "address": "surface/stitch@1"},
+        "patches": [{"mark": {"name": "pocket", "address": "surface/pocket@1"}, "panel": "front",
+                     "anchor": "top-side", "across_cm": -4.0, "down_cm": 4.0}]}}}
+    with tempfile.TemporaryDirectory() as scratch:
+        root = pathlib.Path(scratch)
+        (root / "denim").mkdir()
+        (root / "denim" / "surface.json").write_text(json.dumps({"tile_m": 0.1}))
+        for mark, size, form in (("stitch", [0.012, 0.01], "strip"), ("pocket", [0.04, 0.03], "patch")):
+            (root / "lib" / "surface" / mark / "1").mkdir(parents=True)
+            (root / "lib" / "surface" / mark / "1" / "surface.json").write_text(json.dumps(
+                {"family": "decal", "form": form, "size_m": size}))
+        np.savez(root / "jeans.npz", **record)
+        look = ("jeans", root / "jeans.npz", root / "denim", 0.1, 0.002, None)
+        worn.pattern_folder(drape, body_record, stride, root / "out", [look], details=(garments, root / "lib"))
+        worn.pattern_folder(drape, body_record, stride, root / "bare", [look], details=({}, root / "lib"))
+        entry = json.loads((root / "out" / "worn.json").read_text())[0]
+        frames = np.load(root / "out" / "frames.npz")
+        keys = [key[:-len("/jeans_marks")] for key in frames.files if key.endswith("/jeans_marks")]
+        lift = sorted({round(float(height - frames["walking/film/jeans"][0, 0, 2]) * 1000.0, 2)
+                       for height in frames["walking/film/jeans_marks"][0, :, 2]})
+        return [sorted(np.load(root / "out" / entry["marks"]["drawing"]).files), entry["marks"]["surfaces"],
+                all((root / "out" / folder / "surface.json").exists() for folder in entry["marks"]["surfaces"]),
+                sorted(keys) == sorted(key[:-len("/jeans")] for key in frames.files if key.endswith("/jeans")),
+                all(len(frames[f"{key}/jeans_marks"]) == len(frames[f"{key}/jeans"]) for key in keys),
+                lift == [round((details.CLEAR_M + 0.001) * 1000.0, 2)],
+                "marks" in json.loads((root / "bare" / "worn.json").read_text())[0]]
 
 
 def worn_drawing():
@@ -8116,6 +8171,8 @@ def photo_groom_settled():
     ("a pattern route's run is drawn as its own sheets in the library fabrics on their panels' flat places",
      worn_pattern_drawn, [["fabric_flat_m", "rounds", "sim_faces", "sim_rest", "sim_weights"], [0.2, 0.3], True,
                           [0.871, 0.871, 0.871], "fabric_tee", None, 1, 1, True]),
+    ("a pattern route's garment wears the construction marks its outfit names, laid out of its drawn cloth",
+     worn_pattern_marked, [["faces", "finish", "st"], ["mark_stitch", "mark_pocket"], True, True, True, True, False]),
     ("an inner garment's cloth takes the outer one's offset by how near it lies", worn_outer_followed,
      [1.0, 0.5, 0.0]),
     ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),

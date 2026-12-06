@@ -3,32 +3,32 @@
  "denim_indigo_twill": {
   "spec": {
    "mean": [
-    0.1052,
-    0.1974,
-    0.3417
+    0.126,
+    0.2129,
+    0.3461
    ],
    "weft": [
-    0.3356,
-    0.3428,
-    0.4007
+    0.2388,
+    0.2388,
+    0.2626
    ],
-   "weft_tint": 0.0565,
-   "float_shade": 0.0616,
-   "weft_show": 0.4902,
-   "slub_floats": 5.2413,
-   "heather": 0.4374,
+   "weft_tint": 0.0,
+   "float_shade": 0.2395,
+   "weft_show": 0.4971,
+   "slub_floats": 3.0968,
+   "heather": 0.3097,
    "heather_mm": [
-    0.4003,
-    0.2018
+    0.4,
+    0.2003
    ],
    "mottle": 0.0639,
    "mottle_mm": [
-    4.1091,
-    4.1091
+    5.3989,
+    5.3989
    ],
-   "wash_longest_mm": 6.6656
+   "wash_longest_mm": 6.5322
   },
-  "px_per_m": 1159.3,
+  "px_per_m": 1158.3,
   "photo": {
    "linear": [
     0.0482,
@@ -38,83 +38,83 @@
    "L": 35.98,
    "chroma": 19.07,
    "hue_deg": -92.8,
-   "spread_L": 2.531,
+   "spread_L": 2.532,
    "spread_a": 0.499,
    "spread_b": 0.862,
-   "band_0.5mm": 3.07,
-   "band_1mm": 2.682,
-   "band_2mm": 1.183,
+   "band_0.5mm": 3.066,
+   "band_1mm": 2.685,
+   "band_2mm": 1.184,
    "band_4mm": 0.874,
    "band_8mm": 0.98,
    "lines_deg": -11.9,
    "coherence": 0.203,
-   "period_mm": 2.68,
+   "period_mm": 2.69,
    "across_over_up": 1.489
   },
   "fitted": {
    "linear": [
-    0.0884,
-    0.1734,
-    0.3173
+    0.1116,
+    0.1965,
+    0.3323
    ],
-   "L": 35.98,
-   "chroma": 18.962574,
-   "hue_deg": -93.0,
-   "spread_L": 2.0908781000000003,
-   "spread_a": 0.4279089,
-   "spread_b": 1.7891984,
-   "band_0.5mm": 2.4760275000000003,
-   "band_1mm": 1.5542688000000002,
-   "band_2mm": 1.0799725,
-   "band_4mm": 0.7454667999999999,
-   "band_8mm": 0.9042825,
-   "lines_deg": 32.5,
-   "coherence": 0.257,
+   "L": 35.839999999999996,
+   "chroma": 19.362482,
+   "hue_deg": -93.3,
+   "spread_L": 2.6141087,
+   "spread_a": 0.3116185,
+   "spread_b": 1.1358655,
+   "band_0.5mm": 3.8523485,
+   "band_1mm": 2.309628,
+   "band_2mm": 1.3802809999999999,
+   "band_4mm": 0.8622958,
+   "band_8mm": 0.9379722,
+   "lines_deg": 31.8,
+   "coherence": 0.264,
    "period_mm": 2.16,
-   "across_over_up": 1.298
+   "across_over_up": 1.299
   },
   "library": {
    "linear": [
-    0.0793,
-    0.1012,
-    0.1689
+    0.0795,
+    0.1013,
+    0.1691
    ],
-   "L": 26.380000000000003,
-   "chroma": 12.158755000000001,
-   "hue_deg": -79.9,
-   "spread_L": 1.7375253000000002,
-   "spread_a": 0.1790106,
-   "spread_b": 1.4840012,
-   "band_0.5mm": 1.9624575000000002,
-   "band_1mm": 1.29381,
-   "band_2mm": 0.955737,
-   "band_4mm": 0.6251699,
-   "band_8mm": 0.4548815,
-   "lines_deg": 27.4,
-   "coherence": 0.28,
-   "period_mm": 2.26,
-   "across_over_up": 1.456
+   "L": 23.47,
+   "chroma": 13.762080000000001,
+   "hue_deg": -79.7,
+   "spread_L": 2.6570882,
+   "spread_a": 0.1491682,
+   "spread_b": 0.9118780000000001,
+   "band_0.5mm": 3.8384939000000005,
+   "band_1mm": 2.3823168,
+   "band_2mm": 1.533553,
+   "band_4mm": 0.8991999,
+   "band_8mm": 0.4701384,
+   "lines_deg": 27.5,
+   "coherence": 0.288,
+   "period_mm": 2.25,
+   "across_over_up": 1.459
   },
   "carry": {
-   "L": -11.75,
-   "hue_deg": 0.6,
-   "chroma": 0.8473,
-   "spread_L": 0.6221,
-   "spread_a": 1.2261,
-   "spread_b": 1.6148,
-   "band_0.5mm": 0.3975,
-   "band_1mm": 0.4242,
-   "band_2mm": 0.5155,
-   "band_4mm": 0.6233,
-   "band_8mm": 1.0961
+   "L": -14.67,
+   "hue_deg": 0.8,
+   "chroma": 0.9557,
+   "spread_L": 0.9551,
+   "spread_a": 1.0217,
+   "spread_b": 0.9955,
+   "band_0.5mm": 0.7697,
+   "band_1mm": 0.7816,
+   "band_2mm": 0.833,
+   "band_4mm": 0.9001,
+   "band_8mm": 1.1523
   },
   "wash": {
    "thigh": 42.99,
    "knee": 42.19,
    "shin": 34.53,
-   "band_8_30mm": 4.683
+   "band_8_30mm": 4.678
   },
-  "cost": 34.387,
+  "cost": 20.345,
   "how": "tools/characters/generated/denim_fit.py: the recipe's FITTED settings solved at once against the photo's jeans, read flat at its pixel and carried through the last render's shins"
  }
 }
