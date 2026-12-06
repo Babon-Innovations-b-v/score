@@ -179,8 +179,9 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
     python -m tools.characters.generated.sheet_bound carry <glb> <matrix npz> <from body npz> <to body npz> <from
         stand npz> <to stand npz> <out glb>: a model placed on one body (by the matrix npz) carried onto another
         (#223 dress65: a28's garments were placed and fitted on a borrowed 1.78 m library body; the person's own body
-        stands 1.68 m, upright, her own shape): each point moved by its nearest skin's joints (`carried_points`, the
-        mean weights of CARRY_NEAR skin points off the head) from the first body's pictured pose to the second's, its
+        stands 1.68 m, upright, her own shape): each point moved by its nearest skin's joints (`carried_points`: the
+        weights of CARRY_NEAR skin points off the head under a fall off over CARRY_SPREAD_M) from the first body's
+        pictured pose to the second's, its
         place about each joint scaled by the full-person model's scale on the second body over the first
         (`stand_scale`: each stand npz's `matrix`, or own_body's `model_matrix`; `carry_moves`), so a garment keeps
         its size against her as the full-person model it was cut from shows it; written in the second body's frame
@@ -376,7 +377,10 @@ SEAT_UP = 0.5  # ... and only over skin facing up at least this much (its normal
 # so her yoke stood padded up and dropped back through the walk, dragging her sleeves down her arms (#223 sil26)
 SEAT_SLEEVE_FADE_M = 0.10  # ... the lift eased out down each sleeve over this from its armhole (`seat_moved`)
 SEAT_MOST_M = 0.10  # ... never more than this (past it the model is refused: it is not this body's garment)
-CARRY_NEAR = 8  # a model point carried onto another body moves by the mean weights of this many nearest skin points
+CARRY_NEAR = 64  # a model point carried onto another body moves by the weights of this many nearest skin points,
+CARRY_SPREAD_M = 0.02  # ... each weighed by a fall off over this past the nearest (dress65: the mean of the 8 nearest
+# jumped between a model's two walls and folded 0.4% of its triangles, a's tee's sheet crossed itself 6 times at the
+# neck; smoothed so, 1859 folded tee triangles to 460, the puffer's 1827 to 87)
 NECK_BINS = 36  # a neckline read in this many turns round the neck (`neckline_of`)
 NECK_WAVES = 2  # ... and kept to this many waves round it (`low_passed`: a crew neck's oval, lower in front than behind)
 NECK_FADE_M = 0.05  # the neckline's move eased out over this way off it (`neck_rounded`)
@@ -1875,11 +1879,14 @@ def carry_moves(from_posed, to_posed, scale):
     return to_posed @ np.diag([scale, scale, scale, 1.0]) @ np.linalg.inv(from_posed)
 
 
-def carried_points(points, skin, weights, moves, near=CARRY_NEAR):
-    """`points` placed on a body moved by the joints' `moves`, each by the mean weights of its `near` nearest `skin`
-    points (that body's, with their `weights`)."""
-    _, index = cKDTree(skin).query(points, k=near, workers=-1)
-    shares = weights[index.reshape(len(points), -1)].mean(axis=1)
+def carried_points(points, skin, weights, moves, near=CARRY_NEAR, spread=CARRY_SPREAD_M):
+    """`points` placed on a body moved by the joints' `moves`, each by the weights of its `near` nearest `skin` points
+    (that body's, with their `weights`), each weighed by a normal fall off over `spread` past the nearest, so the move
+    is smooth across a model's walls and never folds it."""
+    distance, index = cKDTree(skin).query(points, k=near, workers=-1)
+    distance, index = distance.reshape(len(points), -1), index.reshape(len(points), -1)
+    fall = np.exp(-0.5 * ((distance - distance[:, :1]) / spread) ** 2)
+    shares = np.einsum("pk,pkj->pj", fall / fall.sum(axis=1, keepdims=True), weights[index])
     placed = np.einsum("jab,pb->pja", moves[:, :3, :3], points) + moves[None, :, :3, 3]
     return np.einsum("pj,pja->pa", shares, placed)
 
