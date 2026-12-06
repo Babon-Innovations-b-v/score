@@ -872,6 +872,12 @@ is rooted where it is read, not at the body point under it (`body.paint_read`: a
 scalp, read bald). Breaks (each applied once, seen red, reverted): `unsheared` returning the posed rest (the fold
 kept); the band's move filled off the posed rest (the fold kept); `among` starting from empty lists (ValueError); `paint_read`
 asking the roots at the body point (the rooted scalp read as skin).
+The registration runs to its loose end and the face is then pulled onto the head model's own skin as a28's last step
+(`head_fit.pulled_on`: a smooth move to each skin point's closest place, the rims exactly on their pins, the head's
+share eased across the band, the neck held, the turned faces relaxed with the lips held, `head_fit.untangled`; #223
+face68, a's ArcFace likeness 0.26 stopped at the stiff step). Breaks (each applied once, seen red, reverted): the
+share's easing dropped (the band point 0.5); the rims left where the pull put them; the lips not held (False); the
+untangling's move dropped (3 faces turned); the pull dropped (the face off the skin).
 The photo is the face texture read at the head model's place the body point reads (`body.PhotoRead`, #223 face68:
 a28's face), by the texture's alpha and how far the photo saw that place (`HeadPaint.seen_on`, skin.npz's front: a
 fold's hidden side wore the photo of the place in front of it), over the head model's own paint lifted
@@ -7794,6 +7800,36 @@ def lip_seam_followed():
             bool(np.allclose(pins[0], pins[1])), refused]
 
 
+def face_pulled_on_head():
+    """[whether the face's median lies within 0.1 mm of the head model's skin, the most a point under the neck ring
+    moved (mm), the rims' most off their pins (mm), a band point's move over the head's next to it (the head's share
+    eased across the band), whether the lips are held while the faces round a rim dragged 11 mm across them are
+    relaxed, how many faces stay turned where a corner crossed its neighbours with nothing held]: `head_fit.pulled_on`
+    on a 10 cm grid under a skin sheet 3 mm in front of it, its head over y 6 cm, its neck under y 3 cm, and
+    `head_fit.untangled` (#223 face68: a28's last step)."""
+    points, faces = flat_grid(count=21, step=0.005)
+    masks = {"head": points[:, 1] > 0.06, "held": points[:, 1] < 0.03, "eye": np.zeros(len(points), bool),
+             "mouth": np.zeros(len(points), bool)}
+    sheet = trimesh.Trimesh(*flat_grid(count=41, step=0.003), process=False)
+    sheet.apply_translation([-0.01, -0.01, 0.003])
+    rim = np.array([18 * 21 + 10])
+    pin = points[rim] + [0.008, 0.008, 0.003]
+    lips = np.zeros(len(points), bool)
+    lips[18 * 21 + 11] = True
+    laid = head_fit.pulled_on(points, faces, masks, sheet, rim, pin, lips)
+    free = head_fit.pulled_on(points, faces, masks, sheet, rim, pin, np.zeros(len(points), bool))
+    head = masks["head"] & (np.linalg.norm(points - points[rim], axis=1) > 0.015)
+    band, beside = (np.flatnonzero(np.isclose(points[:, 1], level))[10] for level in (0.045, 0.065))
+    flipped = points.copy()
+    flipped[5 * 21 + 5, :2] += [0.007, 0.007]  # one corner across its neighbours: its faces turned
+    relaxed = head_fit.untangled(points, flipped, faces, np.ones(len(points), bool))
+    return [bool(np.median(np.abs(laid[head, 2] - 0.003)) < 1e-4),
+            round(float(np.abs(laid[masks["held"]] - points[masks["held"]]).max()) * 1000.0, 3),
+            round(float(np.abs(laid[rim] - pin).max()) * 1000.0, 3), round(float(laid[band, 2] / laid[beside, 2]), 1),
+            bool(np.linalg.norm(laid[lips] - free[lips]) > 0.0005),
+            body.turned_over(points, relaxed, faces, np.ones(len(faces), bool))]
+
+
 def photo_read_at_place():
     """[the shares of a point the face keeps, of one the band keeps none of, of one reading a place the photo did not
     see (`HeadPaint.seen_on`); the colour read at the head's place (its x and y), not the body point's; the colour on
@@ -8544,6 +8580,8 @@ def made_aside(request):
      lid_opening_found, [True, True]),
     ("the head model's lip seam is the crease nearest the mouth followed to its corners, both lips pinned to it",
      lip_seam_followed, [True, True, True, True]),
+    ("the face is pulled onto the head model's own skin, the rims on their pins, the neck held, the band eased, the "
+     "turned faces relaxed with the lips held", face_pulled_on_head, [True, 0.0, 0.0, 0.2, True, 0]),
     ("the photo is read at the head model's place over the head's own paint (a28's face), none where the band keeps "
      "none of the face or the photo did not see, and only skin wears the skin's paint", photo_read_at_place,
      [[1.0, 0.0, 0.0], True, [1.0, 0.0, 0.5, 0.0], [True, False, False], [True, True, False]]),

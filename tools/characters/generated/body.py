@@ -53,7 +53,8 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    neck ring moves. SOMA's head and neck are then refined
    (`soma_head`: HEAD_ROUNDS rounds of red-green splitting over the head and band, then the head; 4.7 mm edges to some
    1.2 mm on the face), each new point carrying the mean of its edge's ends' weights, texture places and marks, laid
-   once more (`head_fit.fine_laid`), each bag carried by its rim (`rims_carried`), the eye bags laid on the balls
+   once more (`head_fit.fine_laid`, to its loose end, then pulled onto the head model's own skin as a28 did last,
+   `head_fit.pulled_on`), each bag carried by its rim (`rims_carried`), the eye bags laid on the balls
    (`bags_in_balls`) and the mouth bag drawn in (`mouth_drawn_in`). SOMA's weights stay its own: the jaw, eyes and neck
    move as SOMA's do. (Four rounds stitched the head model's own head onto SOMA at a cut, 2026-11-30: two meshes with
    two paints met at a toothed line, flaps and colour steps however the edge was laid.)
@@ -1830,6 +1831,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     skin_points = laid_head.vertices if bare is None else head_swap.moved(bare["points"], *placement)
     skin = paint.painted if bare is None else ~bare["hair"][kept]
     target = head_fit.head_target(np.asarray(skin_points), np.asarray(laid_head.faces), skin, balls, frame)
+    own_skin = head_fit.head_target(np.asarray(skin_points), np.asarray(laid_head.faces), skin, balls, frame, 0)
     masks = head_fit.masks_of(soma, bags)
     mean = np.asarray(own["rest_points"], float)
     clean, reference = head_fit.unsheared(tissue, mean, mid_faces, masks, soma)
@@ -1838,11 +1840,11 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     points, faces, places, point_weights, masks, refining = soma_head(laid, mid_faces, corner_places(model), weights,
                                                                       masks)
     rest = refining @ clean
-    points = head_fit.fine_laid(rest, points, faces, masks, target, ids, pins, pulls, balls, frame[2],
+    points = head_fit.fine_laid(rest, points, faces, masks, target, own_skin, ids, pins, pulls, balls, frame[2],
                                 refining @ reference)
     rims = sum(len(loop) for loop in soma["eye_rims"]) + len(soma["mouth_rim"])
     eyes = (balls[0][0], balls[1][0])
-    pull_record = {**head_fit.measures(rest, points, faces, masks, target, ids, pins, rims,
+    pull_record = {**head_fit.measures(rest, points, faces, masks, target, own_skin, ids, pins, rims,
                                        refining @ mean),
                    "neck_ratio": round(head_fit.neck_ratio(points, soma, (eyes[0] + eyes[1]) / 2.0), 3),
                    "neck_lift_check_m": round(neck_lift(head, head_out, placement, points, masks["eye"]), 4),

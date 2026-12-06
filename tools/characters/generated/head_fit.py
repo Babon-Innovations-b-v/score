@@ -14,7 +14,13 @@ moves, stiff to loose, trimesh's `nricp_amberg`), never by closest-place project
   the chin (`neck.jaw_places`);
 - SOMA's posed head is first laid again from its mean (`unsheared`: the posing crushed and folded the skin under the
   chin), and the join between the head region and SOMA's posed neck under the neck ring is laid by `neck.joined`
-  (the band and the head's skin just over the jaw ring, one smooth move off SOMA's mean laid on the neck).
+  (the band and the head's skin just over the jaw ring, one smooth move off SOMA's mean laid on the neck);
+- the registration is run to its end (FINE_STEPS' loose last step), then, as a28 did last, the face's skin is pulled
+  onto the head model's own skin, unsmoothed (`pulled_on`: each point's closest place by a smooth move, the rims on
+  their places exactly, the pull's share falling off across the band to none under the neck ring, the faces it turned
+  relaxed with the lips held, `untangled`). #223 face68, 2026-12-06, the coordinator's bisect on a: stopped at the
+  stiff step, the face stood 1.5 mm off the head model at the median and her ArcFace likeness to her photo was 0.26
+  against a28's 0.46; one loose step more, 0.7 mm and 0.42.
 Its measures (`turned_faces`, `area_ratios`, `normal_degrees`, `mark_misses`) are the design's M1 to M4.
 """
 import itertools
@@ -23,6 +29,8 @@ import pathlib
 
 import numpy as np
 import trimesh
+from scipy import sparse
+from scipy.sparse import linalg as splinalg
 
 from tools.characters.generated import body, head_swap, neck as neck_join
 
@@ -38,7 +46,20 @@ STEPS = ((1.0, 10.0, 1.0, 10, 0.04), (0.3, 5.0, 1.0, 10, 0.03), (0.1, 2.0, 1.0, 
 # The refined head laid once more, near (its new points lie on its mid detail's chords: up to half a mm off a lip's or
 # a nostril's curve); held as stiff as the third step (at 0.03 over 5 rounds, 111 s on a, the rims missed 4.0 mm and
 # 717 faces fell under half their area; at 0.1 over 3, 58 s, 3.75 mm and 657, #223 head33).
-FINE_STEPS = ((0.1, 2.0, 1.0, 3, 0.004),)
+# The loose last step (stiffness 0.01 over 5 rounds) lays the face on the head model as a28's pull did: without it a's
+# face stood 1.48 mm off at the median, with it 0.70, and her ArcFace likeness rose from 0.26 to 0.42 (#223 face68).
+FINE_STEPS = ((0.1, 2.0, 1.0, 3, 0.004), (0.01, 2.0, 1.0, 5, 0.004))
+# The pull onto the head model's own skin (`pulled_on`, a28's last step): each round a smooth move (the mesh's graph
+# Laplacian) reaching each matched point's closest place by the round's weight, never harder than the last (laid
+# exactly, the lids' corners, the nostrils and the lips' corners folded, 2026-11-30)
+PULL_WEIGHTS = (0.02, 0.2, 2.0)
+PULL_REACH = 0.01  # m: a face skin point is pulled to its closest place on the head model's skin within this (the
+# registration's last reach is 4 mm; under the hair there is no skin to pull to, and the point is carried)
+PULL_AGREE = 0.3  # where its normal and the head's face there agree this much (either way round)
+PIN_PULL = 10.0  # the rims' pull to their places, over the skin's to the head (at the skin's own a's openings came out
+# 15 mm tall against the head's 12, 2026-12-01)
+PIN_WEIGHT = 1e5  # the points the pull never reaches (under the neck ring) stay where they are
+UNTANGLE_ROUNDS = 60  # rounds the pull's turned faces are relaxed over (the hollows' rims crossed the skin round them)
 RIM_WEIGHT = 50  # each lid rim and mouth rim point counts this many times in the landmark term
 POINT_WEIGHT = 10  # the nose's tip and the menton
 JAW_WEIGHT = 1  # the jaw ring at its place (`neck.jaw_places`) (at 10 it pulled the skin under the chin over onto the chin's front)
@@ -246,11 +267,11 @@ def masks_of(record, bags):
     return masks
 
 
-def head_target(points, faces, skin, balls, frame):
+def head_target(points, faces, skin, balls, frame, rounds=TAUBIN_ROUNDS):
     """`skin_target` of the laid head model's `skin` faces, its inside the head's middle HEAD_MIDDLE_BEHIND behind
-    the eyes (`balls`)."""
+    the eyes (`balls`), smoothed `rounds` times (none: the head model's own skin, `pulled_on`'s)."""
     middle = (balls[0][0] + balls[1][0]) / 2.0 - frame[2] * HEAD_MIDDLE_BEHIND
-    return skin_target(points, faces, skin, middle)
+    return skin_target(points, faces, skin, middle, rounds)
 
 
 def region_of(faces, masks):
@@ -274,16 +295,100 @@ def mid_laid(rest, faces, masks, record, target, face, balls, frame, reference):
     return neck_join.joined(reference, laid, faces, masks), ids, places, weights
 
 
-def fine_laid(rest, points, faces, masks, target, ids, places, weights, balls, front, reference):
-    """The refined head (`body.soma_head` of `mid_laid`'s) laid once more (FINE_STEPS), its join laid again
-    (`neck.joined`), each bag carried by its rim (`body.rims_carried`), the eye bags laid on the balls
-    (`body.bags_in_balls`) and the mouth bag drawn in (`body.mouth_drawn_in`)."""
+def fine_laid(rest, points, faces, masks, target, skin, ids, places, weights, balls, front, reference):
+    """The refined head (`body.soma_head` of `mid_laid`'s) laid once more (FINE_STEPS, to the loose end), its join
+    laid again (`neck.joined`), its face pulled onto the head model's own `skin` (`pulled_on`: the lid and mouth rims,
+    the first of `ids` weighted RIM_WEIGHT, exactly on their `places`), each bag carried by its rim
+    (`body.rims_carried`), the eye bags laid on the balls (`body.bags_in_balls`) and the mouth bag drawn in
+    (`body.mouth_drawn_in`)."""
     laid = region_laid(points, faces, region_of(faces, masks), target, ids, places, weights, FINE_STEPS)
     laid = neck_join.joined(reference, laid, faces, masks)
+    rims = int((np.asarray(weights) == RIM_WEIGHT).sum())
+    laid = pulled_on(laid, faces, masks, skin, ids[:rims], places[:rims], rim_points(faces, masks["mouth"]))
     laid = body.rims_carried(rest, laid, faces, np.c_[masks["eye"], masks["mouth"]])
     laid = body.bags_in_balls(laid, masks["eye"] & ~rim_points(faces, masks["eye"]), balls)
     mouth_rim = rim_points(faces, masks["mouth"])
     return body.mouth_drawn_in(laid, masks["mouth"] & ~mouth_rim, np.flatnonzero(mouth_rim), front)
+
+
+def pulled_on(points, faces, masks, skin, rims, pins, lips):
+    """The face's skin pulled onto the head model's own `skin` (a28's last step): `pulled` toward each head-region
+    skin point's closest place there (`on_surface`), the `rims` (point ids) toward their `pins` PIN_PULL as hard, the
+    move eased by the head's share (`neck.share`: whole over the jaw ring, falling off across the band, none under
+    the neck ring, held there); the rims then laid exactly on their pins and the faces the pull turned relaxed
+    (`untangled`), the `lips` (the mouth rim) held."""
+    share = neck_join.share(points, faces, masks)
+    matchable = masks["head"] & ~(masks["eye"] | masks["mouth"])
+    whole = pulled(points, faces, share <= 0.0, pinned_to(on_surface(skin, matchable, faces), rims, pins))
+    laid = points + share[:, None] * (whole - points)
+    laid[rims] = pins
+    movable = (share > 0.0) & ~lips
+    movable[rims] = False
+    return untangled(points, laid, faces, movable)
+
+
+def pulled(points, faces, fixed, matched_of, weights=PULL_WEIGHTS):
+    """The points moved toward their targets by rounds of a smooth move: each round the move that is smooth over the
+    mesh (its graph Laplacian) and reaches each matched point's target (`matched_of(points)`: targets and how hard
+    each is matched) by the round's weight, the `fixed` points held where they are."""
+    laplacian = body.graph_laplacian(faces, len(points))
+    current = np.asarray(points, float).copy()
+    for weight in weights:
+        targets, matched = matched_of(current)
+        strength = weight * np.asarray(matched, float)
+        goal = np.where(strength[:, None] > 0, targets - current, 0.0)
+        strength[fixed], goal[fixed] = PIN_WEIGHT, 0.0
+        solve = splinalg.factorized((laplacian + sparse.diags(strength)).tocsc())
+        current = current + np.column_stack([solve(strength * goal[:, axis]) for axis in range(3)])
+    return current
+
+
+def on_surface(mesh, matchable, faces, reach=PULL_REACH, agree=PULL_AGREE):
+    """`pulled`'s matcher: each `matchable` point's closest place on `mesh`, matched within `reach` where the point's
+    normal and the mesh's face there agree (either way round: the head's faces are wound either way)."""
+    surface = body.Surface(np.asarray(mesh.vertices, float), np.asarray(mesh.faces))
+
+    def matched_of(current):
+        places, triangles, _, distance = surface.closest(current)
+        normals = body.vertex_normals(current, faces)
+        agreeing = np.abs(np.einsum("ij,ij->i", normals, surface.normals[triangles])) > agree
+        return places, matchable & (distance < reach) & agreeing
+    return matched_of
+
+
+def pinned_to(matched_of, kept, pins, pull=PIN_PULL):
+    """`pulled`'s matcher with the `kept` points matched to their `pins` `pull` times as hard, every other point as
+    `matched_of` says (the rims are bag points, never skin: the pull matched none of them and they rode the lids'
+    skin, a's openings 20 mm tall against the head's 12, 2026-12-01)."""
+    def matched(current):
+        targets, matching = matched_of(current)
+        targets, matching = targets.copy(), np.asarray(matching, float).copy()
+        targets[kept], matching[kept] = pins, pull
+        return targets, matching
+    return matched
+
+
+def untangled(before, after, faces, movable, rounds=UNTANGLE_ROUNDS):
+    """The pulled surface with its turned faces relaxed: each round the `movable` corners of every face turned over
+    (against its own normal before the pull) and their neighbours moved halfway to their neighbours' middle, until
+    none is turned or the rounds run out (laid on the head, the hollows' rims crossed the skin round them,
+    2026-11-30)."""
+    average = body.neighbours(faces, len(after))
+    adjacency = (average > 0).astype(float)
+    current = np.asarray(after, float).copy()
+
+    def normals(of):
+        return np.cross(of[faces[:, 1]] - of[faces[:, 0]], of[faces[:, 2]] - of[faces[:, 0]])
+    start = normals(before)
+    for _ in range(rounds):
+        over = np.einsum("ij,ij->i", start, normals(current)) < 0
+        if not over.any():
+            break
+        corners = np.zeros(len(current))
+        corners[faces[over].ravel()] = 1.0
+        moving = ((adjacency @ corners + corners) > 0) & movable
+        current[moving] += 0.5 * (average @ current - current)[moving]
+    return current
 
 
 def neck_ratio(points, record, eyes_middle):
@@ -294,20 +399,23 @@ def neck_ratio(points, record, eyes_middle):
     return float((menton - notch) / (eyes_middle[1] - menton))
 
 
-def measures(rest, laid, faces, masks, target, ids, places, rims, unposed):
+def measures(rest, laid, faces, masks, target, skin, ids, places, rims, unposed):
     """The head's checks (#223 head33's M1 to M6) on the refined mesh: turned faces against SOMA's `unposed` mean (the
     posed rest is folded under the chin, so against it a fold kept read as none and one undone as turned; #223
     head34) and each face's area over its own at `rest` (head and band skin), the lower face's normals off the target (the beard zone), the landmarks' misses (the first
     `rims` of `ids` the lid and mouth rims), the skin's distance off the target where it reaches it (within the last
-    step's reach: the skull under the hair has no target) and the most any held point moved."""
-    skin = ~(masks["eye"] | masks["mouth"])
-    moved = (~masks["held"] & skin)[faces].all(1)
+    step's reach: the skull under the hair has no target) and off the head model's own `skin` where it reaches it
+    (within PULL_REACH), and the most any held point moved."""
+    skin_points = ~(masks["eye"] | masks["mouth"])
+    moved = (~masks["held"] & skin_points)[faces].all(1)
     ratios = area_ratios(rest, laid, faces)[moved]
-    lower = faces[(masks["beard"] & skin)[faces].all(1)]
+    lower = faces[(masks["beard"] & skin_points)[faces].all(1)]
     degrees = normal_degrees(laid, lower, target)
     misses = mark_misses(laid, ids, places) * 1000.0
-    _, off, _ = trimesh.proximity.closest_point(target, laid[(masks["head"] & skin)])
+    _, off, _ = trimesh.proximity.closest_point(target, laid[(masks["head"] & skin_points)])
     reached = off < STEPS[-1][-1]
+    _, own, _ = trimesh.proximity.closest_point(skin, laid[(masks["head"] & skin_points)])
+    near = own < PULL_REACH
     return {"turned_faces": body.turned_over(unposed, laid, faces, moved),
             "area_p1_median_max": np.round(np.percentile(ratios, [1, 50, 100]), 3).tolist(),
             "faces_under_half": int((ratios < 0.5).sum()),
@@ -316,6 +424,8 @@ def measures(rest, laid, faces, masks, target, ids, places, rims, unposed):
             "nose_menton_mm": np.round(misses[rims:rims + 2], 2).tolist(),
             "off_target_mm_p50_p95": np.round(np.percentile(off[reached], [50, 95]) * 1000.0, 2).tolist(),
             "on_target_share": round(float(reached.mean()), 3),
+            "off_head_mm_p50_p95": np.round(np.percentile(own[near], [50, 95]) * 1000.0, 2).tolist(),
+            "on_head_share": round(float(near.mean()), 3),
             "held_moved_mm": round(float(np.linalg.norm(laid[masks["held"]] - rest[masks["held"]], axis=1).max())
                                    * 1000.0, 3)}
 

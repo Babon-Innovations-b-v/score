@@ -411,6 +411,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   ring (`neck.photo_kept`) and on skin the head has no painted skin for. (Face45's reading kept on the head model's
   place, the alpha's holes filled, the person's own skin under the photo and a facing ramp, wore the photo's irises on
   a's lower lids as second pupils and cost her ArcFace likeness 0.2 on a28's own head, the coordinator's paint swap.)
+  The registration runs to its loose end (FINE_STEPS) and the face is then pulled onto the head model's own skin,
+  unsmoothed, as a28 did last (`head_fit.pulled_on`: the rims exactly on their pins, the share eased across the band,
+  the lips held out of the untangling): stopped at the stiff step a's face stood 1.5 mm off the head model at the
+  median and read 0.26 against a28's 0.46 (the coordinator's bisect, /tmp/diag223, 2026-12-06).
   Judge a face against the photo by likeness on landmark-aligned crops (photo | a28 | new) and an identity measure,
   never by MediaPipe contour error alone: the ICT fit's lids and lips lay within 1.3 px of the photo's and the face
   was another person. Down the join, and on skin the head has no painted skin for, the skin wears the person's own
