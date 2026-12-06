@@ -86,7 +86,9 @@ without the thigh the width gives, a read outside GarmentCode's range taken, the
 on the shoe rather than the lower back's, the waistband's top cut to the bare skin's girth under a garment laid out
 over another (a's band worn 7% stretched over her tee rode up her waist, #223 garm56), a top's length from the floor
 rather than the neck's base, a sleeve's girth from the armhole's depth without GarmentCode's 2.5 cm, or a sleeve's top
-cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48), or a
+cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48), a
+Shirt's body cut less round than a top worn under it laid its layers' gap out (the hoodie man's flannel over his
+hoodie, outfit58), or a
 part left unread (hidden under another garment, or outside GarmentCode's range: the man's waistband under his hoodie,
 c's thighs under her coat, outfit58) read anyway or given no value. In photo.py (outfit58): a sleeve read off the
 lowest or longest piece of rows standing apart whatever its side (c's coat's fronts over its lining taken for her
@@ -772,7 +774,7 @@ def waistband_worn():
 
 # GarmentCode's design ranges (assets/design_params at the pinned commit) for the paths a photo read sets.
 RANGES = {"pants": {"rise": [0.5, 1], "length": [0.2, 0.9], "width": [1.0, 1.5], "flare": [0.5, 1.2]},
-          "shirt": {"length": [0.5, 3.5]}, "sleeve": {"length": [0.1, 1.15], "connecting_width": [0, 2],
+          "shirt": {"length": [0.5, 3.5], "width": [1.0, 1.3]}, "sleeve": {"length": [0.1, 1.15], "connecting_width": [0, 2],
                                                       "end_width": [0.2, 2]},
           "collar": {"component": {"depth": [2, 8]}}}
 
@@ -781,7 +783,8 @@ def photo_cut(kind, read):
     """A garment's GarmentCode settings from a photo read on a toy GarmentCode body (cm: hips 100, waist 70, leg_circ
     60, hips_line 30, leg length 80, a band 0.15 of hips_line; 170 tall, head 25, waist_line 30, arm 50, armscye 12.5):
     trousers' (settings, knee ease) or a top's settings, rounded (a read may carry its own `layer`, a top's the
-    (layer, sleeve top half-girth) pairs `worn` with it too)."""
+    (layer, sleeve top half-girth) pairs `worn` with it and the (layer, girth) pairs of the tops' bodies `round` it
+    too; the toy top a Shirt 1.05 of a 100 cm bust)."""
     from tools.characters.garments.inside import pattern
     ranged = lambda node: {key: ranged(value) if "range" not in value and isinstance(value, dict) else value
                            for key, value in node.items()}
@@ -792,16 +795,20 @@ def photo_cut(kind, read):
     design = ranged(design)
     for group, key in (("pants", "rise"), ("pants", "width"), ("pants", "flare")):
         design[group][key]["v"] = 1.0  # GarmentCode's own, what a part left unread keeps
+    design["shirt"]["width"]["v"], design["meta"] = 1.05, {"upper": {"v": "Shirt"}}
     body = {"hips": 100.0, "waist": 70.0, "leg_circ": 60.0, "hips_line": 30.0, "_leg_length": 80.0, "height": 170.0,
             "head_l": 25.0,
-            "waist_line": 30.0, "arm_length": 50.0, "armscye_depth": 12.5}
+            "waist_line": 30.0, "arm_length": 50.0, "armscye_depth": 12.5, "bust": 100.0}
     if kind == "trousers":
         read = dict(read)
         settings, ease = pattern.trousers_read(body, {"knee_circ": 34.0}, design, read, read.pop("layer", 0.0))
         return {key: round(float(value), 4) for key, value in settings.items()}, round(ease, 4)
     read = dict(read)
-    under = pattern.sleeves_under(read.pop("worn", []), read.pop("layer", 0.0))
-    return {key: round(float(value), 4) for key, value in pattern.top_read(body, design, read, under).items()}
+    layer = read.pop("layer", 0.0)
+    under = pattern.sleeves_under(read.pop("worn", []), layer)
+    cut = pattern.top_read(body, design, read, under) | pattern.girth_kept(body, design,
+                                                                           pattern.girth_under(read.pop("round", []), layer))
+    return {key: round(float(value), 4) for key, value in cut.items()}
 
 
 def quilt_lofts():
@@ -1266,6 +1273,9 @@ def worn_run_fastest():
        "collar": 5.4, "worn": [(0.0, 19.5), (0.01, 30.0)], "layer": 0.005},
       {"shirt.length": 1.5, "sleeve.length": 1.0, "sleeve.connecting_width": 0.4047, "sleeve.end_width": 0.6265,
        "collar.component.depth": 5})),
+    (1.0, "a top cut as a photo shows it, over a hoodie's rounder body",
+     ({"hem": 100.0, "round": [(0.0, 104.0), (0.01, 98.0)], "layer": 0.02},
+      {"shirt.length": 1.5, "shirt.width": 1.1657})),
     (1.0, "a waistband's ring kept over its own waist plane", [0.99, 1.01, 0.97]),
     (1.0, "fabrics drawn to repeat cleanly", 0.05),
     (1.0, "fabric thicknesses sourced and in range",
