@@ -204,7 +204,12 @@ PUFFER_LOFT_M = 0.002  # a puffer shell's loft over its own thickness kept off w
 # puffer sits 4.4 mm over the tee at the 1st percentile of its model as placed, step 5)
 ARM_BONES = {"Left": ("LeftArm", "LeftForeArm", "LeftHand"), "Right": ("RightArm", "RightForeArm", "RightHand")}
 LOFT_LEVELS = 2  # a quilted sheet's triangles cut in four this many times before its loft is laid (`quilted_sheet`:
-# the run's 15 mm edges to 4 mm; a28's tubes round over 4 cm from their stitch lines, steepest in the first few mm)
+# the run's 15 mm edges to 4 mm; its tubes round over 2.7 cm from their stitch lines, steepest in the first few mm)
+QUILT_RISE_SHARE = 0.054  # a puffer's tube stands this share of its channel out over its stitch lines (#223 wire62,
+# read off a's photo, 1.279 px a mm: her sleeves' silhouettes sink 6.0 and 8.1 mm at their stitch line by the elbow and
+# 5.5 and 4.8 mm at the next, each between channels some 112 mm apart on average; her body's sides are behind her arms)
+QUILT_ROUND_SHARE = 0.18  # ... rising as a quarter round over this share of its channel (the same notches reach their
+# crests some 20 mm off the line)
 QUILT_FRONT_M = 0.05  # a quilt's shares read on the garment's front within this of the body's middle (as a28's front
 # line, sheet_bound.FRONT_REACH_M)
 ZIP_UP = 0.7  # an open edge is a zip's line where its flat way lies this near its panel's up (a front's edge, a collar's
@@ -1686,22 +1691,62 @@ def marks_written(out, name, marks, library):
     return {"drawing": f"{name}_marks.npz", "surfaces": folders}
 
 
+def loop_rows(faces, count):
+    """One Loop subdivision step's weights on `faces` (on `count` points): (sparse (count + edges) x count: each point
+    moved by Loop's rule (an inner point (1 - n b) itself plus b each of its n neighbours, b 3/16 for 3 and 3/(8n)
+    past; a point on an open or non-manifold edge 3/4 itself and 1/8 each of its two such neighbours, kept where it
+    has other than two), then each edge's new point (3/8 its ends and 1/8 the two far corners where two faces share
+    it, else its middle); each face's three edges' new point numbers, count on)."""
+    from scipy.sparse import vstack
+    faces = np.asarray(faces, np.int64)
+    sides = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    far = faces[:, [2, 0, 1]].ravel()
+    unique, inverse, uses = np.unique(sides, axis=0, return_inverse=True, return_counts=True)
+    inverse = inverse.ravel()
+    inner = uses == 2
+    rows = [np.repeat(np.arange(len(unique)), 2)]
+    columns = [unique.ravel()]
+    values = [np.repeat(np.where(inner, 0.375, 0.5), 2)]
+    shared = inner[inverse]
+    rows.append(inverse[shared])
+    columns.append(far[shared])
+    values.append(np.full(int(shared.sum()), 0.125))
+    edge_rows = coo_matrix((np.concatenate(values), (np.concatenate(rows), np.concatenate(columns))),
+                           shape=(len(unique), count)).tocsr()
+    open_sides = unique[~inner]
+    open_count = np.bincount(open_sides.ravel(), minlength=count)
+    neighbours = np.bincount(unique.ravel(), minlength=count)
+    beta = np.where(neighbours > 3, 3.0 / (8.0 * np.maximum(neighbours, 1)), 3.0 / 16.0)
+    on_rim = open_count > 0
+    rimmed = open_count == 2
+    ends = np.concatenate([unique, unique[:, ::-1]])
+    inner_pair = ~on_rim[ends[:, 0]]
+    rim_pair = np.concatenate([~inner, ~inner]) & rimmed[ends[:, 0]]
+    point_rows = [ends[inner_pair, 0], ends[rim_pair, 0], np.arange(count)]
+    point_columns = [ends[inner_pair, 1], ends[rim_pair, 1], np.arange(count)]
+    own = np.where(on_rim, np.where(rimmed, 0.75, 1.0), 1.0 - neighbours * beta)
+    point_values = [beta[ends[inner_pair, 0]], np.full(int(rim_pair.sum()), 0.125), own]
+    point_rows_matrix = coo_matrix((np.concatenate(point_values),
+                                    (np.concatenate(point_rows), np.concatenate(point_columns))),
+                                   shape=(count, count)).tocsr()
+    return vstack([point_rows_matrix, edge_rows]).tocsr(), count + inverse.reshape(-1, 3)
+
+
 def subdivided(faces, count, levels):
-    """`faces` (on `count` points) each cut in four `levels` times, the new points shared along shared edges: (the fine
-    faces, each fine point's weights over the points (sparse, fine points x `count`), each fine face's parent face,
-    each fine face corner's barycentric place in its parent: fine faces x 3 x 3)."""
-    from scipy.sparse import identity, vstack
+    """`faces` (on `count` points) each cut in four `levels` times by Loop's rule, the new points shared along shared
+    edges (#223 wire62: cut at its edges' middles, a's puffer's fine points lay on the drape's flat 15 mm triangles,
+    8 degrees apart at the median and 36 at the 90th percentile, and its highlights broke into the triangles' facets):
+    (the fine faces, each fine point's weights over the points (sparse, fine points x `count`; a smooth surface over
+    them), each fine face's parent face, each fine face corner's barycentric place in its parent (the flat places
+    read linearly): fine faces x 3 x 3)."""
+    from scipy.sparse import identity
     fine = np.asarray(faces, np.int64)
     weights = identity(count, format="csr")
     parent = np.arange(len(fine))
     bary = np.tile(np.eye(3), (len(fine), 1, 1))
     for _ in range(levels):
-        edges = np.sort(fine[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
-        unique, inverse = np.unique(edges, axis=0, return_inverse=True)
-        middle = weights.shape[0] + inverse.reshape(-1, 3)
-        halves = coo_matrix((np.full(2 * len(unique), 0.5), (np.repeat(np.arange(len(unique)), 2), unique.ravel())),
-                            shape=(len(unique), weights.shape[0])).tocsr()
-        weights = vstack([weights, halves @ weights]).tocsr()
+        step, middle = loop_rows(fine, weights.shape[0])
+        weights = (step @ weights).tocsr()
         first, second, third = fine.T
         one_two, two_three, three_one = middle.T
         fine = np.concatenate([np.stack(corners, axis=1) for corners in
@@ -1727,6 +1772,13 @@ def quilt_heights(sewn, skin, shares, reach=QUILT_FRONT_M):
     return top - np.asarray(shares, float) * (top - hem)
 
 
+def quilt_channel(sewn, skin, shares):
+    """A quilt's channel (m): the median gap between its stitch lines, its front's top and its hem down the front
+    (`quilt_heights`), the width its tubes' rise and round are shares of (QUILT_RISE_SHARE, QUILT_ROUND_SHARE)."""
+    top, hem = quilt_heights(sewn, skin, [0.0, 1.0])
+    return float(np.median(np.diff(np.sort(np.r_[0.0, np.asarray(shares, float), 1.0])))) * (top - hem)
+
+
 def segments_away(points, starts, ends):
     """Each 2D point's distance to the nearest of the segments `starts` to `ends` (inf with none)."""
     if not len(starts):
@@ -1742,7 +1794,8 @@ def quilt_panels(record, sewn, skin, quilt):
     """Each panel's quilt (a28's tubes carried onto the pattern, `lofts_at`): {panel: {"rim": its open edges (garment
     edges: hem, front, collar top, cuffs) and "ease": those and its seams to panels the quilt leaves flat, each as
     (starts, ends) on its flat panel in cm; for a panel `quilt["quilted"]` names, "fit" its flat place's map to its
-    sewn height (m) and "lines" the stitch lines' heights (`quilt_heights`)}}. The lines are straight on each panel
+    sewn height (m), "lines" the stitch lines' heights (`quilt_heights`) and "channel" their spacing
+    (`quilt_channel`)}}. The lines are straight on each panel
     along its own grain, at the photo's heights where the panel was sewn."""
     from tools.characters.garments import details
     flat, box, panel_of = (np.asarray(record[key]) for key in ("flat", "box", "panel"))
@@ -1750,6 +1803,7 @@ def quilt_panels(record, sewn, skin, quilt):
     names = [str(name) for name in record["panel_names"]]
     quilted = {names.index(name) for name in quilt["quilted"]}
     lines = quilt_heights(sewn, skin, quilt["shares"])
+    channel = quilt_channel(sewn, skin, quilt["shares"])
     found = {}
     for panel, groups in details.classified(record, details.panel_edges(record)).items():
         rim = [side for group in ("edge", "neck") for side in groups.get(group, [])]
@@ -1761,15 +1815,15 @@ def quilt_panels(record, sewn, skin, quilt):
             mine = panel_of == panel
             design = np.c_[flat[mine], np.ones(mine.sum())]
             own["fit"] = np.linalg.lstsq(design, np.asarray(sewn, float)[box[mine], 1], rcond=None)[0]
-            own["lines"] = lines
+            own["lines"], own["channel"] = lines, channel
         found[panel] = own
     return found
 
 
 def lofts_at(panels, panel_of, flat_cm):
     """Each flat point's loft over its cloth (m), as a28 drew a puffer (sheet_bound `quilt_rise` and `stack_lift`):
-    on a quilted panel QUILT_RISE_M, a quarter round over QUILT_ROUND_M from its nearest stitch line and from the
-    panel's eased edges (`quilt_panels`), and on every panel its bound open edges standing the puffer's stacked edge
+    on a quilted panel QUILT_RISE_SHARE of its channel, a quarter round over QUILT_ROUND_SHARE of it (both read off
+    the photo) from its nearest stitch line and from the panel's eased edges (`quilt_panels`), and on every panel its bound open edges standing the puffer's stacked edge
     (`hem_turn`: FABRIC nylon's stack over its cloth, across its hem turn), the higher of the two."""
     from tools.characters.generated import sheet_bound
     nylon = sheet_bound.FABRIC["nylon"]
@@ -1787,9 +1841,10 @@ def lofts_at(panels, panel_of, flat_cm):
             fitted = np.c_[here, np.ones(len(here))] @ own["fit"]
             line = np.abs(fitted[:, None] - own["lines"][None]).min(axis=1) / np.linalg.norm(own["fit"][:2]) * 0.01
             ease = segments_away(here, *own["ease"]) * 0.01
-            ease = np.where(np.isfinite(ease), ease, sheet_bound.QUILT_ROUND_M)
-            rise = sheet_bound.QUILT_RISE_M * sheet_bound.quarter_round(line, sheet_bound.QUILT_ROUND_M) \
-                * sheet_bound.quarter_round(ease, sheet_bound.QUILT_ROUND_M)
+            round_m = QUILT_ROUND_SHARE * own["channel"]
+            ease = np.where(np.isfinite(ease), ease, round_m)
+            rise = QUILT_RISE_SHARE * own["channel"] * sheet_bound.quarter_round(line, round_m) \
+                * sheet_bound.quarter_round(ease, round_m)
         lofts[mine] = np.maximum(band, rise)
     return lofts
 

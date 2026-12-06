@@ -584,7 +584,11 @@ applied once, seen red, reverted: the inner wall laid out with the outer (`lofte
 (`zip_lines` without its up test: the hem's and top's too); the teeth strip turned (`zip_pieces`: its teeth inside
 the panel, the tape at the edge). Its loft's cut is bounded (#223 wire61: a's 276,624 lofted triangles under a limit
 surface subdivision took Blender to 33.4 GB): cut once more (`worn.LOFT_LEVELS` 3) its wall points a m2 run 4 times
-LOFT_DENSEST.
+LOFT_DENSEST. Its loft drawn smooth and to the photo's measure, the shell even (#223 wire62: a's puffer's
+highlights broke into the drape's triangles, its shell read woven), each break applied once, seen red, reverted: the
+sheet cut at its edges' middles, not by Loop's rule (`worn.loop_rows` linear: a 40 degree crease kept whole, its
+points 0.0 mm off it); the puffer's taffeta drawn with denim's maps (its columns' spread 0.096, rows' 0.022,
+roughness 0.053); the tubes' rise a28's fixed 10 mm, not QUILT_RISE_SHARE of the channel (10.0 for 16.2).
 
 The garment pictures on the person's own mannequin (#223 garment foundation step 6, `mannequin.py`): each upper arm
 turned to 45 degrees from straight down whatever its bind (`mannequin.posed_joints`: an arm left at its bind turns
@@ -4397,8 +4401,8 @@ def quilt_toy(count=9, step=5.0):
 
 def worn_quilted():
     """[a quilted panel's loft (outer wall over inner, less the cloth) on its stitch line (none), mid channel 15 cm
-    from the line and its edge (QUILT_RISE_M), 1.25 cm from its seam to the panel the quilt leaves flat (eased as a
-    quarter round over QUILT_ROUND_M, 0.73 of it) and on
+    from the line and its edge (QUILT_RISE_SHARE of its 30 cm channel), 1.25 cm from its seam to the panel the quilt
+    leaves flat (eased as a quarter round over QUILT_ROUND_SHARE of it, 0.64 of the rise) and on
     that flat panel just inside its open hem (its bound edge's stack); the walls standing the same over a frame turned
     and moved as the sewn rest (it rides the sheet), the outer wall away from the body, and the walls closed at the open
     edges (no edge of the drawn cloth left open)]."""
@@ -4438,6 +4442,44 @@ def worn_loft_dense():
     area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum() / 2
     density = points["rest"].shape[1] / 2 / area
     return [round(float(density) / 1000.0), bool(density <= LOFT_DENSEST)]
+
+def worn_loft_smooth():
+    """[a sheet creased 40 degrees down a line between its 5 cm triangles, cut for its loft (`worn.subdivided`): the
+    most its fine triangles turn from one to the next (a smooth surface over the crease spreads its 40), degrees; its
+    fine points' most off the creased sheet away from its top and bottom rims, mm]."""
+    bend = np.radians(40.0)
+    row, column = np.meshgrid(np.arange(7), np.arange(7), indexing="ij")
+    across = (column.ravel() - 3) * 0.05
+    points = np.c_[np.where(across > 0, np.cos(bend) * across, across), row.ravel() * 0.05,
+                   np.where(across > 0, np.sin(bend) * across, 0.0)]
+    corner = (np.arange(6)[:, None] * 7 + np.arange(6)[None]).ravel()
+    faces = np.concatenate([np.c_[corner, corner + 1, corner + 7], np.c_[corner + 1, corner + 8, corner + 7]])
+    fine, weights, _, _ = worn.subdivided(faces, len(points), worn.LOFT_LEVELS)
+    laid = weights @ points
+    normal = np.cross(laid[fine[:, 1]] - laid[fine[:, 0]], laid[fine[:, 2]] - laid[fine[:, 0]])
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    sides = np.sort(fine[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    owner = np.repeat(np.arange(len(fine)), 3)
+    order = np.lexsort((sides[:, 1], sides[:, 0]))
+    sides, owner = sides[order], owner[order]
+    shared = (sides[1:] == sides[:-1]).all(axis=1)
+    turn = np.degrees(np.arccos(np.clip((normal[owner[:-1][shared]] * normal[owner[1:][shared]]).sum(axis=1), -1, 1)))
+    off = np.where(laid[:, 0] <= 0.0, np.abs(laid[:, 2]), np.abs(laid @ [-np.sin(bend), 0.0, np.cos(bend)]))
+    inner = np.abs(laid[:, 1] - 0.15) < 0.1
+    return [round(float(turn.max())), round(float(off[inner].max()) * 1000.0, 1)]
+
+
+def taffeta_even():
+    """[the puffer's shell tile (fabrics' nylon_taffeta_grey, drawn at a quarter its size, the threads still drawn):
+    its colour's columns' spread over their mean (each end's own shade, slubs or a twill line leave it over 0), its
+    rows' the same, its roughness's spread]."""
+    entry = fabrics.FABRICS["nylon_taffeta_grey"]
+    colour, _, roughness = entry["maps"]({**entry["spec"], "ends": 150, "picks": 150}, 512)
+    grey = colour.mean(axis=-1)
+    columns, rows = grey.mean(axis=0), grey.mean(axis=1)
+    return [round(float(columns.std() / columns.mean()), 3), round(float(rows.std() / rows.mean()), 3),
+            round(float(roughness.std()), 3)]
+
 
 def worn_zipped():
     """[a zip's lines: one up the front's open edge (its points all at the edge, x 0), none up its seam or along its
@@ -8270,7 +8312,11 @@ def photo_groom_settled():
     ("a pattern route's garment wears the construction marks its outfit names, laid out of its drawn cloth",
      worn_pattern_marked, [["faces", "finish", "st"], ["mark_stitch", "mark_pocket"], True, True, True, True, False]),
     ("a quilted pattern sheet stands its loft out between the photo's stitch lines, eased to them and its edges, and "
-     "rides its sheet closed", worn_quilted, [0.0, 10.0, 7.26, True, True, True, 0]),
+     "rides its sheet closed", worn_quilted, [0.0, 16.2, 10.37, True, True, True, 0]),
+    ("a quilted sheet's loft is laid on a smooth surface over its drape's triangles, not on their flat faces",
+     worn_loft_smooth, [10, 5.0]),
+    ("a puffer's taffeta shell is an even plain weave: no end's shade, slubs or twill line across its tile",
+     taffeta_even, [0.0, 0.0, 0.0]),
     ("a quilted sheet's loft is cut no finer than its profile needs, its points a m2 bounded", worn_loft_dense,
      [74, True]),
     ("a zip runs up a front's open edge alone, its teeth at the edge, its pull hanging from her left front's foot",

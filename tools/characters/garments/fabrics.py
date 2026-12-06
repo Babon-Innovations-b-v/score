@@ -95,10 +95,11 @@ TWILL = {"ends": 400, "picks": 220, "warp": (0.42, 0.42, 0.42), "worn": (0.50, 0
          "weft": (0.36, 0.36, 0.36), "relief_mm": 0.12, "roughness": 0.86}
 JERSEY = {"wales": 128, "courses": 160, "dark": (0.30, 0.30, 0.295), "light": (0.40, 0.40, 0.39),
           "light_share": 0.55, "relief_mm": 0.22, "roughness": 0.88}
-# A puffer's shell (about 40 to 60 g/m2 nylon or polyester taffeta): a plain weave, warp over weft every pick (the 3/1
-# cells of denim's maps at four times its counts read as one even plain weave), glossy.
-NYLON = {"ends": 600, "picks": 600, "warp": (0.45, 0.45, 0.45), "worn": (0.45, 0.45, 0.45),
-         "weft": (0.43, 0.43, 0.43), "relief_mm": 0.02, "roughness": 0.25}
+# A puffer's shell (about 40 to 60 g/m2 nylon or polyester taffeta): a plain weave of even filament, warp over weft
+# every pick, glossy (`taffeta_maps`: drawn with denim's maps it carried their 3/1 twill line, each end's shade and
+# slubs, and read as a woven grain across a's puffer, #223 wire62).
+NYLON = {"ends": 600, "picks": 600, "warp": (0.45, 0.45, 0.45), "weft": (0.43, 0.43, 0.43), "relief_mm": 0.02,
+         "roughness": 0.25}
 # A coat's wool melton (some 450 to 600 g/m2): a twill of 18 ends and picks a cm fulled and raised into a dense felt,
 # its weave nearly hidden under the fibres.
 MELTON = {"ends": 180, "picks": 180, "warp": (0.45, 0.45, 0.45), "weft": (0.43, 0.43, 0.43), "relief_mm": 0.04,
@@ -281,6 +282,20 @@ def jersey_maps(spec=JERSEY, size=TILE_PX):
     colour = colour * (0.85 + 0.15 * height)[..., None]
     roughness = spec["roughness"] + 0.03 * periodic_noise(size, 20.0, 23)
     return colour, height * spec["relief_mm"], roughness
+
+
+def taffeta_maps(spec=NYLON, size=TILE_PX):
+    """A filament taffeta's colour (linear, grey), height (mm) and roughness: a plain weave, warp and weft over each
+    other in turn, every thread even (no slubs, no end's own shade, no wash), its roughness even."""
+    pixel = np.arange(size)
+    across, along = np.meshgrid(pixel * spec["ends"] / size, pixel * spec["picks"] / size, indexing="xy")
+    end, pick = np.floor(across).astype(int), np.floor(along).astype(int)
+    warp_up = (end + pick) % 2 == 0
+    warp_height = np.sqrt(np.clip(np.sin(np.pi * (across - end)), 0.0, 1.0))
+    weft_height = np.sqrt(np.clip(np.sin(np.pi * (along - pick)), 0.0, 1.0))
+    height = np.where(warp_up, warp_height, weft_height)
+    colour = np.where(warp_up[..., None], np.asarray(spec["warp"]), np.asarray(spec["weft"]))
+    return colour, height * spec["relief_mm"], np.full((size, size), float(spec["roughness"]))
 
 
 def leather_maps(spec=LEATHER, size=TILE_PX):
@@ -814,7 +829,7 @@ FABRICS = {
     "jersey_heather_grey": {"title": "Cotton jersey, heather grey", "maps": jersey_maps, "spec": JERSEY,
                             "why": "a 160 g/m2 single jersey: 12.8 wales and 16 courses a cm, V loops, a melange of "
                                    "a dark and a light grey fibre"},
-    "nylon_taffeta_grey": {"title": "Nylon taffeta, glossy plain weave, grey", "maps": denim_maps, "spec": NYLON,
+    "nylon_taffeta_grey": {"title": "Nylon taffeta, glossy plain weave, grey", "maps": taffeta_maps, "spec": NYLON,
                            "why": "a puffer jacket's shell: a plain weave of fine filament, 60 ends and picks a cm, "
                                   "glossy; grey, its colour and its quilting's stitched channels the garment's own",
                            "roughness_range": [0.12, 0.35], "paint_bump": 0.6},

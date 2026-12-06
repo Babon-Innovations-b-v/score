@@ -632,9 +632,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   drape drew a's puffer a flat shirt jacket; the two-cloth quilted drape is out of the route): `--quilt
   <name>=<quilt json>=<score_lib folder>` draws that garment as a28's bound route did, on the drape's own surface
   (`quilted_written`): its stitch lines at the photo's shares (`sheet_bound quilt`'s json) laid straight on each quilted
-  panel at the heights it was sewn at (`quilt_panels`), its sheet cut finer (`subdivided`) and its outer wall stood
-  QUILT_RISE_M out between the lines, a quarter round over QUILT_ROUND_M from each line and from its edges and seams
-  to flat panels, its bound open edges the nylon's stack (`lofts_at`), its inner wall under, the two closed round its
+  panel at the heights it was sewn at (`quilt_panels`), its sheet cut finer by Loop's rule (`subdivided`, `loop_rows`:
+  cut at its edges' middles the loft lay on the drape's flat 15 mm triangles and its highlights broke into their
+  facets, wire62) and its outer wall stood QUILT_RISE_SHARE of its channel out between the lines, a quarter round over
+  QUILT_ROUND_SHARE of it (both read off her photo's sleeve silhouettes, `quilt_channel`) from each line and from its
+  edges and seams to flat panels, its bound open edges the nylon's stack (`lofts_at`), its inner wall under, the two closed round its
   rims (`quilted_sheet`, drawn by `blender_worn.loft_made` without a solidify, subdivided once never to its limit
   surface: on its 276,624 triangles the limit surface took Blender to 33.4 GB, wire61); the library's zip teeth up each
   zipped panel's upright open edge and the pull at her left front's foot (`zip_lines`, `zip_pieces`, `pattern_zips`),
