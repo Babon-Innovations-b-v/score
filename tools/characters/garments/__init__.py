@@ -33,7 +33,7 @@ NEWTON_SCRIPT = REPO / "score/stages/physics/inside/newton_env.sh"
 CLOTH_TABLE = REPO / "data/physics/cloth.json"
 CARD_QUEUE = REPO / "tools/cloud/backends/card_queue.py"
 # An outfit garment's keys pattern.py reads besides its design and `set` (its docstring's job.json).
-PATTERN_KEYS = ("knee_ease_cm", "trousers_read", "top_read", "open_front", "layer_m")
+PATTERN_KEYS = ("knee_ease_cm", "trousers_read", "top_read", "open_front", "hood_down", "layer_m")
 RATE = 30.0  # the clips rig's frames a second (score/stages/sim_body/_body.py RATE)
 # The body's turn from its bind (A-pose) to the clip's first frame: lowered over 1 s, the arms caught the sleeves'
 # underarm cloth against the torso (up to 39 mm inside the body, 2026-11-24).
