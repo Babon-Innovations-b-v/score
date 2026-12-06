@@ -628,7 +628,16 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   it some 2 times; the pattern route draws the tile at its real size and keeps 77 to 90%, and the jeans drew as
   speckled felt (2 mm band 1.49 L on the shins, the photo's 1.10). Refitted on the pattern route's render. The drape must be the body's own: its frames npz is the
   one the drape ran on, made from the same body.glb. TWIN=<capture.json> lights blender_body in the photo twin
-  (`../whole/twin.py`) instead of the park.
+  (`../whole/twin.py`) instead of the park. **A puffer's loft and zips** (#223 wire60: the pattern route's single-cloth
+  drape drew a's puffer a flat shirt jacket; the two-cloth quilted drape is out of the route): `--quilt
+  <name>=<quilt json>=<score_lib folder>` draws that garment as a28's bound route did, on the drape's own surface
+  (`quilted_written`): its stitch lines at the photo's shares (`sheet_bound quilt`'s json) laid straight on each quilted
+  panel at the heights it was sewn at (`quilt_panels`), its sheet cut finer (`subdivided`) and its outer wall stood
+  QUILT_RISE_M out between the lines, a quarter round over QUILT_ROUND_M from each line and from its edges and seams
+  to flat panels, its bound open edges the nylon's stack (`lofts_at`), its inner wall under, the two closed round its
+  rims (`quilted_sheet`, drawn by `blender_worn.loft_made` without a solidify); the library's zip teeth up each
+  zipped panel's upright open edge and the pull at her left front's foot (`zip_lines`, `zip_pieces`, `pattern_zips`),
+  dyed to the shell (marks' `dyed`). The drape, the physics, is untouched.
 - **The women's clothes** (#223 wdress, 2026-12-01; a: a puffer, a tee, wide jeans, sneakers; c: a long coat, a cable
   scarf, a roll-neck, trousers, boots) go the same worn route, each garment its own TRELLIS.2 model. A garment the
   outer one hides but for a strip (the tee, the roll-neck) is placed on the body's own skin by its trunk and arms'

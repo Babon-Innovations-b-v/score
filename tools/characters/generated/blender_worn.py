@@ -14,7 +14,8 @@ paint (png), "fabric": a fabric folder (colour.png, normal.png, orm.png, surface
 worn.sheet_folder's; #223 foundation step 3) the run's own sheet drawn in place of the model, its "drawing" the sim's
 keys alone (`sheet_made`); a pattern route's sheet (worn.pattern_folder's, #223 wire58) also carries its panels' flat
 places (`fabric_flat_m`) and wears the library fabric on them, its "colour" null for the tile's own, and may name
-"marks" ({"drawing": <name>_marks.npz, "surfaces": [mark folders]}: its construction marks, `marks_made`)], innermost
+"marks" ({"drawing": <name>_marks.npz, "surfaces": [mark folders], optionally "dyed": {folder: linear rgb}}: its
+construction marks, `marks_made`) and "loft" ({"drawing": <name>_loft.npz}: drawn lofted, `loft_made`)], innermost
 first) and
 frames.npz (as blender_garment.py's: `<key>/time`, `<key>/skinning` the joints' moves from the bind as drawn and
 `<key>/cloth_skinning` as the run had them, `<key>/<name>` the sim mesh's points, `arms_out_deg`).
@@ -321,6 +322,39 @@ def sheet_material(name, colour, sheen, rough):
     return material
 
 
+def pattern_fabric(item, wanted, fabric, surface, flat_m):
+    """A pattern route's sheet in its library fabric (`sheet_fabric_material`) on its corners' flat places
+    (`flat_m`): its face's material first, its back's second."""
+    sheet_fabric_places(item, flat_m, float(surface["tile_m"]))
+    colour = None if wanted["sheet"]["colour"] is None else [float(value) for value in wanted["sheet"]["colour"]]
+    for suffix, shade in (("", 1.0), ("_back", SHEET_BACK_SHADE)):
+        item.data.materials.append(sheet_fabric_material(f"{wanted['name']}{suffix}", fabric, colour,
+                                                         float(wanted["sheen"]), shade))
+
+
+def loft_made(folder, wanted, frame_of):
+    """A quilted garment's lofted sheet (worn.json's `loft`, worn.quilted_sheet: its outer wall standing its loft out
+    between the stitch lines, its inner wall and rim already built, so no solidify) in its library fabric, subdivided
+    as a sheet is, laid at its points each frame (frames.npz's `<key>/<name>_loft`): its follower."""
+    drawing = np.load(folder / wanted["loft"]["drawing"])
+    faces = np.asarray(drawing["faces"])
+    name = wanted["name"]  # the garment's own name: the photo twin reads its region by it
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(np.zeros((int(faces.max()) + 1, 3)).tolist(), [], faces.tolist())
+    mesh.update()
+    item = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(item)
+    framed(item, frame_of)
+    fabric = folder / wanted["fabric"]
+    pattern_fabric(item, wanted, fabric, json.loads((fabric / "surface.json").read_text()), drawing["flat_m"])
+    mesh.polygons.foreach_set("material_index", np.asarray(drawing["material"], np.int32))
+    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+    smooth = item.modifiers.new("subdivided", "SUBSURF")
+    smooth.levels = smooth.render_levels = SHEET_LEVELS
+    print(f"{name}: drawn lofted, {len(faces)} triangles", flush=True)
+    return {"render": item, "sheet": True}
+
+
 def sheet_made(folder, wanted, frame_of):
     """A garment drawn as the run's own sheet (worn.json's `sheet`; #223 foundation step 3): solidified about its
     middle (offset 0) at the fabric's thickness with its rim closed, then subdivided as one closed cloth, its back on
@@ -339,11 +373,7 @@ def sheet_made(folder, wanted, frame_of):
     surface = json.loads((fabric / "surface.json").read_text())
     sheen = float(wanted["sheen"])
     if "fabric_flat_m" in drawing.files:  # a pattern route's sheet: the library fabric on its panels' flat places
-        sheet_fabric_places(item, drawing["fabric_flat_m"], float(surface["tile_m"]))
-        colour = None if sheet["colour"] is None else [float(value) for value in sheet["colour"]]
-        for suffix, shade in (("", 1.0), ("_back", SHEET_BACK_SHADE)):
-            item.data.materials.append(sheet_fabric_material(f"{wanted['name']}{suffix}", fabric, colour, sheen,
-                                                             shade))
+        pattern_fabric(item, wanted, fabric, surface, drawing["fabric_flat_m"])
     else:
         rough = float(np.mean(surface.get("roughness_range", (ROUGHNESS - 0.1, 1.0))))
         colour = np.asarray(sheet["colour"], float)
@@ -365,10 +395,10 @@ def sheet_made(folder, wanted, frame_of):
     return follower
 
 
-def mark_material(folder):
+def mark_material(folder, dye=None):
     """A score_lib decal (fabrics.py's mark: decal.png's colour and coverage, normal.png's thread relief, its
-    material.usda's roughness and metallic) on the `st` uv, uncovered where its coverage is 0; a strip repeats along
-    its line, a patch is drawn once."""
+    material.usda's roughness and metallic) on the `st` uv, uncovered where its coverage is 0, its colour times `dye`
+    when given (a zip dyed to its garment); a strip repeats along its line, a patch is drawn once."""
     import re
     usda = (folder / "material.usda").read_text()
     material = bpy.data.materials.new(folder.name)
@@ -378,7 +408,16 @@ def mark_material(folder):
     decal = image_node(tree, folder / "decal.png", "st", "sRGB")
     strip = json.loads((folder / "surface.json").read_text()).get("form") == "strip"
     decal.extension = "REPEAT" if strip else "CLIP"
-    tree.links.new(decal.outputs["Color"], principled.inputs["Base Color"])
+    colour = decal.outputs["Color"]
+    if dye is not None:
+        dyed = tree.nodes.new("ShaderNodeMix")
+        dyed.data_type, dyed.blend_type = "RGBA", "MULTIPLY"
+        dyed.inputs["Factor"].default_value = 1.0
+        sockets = [socket for socket in dyed.inputs if socket.type == "RGBA"]
+        tree.links.new(colour, sockets[0])
+        sockets[1].default_value = (*dye, 1.0)
+        colour = next(socket for socket in dyed.outputs if socket.type == "RGBA")
+    tree.links.new(colour, principled.inputs["Base Color"])
     tree.links.new(decal.outputs["Alpha"], principled.inputs["Alpha"])
     for name in ("roughness", "metallic"):
         found = re.search(rf"float inputs:{name} = ([0-9.]+)", usda)
@@ -404,7 +443,7 @@ def marks_made(folder, wanted, frame_of):
     mesh.update()
     mesh.uv_layers.new(name="st").data.foreach_set("uv", np.asarray(drawing["st"], np.float64).ravel())
     for surface in marks["surfaces"]:
-        mesh.materials.append(mark_material(folder / surface))
+        mesh.materials.append(mark_material(folder / surface, marks.get("dyed", {}).get(surface)))
     mesh.polygons.foreach_set("material_index", np.asarray(drawing["finish"], np.int32))
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
     item = bpy.data.objects.new(name, mesh)
@@ -493,8 +532,11 @@ def made(folder, armature):
         if "skin" in wanted:  # a shoe: skinned, no cloth
             shoe_made(folder, wanted, armature, body_mesh(armature))
             continue
-        if "sheet" in wanted:  # the run's own sheet, no model
+        if "loft" in wanted:  # a quilted pattern sheet: drawn lofted in place of its plain sheet
+            FOLLOWERS[f"{name}_loft"] = loft_made(folder, wanted, skinned)
+        elif "sheet" in wanted:  # the run's own sheet, no model
             FOLLOWERS[name] = sheet_made(folder, wanted, skinned)
+        if "sheet" in wanted:
             if "marks" in wanted:  # a pattern route's construction marks on it
                 FOLLOWERS[f"{name}_marks"] = marks_made(folder, wanted, skinned)
             continue

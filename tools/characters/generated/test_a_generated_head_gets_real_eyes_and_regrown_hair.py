@@ -577,6 +577,12 @@ Its construction marks (#223 wire59: a's jeans drew no seam), each break applied
 laid a whole cloth's thickness out (`pattern_marks` passing `thickness`, not half: 2.6 mm over the sheet's middle,
 not 1.6); the bind's sewn frame left among the drawn ones (each key's marks a frame off its sheet's); the marks'
 library folders not copied in.
+A quilted puffer's loft and zips on the pattern route (#223 wire60: a's puffer drew a flat shirt jacket), each break
+applied once, seen red, reverted: the inner wall laid out with the outer (`lofted_frames`: the stitch line's loft
+-3.0 mm); the seams to a panel the quilt leaves flat not eased (`quilt_panels`: 10.0 mm 1.25 cm from the seam, not
+7.26); the rim between the walls left off (`quilted_sheet`: 448 open edges); every open edge zipped
+(`zip_lines` without its up test: the hem's and top's too); the teeth strip turned (`zip_pieces`: its teeth inside
+the panel, the tape at the edge).
 
 The garment pictures on the person's own mannequin (#223 garment foundation step 6, `mannequin.py`): each upper arm
 turned to 45 degrees from straight down whatever its bind (`mannequin.posed_joints`: an arm left at its bind turns
@@ -4359,6 +4365,80 @@ def worn_pattern_marked():
                 all(len(frames[f"{key}/jeans_marks"]) == len(frames[f"{key}/jeans"]) for key in keys),
                 lift == [round((details.CLEAR_M + 0.001) * 1000.0, 2)],
                 "marks" in json.loads((root / "bare" / "worn.json").read_text())[0]]
+
+
+def quilt_toy(count=9, step=5.0):
+    """A pattern record of two panels sewn side by side down a seam, `front` (x 0 to 40 cm) and `side` (on past it),
+    each a grid of `count` x 13 points `step` cm apart, laid flat 0.1 m in front of a skin grid at z 0 (its middle at
+    x 0.4 m) from y 0.5 to 1.1 m: (record, sewn sheet points, the skin)."""
+    rows = 13
+    flat_front = np.array([[column * step, row * step] for row in range(rows) for column in range(count)])
+    flat = np.concatenate([flat_front, flat_front + [(count - 1) * step, 0.0]])
+    row, column = np.divmod(np.arange(rows * count), count)
+    box = np.r_[row * (2 * count - 1) + column, row * (2 * count - 1) + count - 1 + column]  # the seam shared
+    points = np.array([[column * step * 0.01, 0.5 + row * step * 0.01, 0.1] for row in range(rows)
+                       for column in range(2 * count - 1)])
+    faces = []
+    for start in (0, rows * count):
+        for row in range(rows - 1):
+            for column in range(count - 1):
+                corner = start + row * count + column
+                faces += [[corner, corner + 1, corner + count], [corner + 1, corner + count + 1, corner + count]]
+    record = {"box": box, "faces": np.array(faces), "flat": flat, "panel": np.r_[np.zeros(rows * count, int),
+                                                                                np.ones(rows * count, int)],
+              "panel_names": np.array(["front", "side"]), "copies": points[box] * 100.0}
+    skin, _ = flat_grid(count=17, step=0.05)
+    skin = skin[skin[:, 1] <= 0.6 + 1e-9] * [1.0, 1.0, 0.0] + [0.0, 0.5, 0.0]
+    return record, points, skin
+
+
+def worn_quilted():
+    """[a quilted panel's loft (outer wall over inner, less the cloth) on its stitch line (none), mid channel 15 cm
+    from the line and its edge (QUILT_RISE_M), 1.25 cm from its seam to the panel the quilt leaves flat (eased as a
+    quarter round over QUILT_ROUND_M, 0.73 of it) and on
+    that flat panel just inside its open hem (its bound edge's stack); the walls standing the same over a frame turned
+    and moved as the sewn rest (it rides the sheet), the outer wall away from the body, and the walls closed at the open
+    edges (no edge of the drawn cloth left open)]."""
+    from tools.characters.generated import sheet_bound
+    record, sewn, skin = quilt_toy()
+    quilt = {"shares": [0.5], "quilted": ["front"], "zipped": []}
+    turn = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+    moved = sewn @ turn.T + [0.3, 0.1, -0.2]
+    drawing, points, _ = worn.quilted_sheet(record, sewn, {"rest": sewn[None], "moved": moved[None]}, skin, 0.003,
+                                            quilt)
+    rest, after = points["rest"][0].astype(float), points["moved"][0].astype(float)
+    half = len(rest) // 2
+    loft = np.linalg.norm(rest[:half] - rest[half:], axis=1) - 0.003
+    loft_after = np.linalg.norm(after[:half] - after[half:], axis=1) - 0.003
+    middle = (rest[:half] + rest[half:]) / 2.0
+
+    def at(place):
+        return round(float(loft[np.argmin(np.linalg.norm(middle - place, axis=1))]) * 1000.0, 2)
+    edges = np.sort(drawing["faces"][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    _, counts = np.unique(edges, axis=0, return_counts=True)
+    nylon = sheet_bound.FABRIC["nylon"]
+    return [at([0.2, 0.8, 0.1]), at([0.2, 0.95, 0.1]), at([0.3875, 0.95, 0.1]),
+            at([0.6, 0.5125, 0.1]) == round((nylon["stack"] - nylon["cloth"]) * 1000.0, 2),
+            bool(np.allclose(loft, loft_after, atol=1e-5)), bool((rest[:half, 2] > rest[half:, 2]).all()),
+            int((counts == 1).sum())]
+
+
+def worn_zipped():
+    """[a zip's lines: one up the front's open edge (its points all at the edge, x 0), none up its seam or along its
+    hem or top; the strip running from its tape's width inside the panel (v 0) to the edge (v 1); the pull on that
+    line's foot (the front lies at +x of the garment's middle) hanging 3 cm under the hem (its 5 cm less the 2 cm it
+    sits up the tape)]."""
+    record, sewn, _ = quilt_toy()
+    lines = worn.zip_lines(record, ["front"])
+    flat = np.asarray(record["flat"], float)
+    sewn = sewn + [0.5, 0.0, 0.0]  # the front's edge on the +x side of the garment's middle
+    sewn[record["box"][record["panel"] == 1], 0] -= 1.2
+    pieces = worn.zip_pieces(record, sewn, lines, (0.012, 0.01), (0.016, 0.05), 0.02)
+    teeth, pull = pieces[0], pieces[-1]
+    rows = len(teeth[2]) // 2
+    return [len(lines), sorted({float(x) for x in flat[lines[0][1], 0]}),
+            [round(float(teeth[2][:rows, 0].max()), 2), round(float(teeth[2][rows:, 0].max()), 2)],
+            pull[0], round(float(pull[2][:, 1].min()), 2)]
 
 
 def worn_drawing():
@@ -8173,6 +8253,10 @@ def photo_groom_settled():
                           [0.871, 0.871, 0.871], "fabric_tee", None, 1, 1, True]),
     ("a pattern route's garment wears the construction marks its outfit names, laid out of its drawn cloth",
      worn_pattern_marked, [["faces", "finish", "st"], ["mark_stitch", "mark_pocket"], True, True, True, True, False]),
+    ("a quilted pattern sheet stands its loft out between the photo's stitch lines, eased to them and its edges, and "
+     "rides its sheet closed", worn_quilted, [0.0, 10.0, 7.26, True, True, True, 0]),
+    ("a zip runs up a front's open edge alone, its teeth at the edge, its pull hanging from her left front's foot",
+     worn_zipped, [1, [0.0], [1.0, 0.02], 1, -3.0]),
     ("an inner garment's cloth takes the outer one's offset by how near it lies", worn_outer_followed,
      [1.0, 0.5, 0.0]),
     ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),

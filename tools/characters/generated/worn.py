@@ -74,7 +74,9 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
         route's run (`../garments/inside/drape.py`;
         <body.npz> the body frames it ran on) as its own sheets in the library fabrics, a grey fabric tinted to the
         colour given, each tile laid on its panels' flat places, and with --details each garment's construction marks
-        its outfit entry names (`pattern_folder`).
+        its outfit entry names (`pattern_folder`); [--quilt <name>=<quilt json>=<score_lib folder>]: that garment drawn
+        lofted between the photo's stitch lines with its zips (`quilted_written`; the json: `shares` as `sheet_bound
+        quilt` writes them, `quilted` and `zipped` its panels' names).
 """
 import json
 import pathlib
@@ -201,6 +203,13 @@ FIT_CARD_GB = 4.0  # the fit's card share (`sheets_fitted`)
 PUFFER_LOFT_M = 0.002  # a puffer shell's loft over its own thickness kept off what it lies on (`standoff_of`: the
 # puffer sits 4.4 mm over the tee at the 1st percentile of its model as placed, step 5)
 ARM_BONES = {"Left": ("LeftArm", "LeftForeArm", "LeftHand"), "Right": ("RightArm", "RightForeArm", "RightHand")}
+LOFT_LEVELS = 2  # a quilted sheet's triangles cut in four this many times before its loft is laid (`quilted_sheet`:
+# the run's 15 mm edges to 4 mm; a28's tubes round over 4 cm from their stitch lines, steepest in the first few mm)
+QUILT_FRONT_M = 0.05  # a quilt's shares read on the garment's front within this of the body's middle (as a28's front
+# line, sheet_bound.FRONT_REACH_M)
+ZIP_UP = 0.7  # an open edge is a zip's line where its flat way lies this near its panel's up (a front's edge, a collar's
+# front end; never a hem or a collar's top)
+ZIP_PULL_LIFT_M = 0.0003  # the zip's slider and pull laid this far over its teeth
 
 
 def carried(scene, matrix):
@@ -1677,7 +1686,311 @@ def marks_written(out, name, marks, library):
     return {"drawing": f"{name}_marks.npz", "surfaces": folders}
 
 
-def pattern_folder(run, body, stride, out, looks, shoes=None, contrast=None, details=None):
+def subdivided(faces, count, levels):
+    """`faces` (on `count` points) each cut in four `levels` times, the new points shared along shared edges: (the fine
+    faces, each fine point's weights over the points (sparse, fine points x `count`), each fine face's parent face,
+    each fine face corner's barycentric place in its parent: fine faces x 3 x 3)."""
+    from scipy.sparse import identity, vstack
+    fine = np.asarray(faces, np.int64)
+    weights = identity(count, format="csr")
+    parent = np.arange(len(fine))
+    bary = np.tile(np.eye(3), (len(fine), 1, 1))
+    for _ in range(levels):
+        edges = np.sort(fine[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+        unique, inverse = np.unique(edges, axis=0, return_inverse=True)
+        middle = weights.shape[0] + inverse.reshape(-1, 3)
+        halves = coo_matrix((np.full(2 * len(unique), 0.5), (np.repeat(np.arange(len(unique)), 2), unique.ravel())),
+                            shape=(len(unique), weights.shape[0])).tocsr()
+        weights = vstack([weights, halves @ weights]).tocsr()
+        first, second, third = fine.T
+        one_two, two_three, three_one = middle.T
+        fine = np.concatenate([np.stack(corners, axis=1) for corners in
+                               ((first, one_two, three_one), (one_two, second, two_three),
+                                (three_one, two_three, third), (one_two, two_three, three_one))])
+        place_one, place_two, place_three = bary[:, 0], bary[:, 1], bary[:, 2]
+        half_12, half_23, half_31 = (place_one + place_two) / 2, (place_two + place_three) / 2, \
+            (place_three + place_one) / 2
+        bary = np.concatenate([np.stack(corners, axis=1) for corners in
+                               ((place_one, half_12, half_31), (half_12, place_two, half_23),
+                                (half_31, half_23, place_three), (half_12, half_23, half_31))])
+        parent = np.tile(parent, 4)
+    return fine, weights, parent, bary
+
+
+def quilt_heights(sewn, skin, shares, reach=QUILT_FRONT_M):
+    """A quilt's stitch lines as heights on the sewn garment (a28's `sheet_bound.quilted`, read on the pattern's
+    sheet): `shares` of the way from its top to its hem on its front within `reach` of the body's middle (`skin`'s
+    middle across, its points' middle front to back)."""
+    sewn, skin = np.asarray(sewn, float), np.asarray(skin, float)
+    front = (np.abs(sewn[:, 0] - np.median(skin[:, 0])) < reach) & (sewn[:, 2] > np.median(skin[:, 2]))
+    top, hem = sewn[front, 1].max(), sewn[front, 1].min()
+    return top - np.asarray(shares, float) * (top - hem)
+
+
+def segments_away(points, starts, ends):
+    """Each 2D point's distance to the nearest of the segments `starts` to `ends` (inf with none)."""
+    if not len(starts):
+        return np.full(len(points), np.inf)
+    along = ends - starts
+    length = np.einsum("ij,ij->i", along, along)
+    offsets = points[:, None, :] - starts[None]
+    share = np.clip(np.einsum("pij,ij->pi", offsets, along) / np.where(length > 0.0, length, 1.0), 0.0, 1.0)
+    return np.linalg.norm(offsets - share[:, :, None] * along[None], axis=2).min(axis=1)
+
+
+def quilt_panels(record, sewn, skin, quilt):
+    """Each panel's quilt (a28's tubes carried onto the pattern, `lofts_at`): {panel: {"rim": its open edges (garment
+    edges: hem, front, collar top, cuffs) and "ease": those and its seams to panels the quilt leaves flat, each as
+    (starts, ends) on its flat panel in cm; for a panel `quilt["quilted"]` names, "fit" its flat place's map to its
+    sewn height (m) and "lines" the stitch lines' heights (`quilt_heights`)}}. The lines are straight on each panel
+    along its own grain, at the photo's heights where the panel was sewn."""
+    from tools.characters.garments import details
+    flat, box, panel_of = (np.asarray(record[key]) for key in ("flat", "box", "panel"))
+    flat = flat.astype(float)
+    names = [str(name) for name in record["panel_names"]]
+    quilted = {names.index(name) for name in quilt["quilted"]}
+    lines = quilt_heights(sewn, skin, quilt["shares"])
+    found = {}
+    for panel, groups in details.classified(record, details.panel_edges(record)).items():
+        rim = [side for group in ("edge", "neck") for side in groups.get(group, [])]
+        ease = rim + [side for group, sides in groups.items() if group.startswith("seam:")
+                      and int(group.split(":")[1]) not in quilted for side in sides]
+        own = {"rim": tuple(flat[np.asarray(rim, np.int64).reshape(-1, 2)[:, column]] for column in (0, 1)),
+               "ease": tuple(flat[np.asarray(ease, np.int64).reshape(-1, 2)[:, column]] for column in (0, 1))}
+        if panel in quilted:
+            mine = panel_of == panel
+            design = np.c_[flat[mine], np.ones(mine.sum())]
+            own["fit"] = np.linalg.lstsq(design, np.asarray(sewn, float)[box[mine], 1], rcond=None)[0]
+            own["lines"] = lines
+        found[panel] = own
+    return found
+
+
+def lofts_at(panels, panel_of, flat_cm):
+    """Each flat point's loft over its cloth (m), as a28 drew a puffer (sheet_bound `quilt_rise` and `stack_lift`):
+    on a quilted panel QUILT_RISE_M, a quarter round over QUILT_ROUND_M from its nearest stitch line and from the
+    panel's eased edges (`quilt_panels`), and on every panel its bound open edges standing the puffer's stacked edge
+    (`hem_turn`: FABRIC nylon's stack over its cloth, across its hem turn), the higher of the two."""
+    from tools.characters.generated import sheet_bound
+    nylon = sheet_bound.FABRIC["nylon"]
+    flat_cm = np.asarray(flat_cm, float)
+    lofts = np.zeros(len(flat_cm))
+    for panel in np.unique(panel_of):
+        mine = panel_of == panel
+        own, here = panels[int(panel)], flat_cm[mine]
+        rim = segments_away(here, *own["rim"]) * 0.01
+        band = np.where(np.isfinite(rim), sheet_bound.hem_turn(np.where(np.isfinite(rim), rim, 1.0),
+                                                               lift=nylon["stack"] - nylon["cloth"],
+                                                               turn=nylon["hem_turn"]), 0.0)
+        rise = np.zeros(len(here))
+        if "fit" in own:
+            fitted = np.c_[here, np.ones(len(here))] @ own["fit"]
+            line = np.abs(fitted[:, None] - own["lines"][None]).min(axis=1) / np.linalg.norm(own["fit"][:2]) * 0.01
+            ease = segments_away(here, *own["ease"]) * 0.01
+            ease = np.where(np.isfinite(ease), ease, sheet_bound.QUILT_ROUND_M)
+            rise = sheet_bound.QUILT_RISE_M * sheet_bound.quarter_round(line, sheet_bound.QUILT_ROUND_M) \
+                * sheet_bound.quarter_round(ease, sheet_bound.QUILT_ROUND_M)
+        lofts[mine] = np.maximum(band, rise)
+    return lofts
+
+
+def lofted_frames(weights, frames, faces, sign, inner, outer):
+    """A lofted sheet's walls at each frame (`frames`: frames x sheet points x 3): its fine points (`weights` over the
+    sheet's), the outer wall `outer` (per fine point, m) out along the sheet's normal (`sign` turning it away from
+    the body) and the inner wall `inner` under it: frames x (outer points, then inner) x 3. It rides the sheet's own
+    surface, so nothing swims over it."""
+    from tools.characters.garments import details
+    frames = np.asarray(frames, float)
+    normals = details.vertex_normals(frames, faces)
+    drawn = []
+    for frame, normal in zip(frames, normals):
+        points, along = weights @ frame, weights @ normal
+        along = sign * along / np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-12)
+        drawn.append(np.concatenate([points + along * outer[:, None], points - along * inner]))
+    return np.asarray(drawn, np.float32)
+
+
+def quilted_sheet(record, sewn, drawn, skin, thickness, quilt, levels=LOFT_LEVELS):
+    """A puffer's sheet drawn with its loft (#223 wire60: a's pattern route drew her puffer a flat shirt jacket; a28's
+    bound route stood its tubes out between the photo's stitch lines): the run's sheet cut finer (`subdivided`), each
+    fine point's loft read on its panel (`lofts_at`, the least of its corners' across a seam) and its outer wall laid
+    that far past half the cloth's `thickness` out along the sheet's normal, its inner wall half the thickness under,
+    the two joined round the sheet's open edges, at the sewn rest and at every key drawn (`drawn`: {key: frames x
+    sheet points x 3}). The run's drape is untouched. Returns (the drawing: `faces`, `flat_m` per face corner (the
+    library tile's place), `material` per face, 0 the face and its rim, 1 its back; {key: frames x points x 3}; the
+    lofts' p50, p90 and most in mm)."""
+    from tools.characters.garments import details
+    box, copies, panel_of = (np.asarray(record[key]) for key in ("box", "faces", "panel"))
+    flat = np.asarray(record["flat"], float)
+    sheet_faces = box[copies]
+    fine, weights, parent, bary = subdivided(sheet_faces, len(sewn), levels)
+    corner_flat = np.einsum("fcp,fpx->fcx", bary, flat[copies[parent]])
+    corner_panel = np.repeat(panel_of[copies[parent, 0]], 3)
+    corner_loft = lofts_at(quilt_panels(record, sewn, skin, quilt), corner_panel, corner_flat.reshape(-1, 2))
+    loft = np.full(weights.shape[0], np.inf)
+    np.minimum.at(loft, fine.ravel(), corner_loft)
+    loft = np.where(np.isfinite(loft), loft, 0.0)
+    sewn = np.asarray(sewn, float)
+    sign = details.outward_sign(sewn, details.vertex_normals(sewn[None], sheet_faces)[0], np.asarray(skin, float))
+    outer = fine if sign > 0 else fine[:, ::-1]
+    count = weights.shape[0]
+    corner_m = (corner_flat if sign > 0 else corner_flat[:, ::-1]) * 0.01
+    sides = outer[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    keyed = sides.min(axis=1) * count + sides.max(axis=1)
+    _, inverse, counts = np.unique(keyed, return_inverse=True, return_counts=True)
+    once = counts[inverse] == 1
+    rim, rim_flat = sides[once], corner_m[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2, 2)[once]
+    starts, ends = rim[:, 0], rim[:, 1]
+    rim_faces = np.concatenate([np.stack([ends, starts, starts + count], axis=1),
+                                np.stack([ends, starts + count, ends + count], axis=1)])
+    rim_m = np.concatenate([rim_flat[:, [1, 0, 0]], rim_flat[:, [1, 0, 1]]])
+    faces = np.concatenate([outer, outer[:, ::-1] + count, rim_faces])
+    flat_m = np.concatenate([corner_m, corner_m[:, ::-1], rim_m])
+    material = np.r_[np.zeros(len(outer)), np.ones(len(outer)), np.zeros(len(rim_faces))].astype(np.int32)
+    half = thickness / 2.0
+    points = {key: lofted_frames(weights, frames, sheet_faces, sign, half, half + loft)
+              for key, frames in drawn.items()}
+    lofted = loft[loft > 1e-6]
+    measure = [round(float(value) * 1000, 2) for value in np.quantile(lofted, [0.5, 0.9, 1.0])] if len(lofted) else []
+    return ({"faces": faces.astype(np.int32), "flat_m": flat_m.astype(np.float32), "material": material}, points,
+            measure)
+
+
+def zip_lines(record, zipped, up_share=ZIP_UP):
+    """The open edges a zip runs along (a28's open front's tapes, `sheet_bound.finished`): on each panel
+    `zipped` names, its open edge sides whose flat way lies within `up_share` of the panel's up (its front's edge, a
+    collar's front end; never its hem or a collar's top), chained: [(panel, copy indices along the edge)]."""
+    from tools.characters.garments import details
+    flat = np.asarray(record["flat"], float)
+    names = [str(name) for name in record["panel_names"]]
+    found = []
+    for panel, groups in details.classified(record, details.panel_edges(record)).items():
+        if names[panel] not in zipped:
+            continue
+        up = details.panel_axes(record, panel)[0]
+        sides = [side for group in ("edge", "neck") for side in groups.get(group, [])]
+        way = [flat[second] - flat[first] for first, second in sides]
+        upright = [side for side, step in zip(sides, way) if abs(step @ up) > up_share * np.linalg.norm(step)]
+        found += [(panel, line) for line in details.chained(upright)]
+    return found
+
+
+def zip_pieces(record, sewn, lines, teeth_m, pull_m, pull_on_m):
+    """The zip's strips and its pull as flat pieces: along each line (`zip_lines`) the library teeth strip
+    (`teeth_m`: its repeat along and its width across, m) from its width inside the panel (v 0, the tape's stitch
+    row) to the edge (v 1, the teeth's tips); and at the lowest foot of a line on her left (+x of the garment's
+    middle, as a28's) the pull (`pull_m` across and down) centred across that tape, its top `pull_on_m` up it and
+    the rest hanging past the hem: [(surface 0 teeth or 1 pull, panel, flat points cm, quads, st, the pull's foot's
+    flat place or None)]."""
+    from tools.characters.garments import details
+    flat, box = np.asarray(record["flat"], float), np.asarray(record["box"])
+    sewn = np.asarray(sewn, float)
+    width, period = teeth_m[1] * 100.0, teeth_m[0] * 100.0
+    pieces, feet = [], []
+    for panel, copies in lines:
+        line, along = details.resampled(flat[copies], details.STEP_CM)
+        inward = details.inward(record, panel, line)
+        points = np.concatenate([line + inward * width, line + inward * details.INSIDE_CM])
+        rows = len(line)
+        quads = np.asarray([[index, index + 1, rows + index + 1, rows + index] for index in range(rows - 1)])
+        st = np.concatenate([np.c_[along / period, np.zeros(rows)], np.c_[along / period, np.ones(rows)]])
+        pieces.append((0, panel, points, quads, st, None))
+        heights = sewn[box[copies], 1]
+        low = 0 if heights[0] < heights[-1] else -1
+        feet.append((float(sewn[box[copies], 0].mean()), float(heights[low]), panel, line, inward, low))
+    middle = float(np.median(sewn[:, 0]))
+    left = [foot for foot in feet if foot[0] > middle]
+    if left:
+        _, _, panel, line, inward, low = min(left, key=lambda foot: foot[1])
+        foot, up = line[low], line[1 if low == 0 else -2] - line[low]
+        up /= np.linalg.norm(up)
+        centre = foot + inward[low] * width / 2.0
+        across = inward[low]
+        u_values, v_values = np.meshgrid(np.linspace(0.0, 1.0, 3), np.linspace(0.0, 1.0, 11))
+        st = np.c_[u_values.ravel(), v_values.ravel()]
+        points = centre + np.outer(st[:, 0] - 0.5, across * pull_m[0] * 100.0) \
+            + np.outer(pull_on_m * 100.0 - pull_m[1] * 100.0 * (1.0 - st[:, 1]), up)
+        quads = np.asarray([[row * 3 + column, row * 3 + column + 1, (row + 1) * 3 + column + 1, (row + 1) * 3 + column]
+                            for row in range(10) for column in range(2)])
+        pieces.append((1, panel, points, quads, st, centre))
+    return pieces
+
+
+def pattern_zips(record, sewn, drawn, skin, thickness, quilt, surfaces, library):
+    """A puffer's open zips (a28's: the library's moulded teeth along both fronts' edges and the collar's front ends,
+    the slider and pull at her left front's foot), as `pattern_marks` gives a garment's marks: (triangles, st per
+    corner, surface index per triangle, the `surfaces` ({"name", "address"}: the teeth strip, then the pull), {key:
+    frames x mark points x 3}), or None with no zipped edge. Each piece rides its panel's triangles (`details.located`)
+    a hair over the cloth's outer wall there, its loft included (`lofts_at`; the pull at its foot's), along the
+    sheet's normal."""
+    from tools.characters.garments import details
+    from tools.characters.generated import sheet_bound
+    lines = zip_lines(record, quilt["zipped"])
+    if not lines:
+        return None
+    sizes = [details.mark_record(library, surface)["size_m"] for surface in surfaces]
+    panels = quilt_panels(record, sewn, skin, quilt)
+    sheet_faces = np.asarray(record["box"])[np.asarray(record["faces"])]
+    keys = sorted(drawn)
+    counts = [len(drawn[key]) for key in keys]
+    frames = np.concatenate([np.asarray(sewn, float)[None]] + [np.asarray(drawn[key], float) for key in keys])
+    normals = details.vertex_normals(frames, sheet_faces)
+    sign = details.outward_sign(frames[0], normals[0], np.asarray(skin, float))
+    triangles, corners_st, finish, laid = [], [], [], []
+    offset = 0
+    for surface, panel, flat_points, quads, st, foot in zip_pieces(record, sewn, lines, sizes[0], sizes[1],
+                                                                   sheet_bound.PULL_ON_M):
+        at = flat_points if foot is None else np.asarray([foot])
+        loft = lofts_at(panels, np.full(len(at), panel), at)
+        lift = thickness / 2.0 + details.CLEAR_M + loft + (ZIP_PULL_LIFT_M if surface else 0.0)
+        corners, weights = details.located(record, panel, flat_points)
+        carried = np.einsum("fpcx,pc->fpx", frames[:, corners], weights)
+        normal = np.einsum("fpcx,pc->fpx", normals[:, corners], weights)
+        normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-12)
+        laid.append(carried + normal * sign * lift[None, :, None])
+        for quad in quads:
+            for triangle in ((quad[0], quad[1], quad[2]), (quad[0], quad[2], quad[3])):
+                triangles.append([offset + corner for corner in triangle])
+                corners_st.append(st[list(triangle)])
+                finish.append(surface)
+        offset += len(flat_points)
+    points = np.concatenate(laid, axis=1)
+    ends = np.cumsum([1] + counts)
+    return (np.asarray(triangles), np.asarray(corners_st), np.asarray(finish), list(surfaces),
+            {key: points[start:end].astype(np.float32) for key, start, end in zip(keys, ends[:-1], ends[1:])})
+
+
+def marks_joined(first, second):
+    """Two garments' marks (`pattern_marks`' form, either None) as one: the second's points, triangles and surfaces
+    after the first's."""
+    if first is None or second is None:
+        return first if second is None else second
+    count = next(iter(first[4].values())).shape[1]
+    return (np.concatenate([first[0], np.asarray(second[0]) + count]), np.concatenate([first[1], second[1]]),
+            np.concatenate([first[2], np.asarray(second[2]) + len(first[3])]), list(first[3]) + list(second[3]),
+            {key: np.concatenate([first[4][key], second[4][key]], axis=1) for key in first[4]})
+
+
+def quilted_written(out, name, record, sewn, frames, skin, thickness, colour, quilt, library):
+    """A quilted garment's loft and zips into blender_worn's folder `out` (`quilted_sheet`, `pattern_zips`):
+    <name>_loft.npz and its frames as `<key>/<name>_loft`; the zips joined to its marks, dyed to its colour (the zip
+    marks' own grey over fabrics.ZIP_GREY times `colour`, linear; as a28's render dyed them): (the worn.json entry's
+    `loft`, the zips' marks or None, the dye per mark folder)."""
+    from tools.characters.garments import fabrics
+    from tools.characters.generated import sheet_bound
+    drawn = {key[:-len(name) - 1]: frames[key] for key in list(frames) if key.endswith(f"/{name}")}
+    drawing, points, measure = quilted_sheet(record, sewn, drawn, skin, thickness, quilt)
+    np.savez(out / f"{name}_loft.npz", **drawing)
+    frames.update({f"{key}/{name}_loft": value for key, value in points.items()})
+    print(f"{name}: lofted, {len(drawing['faces'])} triangles, loft p50/p90/most {measure} mm", flush=True)
+    surfaces = [{"name": mark, "address": f"surface/{mark}@1"} for mark in sheet_bound.ZIP_MARKS]
+    zips = pattern_zips(record, sewn, drawn, skin, thickness, quilt, surfaces, library)
+    dye = {} if colour is None else {f"mark_{mark}": (np.asarray(colour, float) / fabrics.ZIP_GREY[0]).round(5).tolist()
+                                     for mark in sheet_bound.ZIP_MARKS}
+    return {"drawing": f"{name}_loft.npz"}, zips, dye
+
+
+def pattern_folder(run, body, stride, out, looks, shoes=None, contrast=None, details=None, quilts=None):
     """blender_worn.py's folder drawing a pattern route's run (#223 wire58: the drape had no link to the full-look
     body): each garment the run's own sheet (`pattern_sheet`) in its library fabric, `looks` innermost first, each
     (name, its pattern record npz, the fabric folder, its sheen, the cloth's thickness in m, its colour as sRGB 0-255
@@ -1685,7 +1998,10 @@ def pattern_folder(run, body, stride, out, looks, shoes=None, contrast=None, det
     `drawn_folder`'s (`shoes_drawn`), and the run's frames with the body posed as the run had it. Given `details`
     (an outfit's garments by name and the score_lib folder their marks are fetched into), a garment whose outfit entry
     names `details` also carries its construction marks (`pattern_marks`: seams, hems, pockets, fly, loops, rivets
-    and wear fades on its panels), drawn on the sheet as `<name>_marks` (#223 wire59: a's jeans drew no seam)."""
+    and wear fades on its panels), drawn on the sheet as `<name>_marks` (#223 wire59: a's jeans drew no seam). Given
+    `quilts` ({name: (its quilt: the photo's stitch line `shares`, the `quilted` and `zipped` panels' names; the
+    score_lib folder its zip marks are fetched into)}), that garment is drawn lofted with its zips
+    (`quilted_written`, #223 wire60)."""
     import shutil
     from tools.characters.whole import twin
     out.mkdir(parents=True, exist_ok=True)
@@ -1709,15 +2025,23 @@ def pattern_folder(run, body, stride, out, looks, shoes=None, contrast=None, det
     names = [look[0] for look in looks]
     frames = drawn_frames(run, names, body, stride)
     garments, library = details if details is not None else ({}, None)
+    quilts = quilts or {}
     for name, _, _, _, thickness, _ in looks:
-        if not garments.get(name, {}).get("details"):
-            continue
+        entry = next(entry for entry in listing if entry["name"] == name)
+        sewn = np.asarray(run[f"{name}/sewn"])
         drawn = {key[:-len(name) - 1]: frames[key] for key in frames if key.endswith(f"/{name}")}
-        marks = pattern_marks(records[name], garments[name], library, np.asarray(run[f"{name}/sewn"]), drawn,
-                              skin, thickness)
+        marks = pattern_marks(records[name], garments[name], library, sewn, drawn, skin, thickness) \
+            if garments.get(name, {}).get("details") else None
+        dye = {}
+        if name in quilts:
+            entry["loft"], zips, dye = quilted_written(out, name, records[name], sewn, frames, skin, thickness,
+                                                       entry["sheet"]["colour"], *quilts[name])
+            marks = marks_joined(marks, zips)
         if marks is None:
             continue
-        next(entry for entry in listing if entry["name"] == name)["marks"] = marks_written(out, name, marks, library)
+        entry["marks"] = marks_written(out, name, marks, quilts[name][1] if name in quilts else library)
+        if dye:
+            entry["marks"]["dyed"] = dye
         frames.update({f"{key}/{name}_marks": points for key, points in marks[4].items()})
         print(f"{name}: {len(marks[0])} mark triangles ({', '.join(item['name'] for item in marks[3])})", flush=True)
     (out / "worn.json").write_text(json.dumps(listing, indent=1))
@@ -1946,10 +2270,16 @@ def command():
             outfit, library = details_given.split("=")
             garments = json.loads(pathlib.Path(outfit).read_text())["garments"]
             details = ({garment["name"]: garment for garment in garments}, pathlib.Path(library))
-        looks = [pattern_look(item) for item in given[5:] if "=" in item and item not in (shoes_given, details_given)]
+        quilt_given = given[given.index("--quilt") + 1] if "--quilt" in given else "--"
+        quilts = None
+        if "--quilt" in given:
+            name, quilt, library = quilt_given.split("=")
+            quilts = {name: (json.loads(pathlib.Path(quilt).read_text()), pathlib.Path(library))}
+        looks = [pattern_look(item) for item in given[5:]
+                 if "=" in item and item not in (shoes_given, details_given, quilt_given)]
         pattern_folder(dict(np.load(given[3])), np.load(given[1]),
                        json.loads(pathlib.Path(given[2]).read_text())["stride"], pathlib.Path(given[4]), looks,
-                       shoes, contrast, details)
+                       shoes, contrast, details, quilts)
         print("WORN PATTERN DONE")
     else:
         person = tuple(given[given.index("--person") + 1].split("=")) if "--person" in given else None
