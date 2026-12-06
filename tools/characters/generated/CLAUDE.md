@@ -950,7 +950,10 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   at her hip lay 0.6 to 2.4 mm over the jeans' sheet (32 points within the jeans' cloth standing) and the puffer's hem
   crossed 1.5 mm under it at walk frame 61 (71). Each garment's draw is given the garments under it (`under=<name>:
   <cloth>`, the route passes those listed before it) and every frame is kept their drawn build and stack off their
-  sheets (`kept_off_under`, never past their rims).
+  sheets (`kept_off_under`, never past their rims). (7) garm72's last 26: the open edges' finish points, drawn on the
+  sheet alone after the model, were never kept (the puffer's hem finish under the jeans' sheet, 22; `finish_kept`),
+  and the skin was read only within 1 cm of a skin point (a jeans point 2.1 mm in her between her thighs lay 10.9 mm
+  from the nearest; now within 1 cm and the skin's longest edge, and moved only when inside by ray parity).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

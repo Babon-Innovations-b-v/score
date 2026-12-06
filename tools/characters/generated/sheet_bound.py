@@ -671,18 +671,24 @@ def kept_over_sheet(placed, binding, sheet, faces):
 
 def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
     """`placed` with no point in the `skin` where it is drawn (its closest place on none of the `hidden` faces): one
-    under it (read within `read` of a skin point, by the normals blended at its closest place) moved out onto it, its
-    neighbours with it (`moved_together`). A point over its sheet still lies in her where the sheet's rim curls in at
-    a cuff or a hem and its triangles turn across her: garm70's puffer cuffs drew 24 points 2 to 3.6 mm in her right hand at walk frame 49 off a sheet 4.5 mm
-    over it, turned 75 degrees from her skin, and her jeans' 7 at frame 78."""
-    near = np.flatnonzero(cKDTree(skin).query(placed, distance_upper_bound=read)[0] < np.inf)
+    under it (read within `read` and the skin's longest edge of a skin point: between her thighs a jeans point 2.1 mm
+    in her lay 10.9 mm from the nearest, garm72 walk frame 86; by the normals blended at its closest place, and inside
+    the closed skin by ray parity: read by the normals alone, 393 of the jeans' points beside an edge were moved in)
+    moved out onto it, its neighbours with it (`moved_together`). A point over its sheet still lies in her where the
+    sheet's rim curls in at a cuff or a hem and its triangles turn across her: garm70's puffer cuffs drew 24 points 2
+    to 3.6 mm in her right hand at walk frame 49 off a sheet 4.5 mm over it, turned 75 degrees from her skin, and her
+    jeans' 7 at frame 78."""
+    longest = np.linalg.norm(skin[skin_faces] - skin[np.roll(skin_faces, 1, axis=1)], axis=2).max()
+    near = np.flatnonzero(cKDTree(skin).query(placed, distance_upper_bound=read + longest)[0] < np.inf)
     if not len(near):
         return placed
     places, triangles, shares, _ = generated_body.Surface(skin, skin_faces).closest(placed[near])
     normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(skin, skin_faces)[skin_faces[triangles]])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     heights = np.einsum("pa,pa->p", placed[near] - places, normals)
-    need = np.where((heights < 0.0) & ~hidden[triangles], -heights, 0.0)
+    under = (heights < 0.0) & ~hidden[triangles]
+    under[under] = trimesh.Trimesh(skin, skin_faces, process=False).contains(placed[near[under]])
+    need = np.where(under, -heights, 0.0)
     kept = placed.copy()
     kept[near] = moved_together(placed[near], need, normals)
     return kept
@@ -708,6 +714,19 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
     kept = placed.copy()
     kept[near] = moved_together(placed[near], np.where(inside, room - heights, 0.0), normals)
     return kept
+
+
+def finish_kept(saved, count, skins, skin_faces, hidden, unders):
+    """`saved`'s frames with the open edges' finish points (those past the model's `count`, drawn on the sheet alone by
+    `finished`) kept out of the skin (`kept_out_of_skin`) and off the garments under (`kept_off_unders`): garm72's
+    puffer's hem finish lay 0.5 to 2 mm under the jeans' sheet at walk frames 45 to 82, 22 points, the model's own
+    points all clear. `skins` and `unders`' sheets one per frame."""
+    frames = np.array(saved["frames"])
+    for number in range(len(frames)):
+        kept = kept_out_of_skin(frames[number, count:].astype(float), skins[number], skin_faces, hidden)
+        frames[number, count:] = kept_off_unders(kept, [(np.asarray(sheets[number], float), faces, room)
+                                                        for sheets, faces, room in unders])
+    return {**saved, "frames": frames}
 
 
 def kept_off_unders(placed, unders):
@@ -1803,6 +1822,9 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     if loops:
         saved, finish = finished(saved, loops, laid, outward, rest_regions, fabric["stack"], sheet_rest, sheet_faces,
                                  sheet_regions, sheet_frames)
+        saved = finish_kept(saved, len(laid), [np.asarray(skins[min(start + number, len(skins) - 1)], float)
+                                               for number in range(len(sheet_frames))], skin_faces, hidden,
+                            [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders])
     np.savez(out / f"{name}_bound.npz", **{key: np.asarray(value, np.int32 if key == "faces" else np.float32)
                                            for key, value in saved.items()})
     paint.save(out / f"{name}_paint.png")

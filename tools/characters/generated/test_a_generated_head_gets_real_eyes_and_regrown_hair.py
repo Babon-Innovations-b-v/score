@@ -829,6 +829,10 @@ under sheet's rim ([[4.0, 4.0, 20.0, 4.0], ...]).
 Garm71's run crashed in all three binds: `draw`'s parameter `under` was shadowed by its own under-sheet mask (a bool
 array unpacked as pairs); the parameter is `worn_under` and its reading `worn_under_of` and `unders_of` (the words
 read as one: [..., 11, [], []]).
+Garm72's last 26 (#223): the skin read only within SKIN_READ_M of a skin point (no longest edge: [..., -2.0, 3.0]);
+no ray parity on the points read under the skin ([..., 0.0, 0.0]); the open edges' finish points left as `finished`
+drew them (`finish_kept` returning its frames: [..., [-1.0, 1.0, 20.0]]: garm72's puffer's hem finish, 22 points under
+the jeans' sheet).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
@@ -6989,7 +6993,9 @@ def sheet_bound_kept_over_and_out():
     """[a flat sheet (normal +z) with points bound 2 and 5 mm over it, drawn 3 mm low and 3 mm high: their heights
     after `kept_over_sheet` (mm); points 2 mm inside a box of skin, one where it is drawn and one over its hidden
     faces, and one 3 mm out of it: their heights over its top after `kept_out_of_skin` (mm); and a cloth's two walls
-    0.6 mm apart, the inner 1 mm in the skin: their gap after (mm, its outer wall carried with it)]."""
+    0.6 mm apart, the inner 1 mm in the skin: their gap after (mm, its outer wall carried with it); a point 2 mm in a
+    box of skin of 10 cm faces, 7 cm from its nearest point, and one 3 mm out of a skin whose normals turn in (read
+    in by them alone): their heights over its top after (mm)]."""
     sheet, faces = flat_grid(21, 0.005)
     front = sheet_bound.REGIONS.index("torso_front")
     points = np.array([[0.05, 0.05, 0.002], [0.05, 0.06, 0.005]])
@@ -7002,14 +7008,23 @@ def sheet_bound_kept_over_and_out():
     near = np.array([[-0.02, 0.0, 0.048], [0.02, 0.0, 0.048], [-0.02, 0.03, 0.053], [-0.03, -0.03, 0.049],
                      [-0.03, -0.03, 0.0496]])
     out = sheet_bound.kept_out_of_skin(near, skin, skin_faces, hidden)
+    coarse = trimesh.creation.box(extents=[0.1, 0.1, 0.1])
+    middle = np.array([[0.0, 0.0, 0.048]])
+    far = sheet_bound.kept_out_of_skin(middle, np.asarray(coarse.vertices), np.asarray(coarse.faces),
+                                       np.zeros(len(coarse.faces), bool))
+    turned = sheet_bound.kept_out_of_skin(np.array([[0.0, 0.0, 0.053]]), skin, skin_faces[:, ::-1],
+                                          np.zeros(len(skin_faces), bool))
     return [np.round(kept[:, 2] * 1000, 2).tolist(), np.round((out[:3, 2] - 0.05) * 1000, 2).tolist(),
-            round(float(out[4, 2] - out[3, 2]) * 1000, 2)]
+            round(float(out[4, 2] - out[3, 2]) * 1000, 2), round(float(far[0, 2] - 0.05) * 1000, 2),
+            round(float(turned[0, 2] - 0.05) * 1000, 2)]
 
 
 def sheet_bound_kept_off_under():
     """[the heights (mm) over a flat sheet of a garment worn under (its room 4 mm) of points 1 mm over it, 2 mm under
     it, 2 cm over it and 1 mm over it at its rim, after `kept_off_under`; a puffer's draw words as the route writes
-    them read into its words and the garments under it, and those as the draw keeps off them (their rooms, mm)]."""
+    them read into its words and the garments under it, and those as the draw keeps off them (their rooms, mm); a
+    model point 1 mm under that sheet and two finish points past it, 1 mm and 2 cm over it: their heights after
+    `finish_kept` (mm, the model's own left as drawn)]."""
     sheet, faces = flat_grid(21, 0.005)
     words, pairs = sheet_bound.worn_under_of(["draw", "run.npz", "puffer", "p.glb", "body.npz", "out", "nylon",
                                               "m.npz", "q.json", "under=tee:jersey", "under=jeans:denim"])
@@ -7018,7 +7033,13 @@ def sheet_bound_kept_off_under():
     rooms = [round(room * 1000, 2) for *_, room in sheet_bound.unders_of(run, pairs)]
     points = np.array([[0.03, 0.03, 0.001], [0.07, 0.03, -0.002], [0.05, 0.07, 0.02], [0.0, 0.05, 0.001]])
     kept = sheet_bound.kept_off_under(points, sheet, faces, 0.004)
-    return [np.round(kept[:, 2] * 1000, 2).tolist(), len(words), pairs, rooms]
+    box = trimesh.creation.box(extents=[0.1, 0.1, 0.1])
+    box.apply_translation([0.05, 0.05, -1.0])
+    finish = np.array([[[0.03, 0.03, -0.001], [0.07, 0.03, 0.001], [0.05, 0.07, 0.02]]])
+    finished = sheet_bound.finish_kept({"frames": finish}, 1, [np.asarray(box.vertices)], np.asarray(box.faces),
+                                       np.zeros(len(box.faces), bool), [(sheet[None], faces, 0.004)])
+    return [np.round(kept[:, 2] * 1000, 2).tolist(), len(words), pairs, rooms,
+            np.round(finished["frames"][0, :, 2] * 1000, 2).tolist()]
 
 
 def sheet_bound_quilt_risen():
@@ -8658,9 +8679,10 @@ def made_aside(request):
     ("a garment beside on another body part counts as passed through only where a point lies within its cloth",
      drawn_inside_beside, [5, 2, 2, 2]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
-     sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3]),
+     sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3, 0.0, 3.0]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
-     sheet_bound_kept_off_under, [[4.0, 4.0, 20.0, 1.0], 9, [("tee", "jersey"), ("jeans", "denim")], [4.1, 6.0]]),
+     sheet_bound_kept_off_under, [[4.0, 4.0, 20.0, 1.0], 9, [("tee", "jersey"), ("jeans", "denim")], [4.1, 6.0],
+                                 [-1.0, 4.0, 20.0]]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",
