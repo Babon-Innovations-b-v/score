@@ -6787,6 +6787,73 @@ def sheet_bound_neck_rounded():
     return [found["height_jump_range_mm"], found["inside_neck_mm"], bool(np.allclose(moved[low], points[low]))]
 
 
+def layered_hung_walls_kept():
+    """[a two-walled top (walls 1.2 mm apart) round a tube body with a bust bump grazing it, hung: its inner wall still
+    inside its outer wall everywhere (mm, least gap), faces turned over by the hang, and the most a move changes over
+    an edge per metre of it (within HANG_SLOPE)]."""
+    from scipy.spatial import ConvexHull
+    from tools.characters.generated import surface_carry
+    skin, _ = tube(0.12, 0.0, 0.5, count=64, rows=51)
+    front = np.clip(skin[:, 2] / 0.12, 0.0, 1.0) ** 4
+    bump = np.clip(1.0 - np.abs(skin[:, 1] - 0.33) / 0.05, 0.0, 1.0) * front
+    skin = skin + np.column_stack([np.zeros(len(skin)), np.zeros(len(skin)), 0.04 * bump])
+    outer, faces = tube(0.13, 0.05, 0.45, count=64, rows=41)
+    inner = outer * [0.13 - 0.0012, 1.0, 0.13 - 0.0012] / [0.13, 1.0, 0.13]
+    model, model_faces = np.r_[outer, inner], np.r_[faces, faces + len(outer)]
+    spine = np.array([[0.0, 0.0, 0.0], [0.0, 0.5, 0.0]])
+    hull = (ConvexHull(skin).equations, np.ones(len(skin), bool), spine)
+    hung, _ = layered.hung(model, skin, hull)
+    radius = np.linalg.norm(hung[:, [0, 2]], axis=1)
+    edges = np.unique(np.sort(model_faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    move = np.linalg.norm(hung - model, axis=1)
+    change = np.abs(move[edges[:, 0]] - move[edges[:, 1]]) / np.linalg.norm(model[edges[:, 0]] - model[edges[:, 1]],
+                                                                            axis=1)
+    return [bool((radius[:len(outer)] - radius[len(outer):]).min() > 0.0005),
+            surface_carry.folded(model, hung, model_faces), bool(change.max() <= layered.HANG_SLOPE + 1e-6)]
+
+
+def sheet_bound_cuffs_drawn_in():
+    """[a sleeve (a tube down its forearm, elbow 1.0 m, wrist 0.75 m) ending 5 cm past the wrist: its end past the
+    wrist before and after (cm), the most a point 12 cm before the wrist moved (cm), the end of one ending 0.5 cm past
+    it after (cm, unmoved)]."""
+    names = ["LeftForeArm", "LeftHand"]
+    joints = np.tile(np.eye(4), (2, 1, 1))
+    joints[0, :3, 3], joints[1, :3, 3] = [0.0, 1.0, 0.0], [0.0, 0.75, 0.0]
+    sleeve = sheet_bound.REGIONS.index("left_sleeve")
+
+    def ended(low):
+        points, _ = tube(0.05, low, 1.0, count=16, rows=60)
+        moved, ends = sheet_bound.cuffs_drawn_in(points, np.full(len(points), sleeve), joints, names)
+        return points, moved, ends
+    points, moved, ends = ended(0.70)
+    before = np.abs(points[:, 1] - 0.87) < 0.003
+    short = ended(0.745)
+    return [round(ends["left"] * 100, 1), round(float(0.75 - moved[:, 1].min()) * 100, 1),
+            round(float(np.abs(moved[before] - points[before]).max()) * 100, 1),
+            round(float(0.75 - short[1][:, 1].min()) * 100, 1)]
+
+
+def sheet_bound_uncarried_laid():
+    """[a flat sheet 10 cm square (its normal +z) and model points bound to it: one 3 cm past its rim inside the body
+    (a box under the sheet's far side), one 3 cm past it outside the body, one 3 cm under the sheet's middle and far,
+    one 3 cm over it and far, one 2 mm over it: which its sheet cannot carry; the first and third drawn (mm: their way
+    across from their sheet place, their height over the sheet)]."""
+    import trimesh
+    sheet, faces = flat_grid(21, 0.005)
+    front = sheet_bound.REGIONS.index("torso_front")
+    points = np.array([[0.13, 0.05, -0.001], [-0.03, 0.05, 0.0], [0.05, 0.05, -0.03], [0.05, 0.05, 0.03],
+                       [0.05, 0.05, 0.002]])
+    binding = sheet_bound.bound(points, np.full(len(points), front), sheet, faces, np.full(len(sheet), front))
+    body = trimesh.creation.box(extents=[0.1, 0.1, 0.1])
+    body.apply_translation([0.15, 0.05, -0.0505])
+    far = np.array([False, False, True, True, False])
+    uncarried = sheet_bound.uncarried_of(binding, points, far, faces, np.asarray(body.vertices),
+                                         np.asarray(body.faces), 0.007)
+    drawn = sheet_bound.drawn(sheet_bound.laid_on_sheet(binding, uncarried), sheet, faces)
+    return [uncarried.tolist(), [round(float(drawn[0, 0] - 0.1) * 1000, 2), round(float(drawn[0, 2]) * 1000, 2)],
+            [round(float(drawn[2, 0] - 0.05) * 1000, 2), round(float(drawn[2, 2]) * 1000, 2)]]
+
+
 def sheet_bound_seated():
     """[how far (cm) an outer garment's model is lifted onto a box body's top (its shoulders, 1.5 m): its shoulders
     2.9 cm inside it, its shoulders already 1 cm over it, and the first again with its collar front (within 8 cm of
@@ -8501,6 +8568,12 @@ def made_aside(request):
      sheet_bound_relief_flattened, [3.5, 0.2, True, True]),
     ("a tee's neckline is made round and never left inside the neck", sheet_bound_neck_rounded,
      [[[7.1, 8.3], [3.2, 3.6]], [37.6, 1.4], True]),
+    ("a top's hang is one smooth move: its two walls keep their order, no face turned over, no step between "
+     "neighbours", layered_hung_walls_kept, [True, 0, True]),
+    ("an outer garment's sleeve ending past the wrist is drawn in to end just past it, its upper sleeve unmoved",
+     sheet_bound_cuffs_drawn_in, [5.0, 1.0, 0.0, 0.5]),
+    ("a model part its sheet cannot carry (far under it, or past its rim inside the body) is laid on the sheet",
+     sheet_bound_uncarried_laid, [[True, False, True, False, False], [0.0, 0.25], [0.0, 0.25]]),
     ("an outer garment's model is lifted onto its wearer's shoulders, never into them, read past the neck",
      sheet_bound_seated, [3.0, 0.0, 9.0, [3.0, 1.33, 0.0]]),
     ("an outer garment's model is lifted by what its shoulders' tops ask, never by the arm's steep side",

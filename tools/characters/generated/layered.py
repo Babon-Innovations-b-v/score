@@ -117,6 +117,9 @@ HEMS_APART_M = 0.008  # ... a pair of trousers' hems lie this far or more off th
 TORSO_BONES = ("Spine1", "Spine2", "Chest")  # the skin a top hangs over (`torso_hull`): its points these bones carry
 # most. Never the neck's, which a collar fits; never the hips', where a top is tucked under what lies over it (a's
 # hips and buttocks in, her tee's back stood 3 to 5 cm off her lumbar, #223 tee29)
+HANG_SLOPE = 0.5  # a top's move out of the torso's hull changes by at most this a metre between neighbours (`hung`)
+HANG_NEIGHBOURS = 12  # ... read over each point's this many nearest model points
+ENVELOPE_TOLERANCE_M = 1e-6  # ... spread until no point's move changes by more than this
 SPINE_BONES = ("Hips", "Spine1", "Spine2", "Chest", "Neck1")  # the torso's axis a top is hung out from (`hung`)
 GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
 GIRTH_SLAB_M = 0.006  # a girth is read off the points within this much of the plane across the bone's middle
@@ -479,37 +482,60 @@ def torso_hull(skin, weights, names, joints, bones=TORSO_BONES):
     return ConvexHull(skin[torso]).equations, torso, spine[order]
 
 
-def hung(model, skin, hull, clear=None):
-    """A top's `model` points whose nearest skin point is the torso's (`torso_hull`'s `hull`: its planes, torso
-    points and spine) laid out of the torso's hull to `clear` over it (garments.THICKNESS_M by default), each straight
-    out from the spine, level, to where it leaves the hull grown by `clear` (a convex hull is left once along any
-    way out): (points, how many moved). Moved out along the hull's face each lay nearest under, a's tee's front deep
-    in her bust went partly forward and partly to her sides, and its sheet stayed open at the bust's outer sides;
-    level from the spine, neighbours stay neighbours. TRELLIS.2 drew a's tee on the photo's person: on her body it
-    lies 7 to 15 mm inside the skin down her middle and 5 to 12 cm inside her bust, so her tee's sheet was cut open
-    over both breasts (two openings, 0.50 and 0.37 m round) and its rest lifted point by point onto her skin, which it
-    followed into the hollow under the bust and her navel: drawn, it clung there (11 mm off her skin under her right
-    breast, 14 mm at her navel, where her photo's tee hangs straight down from the bust, #223 tee29). Laid on the hull, the model bridges the bust
-    down as the model's own flat front does on the person it was drawn on."""
+def hung(model, skin, hull, clear=None, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS):
+    """A top's `model` laid out of the torso's hull (`torso_hull`'s `hull`: its planes, torso points and spine) to
+    `clear` over it (garments.THICKNESS_M by default), each point straight out from the spine, level: (points, how many
+    moved). Each point's need is how far out it must go to leave the hull grown by `clear` (a convex hull is left once
+    along any way out); its move is the least field over the model's points that meets every need and changes by at
+    most `slope` a metre between neighbours (`envelope`, over each point's `neighbours` nearest in space, so the
+    cloth's two walls take one move and keep their order). Moved by its own need alone (laid onto the hull), and only
+    where its nearest skin was the torso's, a's tee carried onto her own body (#223 garm70) tore where the moved points
+    met the unmoved ones (the hull's grazing edge over her upper chest, the shoulders and the hips): 2,727 faces
+    turned over, edges to 109 times their length and the two walls crossed, drawn as two diagonal crack lines down
+    her chest; enveloped, 689 and 25 times (none of them on the chest). Moved out along the hull's face each lay
+    nearest under, a's tee's front deep in her bust went partly forward and partly to her sides, and its sheet stayed
+    open at the bust's outer sides; level from the spine, neighbours stay neighbours. TRELLIS.2 drew a's tee on the
+    photo's person: on her body it lies 7 to 15 mm inside the skin down her middle and 5 to 12 cm inside her bust, so
+    her tee's sheet was cut open over both breasts (two openings, 0.50 and 0.37 m round) and its rest lifted point by
+    point onto her skin, which it followed into the hollow under the bust and her navel: drawn, it clung there (11 mm
+    off her skin under her right breast, 14 mm at her navel, where her photo's tee hangs straight down from the bust,
+    #223 tee29). Laid on the hull, the model bridges the bust down as the model's own flat front does on the person
+    it was drawn on."""
     if clear is None:
         from tools.characters import garments
         clear = garments.THICKNESS_M
-    planes, torso_points, spine = hull
+    planes, _, spine = hull
     points = np.array(model, float)
-    mine = np.flatnonzero(torso_points[cKDTree(skin).query(points, workers=-1)[1]])
-    heights = points[mine] @ planes[:, :3].T + planes[:, 3]
-    inside = heights.max(axis=1) < clear
-    mine, heights = mine[inside], heights[inside]
-    axis = np.column_stack([np.interp(points[mine, 1], spine[:, 1], spine[:, 0]), points[mine, 1],
-                            np.interp(points[mine, 1], spine[:, 1], spine[:, 2])])
-    out = points[mine] - axis
+    heights = points @ planes[:, :3].T + planes[:, 3]
+    axis = np.column_stack([np.interp(points[:, 1], spine[:, 1], spine[:, 0]), points[:, 1],
+                            np.interp(points[:, 1], spine[:, 1], spine[:, 2])])
+    out = points - axis
     across = np.linalg.norm(out, axis=1)
     way = out / np.maximum(across, 1e-9)[:, None]
     facing = way @ planes[:, :3].T
     reach = np.where(facing > 1e-9, (clear - heights) / np.maximum(facing, 1e-9), np.inf).min(axis=1)
-    moved = (across > 1e-9) & np.isfinite(reach)
-    points[mine[moved]] += way[moved] * reach[moved, None]
-    return points, int(moved.sum())
+    need = np.where((heights.max(axis=1) < clear) & np.isfinite(reach) & (across > 1e-9), np.maximum(reach, 0.0), 0.0)
+    if not need.any():
+        return points, 0
+    move = envelope(points, need, slope, neighbours)
+    points += move[:, None] * way
+    return points, int((move > 0.0).sum())
+
+
+def envelope(points, need, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS):
+    """The least value per point at or over its `need` that changes by at most `slope` times the way between each
+    point and its `neighbours` nearest (each point the most of its need and its neighbours' values less the slope
+    over their way, until nothing changes)."""
+    count = min(neighbours + 1, len(points))
+    distance, index = cKDTree(points).query(points, k=count, workers=-1)
+    falls = slope * distance[:, 1:]
+    index = index[:, 1:]
+    value = np.array(need, float)
+    while True:
+        raised = np.maximum(need, (value[index] - falls).max(axis=1))
+        if np.abs(raised - value).max() < ENVELOPE_TOLERANCE_M:
+            return raised
+        value = raised
 
 
 def top_hung(model, skin, weights, names, joints):

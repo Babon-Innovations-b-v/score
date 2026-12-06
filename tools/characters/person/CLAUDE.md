@@ -15,7 +15,9 @@ repo). Experimental, like `../generated/` whose steps it runs.
   hours from the body.
 - **The gates are a28's, no looser.** The sheets: nothing refused, no crossings, one piece, no holes but a garment's own
   (`own_holes` in its record); the walk: not blown, no crossings at any frame, every garment on; a denim bind carries
-  its whiskers mark, an open garment's its trims; the render writes every picture `render_input.expected` names. The
+  its whiskers mark, an open garment's its trims; the render writes every picture `render_input.expected` names. The drawn
+  garments (#223 garm70): no drawn point inside the skin or the garment under it past `drawn_inside.CONTACT_M`,
+  standing or at any walk frame (`inside_faults`, the `inside` step before the render: the render is refused otherwise). The
   measures run28 printed beside them (support, drops, hair overflow) were reports, not gates, and are not run here.
 - **The renderer takes one plain file.** `render_input.py` is what `blender_render.py` is handed (`blender -b --python
   blender_render.py -- <render_input.json>`). No Blender module here or in `../generated/` reads `sys.argv` at import or

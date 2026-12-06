@@ -19,7 +19,9 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    bound/all and gated (a denim garment carries its whiskers mark, an open garment its trims); hair: the hair's
    guides as Newton rods (hair_swing.py); fabrics: the denim and its construction marks with her thread; tops: the
    tops' fabrics and the zip's marks.
-9. render: the render input (`render_input.py`) and the renderer (`blender_render.py`) on a card; the film's frames
+9. inside: every drawn garment's points inside the skin or the garment under it, standing and at every walk frame
+   (drawn_inside.py), and its gate (`inside_faults`: none past the contact depth, or the render is refused).
+10. render: the render input (`render_input.py`) and the renderer (`blender_render.py`) on a card; the film's frames
    made one mp4 (renders/walk.mp4).
 
 A step is skipped when it is up to date: every output there, newer than every input, and its stamp
@@ -111,6 +113,19 @@ def walk_faults(walk):
                 faults.append(f"{name} {key}: {sum(1 for value in values if value)} frames, most {max(values)}")
         if not garment["stays_on"]:
             faults.append(f"{name} does not stay on")
+    return faults
+
+
+def inside_faults(inside):
+    """The drawn garments' gate (#223 garm70): no drawn point inside the skin or the garment under it past
+    drawn_inside.CONTACT_M, standing or at any walk frame (its `garments`: per garment, each count a frame): the
+    faults."""
+    faults = []
+    for name, record in inside["garments"].items():
+        for key, values in record.items():
+            if any(values):
+                faults.append(f"{name} inside the {key.removeprefix('under ') if key != 'skin' else 'skin'}: "
+                              f"{sum(1 for value in values if value)} frames, standing {values[0]}, most {max(values)}")
     return faults
 
 
@@ -299,6 +314,22 @@ def bind_steps(person, sources, home):
     return steps
 
 
+def inside_gated(home):
+    """The drawn garments' gate (`inside_faults`) on <home>/inside.json."""
+    faults = inside_faults(json.loads((home / "inside.json").read_text()))
+    if faults:
+        raise Failed("inside gate: " + "; ".join(faults))
+
+
+def inside_step(person, home):
+    """The drawn garments' points inside the skin or the garment under, counted at every frame and gated."""
+    names = [garment["name"] for garment in person["garments"]]
+    led_in, bound = home / "sheets/led_in.npz", home / "bound/all"
+    return Step("inside", [led_in, *(bound / f"{name}_bound.npz" for name in names)], [home / "inside.json"],
+                module("tools.characters.generated.drawn_inside", led_in, bound, home / "inside.json", *names),
+                after=lambda log: inside_gated(home))
+
+
 def bound_gathered(home, garment):
     """The garment's bind linked into <home>/bound/all and gated: a denim garment's carries its whiskers mark, an open
     garment's its trims."""
@@ -387,7 +418,7 @@ def steps_of(person, sources, home, shots):
     """Her route's steps in order: (the steps, the render input)."""
     render, given = render_step(person, sources, home, shots)
     return (body_steps(person, sources, home) + cut_steps(person, sources, home) + cloth_steps(person, sources, home)
-            + bind_steps(person, sources, home) + [render]), given
+            + bind_steps(person, sources, home) + [inside_step(person, home), render]), given
 
 
 def newest(paths):

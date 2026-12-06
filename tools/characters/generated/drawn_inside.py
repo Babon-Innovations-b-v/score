@@ -10,7 +10,9 @@ At each drawn frame (frame 0 the clip's first, standing; the body is the led-in 
   garment under it past CONTACT_M and within UNDER_REACH_M, at a place over the same skin (its closest skin place
   within SAME_SKIN_M of the point's: an inner sleeve's way out meets the tee on the trunk across the armpit, which is
   not under it).
-Both must be 0 at every frame.
+Both must be 0 at every frame: the person route's `inside` step gates on them before the render
+(`tools.characters.person.route.inside_faults`). a28's own garments counted 157 tee, 18 jeans under the tee and 318
+puffer over the tee standing, 45,153 over its 96 frames (#223 garm70).
 
     python -m tools.characters.generated.drawn_inside <led_in.npz> <bound folder> <out.json> <name> ... (innermost
         first; <bound folder>/<name>_bound.npz, sheet_bound draw's)

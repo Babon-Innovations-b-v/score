@@ -132,6 +132,16 @@ selection sets):
    The denim's colour is fitted through what the last render did to the tile it drew (denim_fit's `render_carry`:
    round 13 drew the photo's mid-blue darker and navier under the park light).
 
+12. What the sheet cannot carry (#223 garm70, owner: "cloth still sitting slightly inside the skin", fixed "fully at
+   the foundation"): a model point far under its sheet (FAR_M, bound under it: a waistband's inside, a top's armpit
+   under the sheet bridging it) was filled from its neighbours' moves off its own place, and a point past the sheet's
+   rim was carried off the rim's triangles across the gap; both stayed where TRELLIS.2 drew them, inside her (a's
+   drawn tee 549 points under her left arm, her jeans' waistband's inside 84 in her back and 505 under the tucked
+   tee, every one of them filled; her puffer's cuffs 381 in her hands, every one past the sheet's cuff). Each is laid
+   on its nearest sheet place, FACING_M out of it, under the inner wall (`uncarried_of`, `laid_on_sheet`): a facing
+   lies on the cloth's inside. A point far over its sheet is still filled. The drawn rest and frame 0 report how many
+   front rays first meet a face turned over from the model as made (`front_folded`: a crack line on the chest).
+
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
@@ -148,7 +158,8 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         <out>/<name>_paint.png
         (the model's own paint), <out>/<name>_shade.png (its broad light and dark, half the factor) and
         <out>/<name>_bound.json (points per region, points bound across regions, the drawn mesh's stretch over the walk
-        against its rest and the sheet's beside it, the drawn thickness, the sheet faces joining the two legs).
+        against its rest and the sheet's beside it, the drawn thickness, the sheet faces joining the two legs, the
+        points laid on the sheet, the faces the hang turned over and the front rays on turned faces, `front_folded`).
     python -m tools.characters.generated.sheet_bound denim <fitted json> <out>: fabrics.py's denim tile, jeans hem
         mark, topstitch and construction marks (MARK_MM) under <out>, <out>/denim_toned (the library denim drawn at the
         person's settings fitted by denim_fit.py, data/people/fabrics/<person>.json) and its colour_far.png (that tile
@@ -174,7 +185,8 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         model lifted straight up the least way that leaves none of its shoulders' tops (over skin facing up,
         SEAT_UP) inside the wearer's skin
         (`seat_lift`), eased out down its sleeves (`seat_moved`), so a model placed on another body rests on this
-        one's shoulders; written in its own frame (the same matrix places it), and <out>.json (the lift). The open
+        one's shoulders, each sleeve's end drawn in to CUFF_PAST_M past the wrist (`cuffs_drawn_in`); written in its
+        own frame (the same matrix places it), and <out>.json (the lift, the sleeves' ends before). The open
         cut and the quilt lines then take <out glb> as the model.
 """
 import json
@@ -229,6 +241,8 @@ RAISE_ROUNDS = 10  # ... bound again and raised again at most this many times (a
 # depth changes fast: a's tee's bust, 63 mm under its sheet, still lay 10 mm under it after 4 rounds and drew 17 mm out
 # over it, p90; after 10, 4.4 mm under and drawn 2.4 mm out, p90; #223 puffer fit)
 CLEAR_M = 0.0005  # the least a drawn point lies outward of its sheet
+FRONT_RAY_M = 0.001  # the front's rays this far apart (`front_folded`)
+FACING_M = CLEAR_M / 2.0  # a part of the model its sheet cannot carry is laid this far out of it (`laid_on_sheet`)
 RELIEF_M = 0.001  # the outer wall's top lies this much over its floor; under it the relief eases onto the floor
 WALL_REACH_M = 0.015  # the outer wall is read within this of a point (a's jeans: both walls 3 to 13 mm under the sheet)
 WALL_NEIGHBOURS = 128  # points read within WALL_REACH_M
@@ -369,6 +383,9 @@ SEAT_UP = 0.5  # ... and only over skin facing up at least this much (its normal
 # so her yoke stood padded up and dropped back through the walk, dragging her sleeves down her arms (#223 sil26)
 SEAT_SLEEVE_FADE_M = 0.10  # ... the lift eased out down each sleeve over this from its armhole (`seat_moved`)
 SEAT_MOST_M = 0.10  # ... never more than this (past it the model is refused: it is not this body's garment)
+CUFF_PAST_M = 0.01  # an outer garment's sleeve ends this far past the wrist joint (`cuffs_drawn_in`; her photo's cuffs
+# end at the wrist)
+CUFF_EASE_M = 0.08  # ... its last this much before that end pressed evenly to take up the rest
 NECK_BINS = 36  # a neckline read in this many turns round the neck (`neckline_of`)
 NECK_WAVES = 2  # ... and kept to this many waves round it (`low_passed`: a crew neck's oval, lower in front than behind)
 NECK_FADE_M = 0.05  # the neckline's move eased out over this way off it (`neck_rounded`)
@@ -1392,6 +1409,66 @@ def filled(points, rest, fill):
     return rest + moves
 
 
+def turned_over(reference, points, faces):
+    """Which faces are turned over from `reference` to `points` (their normals more than square apart)."""
+    def normals(at):
+        return np.cross(at[faces[:, 1]] - at[faces[:, 0]], at[faces[:, 2]] - at[faces[:, 0]])
+    first, second = normals(reference), normals(points)
+    return (np.linalg.norm(first, axis=1) > 1e-14) & (np.einsum("ij,ij->i", first, second) < 0.0)
+
+
+def front_folded(reference, points, faces, step=FRONT_RAY_M):
+    """How many rays from the front (along -z, one every `step` over the garment's box) first meet a face turned over
+    from the model as made (`turned_over`): the cloth's inside or a fold seen from the front, drawn as a crack line
+    (#223 garm70: a's tee's chest, 551 rays at its drawn rest)."""
+    mesh = trimesh.Trimesh(points, faces, process=False)
+    low, high = points.min(axis=0), points.max(axis=0)
+    across, up = np.meshgrid(np.arange(low[0], high[0], step), np.arange(low[1], high[1], step))
+    origins = np.column_stack([across.ravel(), up.ravel(), np.full(across.size, high[2] + 0.1)])
+    first = mesh.ray.intersects_first(origins, np.tile([0.0, 0.0, -1.0], (len(origins), 1)))
+    return int(turned_over(reference, points, faces)[first[first >= 0]].sum())
+
+
+def rim_edges(faces):
+    """The sheet's open edges (in one face only) as sorted point pairs."""
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    keys, counts = np.unique(edges, axis=0, return_counts=True)
+    return keys[counts == 1]
+
+
+def past_rim(binding, faces, reach):
+    """Which bound points lie past their sheet's rim: their nearest triangle's closest place on one of its open edges
+    (`rim_edges`) and the point more than `reach` beyond it across the sheet (its offset in the triangle's plane)."""
+    corners = faces[binding["triangles"][:, 0]]
+    bary = binding["bary"][:, 0]
+    on_edge = bary < 1e-6  # the corner opposite each edge the closest place lies on
+    pairs = np.sort(np.stack([corners[:, [1, 2]], corners[:, [2, 0]], corners[:, [0, 1]]], axis=1), axis=2)
+    rim = rim_edges(faces)
+    open_edge = np.isin(pairs[..., 0] * (faces.max() + 1) + pairs[..., 1], rim[:, 0] * (faces.max() + 1) + rim[:, 1])
+    beyond = np.linalg.norm(binding["offsets"][:, 0, :2], axis=1) > reach
+    return (on_edge & open_edge).any(axis=1) & beyond
+
+
+def uncarried_of(binding, rest, far, faces, skin, skin_faces, reach):
+    """The model's points its sheet cannot carry: far under it (`far`, bound under the sheet: the inside of a
+    waistband, a top's armpit under the sheet bridging it) or past its rim (`past_rim`) inside the skin (a cuff run into
+    the hand)."""
+    under = heights_of(binding) < 0.0
+    inside = trimesh.Trimesh(skin, skin_faces, process=False).contains(rest)
+    return (far & under) | (past_rim(binding, faces, reach) & inside)
+
+
+def laid_on_sheet(binding, uncarried, height=FACING_M):
+    """The binding with each `uncarried` point bound to its nearest sheet triangle alone, at its closest place,
+    `height` out of the sheet (under the inner wall, CLEAR_M: a facing lies on the cloth's inside)."""
+    laid = {key: value.copy() for key, value in binding.items()}
+    laid["weights"][uncarried] = 0.0
+    laid["weights"][uncarried, 0] = 1.0
+    laid["offsets"][uncarried] = 0.0
+    laid["offsets"][uncarried, 0, 2] = height
+    return laid
+
+
 def across_regions(binding, point_regions, sheet_faces, sheet_regions):
     """How many points are bound to a triangle neither of their region nor one BESIDE it, and how many to the other
     leg's or the other sleeve's: (across, other side)."""
@@ -1519,6 +1596,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     skin, posed = layered.pictured_pose(body)
     names = [str(bone) for bone in body["names"]]
     rest, faces, hung_count = model_rest(points, model_faces, skin, body["weights"], names, posed)
+    made = welded(points, model_faces)[0]
+    made = smoothed(made, surface_laplacian(made, faces), MODEL_SMOOTH_M)  # the model as made, before its hang
     skin_regions = labelled(skin, skin, body["weights"], names)
     rest_regions = labelled(rest, skin, body["weights"], names)
     sheet_regions = labelled(sheet, skin, body["weights"], names)
@@ -1526,6 +1605,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                             lambda tied, place: far_of(tied, place, skin, body["faces"]),
                                             fabric["deep"])
     under = heights_of(binding)[~far] < 0.0
+    uncarried = uncarried_of(binding, rest, far, sheet_faces, skin, body["faces"], fabric["stack"])
+    far = far & ~uncarried
     over, waist, seams, arc = edges_of(rest, rest_regions, skin, skin_regions, fabric)
     loops = open_edges(rest, faces)
     over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]))  # turned as a hem is
@@ -1556,20 +1637,21 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                      heights_of(binding))
     elif fabric["walls"] == "seen":
         build["facing"] = seen_out(rest, faces, outward_of(binding, sheet, sheet_faces))
-    unbanded, outer = laid_out(binding, rest, far, **build)
-    unbanded = stacked(unbanded, lift, outer)
+    unbanded, outer = laid_out(binding, rest, far | uncarried, **build)
+    unbanded = laid_on_sheet(stacked(unbanded, lift, outer & ~uncarried), uncarried)
     plain = {"rest": filled(drawn(unbanded, sheet, sheet_faces), rest, fill),
              "frame0": filled(drawn(unbanded, np.asarray(run[name][0], float), sheet_faces), rest, fill)}
-    binding, outer = laid_out(binding, rest, far, faces=faces, band=fabric["band"], **build)
+    binding, outer = laid_out(binding, rest, far | uncarried, faces=faces, band=fabric["band"], **build)
+    outer = outer & ~uncarried
     if quilt is not None:  # its tubes drawn: its own channels and lumps on the body taken off (QUILT_OWN_M)
         tubes = outer & ~far & (rise > 0.0)
         binding = relief_flattened(binding, rest, faces, tubes, QUILT_OWN_M, CLEAR_M + fabric["cloth"])
-    binding = stacked(binding, lift, outer)
+    binding = laid_on_sheet(stacked(binding, lift, outer), uncarried)
     sheets = [sheet, *(np.asarray(frame, float) for frame in run[name])]
     if fabric["sheet_band"]:
         sheets = sheet_banded(sheets, sheet, sheet_faces, fabric["sheet_band"])
     sheet_rest, *sheet_frames = sheets
-    held = deep > RAISED_LEAST_M
+    held = (deep > RAISED_LEAST_M) & ~uncarried
     laid = filled(drawn_held(binding, sheet_rest, sheet_faces, held), rest, fill)
     outward = outward_of(binding, sheet_rest, sheet_faces)
     raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward, worn.signed_off(laid, skin, body["faces"])[0],
@@ -1605,8 +1687,10 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                    for region in np.unique(rest_regions)},
              "sheet_points_per_region": {REGIONS[region]: int((sheet_regions == region).sum())
                                          for region in np.unique(sheet_regions)},
-             "filled_far": int(len(fill["far"])), "bound_across_regions": across, "bound_to_other_side": other,
-             "model_hung_points": hung_count,
+             "filled_far": int(len(fill["far"])), "laid_on_sheet": int(uncarried.sum()), "bound_across_regions": across, "bound_to_other_side": other,
+             "model_hung_points": hung_count, "hang_turned_over": int(turned_over(made, rest, faces).sum()),
+             "front_folded": {"rest": front_folded(made, laid, faces),
+                              "frame0": front_folded(made, frames[0].astype(float), faces)},
              "raised_deep": {"points": int(held.sum()), "most_m": round(float(deep.max()), 4)},
              "open_edges": finish, "quilt_rise_mm_p50_p90_most": [round(float(value) * 1000, 2) for value in
                                                                np.quantile(rise[rise > 0], [0.5, 0.9, 1.0])]
@@ -1839,6 +1923,34 @@ def seat_moved(points, regions, lift, fade=SEAT_SLEEVE_FADE_M):
     return moved
 
 
+def cuffs_drawn_in(points, regions, joints, names, past=CUFF_PAST_M, ease=CUFF_EASE_M):
+    """The placed model's `points` with each sleeve's end drawn in along its forearm to lie `past` (m) beyond the
+    wrist (`joints`: the pictured pose's, the forearm's and hand's joints by `names`): the sleeve's points within
+    `ease` before that end and on past it pressed evenly toward the elbow (none past it moves farther than its end),
+    the rest unmoved: (points, each sleeve's end past the wrist before, m). A sleeve ending past the wrist runs into
+    the hand, where no sheet can carry it (#223 garm70: a's puffer, placed on the library body and carried onto her
+    own, ended 3.8 and 4.4 cm past her wrists, 2,749 of its points inside her hands; its sheet ended where the
+    model met the hands, and the model's last 1 to 2.5 cm, bound to the sheet's cuff rim from past it, was drawn inside
+    her hands at every frame, 381 points standing). Her photo's cuffs end at the wrist."""
+    moved, ends = points.copy(), {}
+    for side in ("left", "right"):
+        mine = np.flatnonzero(regions == REGIONS.index(f"{side}_sleeve"))
+        if not len(mine):
+            continue
+        title = side.capitalize()
+        wrist, elbow = joints[names.index(f"{title}Hand")][:3, 3], joints[names.index(f"{title}ForeArm")][:3, 3]
+        way = (wrist - elbow) / np.linalg.norm(wrist - elbow)
+        along = (points[mine] - wrist) @ way
+        end = float(along.max())
+        ends[side] = round(end, 4)
+        if end <= past:
+            continue
+        start = past - ease
+        pressed = np.where(along > start, start + (along - start) * (past - start) / (end - start), along)
+        moved[mine] += (pressed - along)[:, None] * way
+    return moved, ends
+
+
 def seated(glb, matrix, body_path, out):
     """`seat` (module docstring): the model lifted to rest on the wearer's shoulders (`seat_lift`, `seat_moved`), the
     body's skin as the sheets are made on it (`layered.pictured_pose`), written as a glb in its own frame (its paint
@@ -1850,13 +1962,15 @@ def seated(glb, matrix, body_path, out):
     middle_x = body_middle_x(skin, labelled(skin, skin, body["weights"], names))
     regions = labelled(points, skin, body["weights"], names)
     lift = seat_lift(points, skin, body["faces"], regions, middle_x)
+    drawn_in, ends = cuffs_drawn_in(points, regions, layered.pictured_pose(body)[1], names)
     mesh = trimesh.load(glb, force="mesh", process=False)
     placing = np.load(matrix)["matrix"]
-    mesh.vertices = trimesh.transform_points(seat_moved(points, regions, lift), np.linalg.inv(placing))
+    mesh.vertices = trimesh.transform_points(seat_moved(drawn_in, regions, lift), np.linalg.inv(placing))
     out = pathlib.Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     mesh.export(out)
-    found = {"lift_m": round(lift, 4), "sleeve_fade_m": SEAT_SLEEVE_FADE_M}
+    found = {"lift_m": round(lift, 4), "sleeve_fade_m": SEAT_SLEEVE_FADE_M, "cuff_end_past_wrist_m": ends,
+             "cuff_past_m": CUFF_PAST_M}
     out.with_suffix(".json").write_text(json.dumps(found, indent=1))
     print(json.dumps(found), flush=True)
     return found

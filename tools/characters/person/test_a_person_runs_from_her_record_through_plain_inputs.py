@@ -8,6 +8,7 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - `blender_body.one_skin = ...` (render_27's patch) added to blender_render.py: the argv row turns red;
 - sheet_faults' `own_holes` test dropped: the tee row turns red (its own holes refused);
 - walk_faults' "with " test dropped: the crossing row turns red;
+- inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
 - newton_set's `bending_times` multiply dropped: the Newton row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red.
 """
@@ -62,6 +63,7 @@ MEASURES = {
     "argv": lambda path: [] if path.name in GENERATION_ONE else read_at_import(path),
     "sheets": route.sheet_faults,
     "walk": lambda walk: route.walk_faults({"blown_at": -1, "garments": walk}),
+    "inside": lambda garments: route.inside_faults({"garments": garments}),
     "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
                              + [job["substeps"]])(route.newton_set(given, A)),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
@@ -75,6 +77,12 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          ["puffer with tee: 1 frames, most 4"]),
         ("slipping off fails", "walk", {"jeans": walked(stays_on=False)}, ["jeans does not stay on"]),
         ("clean walk passes", "walk", {"jeans": walked()}, []),
+        ("a garment inside the skin in one walk frame fails", "inside",
+         {"tee": {"skin": [0, 0, 3]}, "jeans": {"skin": [0, 0, 0], "under tee": [0, 0, 0]}},
+         ["tee inside the skin: 1 frames, standing 0, most 3"]),
+        ("a tucked tee over the waistband fails", "inside", {"jeans": {"skin": [0], "under tee": [505]}},
+         ["jeans inside the tee: 1 frames, standing 505, most 505"]),
+        ("nothing inside passes", "inside", {"puffer": {"skin": [0, 0], "under tee": [0, 0]}}, []),
         ("a's Newton settings", "newton", job(),
          [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80]),
         ("a's front and its masks", "pictures", A_FRONT,

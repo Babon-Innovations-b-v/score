@@ -921,6 +921,22 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   dragged the fronts in and the sleeves 1.5 cm down her arms (the forearm drawn 17.1 cm across, a21's 16.2). An open
   front's cut leaves room for its finish (OPEN_FINISH_M, eased out under the collar's base): the turned edge and zip
   tape are drawn 1.5 to 1.7 cm past the cut's line, and the photo's gap is read between its tapes.
+- **Nothing drawn inside the skin or the garment under** (#223 garm70, owner: cloth "slightly inside the skin" and
+  crack lines on the tee's chest, fixed "fully at the foundation"). `drawn_inside.py` counts every drawn point inside
+  the skin or the garment under past CONTACT_M, standing and at every walk frame, and the person route's `inside` step
+  refuses the render on any (`route.inside_faults`; a28's own garments counted 45,153 over the walk). Causes, each
+  measured: (1) a model point the sheet cannot carry (far under it: the jeans' waistband's inside, the tee's armpit
+  under the sheet bridging it; or past its rim inside the body) kept TRELLIS.2's place, inside her: every inside
+  point of the tee and jeans was a filled far point, every puffer one past its cuff rim. They are laid on their
+  sheet, under the inner wall (`sheet_bound.uncarried_of`, `laid_on_sheet`): the jeans 84 to 0 standing and 135 to 0
+  at frame 95. (2) a's puffer sleeves ended 3.8 and 4.4 cm past her wrists, into her hands, where her sheet ended:
+  `sheet_bound seat` draws each sleeve's end in to CUFF_PAST_M past the wrist (`cuffs_drawn_in`). (3) The chest's
+  crack lines were the hang (`layered.hung`): each point laid on the torso's hull by its own need, and only where
+  its nearest skin was the torso's, so the moved front met the unmoved shoulders in a step (2,727 faces turned over,
+  edges to 109 times, the walls crossed); its move is now one envelope over the model (HANG_SLOPE a metre between
+  neighbours, the two walls together): 689 faces turned (none on the chest), edges to 25 times. `sheet_bound
+  draw`'s report carries `front_folded` (front rays first meeting a face turned over from the model as made: the old
+  tee's rest 538, its hang alone 303, the new hang 4) and `hang_turned_over`.
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives
