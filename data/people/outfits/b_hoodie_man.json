@@ -1,5 +1,5 @@
 {
- "about": "b, the hoodie man (#223, outfit58): black slim cargo trousers, a grey pullover hoodie and an open olive plaid flannel shirt-jacket over it, as GarmentCode patterns (the hood GarmentCode's Hood2Panels, at the one width, depth and length its panels do not cross themselves on his body: collar.width 0.6, hood_depth 1.5, hood_length 1.5, worn down as in the photo: laid folded back off his head, pattern.py hood_laid_down; the jacket's sleeves at a 40 degree angle: at 45 its read sleeves' front panels cross themselves) sized to his own body, cut from photo reads (photo.py, scaled from his nose tip). His arms hang against the jacket in the photo, so its sleeves are read off the generated A-pose front view; the hoodie's sleeves are hidden under the jacket and cut by its set. Gaps (GarmentCode has none of them): the jacket's turned shirt collar, button placket, chest pockets with flaps and the cargo pockets (decals at most, details.py), the hoodie's drawstrings and their channel, its kangaroo pocket and ribbed hem band. The fabrics' library finishes are not made yet (address '-'): the drape reads only the recipe.",
+ "about": "b, the hoodie man (#223, outfit58): black slim cargo trousers, a grey pullover hoodie and an open olive plaid flannel shirt-jacket over it, as GarmentCode patterns (the hoodie with no hood: a round neck, GarmentCode's own plain neckline, no collar component, CircleNeckHalf at its default width 0.2 and the least front depth its range allows, 0.3: the photo's hoodie front meets at the neck's base (151.9 cm over the sole at the middle, Neck1 150.8), and GarmentCode's front neckline at 0.3 still falls 12 cm under its side's top on the box mesh, so it sits a few centimetres lower than the photo's; the jacket's sleeves at a 40 degree angle: at 45 its read sleeves' front panels cross themselves) sized to his own body, cut from photo reads (photo.py, scaled from his nose tip). His arms hang against the jacket in the photo, so its sleeves are read off the generated A-pose front view; the hoodie's sleeves are hidden under the jacket and cut by its set. Gaps: the hood. GarmentCode's Hood2Panels was laid up over his head (#223 run 1); laid down, folded back off his head (pattern.py hood_laid_down, run 2), the open flannel laid 16 cm out still crossed the folded hood at 44 points and the laying failed, the hood's second fail, so by the one-fix rule it is a recorded gap and the hoodie is cut without it. GarmentCode has none of these either: the jacket's turned shirt collar, button placket, chest pockets with flaps and the cargo pockets (decals at most, details.py), the hoodie's drawstrings and their channel, its kangaroo pocket and ribbed hem band. The fabrics' library finishes are not made yet (address '-'): the drape reads only the recipe.",
  "photo": {
   "picture": "cleanscan/gate1/src/photo.png",
   "cutout": "cleanscan/gate1/src/cutout.png"
@@ -47,7 +47,6 @@
    "name": "hoodie",
    "design": "default.yaml",
    "layer_m": 0.008,
-   "hood_down": true,
    "set": {
     "meta.upper": "Shirt",
     "meta.wb": null,
@@ -62,12 +61,10 @@
     "sleeve.cuff.cuff_len": 0.08,
     "collar.f_collar": "CircleNeckHalf",
     "collar.b_collar": "CircleNeckHalf",
-    "collar.width": 0.6,
+    "collar.width": 0.2,
     "collar.fc_depth": 0.3,
-    "collar.component.style": "Hood2Panels",
     "collar.bc_depth": 0,
-    "collar.component.hood_depth": 1.5,
-    "collar.component.hood_length": 1.5
+    "collar.component.style": null
    },
    "read": {
     "kind": "top",
