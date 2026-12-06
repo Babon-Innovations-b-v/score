@@ -143,6 +143,11 @@ SEAM_DEEP_M = 0.0005  # a crease at least this deep between the bulges either si
 SEAM_FOLLOW_M = 0.002  # along the mouth, each column's seam is looked for within this of the one beside it
 SEAM_COLUMN_M = 0.001  # m between the columns the seam is followed along
 SEAM_PAST_M = 0.003  # the seam is followed this far past SOMA's mouth rim's widest point
+LIP_MIDDLE_M = 0.005  # the lips' line in the photo is looked for this near the nose's column (`lips_spanned`)
+# SOMA's mouth rim is pinned across the lips' line the photo shows, corner to corner (#223 face68, 2026-12-06: pinned at
+# its own offsets across, a's rim ran 70 mm wide on lips 46 mm wide in her photo, and her mouth stood open as a thin
+# bright slit some 11 mm out of each corner, pale where the mouth bag's rim faces wore its paint; face68
+# round 4, 2026-12-06, the rims exactly on their pins and a28's paint, the slit still at both corners)
 GIRDLE_ALONG = (0.02, 0.10)  # m along the upper arm from its joint: the skin over the arm's axis nearer the joint than
 # the first is the shoulder girdle's (`girdle_held`), the arm's own again by the second
 GIRDLE_OVER = (-0.02, 0.04)  # m over the arm's axis (toward the trunk's up): the girdle's share eases in from the first
@@ -651,9 +656,13 @@ def margin_targets(margin_flat, ring_points, ring_flat):
 
 
 def seam_pins(rim, nose, columns, seams, frame):
-    """Each SOMA mouth `rim` point's pin: the lips' seam (`columns`, its points' offsets across, and `seams`, its
-    points) at the point's own offset across from the `nose` tip, so the upper and the lower lip meet on it."""
+    """Each SOMA mouth `rim` point's pin: the lips' seam (`columns`, its points' offsets across from the `nose` tip,
+    and `seams`, its points, corner to corner) at the point's share across the rim's span, so the upper and the lower
+    lip meet on it and the rim's corners on the seam's."""
     offsets = (rim - nose) @ frame[0]
+    span = offsets.max() - offsets.min()
+    if span > 0:
+        offsets = columns.min() + (offsets - offsets.min()) / span * (columns.max() - columns.min())
     return np.column_stack([np.interp(offsets, columns, seams[:, axis]) for axis in range(3)])
 
 
@@ -1777,11 +1786,31 @@ def lip_seam(mesh, nose, near, half_width, frame):
     return np.asarray(seams)[np.argsort(columns)]
 
 
-def head_marks(laid_head, eyes_mesh, balls, frame, soma_points, record):
+def lips_spanned(seam, nose, paint, placement, frame):
+    """The `seam` (sorted across) from corner to corner of the lips' line the photo shows (`HeadPaint.photo_at` at
+    its points' places on the head model, `placement`): the run of columns darker than halfway from the darkest
+    within LIP_MIDDLE_M of the `nose`'s column to the seam's 90th percentile (the cheeks it was followed onto) that
+    holds that darkest column. The whole seam where the photo shows no line."""
+    scale, rotation, translation = placement
+    colour, _ = paint.photo_at((seam - translation) @ rotation / scale)
+    light = colour @ np.array([0.2126, 0.7152, 0.0722])
+    columns = (seam - nose) @ frame[0]
+    middle = np.flatnonzero(np.abs(columns) <= LIP_MIDDLE_M)
+    if not len(middle):
+        return seam
+    darkest = middle[np.argmin(light[middle])]
+    dark = light < (light[darkest] + np.percentile(light, 90)) / 2.0
+    runs, _ = ndimage.label(dark)
+    held = np.flatnonzero(runs == runs[darkest]) if dark[darkest] else np.arange(len(seam))
+    return seam[held.min():held.max() + 1]
+
+
+def head_marks(laid_head, eyes_mesh, balls, frame, soma_points, record, paint, placement):
     """The head model's own landmarks, laid on the body, that SOMA's head is registered on (`head_fit.face_marks`):
     {margins (each eye's lid margin, `lid_openings`), seam (the lips' meeting line, `lip_seam`), nose (`nose_tip`),
     menton (`menton_point`)}. The seam is looked for where SOMA's own mouth lies under its nose for its eyes' height
-    over its nose (`soma_points`, its `record`'s marks), and as wide as SOMA's mouth rim plus SEAM_PAST_M."""
+    over its nose (`soma_points`, its `record`'s marks), as wide as SOMA's mouth rim plus SEAM_PAST_M, and kept from
+    corner to corner of the lips' line the photo shows (`lips_spanned`, the head's `paint` laid by `placement`)."""
     across, up, _ = frame
     points = np.asarray(laid_head.vertices)
     eyes_middle = (balls[0][0] + balls[1][0]) / 2.0
@@ -1793,7 +1822,8 @@ def head_marks(laid_head, eyes_mesh, balls, frame, soma_points, record):
     scale = ((nose - eyes_middle) @ up) / ((soma_nose - soma_eyes) @ up)
     half_width = float(np.abs((soma_mouth - soma_mouth.mean(0)) @ across).max()) * scale + SEAM_PAST_M
     return {"margins": lid_openings(laid_head, eyes_mesh, [ball[0] for ball in balls], frame),
-            "seam": lip_seam(laid_head, nose, near, half_width, frame), "nose": nose,
+            "seam": lips_spanned(lip_seam(laid_head, nose, near, half_width, frame), nose, paint, placement, frame),
+            "nose": nose,
             "menton": menton_point(points, eyes_middle, frame)}
 
 
@@ -1835,7 +1865,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     masks = head_fit.masks_of(soma, bags)
     mean = np.asarray(own["rest_points"], float)
     clean, reference = head_fit.unsheared(tissue, mean, mid_faces, masks, soma)
-    face = head_marks(laid_head, eye_mesh(head_out, placement), balls, frame, clean, soma)
+    face = head_marks(laid_head, eye_mesh(head_out, placement), balls, frame, clean, soma, paint, placement)
     laid, ids, pins, pulls = head_fit.mid_laid(clean, mid_faces, masks, soma, target, face, balls, frame, reference)
     points, faces, places, point_weights, masks, refining = soma_head(laid, mid_faces, corner_places(model), weights,
                                                                       masks)

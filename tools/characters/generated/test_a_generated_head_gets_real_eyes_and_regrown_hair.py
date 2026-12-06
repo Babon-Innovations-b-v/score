@@ -872,6 +872,10 @@ is rooted where it is read, not at the body point under it (`body.paint_read`: a
 scalp, read bald). Breaks (each applied once, seen red, reverted): `unsheared` returning the posed rest (the fold
 kept); the band's move filled off the posed rest (the fold kept); `among` starting from empty lists (ValueError); `paint_read`
 asking the roots at the body point (the rooted scalp read as skin).
+SOMA's mouth rim is pinned across the lips' line the photo shows, corner to corner (`body.lips_spanned`,
+`body.seam_pins`: at its own offsets a's 70 mm rim ran past lips 46 mm wide, a thin pale slit out of each corner, still
+there in face68's round 4 with the rims exactly on their pins). Breaks (each applied once, seen red, reverted): the
+whole seam kept (corners at 40 mm); the pins at the rim's own offsets (17.5 mm).
 The registration runs to its loose end and the face is then pulled onto the head model's own skin as a28's last step
 (`head_fit.pulled_on`: a smooth move to each skin point's closest place, the rims exactly on their pins, the head's
 share eased across the band, the neck held, the turned faces relaxed with the lips held, `head_fit.untangled`; #223
@@ -7800,6 +7804,23 @@ def lip_seam_followed():
             bool(np.allclose(pins[0], pins[1])), refused]
 
 
+def mouth_spans_photo_lips():
+    """[the lips' corners the photo shows (mm across), a rim point halfway out pinned halfway to the corner (mm
+    across)]: `body.lips_spanned` on a seam 80 mm wide over lips 40 mm wide, `body.seam_pins` with a rim 70 mm wide."""
+    seam = np.c_[np.arange(-0.04, 0.0401, 0.001), np.zeros(81), np.zeros(81)]
+    nose = np.array([0.0, 0.02, 0.0])
+
+    class Paint:
+        @staticmethod
+        def photo_at(places):
+            return np.where(np.abs(places[:, :1]) < 0.0205, 0.05, 0.6) * np.ones((1, 3)), np.ones(len(places))
+    lips = body.lips_spanned(seam, nose, Paint, (1.0, np.eye(3), np.zeros(3)), np.eye(3))
+    columns = (lips - nose) @ np.eye(3)[0]
+    rim = np.array([[-0.035, 0.0, 0.0], [0.0175, 0.0, 0.0], [0.035, 0.0, 0.0]])
+    pins = body.seam_pins(rim, nose, columns, lips, np.eye(3))
+    return [np.round(1000 * columns[[0, -1]], 1).tolist(), round(1000 * float(pins[1, 0]), 1)]
+
+
 def face_pulled_on_head():
     """[whether the face's median lies within 0.1 mm of the head model's skin, the most a point under the neck ring
     moved (mm), the rims' most off their pins (mm), a band point's move over the head's next to it (the head's share
@@ -8580,6 +8601,7 @@ def made_aside(request):
      lid_opening_found, [True, True]),
     ("the head model's lip seam is the crease nearest the mouth followed to its corners, both lips pinned to it",
      lip_seam_followed, [True, True, True, True]),
+    ("the mouth's rim spans the lips the photo shows, corner to corner", mouth_spans_photo_lips, [[-20.0, 20.0], 10.0]),
     ("the face is pulled onto the head model's own skin, the rims on their pins, the neck held, the band eased, the "
      "turned faces relaxed with the lips held", face_pulled_on_head, [True, 0.0, 0.0, 0.2, True, 0]),
     ("the photo is read at the head model's place over the head's own paint (a28's face), none where the band keeps "
