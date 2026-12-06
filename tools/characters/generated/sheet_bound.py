@@ -176,6 +176,15 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         (`seat_lift`), eased out down its sleeves (`seat_moved`), so a model placed on another body rests on this
         one's shoulders; written in its own frame (the same matrix places it), and <out>.json (the lift). The open
         cut and the quilt lines then take <out glb> as the model.
+    python -m tools.characters.generated.sheet_bound carry <glb> <matrix npz> <from body npz> <to body npz> <from
+        stand npz> <to stand npz> <out glb>: a model placed on one body (by the matrix npz) carried onto another
+        (#223 dress65: a28's garments were placed and fitted on a borrowed 1.78 m library body; the person's own body
+        stands 1.68 m, upright, her own shape): each point moved by its nearest skin's joints (`carried_points`, the
+        mean weights of CARRY_NEAR skin points off the head) from the first body's pictured pose to the second's, its
+        place about each joint scaled by the full-person model's scale on the second body over the first
+        (`stand_scale`: each stand npz's `matrix`, or own_body's `model_matrix`; `carry_moves`), so a garment keeps
+        its size against her as the full-person model it was cut from shows it; written in the second body's frame
+        (its paint and UV kept; identity places it), and <out>.json (the scale, the moves' median and 95th centile).
 """
 import json
 import pathlib
@@ -188,7 +197,7 @@ from scipy.sparse import csgraph
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import cloth_tether, layered, worn
+from tools.characters.generated import cloth_tether, layered, mannequin, worn
 from tools.characters.person import record
 
 # The wearer's garments' own values (her photo's and her models' reads: the jeans' construction and wash, the puffer's
@@ -367,6 +376,7 @@ SEAT_UP = 0.5  # ... and only over skin facing up at least this much (its normal
 # so her yoke stood padded up and dropped back through the walk, dragging her sleeves down her arms (#223 sil26)
 SEAT_SLEEVE_FADE_M = 0.10  # ... the lift eased out down each sleeve over this from its armhole (`seat_moved`)
 SEAT_MOST_M = 0.10  # ... never more than this (past it the model is refused: it is not this body's garment)
+CARRY_NEAR = 8  # a model point carried onto another body moves by the mean weights of this many nearest skin points
 NECK_BINS = 36  # a neckline read in this many turns round the neck (`neckline_of`)
 NECK_WAVES = 2  # ... and kept to this many waves round it (`low_passed`: a crew neck's oval, lower in front than behind)
 NECK_FADE_M = 0.05  # the neckline's move eased out over this way off it (`neck_rounded`)
@@ -1851,6 +1861,56 @@ def seated(glb, matrix, body_path, out):
     return found
 
 
+def stand_scale(path):
+    """The full-person model's scale on a body: the cube root of its stand's determinant (a stand npz's `matrix`, or
+    own_body's `model_matrix`)."""
+    stand = np.load(path)
+    matrix = np.asarray(stand["matrix" if "matrix" in stand.files else "model_matrix"], float)
+    return float(np.cbrt(np.linalg.det(matrix[:3, :3])))
+
+
+def carry_moves(from_posed, to_posed, scale):
+    """Each joint's move from one body's pose to another's (joints x 4 x 4 world matrices, in one order): a point's
+    place in the joint's frame on the first, scaled by `scale`, set in that joint's frame on the second."""
+    return to_posed @ np.diag([scale, scale, scale, 1.0]) @ np.linalg.inv(from_posed)
+
+
+def carried_points(points, skin, weights, moves, near=CARRY_NEAR):
+    """`points` placed on a body moved by the joints' `moves`, each by the mean weights of its `near` nearest `skin`
+    points (that body's, with their `weights`)."""
+    _, index = cKDTree(skin).query(points, k=near, workers=-1)
+    shares = weights[index.reshape(len(points), -1)].mean(axis=1)
+    placed = np.einsum("jab,pb->pja", moves[:, :3, :3], points) + moves[None, :, :3, 3]
+    return np.einsum("pj,pja->pa", shares, placed)
+
+
+def body_carried(glb, matrix, from_path, to_path, from_stand, to_stand, out):
+    """`carry` (module docstring): the model placed on the `from_path` body by `matrix` carried onto the `to_path`
+    body, written in that body's frame as a glb (its paint and UV kept) beside its record."""
+    from_body, to_body = np.load(from_path), np.load(to_path)
+    names = [str(bone) for bone in from_body["names"]]
+    order = [[str(bone) for bone in to_body["names"]].index(bone) for bone in names]
+    skin, from_posed = layered.pictured_pose(from_body)
+    to_posed = layered.pictured_pose(to_body)[1][order]
+    weights = np.asarray(from_body["weights"], float)
+    head = weights[:, [names.index(bone) for bone in ("Head", "HeadEnd")]].sum(axis=1) >= mannequin.HEAD_SHARE
+    scale = stand_scale(to_stand) / stand_scale(from_stand)
+    points = model_of(glb, matrix)[0]
+    moved = carried_points(points, skin[~head], weights[~head], carry_moves(from_posed, to_posed, scale))
+    mesh = trimesh.load(glb, force="mesh", process=False)
+    mesh.vertices = moved
+    out = pathlib.Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    mesh.export(out)
+    way = np.linalg.norm(moved - points, axis=1)
+    found = {"scale": round(scale, 4), "moved_mm_p50_p95": [round(float(np.median(way)) * 1000, 1),
+                                                             round(float(np.percentile(way, 95)) * 1000, 1)],
+             "points": len(points)}
+    out.with_suffix(".json").write_text(json.dumps(found, indent=1))
+    print(json.dumps(found), flush=True)
+    return found
+
+
 def low_passed(values, waves=NECK_WAVES):
     """Values read round a loop (evenly, periodic) kept to their mean and their first `waves` waves round it."""
     spectrum = np.fft.rfft(values)
@@ -2238,6 +2298,8 @@ def main():
         return necked(*given[1:])
     if len(given) == 5 and given[0] == "seat":
         return seated(*given[1:])
+    if len(given) == 8 and given[0] == "carry":
+        return body_carried(*given[1:])
     raise SystemExit(__doc__)
 
 

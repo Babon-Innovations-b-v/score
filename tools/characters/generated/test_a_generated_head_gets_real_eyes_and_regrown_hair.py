@@ -817,6 +817,10 @@ the walk, its top 39 mm down). Breaks (each applied once, seen red, reverted, 20
 ([0.0, 0.0, 0.0, ...]); read on every shoulder point, the collar front drawn into the throat too (SEAT_PAST_M 0:
 [9.0, 5.0, 9.0, ...]); the sleeves lifted whole (`seat_moved` without the ease: [..., [3.0, 3.0, 3.0]]: run 25's
 first seat put a's cuffs 4.6 cm up into her forearms, 10 self-crossings as her arms came down).
+Dress65 (#223, a28's garments carried from the borrowed library body they were placed on onto her own body). Breaks
+(each applied once, seen red, reverted, 2026-12-06): `carry_moves` without the scale (the arm's point at [0.0, 125.0,
+-10.0]); each point by its one nearest skin point (`carried_points` near 1: the point between by the trunk alone,
+[5.0, 30.0, 0.0]).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
@@ -6946,6 +6950,27 @@ def sheet_bound_seated_on_tops():
                                         up=up) * 100, 1) for up in (sheet_bound.SEAT_UP, -1.0)]
 
 
+def sheet_bound_body_carried():
+    """[a model point by the arm's skin and one by the trunk's carried onto a body whose arm joint stands 20 cm higher
+    and turned a quarter about up, at half the model's scale (cm), a point between them (its skin both bones' in
+    half), the stands' scales read off a stand's `matrix` and own_body's `model_matrix`]."""
+    import tempfile
+    turned = np.array([[0.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 1.2], [-1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
+    lifted = np.eye(4)
+    lifted[1, 3] = 1.0
+    moves = sheet_bound.carry_moves(np.stack([np.eye(4), lifted]), np.stack([np.eye(4), turned]), 0.5)
+    skin = np.array([[0.0, 0.1, 0.0], [0.0, 0.2, 0.0], [0.0, 0.55, 0.0], [0.0, 0.65, 0.0], [0.0, 1.0, 0.0],
+                     [0.0, 1.1, 0.0]])
+    weights = np.array([[1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0], [0.0, 1.0]])
+    model = np.array([[0.1, 1.05, 0.0], [0.1, 0.15, 0.0], [0.1, 0.6, 0.0]])
+    carried = sheet_bound.carried_points(model, skin, weights, moves, near=2)
+    with tempfile.TemporaryDirectory() as folder:
+        np.savez(f"{folder}/stand.npz", matrix=np.diag([2.0, 2.0, 2.0, 1.0]))
+        np.savez(f"{folder}/own.npz", model_matrix=np.diag([3.0, 3.0, 3.0, 1.0]))
+        scales = [round(sheet_bound.stand_scale(f"{folder}/{name}.npz"), 3) for name in ("stand", "own")]
+    return [np.round(carried * 100, 2).tolist(), scales]
+
+
 def sheet_bound_quilt_risen():
     """[a puffer's tube's rise, mm: on a stitch line at 1.2 m, 4 and 8 cm over it, on its collar (over its base at
     1.45 m), on its hem's edge, on a sleeve, on a shoulder 6 cm off the sleeve; the photo's stitch lines (a dark row
@@ -8450,6 +8475,8 @@ def made_aside(request):
      sheet_bound_seated, [3.0, 0.0, 9.0, [3.0, 1.33, 0.0]]),
     ("an outer garment's model is lifted by what its shoulders' tops ask, never by the arm's steep side",
      sheet_bound_seated_on_tops, [1.0, 4.0]),
+    ("a model placed on one body is carried onto another by its nearest skin's joints, at the full-person model's "
+     "scale on each", sheet_bound_body_carried, [[[0.0, 122.5, -5.0], [5.0, 7.5, 0.0], [2.5, 65.0, -2.5]], [2.0, 3.0]]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",
