@@ -873,18 +873,16 @@ scalp, read bald). Breaks (each applied once, seen red, reverted): `unsheared` r
 kept); the band's move filled off the posed rest (the fold kept); `among` starting from empty lists (ValueError); `paint_read`
 asking the roots at the body point (the rooted scalp read as skin).
 The photo is the face texture read at the head model's place the body point reads (`body.PhotoRead`, #223 face68:
-a28's reading), by the texture's share, how squarely the point faces the head's front and its nearest point's kept
-share, and how far the photo saw that place (`HeadPaint.seen_on`, skin.npz's front: a fold's hidden side wore the
-photo of the place in front of it); painted skin and, on a bared head, every face but its scalp wear the skin's paint
-(`HeadPaint.skin_on`: the man's sideburn and collar drew torn hair and hood paint). Breaks (each applied once, seen
-red, reverted): the bared head's leftovers kept as hair (the second list's middle False); the facing ramp dropped
-(the edge-on point wears it); the kept share dropped (the band's point wears it); the seen share dropped (the unseen
-place's point wears it). The face texture's alpha has the eyes' openings as holes: `body.texture_whole` keeps them
-out (filled, a's photo irises were worn on her lower lids under the eyeballs as second pupils, face68 2026-12-06), and
-SOMA's mouth rim is pinned across the lips' line the photo shows, corner to corner (`body.lips_spanned`,
-`body.seam_pins`: at its own offsets a's 70 mm rim stood open as a slit 11 mm out of each corner of lips 46 mm wide).
-Breaks (each applied once, seen red, reverted): the holes filled again (the eye's share 1.0); the whole seam kept
-(corners at 40 mm); the pins at the rim's own offsets (17.5 mm).
+a28's face), by the texture's alpha and how far the photo saw that place (`HeadPaint.seen_on`, skin.npz's front: a
+fold's hidden side wore the photo of the place in front of it), over the head model's own paint lifted
+(`HeadPaint.lifted_on`), all of it by the face's kept share over the person's own skin (`neck.SkinField`: down the
+join, and on skin the head has no painted skin for); painted skin and, on a bared head, every face but its scalp wear
+the skin's paint (`HeadPaint.skin_on`: the man's sideburn and collar drew torn hair and hood paint). Face45's reading
+(the alpha's holes, the eyes' openings, filled; the person's own skin under the photo; a facing ramp) wore the photo's
+irises on a's lower lids and cost her ArcFace likeness 0.2 on a28's own head. Breaks (each applied once, seen red,
+reverted): the bared head's leftovers kept as hair (the second list's middle False); the person's own skin under the
+photo (the unseen painted place 0.0); the lifted paint on unpainted skin (0.5); the kept share dropped (the band's
+point wears the photo, 1.0); the seen share dropped (the unseen place wears the photo).
 Wired into the body (#223 head33, steps 5 and 6): the head's paint is its share over SOMA's band (`neck.share`), never kept on hair over bare skin and
 eased in from the hair's edge (`body.head_kept`); a bag's rim is registered with the head and its inside laid after
 (`head_fit.rim_points`, `region_of`); SOMA's head refined over its head and band carries its marks, a point between
@@ -4030,14 +4028,20 @@ def beard_mirrored_unseen():
 
     class View:
         @staticmethod
-        def at(places, triangles, shares, points, normals):
-            return np.zeros((len(points), 3)), np.where((points[:, 0] > 0.0) | (points[:, 1] >= 0.0), 1.0, 0.1)
+        def at(places, triangles, shares):
+            return np.zeros((len(places), 3)), np.where((places[:, 0] > 0.0) | (places[:, 1] >= 0.0), 1.0, 0.1)
+
+        @staticmethod
+        def kept_at(points):
+            return np.ones(len(points))
 
     class Fill:
         @staticmethod
         def at(queries):
             return np.zeros((len(queries), 3))
     Paint.points, Paint.faces, Paint.scalp = points, faces, np.zeros(len(faces), bool)
+    Paint.painted = np.zeros(len(faces), bool)
+    Paint.lifted_on = Paint.colour_on
     Paint.skin_on = staticmethod(lambda triangles: np.ones(len(triangles), bool))
     mesh = trimesh.Trimesh(points, faces, process=False)
     queries = np.array([[-0.05, -0.05, 0.002], [-0.05, 0.05, 0.002], [0.05, -0.05, 0.002]])
@@ -7716,9 +7720,15 @@ def scalp_rooted_where_read():
 
     class View:
         @staticmethod
-        def at(places, triangles, shares, points, normals):
-            return np.zeros((len(points), 3)), np.zeros(len(points))
+        def at(places, triangles, shares):
+            return np.zeros((len(places), 3)), np.zeros(len(places))
+
+        @staticmethod
+        def kept_at(points):
+            return np.ones(len(points))
     Paint.points, Paint.faces, Paint.scalp = points, faces, np.ones(len(faces), bool)
+    Paint.painted = np.zeros(len(faces), bool)
+    Paint.lifted_on = Paint.colour_on
     Paint.skin_on = staticmethod(lambda triangles: np.zeros(len(triangles), bool))
     mesh = trimesh.Trimesh(points, faces, process=False)
 
@@ -7784,64 +7794,69 @@ def lip_seam_followed():
             bool(np.allclose(pins[0], pins[1])), refused]
 
 
-def lips_and_eyes_from_photo():
-    """[the face texture's share at an eye's opening (a hole in its alpha), at a soft line inside the face, past its
-    outline; the lips' corners the photo shows (mm across); a rim point halfway out pinned halfway to the corner (mm
-    across)]: `body.texture_whole` on a disc of alpha with an eye's hole and a line of 0.5, `body.lips_spanned` on a
-    seam 80 mm wide over lips 40 mm wide, `body.seam_pins` with a rim 70 mm wide."""
-    rows, columns = np.mgrid[0:200, 0:200]
-    share = (np.hypot(rows - 100, columns - 100) < 90).astype(float)
-    share[np.hypot(rows - 60, columns - 70) < 15] = 0.0
-    share[140, 60:140] = 0.5
-    whole = body.texture_whole(share)
-    seam = np.c_[np.arange(-0.04, 0.0401, 0.001), np.zeros(81), np.zeros(81)]
-    nose = np.array([0.0, 0.02, 0.0])
-
-    class Paint:
-        @staticmethod
-        def photo_at(places):
-            return np.where(np.abs(places[:, :1]) < 0.0205, 0.05, 0.6) * np.ones((1, 3)), np.ones(len(places))
-    lips = body.lips_spanned(seam, nose, Paint, (1.0, np.eye(3), np.zeros(3)), np.eye(3))
-    columns_across = (lips - nose) @ np.eye(3)[0]
-    rim = np.array([[-0.035, 0.0, 0.0], [0.0175, 0.0, 0.0], [0.035, 0.0, 0.0]])
-    pins = body.seam_pins(rim, nose, columns_across, lips, np.eye(3))
-    return [round(float(whole[60, 70]), 2), round(float(whole[140, 100]), 2), round(float(whole[100, 195]), 2),
-            np.round(1000 * columns_across[[0, -1]], 1).tolist(), round(1000 * float(pins[1, 0]), 1)]
-
-
 def photo_read_at_place():
-    """[the shares of a point facing the head's front, of one edge-on, of one the band keeps none of, of one reading a
-    place the photo did not see (`HeadPaint.seen_on`); the colour read
-    at the head's place (its x and y), not the body point's; which faces wear the skin's paint on a head not bared and
-    on a bared one (`HeadPaint.skin_on`)]: `body.PhotoRead` on a head laid 2 mm behind the body points, its texture's
-    colour the place's own x and y."""
+    """[the shares of a point the face keeps, of one the band keeps none of, of one reading a place the photo did not
+    see (`HeadPaint.seen_on`); the colour read at the head's place (its x and y), not the body point's; the colour on
+    painted skin (the photo by its share over the head's own paint lifted), on skin the head has no painted skin for
+    (over the person's own skin) and down the band (the person's own skin); which faces wear the skin's paint on a head
+    not bared and on a bared one (`HeadPaint.skin_on`)]: `body.PhotoRead` and `body.paint_read` on a head laid 2 mm
+    behind the body points, its texture's colour the place's own x and y, a28's face (#223 face68)."""
     points, faces = flat_grid(count=21, step=0.002)
     points = points - [0.02, 0.02, 0.0]
+    middles = points[faces].mean(1)
 
     class Paint:
         surface = body.Surface(points, faces)
         front = (points[:, 0] > -0.008).astype(float)  # the photo never saw the head's left of x -8 mm
+        painted, scalp = middles[:, 1] > -0.008, np.zeros(len(faces), bool)  # no painted skin under y -8 mm
 
         @staticmethod
         def photo_at(places):
-            return np.c_[places[:, :2], np.zeros(len(places))], np.ones(len(places))
+            return np.c_[places[:, :2], np.ones(len(places))], np.ones(len(places))
 
         @classmethod
         def seen_on(cls, triangles, shares):
             return np.einsum("pc,pc->p", shares, cls.front[cls.faces[triangles]])
+
+        @staticmethod
+        def colour_on(triangles, shares):
+            return np.full((len(triangles), 3), 0.3)
+
+        @staticmethod
+        def lifted_on(triangles, shares):
+            return np.full((len(triangles), 3), 0.5)
+
+        @staticmethod
+        def hair_on(triangles, shares):
+            return np.zeros(len(triangles)), np.zeros(len(triangles))
+
+        @staticmethod
+        def rootless(queries, reach):
+            return np.zeros(len(queries), bool)
+
+        @staticmethod
+        def skin_on(triangles):
+            return np.ones(len(triangles), bool)
     Paint.points, Paint.faces = points, faces
     mesh = trimesh.Trimesh(points, faces, process=False)
-    body_points = np.array([[0.004, 0.006, 0.002], [0.0, -0.01, 0.002], [0.01, 0.0, 0.002], [-0.014, 0.0, 0.002]])
-    kept = np.array([1.0, 1.0, 0.0, 1.0])
+    body_points = np.array([[0.004, 0.006, 0.002], [0.01, 0.0, 0.002], [-0.014, 0.0, 0.002], [-0.014, -0.014, 0.002]])
+    kept = np.array([1.0, 0.0, 1.0, 1.0])
     view = body.PhotoRead(Paint, mesh, (1.0, np.eye(3), np.zeros(3)), body_points, kept)
-    normals = np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]])
+    normals = np.tile([0.0, 0.0, 1.0], (4, 1))
     colour, share = view.photo_on(body_points, normals)
+
+    class Fill:
+        @staticmethod
+        def at(queries):
+            return np.zeros((len(queries), 3))
+    read = body.paint_read(Paint, mesh, body_points, normals, (1.0, np.eye(3), np.zeros(3)), view, Fill)
+    worn = np.round(read[:, 2], 3).tolist()  # the blue: the photo's is 1, the paint's 0.5, the person's own 0
     head = body.HeadPaint.__new__(body.HeadPaint)
     head.painted, head.scalp, head.roots = np.array([True, False, False]), np.array([False, False, True]), None
     unbared = head.skin_on(np.arange(3)).tolist()
     head.roots = cKDTree(np.zeros((1, 3)))
-    return [np.round(share, 2).tolist(), bool(np.allclose(colour[0, :2], [0.004, 0.006], atol=1e-6)), unbared,
-            head.skin_on(np.arange(3)).tolist()]
+    return [np.round(share[:3], 2).tolist(), bool(np.allclose(colour[0, :2], [0.004, 0.006], atol=1e-6)), worn,
+            unbared, head.skin_on(np.arange(3)).tolist()]
 
 
 def bag_rims_region():
@@ -8529,11 +8544,9 @@ def made_aside(request):
      lid_opening_found, [True, True]),
     ("the head model's lip seam is the crease nearest the mouth followed to its corners, both lips pinned to it",
      lip_seam_followed, [True, True, True, True]),
-    ("the photo is read at the head model's place: an edge-on point or one the band keeps wears none of it, and only "
-     "skin wears the skin's paint", photo_read_at_place, [[1.0, 0.0, 0.0, 0.0], True, [True, False, False],
-                                                          [True, True, False]]),
-    ("the photo's eyes stay out of the face texture's share and the mouth's rim spans the lips the photo shows",
-     lips_and_eyes_from_photo, [0.0, 1.0, 0.0, [-20.0, 20.0], 10.0]),
+    ("the photo is read at the head model's place over the head's own paint (a28's face), none where the band keeps "
+     "none of the face or the photo did not see, and only skin wears the skin's paint", photo_read_at_place,
+     [[1.0, 0.0, 0.0], True, [1.0, 0.0, 0.5, 0.0], [True, False, False], [True, True, False]]),
     ("a bag's rim is registered with the head, its inside never", bag_rims_region, [8, False, True, False]),
     ("SOMA's head refined over its head and band carries its marks: a point between the head and the band is the band's",
      soma_head_marked, [True, True, True, True, True]),

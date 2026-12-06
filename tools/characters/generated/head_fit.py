@@ -108,8 +108,8 @@ def similarity_start(source, target):
 def face_marks(points, eye_rims, mouth_rim, nose_tip, menton, face, balls, frame):
     """Each SOMA landmark's place on the head model's face (`face`: `body.head_marks`', laid on the body), SOMA's
     `points` already laid near it (the similarity start): each lid rim point on its eye's lid margin at its turn round
-    it (`body.margin_targets`), each mouth rim point on the lips' seam at its share across the rim's span
-    (`body.seam_pins`), the nose's tip and the menton on the face's. (ids, places)."""
+    it (`body.margin_targets`), each mouth rim point on the lips' seam at its own place across (`body.seam_pins`), the
+    nose's tip and the menton on the face's. (ids, places)."""
     across, up, _ = frame
     ids, places = [], []
     for ball in balls:

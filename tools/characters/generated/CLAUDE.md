@@ -405,16 +405,18 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   margins (`lid_openings`: where the eye shows before the head along the front), lip seam (`lip_seam`: the crease
   nearest SOMA's mouth, followed to the corners), nose tip and menton (`head_marks`), the eyes and lashes the head
   step's (eyes/eyes.npz, lids/lids.npz, iris.png), and the photo the skin step's face texture read at the head
-  model's place each body point reads (`PhotoRead`: by the texture's alpha, the eyes' openings left out of it
-  (`texture_whole`), how far the photo saw that place, skin.npz's `front` (`HeadPaint.seen_on`), how squarely the
-  point faces the head's front, PHOTO_FACING, and the head's kept share across the band). SOMA's mouth rim is pinned
-  across the lips' line the photo shows, corner to corner (`lips_spanned`, `seam_pins`). (The first face68 round wore
-  the photo's irises on the lower lids as second pupils, the eyes' holes in the alpha filled, and stood the mouth open
-  as a slit 11 mm out of each corner, a 70 mm rim pinned at its own offsets on lips 46 mm wide.) Judge a face against the photo by likeness on
-  landmark-aligned crops (photo | a28 | new) and an identity measure, never by MediaPipe contour error alone: the ICT
-  fit's lids and lips lay within 1.3 px of the photo's and the face was another person. Where the photo has no good view the skin wears the person's own skin continued from it
-  (`neck.SkinField`, below), the library finish giving it its detail; TRELLIS.2's paint is read
-  only on the scalp and, on a head the hair step never bared, its hair (`HeadPaint.skin_on`); on a bared bearded
+  model's place each body point reads (`PhotoRead`: by the texture's alpha and whether the close-up saw that place,
+  skin.npz's `front`, `HeadPaint.seen_on`) over the head model's own paint lifted by its paint_gain
+  (`HeadPaint.lifted_on`), a28's face exactly; the person's own skin (`neck.SkinField`) only down the join under the jaw
+  ring (`neck.photo_kept`) and on skin the head has no painted skin for. (Face45's reading kept on the head model's
+  place, the alpha's holes filled, the person's own skin under the photo and a facing ramp, wore the photo's irises on
+  a's lower lids as second pupils and cost her ArcFace likeness 0.2 on a28's own head, the coordinator's paint swap.)
+  Judge a face against the photo by likeness on landmark-aligned crops (photo | a28 | new) and an identity measure,
+  never by MediaPipe contour error alone: the ICT fit's lids and lips lay within 1.3 px of the photo's and the face
+  was another person. Down the join, and on skin the head has no painted skin for, the skin wears the person's own
+  skin continued from the photo (`neck.SkinField`, below), the library finish giving it its detail; TRELLIS.2's
+  unlifted paint is read only on the scalp and, on a head the hair step never bared, its hair (`HeadPaint.skin_on`);
+  on a bared bearded
   head nothing past SOMA's beard zone wears the hair's finish or relief (the hood's edge round his neck drew as torn
   hair-finished patches), and no leftover face counts as hair over a beardless jaw (`HeadPaint.hair_at`: c's chin
   and cheek lost the paint and showed the body's plain skin, grey beside the photo). The paint is read only through
