@@ -1,8 +1,8 @@
 """Inside Blender (Cycles on the CPU): the strand swatches `fibre.py`'s melanin table is read from. A head-sized ball
 under a bob of strands in the library's strand finish (`fibre.LIBRARY`), drawn once per case of melanin, redness and
 white share (`fibre.SWATCH`) the way `blender_sheet.py` draws a generated person's head: the park sky and its meter's
-exposure, 85 mm from the front, plain sRGB, the lens's fall-off and grain, at the close-up photographs' scale
-(`fibre.SWATCH["mm_per_px"]`). The world is not drawn (film transparent, the ground hidden from the camera but
+exposure, 85 mm from the front, developed as the person is (twin.VIEW), the lens's fall-off and grain, at the
+close-up photographs' scale (`fibre.SWATCH["mm_per_px"]`). The world is not drawn (film transparent, the ground hidden from the camera but
 lighting), so a picture's alpha is the swatch's own outline; its strands are read over the ball's upper part
 (MEASURED_DEG), clear of the skin under them.
 
@@ -24,7 +24,6 @@ from mathutils import Vector
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))  # `fibre` reads the library's finish
 import blender_sheet  # noqa: E402  (puts render.py and blender_face.py on the path)
-import blender_eyes  # noqa: E402
 import render  # noqa: E402
 import fibre  # noqa: E402
 
@@ -109,7 +108,9 @@ def main():
     render.film(scene, exposure)
     bpy.data.objects["ground"].visible_camera = False
     scene.render.film_transparent = True
-    scene.view_settings.view_transform, scene.view_settings.look = blender_eyes.VIEW
+    # the people's development (twin.VIEW, Khronos PBR Neutral), the one the person is drawn in (dress65: drawn in
+    # Standard, the table fitted a's hair for Standard, and PBR Neutral's toe drew it redder and darker)
+    scene.view_settings.view_transform, scene.view_settings.look = render.twin.VIEW
     render.on_card(scene)
     scene.cycles.samples = int(samples)
     scene.render.threads_mode = "FIXED"

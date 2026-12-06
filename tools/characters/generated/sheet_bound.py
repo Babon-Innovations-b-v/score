@@ -180,7 +180,7 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         stand npz> <to stand npz> <out glb>: a model placed on one body (by the matrix npz) carried onto another
         (#223 dress65: a28's garments were placed and fitted on a borrowed 1.78 m library body; the person's own body
         stands 1.68 m, upright, her own shape): each point moved by its nearest skin's joints (`carried_points`: the
-        weights of CARRY_NEAR skin points off the head under a fall off over CARRY_SPREAD_M) from the first body's
+        weights of CARRY_NEAR skin points off CARRY_OFF's bones under a fall off over CARRY_SPREAD_M) from the first body's
         pictured pose to the second's, its
         place about each joint scaled by the full-person model's scale on the second body over the first
         (`stand_scale`: each stand npz's `matrix`, or own_body's `model_matrix`; `carry_moves`), so a garment keeps
@@ -378,6 +378,10 @@ SEAT_UP = 0.5  # ... and only over skin facing up at least this much (its normal
 SEAT_SLEEVE_FADE_M = 0.10  # ... the lift eased out down each sleeve over this from its armhole (`seat_moved`)
 SEAT_MOST_M = 0.10  # ... never more than this (past it the model is refused: it is not this body's garment)
 CARRY_NEAR = 64  # a model point carried onto another body moves by the weights of this many nearest skin points,
+CARRY_OFF = ("Head", "HeadEnd", "Neck1", "Neck2", "LeftHand", "RightHand", "LeftFoot", "RightFoot", "LeftToeBase",
+             "RightToeBase", "LeftToeEnd", "RightToeEnd")  # no garment is carried by these bones' skin (dress65: a
+# wide hem took the foot's turn and the tee's throat the neck's, folding 20 jeans triangles at the hems, drawn as dark
+# torn bits, and 283 of the tee's at the neckline, dark scratches on her chest; carried by the legs and trunk, 17 and 41)
 CARRY_SPREAD_M = 0.02  # ... each weighed by a fall off over this past the nearest (dress65: the mean of the 8 nearest
 # jumped between a model's two walls and folded 0.4% of its triangles, a's tee's sheet crossed itself 6 times at the
 # neck; smoothed so, 1859 folded tee triangles to 460, the puffer's 1827 to 87)
@@ -1891,6 +1895,12 @@ def carried_points(points, skin, weights, moves, near=CARRY_NEAR, spread=CARRY_S
     return np.einsum("pj,pja->pa", shares, placed)
 
 
+def carrying_skin(weights, names, off=CARRY_OFF):
+    """The skin a garment is carried by: every point weighted under mannequin.HEAD_SHARE to the bones `off` (the
+    head and neck, hands and feet)."""
+    return weights[:, [names.index(bone) for bone in off if bone in names]].sum(axis=1) < mannequin.HEAD_SHARE
+
+
 def body_carried(glb, matrix, from_path, to_path, from_stand, to_stand, out):
     """`carry` (module docstring): the model placed on the `from_path` body by `matrix` carried onto the `to_path`
     body, written in that body's frame as a glb (its paint and UV kept) beside its record."""
@@ -1900,7 +1910,7 @@ def body_carried(glb, matrix, from_path, to_path, from_stand, to_stand, out):
     skin, from_posed = layered.pictured_pose(from_body)
     to_posed = layered.pictured_pose(to_body)[1][order]
     weights = np.asarray(from_body["weights"], float)
-    head = weights[:, [names.index(bone) for bone in ("Head", "HeadEnd")]].sum(axis=1) >= mannequin.HEAD_SHARE
+    head = ~carrying_skin(weights, names)
     scale = stand_scale(to_stand) / stand_scale(from_stand)
     points = model_of(glb, matrix)[0]
     moved = carried_points(points, skin[~head], weights[~head], carry_moves(from_posed, to_posed, scale))
