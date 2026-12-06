@@ -188,12 +188,8 @@ def folded(before, after, faces):
 
 
 def inside_skin(points, skin, faces):
-    """How many `points` lie inside the skin (`skin`, `faces`: closed): behind its closest place along the points'
-    normals blended there."""
-    surface = generated_body.Surface(skin, faces)
-    places, triangles, shares, _ = surface.closest(points)
-    normals = np.einsum("pk,pka->pa", shares, point_normals(skin, faces)[faces[triangles]])
-    return int((np.einsum("ij,ij->i", points - places, normals) < 0).sum())
+    """How many `points` lie inside the skin (`skin`, `faces`: closed; ray parity, as `drawn_inside.inside_body`)."""
+    return int(trimesh.Trimesh(skin, faces, process=False).contains(points).sum())
 
 
 def body_carried(glb, matrix, from_path, to_path, out):

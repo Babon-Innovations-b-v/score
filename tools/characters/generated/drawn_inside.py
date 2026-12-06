@@ -3,12 +3,13 @@ garm69; owner, 2026-12-06: "still some inconsistencys and meshes passing through
 the sims' sheets crossing; this counts what is drawn: each garment's drawn model as `sheet_bound draw` moved it.
 
 At each drawn frame (frame 0 the clip's first, standing; the body is the led-in body at the run's frames):
-- inside the skin: a drawn point behind its closest place on the skin (along the skin's normals blended there), but
-  not where that place is on the feet (inside the shoes, never drawn: blender_worn.body_hidden; the shoes' own drawn
+- inside the skin: a drawn point inside the closed skin (ray parity) farther than CONTACT_M from it, but not where its
+  closest place is on the feet (inside the shoes, never drawn: blender_worn.body_hidden; the shoes' own drawn
   shells are open, 32 pieces, and tell no inside);
 - inside the garment under: a drawn point whose way out along the skin's normal at its closest place meets the
-  garment under it within UNDER_REACH_M, at a place over the same skin (its closest skin place within SAME_SKIN_M of
-  the point's: an inner sleeve's way out meets the tee on the trunk across the armpit, which is not under it).
+  garment under it past CONTACT_M and within UNDER_REACH_M, at a place over the same skin (its closest skin place
+  within SAME_SKIN_M of the point's: an inner sleeve's way out meets the tee on the trunk across the armpit, which is
+  not under it).
 Both must be 0 at every frame.
 
     python -m tools.characters.generated.drawn_inside <led_in.npz> <bound folder> <out.json> <name> ... (innermost
@@ -30,6 +31,10 @@ from tools.characters.generated import surface_carry
 UNDER_REACH_M = 0.03  # a garment under met this far out along the skin's normal lies over the point
 SAME_SKIN_M = 0.01  # ... and over the same skin when its closest skin place is this near the point's
 FEET = ("LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase", "LeftToeEnd", "RightToeEnd")
+CONTACT_M = 0.002  # a point this near under the skin or the garment under lies against it, not through it: the drawn
+# cloth's two walls, a millimetre apart, pressed on soft flesh (a28's tee at rest: 787 points inside her skin, 630
+# within this, the rest one band under the bust; with the skin read by blended normals 2258 of her jeans' points
+# counted, 7.5 cm out beside the ankles)
 START_M = 0.00005  # the way out starts this far off the point (never meeting its own garment: it is not cast at it)
 
 
@@ -44,13 +49,14 @@ def skin_places(points, skin, faces):
 
 
 def under_garment(points, places, normals, under, under_faces, skin, faces, reach=UNDER_REACH_M,
-                  same=SAME_SKIN_M):
+                  same=SAME_SKIN_M, contact=CONTACT_M):
     """Which `points` (their closest skin `places` and its `normals`) lie inside the garment `under` (its drawn points
-    and faces): their way out meets it within `reach`, over skin within `same` of their own."""
+    and faces): their way out meets it past `contact` and within `reach`, over skin within `same` of their own."""
     mesh = trimesh.Trimesh(under, under_faces, process=False)
     hits, rays, _ = mesh.ray.intersects_location(points + normals * START_M, normals, multiple_hits=False)
     inside = np.zeros(len(points), bool)
-    near = np.einsum("pa,pa->p", hits - points[rays], normals[rays]) < reach
+    way = np.einsum("pa,pa->p", hits - points[rays], normals[rays])
+    near = (way > contact) & (way < reach)
     hits, rays = hits[near], rays[near]
     if len(rays):
         hit_places = skin_places(hits, skin, faces)[0]
@@ -63,13 +69,14 @@ def hidden_faces(weights, names, faces):
     return surface_carry.skin_on(weights, names, FEET)[faces].all(axis=1)
 
 
-def inside_body(points, skin, faces, hidden):
-    """Which `points` lie inside the skin where it is drawn (their closest place on none of the `hidden` faces)."""
-    places, triangles, shares, _ = generated_body.Surface(skin, faces).closest(points)
-    point_normals = np.asarray(trimesh.Trimesh(skin, faces, process=False).vertex_normals)
-    heights = np.einsum("pa,pa->p", points - places,
-                        np.einsum("pk,pka->pa", shares, point_normals[faces[triangles]]))
-    return (heights < 0) & ~hidden[triangles]
+def inside_body(points, skin, faces, hidden, contact=CONTACT_M):
+    """Which `points` lie inside the skin (closed: ray parity) where it is drawn (their closest place on none of the
+    `hidden` faces) and farther than `contact` from it. Read by the sign along the blended normals at the closest place instead, a28's jeans' hems 7.5 cm
+    out beside the ankle counted 2258 points inside: at an edge or a corner those normals point either way."""
+    inside = trimesh.Trimesh(skin, faces, process=False).contains(points)
+    _, triangles, _, distance = generated_body.Surface(skin, faces).closest(points[inside])
+    inside[np.flatnonzero(inside)[hidden[triangles] | (distance <= contact)]] = False
+    return inside
 
 
 def frame_counts(drawn, faces_of, skin, faces, hidden, names):

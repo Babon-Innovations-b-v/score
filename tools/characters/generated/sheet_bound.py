@@ -364,6 +364,8 @@ DIFFUSE_TOP = 85  # a glossy garment's pixels over this lightness centile are it
 HIGHLIGHT_GREY = 0.5  # ... and its bright ones (over the median lightness) greyer than this share of its median chroma
 OPEN_DRAPE = tuple(PUFFER["open_drape"])  # the open front's cut widened by this much (m) from the first share of
 # the front's height down, fully by the second, to the hem: the fronts drape in toward each other as they hang
+HEADLESS = 0.05  # skin with this much of its weight on the head is the head's (`headless`; a's jaw's underside, up to
+# half its weight on Neck2, set her neck's middle at 1.50 m 2.6 cm forward at 0.5)
 FRONT_PAST = 0.05  # the open front's cut reaches this share of the front's height past its top and hem (the collar's
 # and the hem's turned edges)
 QUILT_OWN_M = 0.06  # a puffer's own relief finer than this taken off its body where the photo's tubes are drawn
@@ -1739,6 +1741,15 @@ def body_middle(skin, low, high, middle_x, reach=FRONT_REACH_M, step=SEAM_BIN_M)
     return np.array(levels), np.array(middles)
 
 
+def headless(skin, weights, names):
+    """The `skin`'s points off the head (under HEADLESS of their weight on Head and HeadEnd): the body a collar stands
+    round. Read with the head, the middle front to back at a collar's heights ran from the back of a's neck to the
+    front of her chin (z 0.036 at 1.50 m), her puffer's collar front under the chin lay behind it and the open cut kept
+    6274 of its faces there, drawn as a crumpled ring round her neck and its zip's edges as torn strips (#223 garm69)."""
+    head = [names.index(bone) for bone in ("Head", "HeadEnd")]
+    return skin[np.asarray(weights)[:, head].sum(axis=1) < HEADLESS]
+
+
 def front_line(points, skin, middle_x, reach=FRONT_REACH_M):
     """The placed model's centre front: the body's middle front to back at each height (`body_middle`: heights,
     middles) and the model's top and hem on its front within `reach` of the middle line `middle_x`: (heights, middles,
@@ -2085,8 +2096,9 @@ def opened(glb, matrix, body_path, mask_path, person_path, out):
     mesh = trimesh.load(glb, force="mesh", process=False)
     faces = np.asarray(mesh.faces)
     collar = collar_base_of(skin, skin_regions)
-    keep = opened_front(points, faces, skin, middle_x, shares, gaps_m, collar_base=collar)
-    top, hem = front_line(points, skin, middle_x)[2:]
+    body_skin = headless(skin, body["weights"], names)
+    keep = opened_front(points, faces, body_skin, middle_x, shares, gaps_m, collar_base=collar)
+    top, hem = front_line(points, body_skin, middle_x)[2:]
     snapped = cut_snapped(points, faces, keep, middle_x, cut_half(points[:, 1], top, hem, shares, gaps_m, collar))
     placing = np.load(matrix)["matrix"] if matrix is not None else np.eye(4)
     mesh.vertices = trimesh.transform_points(snapped, np.linalg.inv(placing))
@@ -2114,12 +2126,13 @@ def quilted(glb, matrix, body_path, photo, mask_path, out):
     from PIL import Image
     body = np.load(body_path)
     skin = layered.pictured_pose(body)[0]
-    skin_regions = labelled(skin, skin, body["weights"], [str(bone) for bone in body["names"]])
+    names = [str(bone) for bone in body["names"]]
+    skin_regions = labelled(skin, skin, body["weights"], names)
     middle_x = float(np.median(skin[np.isin(skin_regions, [REGIONS.index("torso_front"),
                                                             REGIONS.index("torso_back")]), 0]))
     lightness = np.asarray(Image.open(photo).convert("L"), float)
     shares = photo_stitches(lightness, np.asarray(Image.open(mask_path).convert("L")) > 127)
-    top, hem = front_line(model_of(glb, matrix)[0], skin, middle_x)[2:]
+    top, hem = front_line(model_of(glb, matrix)[0], headless(skin, body["weights"], names), middle_x)[2:]
     found = {"shares": [round(float(share), 4) for share in shares],
              "lines_m": [round(float(top - share * (top - hem)), 4) for share in shares],
              "top_m": round(float(top), 4), "hem_m": round(float(hem), 4)}

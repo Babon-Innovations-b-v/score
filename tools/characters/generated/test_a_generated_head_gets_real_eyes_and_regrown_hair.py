@@ -827,7 +827,8 @@ Garm69 (#223, a28's garments carried onto her own body by the two bodies' surfac
 inside the skin or the garment under counted). Breaks (each applied once, seen red, reverted, 2026-12-06): the blended
 turn left out of `surface_carry.carried` ([[0.0, 11.0, 0.0], ...]: the offset carried unturned); the other leg
 carrying (no `apart`: -0.98); `registered` with no pull (the ball's skin left 5 mm off); `drawn_inside.inside_body`
-reading the feet's hidden faces (642 inside).
+reading the feet's hidden faces (642 inside); no contact (CONTACT_M 0: 7 under the inner garment); the open cut's middle read
+with the head (`headless` keeping all: 4.0, the chin's).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
@@ -7018,14 +7019,15 @@ def surface_carried():
 
 def drawn_inside_counted():
     """[a ball of skin under a garment 5 mm out and one 10 mm out: the outer garment's points inside the skin and
-    inside the garment under, with 3 of its points laid 2 mm under the inner garment and 2 inside the skin (under the
-    inner garment too); the
+    inside the garment under, with 3 of its points laid 3 mm under the inner garment, 2 4 mm inside the skin (under the
+    inner garment too) and 2 against the inner garment (1 mm under it: contact, not counted); the
     same with the inner garment's points on the skin's feet only (its faces hidden: none counted inside there)]."""
     ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
     skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
     outer = skin * 1.10
-    outer[:3] = skin[:3] * 1.03
-    outer[3:5] = skin[3:5] * 0.97
+    outer[:3] = skin[:3] * 1.02
+    outer[3:5] = skin[3:5] * 0.96
+    outer[5:7] = skin[5:7] * 1.04
     drawn = {"inner": skin * 1.05, "outer": outer}
     garment_faces = {"inner": faces, "outer": faces}
     counts, _ = drawn_inside.frame_counts(drawn, garment_faces, skin, faces, np.zeros(len(faces), bool),
@@ -7058,7 +7060,8 @@ def sheet_bound_collar_and_edges():
     """[the open front's half width (cm) on a collar over its base at 1.45 m, at its base, under it, and with no collar
     held, the photo's gap 20 cm at the top and 10 cm from a fifth down; the toy jacket cut open: its open edges, the
     front's rim's most way off the cut's line, mm; a front edge's finish over a rim 4 mm either side of its line: the
-    turned edge's thickness and width, mm, the zip tape's way across from the line, mm, its closed pieces]."""
+    turned edge's thickness and width, mm, the zip tape's way across from the line, mm, its closed pieces; a neck's
+    middle front to back at 1.5 m (cm) with a chin 20 cm forward there, the chin's skin on the head]."""
     shares, gaps = np.array([0.0, 0.2, 1.0]), np.array([0.2, 0.1, 0.1])
     halves = sheet_bound.cut_half(np.array([1.5, 1.45, 1.40, 1.2]), 1.5, 1.0, shares, gaps, collar_base=1.45,
                                   finish=0.0)
@@ -7076,12 +7079,19 @@ def sheet_bound_collar_and_edges():
     points, finish_faces, kinds = sheet_bound.edge_finish(line, cloth, np.tile([0.0, 0.0, 1.0], (50, 1)), 0.007,
                                                            ragged)[:3]
     turned, tape = points[kinds == 1], points[kinds == 2]
+    chin = np.c_[np.linspace(-0.03, 0.03, 7), np.full(7, 1.5), np.full(7, 0.2)]
+    neck = np.concatenate([skin, chin])
+    weights = np.zeros((len(neck), 3))
+    weights[:len(skin), 0] = weights[len(skin):, 1] = 1.0
+    levels, middles = sheet_bound.body_middle(sheet_bound.headless(neck, weights, ["Neck2", "Head", "HeadEnd"]), 1.4,
+                                              1.6, 0.0)
     return [[round(float(value) * 100, 2) for value in np.r_[halves, sheet_bound.cut_half(np.array([1.5]), 1.5, 1.0,
                                                                                             shares, gaps, finish=0.0)]],
             len(loops), round(float(np.abs(np.abs(snapped[rim, 0]) - 0.045).max()) * 1000, 2),
             [round(float(np.ptp(turned[:, 2])) * 1000, 1), round(float(np.ptp(turned[:, 0])) * 1000, 1)],
             [round(float(tape[:, 0].min()) * 1000, 1), round(float(tape[:, 0].max()) * 1000, 1)],
-            len(trimesh.graph.split(trimesh.Trimesh(points, finish_faces, process=False), only_watertight=True))]
+            len(trimesh.graph.split(trimesh.Trimesh(points, finish_faces, process=False), only_watertight=True)),
+            round(float(np.interp(1.5, levels, middles)) * 100, 2)]
 
 
 def sheet_bound_zip_pulled():
@@ -8551,7 +8561,7 @@ def made_aside(request):
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",
-     sheet_bound_collar_and_edges, [[7.5, 7.5, 5.0, 5.0, 10.0], 1, 0.0, [7.6, 7.0], [-13.5, -3.5], 2]),
+     sheet_bound_collar_and_edges, [[7.5, 7.5, 5.0, 5.0, 10.0], 1, 0.0, [7.6, 7.0], [-13.5, -3.5], 2, 0.0]),
     ("an open front's zip shows the library's teeth, and its slider and pull tab hang from the tape's foot",
      sheet_bound_zip_pulled, [66, [-30.0, 20.0], [-8.5, -8.5], 0.1, 4, [0.0, 1.0, 1.0]]),
     ("an open front is cut down the garment's middle as wide as the photo's gap, nothing behind or beside it",
