@@ -335,7 +335,10 @@ def pattern_fabric(item, wanted, fabric, surface, flat_m):
 def loft_made(folder, wanted, frame_of):
     """A quilted garment's lofted sheet (worn.json's `loft`, worn.quilted_sheet: its outer wall standing its loft out
     between the stitch lines, its inner wall and rim already built, so no solidify) in its library fabric, subdivided
-    as a sheet is, laid at its points each frame (frames.npz's `<key>/<name>_loft`): its follower."""
+    once to its refined points, never to the limit surface (#223 wire61: the limit surface's patch tables on its
+    276,624 triangles, all of them irregular faces to OpenSubdiv, took Blender to 33.4 GB and the kernel killed the
+    render; an 81,920-triangle sphere alone took 8.2 GB under it, 0.5 GB without), laid at its points each frame
+    (frames.npz's `<key>/<name>_loft`): its follower."""
     drawing = np.load(folder / wanted["loft"]["drawing"])
     faces = np.asarray(drawing["faces"])
     name = wanted["name"]  # the garment's own name: the photo twin reads its region by it
@@ -351,6 +354,7 @@ def loft_made(folder, wanted, frame_of):
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
     smooth = item.modifiers.new("subdivided", "SUBSURF")
     smooth.levels = smooth.render_levels = SHEET_LEVELS
+    smooth.use_limit_surface = False
     print(f"{name}: drawn lofted, {len(faces)} triangles", flush=True)
     return {"render": item, "sheet": True}
 

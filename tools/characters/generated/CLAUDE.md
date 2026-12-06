@@ -635,7 +635,8 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   panel at the heights it was sewn at (`quilt_panels`), its sheet cut finer (`subdivided`) and its outer wall stood
   QUILT_RISE_M out between the lines, a quarter round over QUILT_ROUND_M from each line and from its edges and seams
   to flat panels, its bound open edges the nylon's stack (`lofts_at`), its inner wall under, the two closed round its
-  rims (`quilted_sheet`, drawn by `blender_worn.loft_made` without a solidify); the library's zip teeth up each
+  rims (`quilted_sheet`, drawn by `blender_worn.loft_made` without a solidify, subdivided once never to its limit
+  surface: on its 276,624 triangles the limit surface took Blender to 33.4 GB, wire61); the library's zip teeth up each
   zipped panel's upright open edge and the pull at her left front's foot (`zip_lines`, `zip_pieces`, `pattern_zips`),
   dyed to the shell (marks' `dyed`). The drape, the physics, is untouched.
 - **The women's clothes** (#223 wdress, 2026-12-01; a: a puffer, a tee, wide jeans, sneakers; c: a long coat, a cable

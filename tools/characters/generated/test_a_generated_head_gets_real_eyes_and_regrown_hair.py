@@ -582,7 +582,9 @@ applied once, seen red, reverted: the inner wall laid out with the outer (`lofte
 -3.0 mm); the seams to a panel the quilt leaves flat not eased (`quilt_panels`: 10.0 mm 1.25 cm from the seam, not
 7.26); the rim between the walls left off (`quilted_sheet`: 448 open edges); every open edge zipped
 (`zip_lines` without its up test: the hem's and top's too); the teeth strip turned (`zip_pieces`: its teeth inside
-the panel, the tape at the edge).
+the panel, the tape at the edge). Its loft's cut is bounded (#223 wire61: a's 276,624 lofted triangles under a limit
+surface subdivision took Blender to 33.4 GB): cut once more (`worn.LOFT_LEVELS` 3) its wall points a m2 run 4 times
+LOFT_DENSEST.
 
 The garment pictures on the person's own mannequin (#223 garment foundation step 6, `mannequin.py`): each upper arm
 turned to 45 degrees from straight down whatever its bind (`mannequin.posed_joints`: an arm left at its bind turns
@@ -911,6 +913,7 @@ from tools.characters.whole import hair
 NOSE_Y = 0.06
 EYES_OVER_NOSE = 0.037
 EYES_APART = 0.064
+LOFT_DENSEST = 100000.0  # a lofted wall's points a m2 of its sewn sheet at most (#223 wire61: a's 86,456)
 OPENING_M = (0.013, 0.006)  # half width and half height of each lid opening
 SOCKET_DEPTH_M = 0.006
 WALL_SHARE = 0.8  # the opening's wall rises from this share of its size to its edge
@@ -4422,6 +4425,19 @@ def worn_quilted():
             bool(np.allclose(loft, loft_after, atol=1e-5)), bool((rest[:half, 2] > rest[half:, 2]).all()),
             int((counts == 1).sum())]
 
+
+def worn_loft_dense():
+    """[a quilted sheet sewn at a's drape's 15 mm edges cut to its loft's few mm (a quarter round over 4 cm needs no
+    finer): each wall's points a m2 of the sewn sheet (thousands), at most LOFT_DENSEST]."""
+    record, sewn, skin = quilt_toy(step=1.5)
+    skin = skin + [0.06 - float(np.median(skin[:, 0])), 0.0, 0.0]  # her middle on the smaller front
+    quilt = {"shares": [0.5], "quilted": ["front"], "zipped": []}
+    _, points, _ = worn.quilted_sheet(record, sewn, {"rest": sewn[None]}, skin, 0.003, quilt)
+    faces = np.asarray(record["box"])[np.asarray(record["faces"])]
+    corners = np.asarray(sewn, float)[faces]
+    area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum() / 2
+    density = points["rest"].shape[1] / 2 / area
+    return [round(float(density) / 1000.0), bool(density <= LOFT_DENSEST)]
 
 def worn_zipped():
     """[a zip's lines: one up the front's open edge (its points all at the edge, x 0), none up its seam or along its
@@ -8255,6 +8271,8 @@ def photo_groom_settled():
      worn_pattern_marked, [["faces", "finish", "st"], ["mark_stitch", "mark_pocket"], True, True, True, True, False]),
     ("a quilted pattern sheet stands its loft out between the photo's stitch lines, eased to them and its edges, and "
      "rides its sheet closed", worn_quilted, [0.0, 10.0, 7.26, True, True, True, 0]),
+    ("a quilted sheet's loft is cut no finer than its profile needs, its points a m2 bounded", worn_loft_dense,
+     [74, True]),
     ("a zip runs up a front's open edge alone, its teeth at the edge, its pull hanging from her left front's foot",
      worn_zipped, [1, [0.0], [1.0, 0.02], 1, -3.0]),
     ("an inner garment's cloth takes the outer one's offset by how near it lies", worn_outer_followed,
