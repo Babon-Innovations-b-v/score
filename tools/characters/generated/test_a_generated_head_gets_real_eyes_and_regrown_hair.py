@@ -823,6 +823,11 @@ Dress65 (#223, a28's garments carried from the borrowed library body they were p
 [5.0, 30.0, 0.0]); the plain mean of the nearest skin's weights, no fall off (the point 3 cm nearer the trunk at
 [2.5, 64.0, -2.5]: a's tee's sheet crossed itself 6 times at the neck where the mean jumped between its walls);
 the feet's and neck's skin carrying too (`carrying_skin` off the head alone: [..., [True, True, True, True]]).
+Garm69 (#223, a28's garments carried onto her own body by the two bodies' surfaces, and the drawn garments' points
+inside the skin or the garment under counted). Breaks (each applied once, seen red, reverted, 2026-12-06): the blended
+turn left out of `surface_carry.carried` ([[0.0, 11.0, 0.0], ...]: the offset carried unturned); the other leg
+carrying (no `apart`: -0.98); `registered` with no pull (the ball's skin left 5 mm off); `drawn_inside.inside_body`
+reading the feet's hidden faces (642 inside).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
@@ -916,7 +921,7 @@ from scipy.spatial import cKDTree
 from tools.characters.generated import (__main__, beard, beard_read, body, cloth, cloth_mesh, cloth_tether, colour, curl, denim_fit, eyes,
                                         face_fit, fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, neck, over_cloth, painted, person, scalp,
                                         own_body, own_refine, patterned, projected, proportion, sheet_bound, shoes, skin, strands,
-                                        soma_marks, swing, volume, worn)
+                                        soma_marks, surface_carry, drawn_inside, swing, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.garments import fabrics
 from tools.characters.whole import hair
@@ -6976,6 +6981,60 @@ def sheet_bound_body_carried():
     return [np.round(carried * 100, 2).tolist(), scales, kept.tolist()]
 
 
+def surface_carried():
+    """[a point 1 cm over a skin patch, and one 1 cm inside it, carried onto the patch turned a quarter about z and
+    moved 10 cm up (cm); a point 1 cm over the left leg's patch 1 cm from the gap to the right leg's (the legs moved
+    1 cm apart, out, each its own way): its move across (cm); the patch's turn read off its ring (the quarter, its
+    z column); the faces turned over by a mirror; a skin 5 mm out of a ball laid back onto it (its most mm off)]."""
+    across = np.linspace(-0.05, 0.05, 11)
+    grid = np.array([[x, 0.0, z] for x in across for z in across])
+    faces = np.array([[row * 11 + col, (row + 1) * 11 + col, row * 11 + col + 1] for row in range(10) for col in range(10)]
+                     + [[(row + 1) * 11 + col, (row + 1) * 11 + col + 1, row * 11 + col + 1]
+                        for row in range(10) for col in range(10)])
+    quarter = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    placed = grid @ quarter.T + [0.0, 0.1, 0.0]
+    turns = surface_carry.surface_turns(grid, placed, faces)
+    normals = surface_carry.point_normals(grid, faces)
+    areas = surface_carry.point_areas(grid, faces)
+    moved, _ = surface_carry.carried(np.array([[0.0, 0.01, 0.0], [0.01, -0.01, 0.0]]), grid, normals, placed, turns,
+                                     areas, np.zeros(len(grid), int), near=121)
+    left, right = grid + [-0.06, 0.0, 0.0], grid + [0.06, 0.0, 0.0]
+    legs = np.concatenate([left, right])
+    leg_faces = np.concatenate([faces, faces + len(grid)])
+    leg_placed = np.concatenate([left + [-0.01, 0.0, 0.0], right + [0.01, 0.0, 0.0]])
+    leg_moved, _ = surface_carry.carried(np.array([[-0.02, 0.01, 0.0]]), legs, surface_carry.point_normals(legs, leg_faces),
+                                         leg_placed, np.tile(np.eye(3), (len(legs), 1, 1)),
+                                         surface_carry.point_areas(legs, leg_faces), np.repeat([1, 2], len(grid)),
+                                         near=242)
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
+    ball_points, ball_faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    laid = surface_carry.registered(ball_points * 1.05, ball_faces, ball_points, ball_faces,
+                                    np.zeros(len(ball_points), bool), steps=((0.05, 0.02), (0.02, 0.01)), rounds=3)
+    off = np.abs(np.linalg.norm(laid, axis=1) - 0.1).max()
+    return [np.round(moved * 100, 2).tolist(), round(float(leg_moved[0, 0] + 0.02) * 100, 2),
+            np.round(turns[60][:, 2], 3).tolist(), surface_carry.folded(grid, grid * [-1.0, 1.0, 1.0], faces),
+            bool(off < 0.0005)]
+
+
+def drawn_inside_counted():
+    """[a ball of skin under a garment 5 mm out and one 10 mm out: the outer garment's points inside the skin and
+    inside the garment under, with 3 of its points laid 2 mm under the inner garment and 2 inside the skin (under the
+    inner garment too); the
+    same with the inner garment's points on the skin's feet only (its faces hidden: none counted inside there)]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
+    skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    outer = skin * 1.10
+    outer[:3] = skin[:3] * 1.03
+    outer[3:5] = skin[3:5] * 0.97
+    drawn = {"inner": skin * 1.05, "outer": outer}
+    garment_faces = {"inner": faces, "outer": faces}
+    counts, _ = drawn_inside.frame_counts(drawn, garment_faces, skin, faces, np.zeros(len(faces), bool),
+                                          ["inner", "outer"])
+    hidden, _ = drawn_inside.frame_counts({"inner": skin * 0.97}, {"inner": faces}, skin, faces,
+                                          np.ones(len(faces), bool), ["inner"])
+    return [counts, hidden]
+
+
 def sheet_bound_quilt_risen():
     """[a puffer's tube's rise, mm: on a stitch line at 1.2 m, 4 and 8 cm over it, on its collar (over its base at
     1.45 m), on its hem's edge, on a sleeve, on a shoulder 6 cm off the sleeve; the photo's stitch lines (a dark row
@@ -8484,6 +8543,11 @@ def made_aside(request):
      "scale on each", sheet_bound_body_carried,
      [[[0.0, 122.5, -5.0], [5.0, 7.5, 0.0], [2.5, 65.0, -2.5], [2.98, 57.26, -2.02]], [2.0, 3.0],
       [True, True, True, False]]),
+    ("a garment is carried from one body onto another by their surfaces: a rigid move kept, the other leg never "
+     "carrying, a skin registered onto another's surface", surface_carried,
+     [[[-1.0, 10.0, 0.0], [1.0, 11.0, 0.0]], -1.0, [0.0, 0.0, 1.0], 200, True]),
+    ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
+     drawn_inside_counted, [{"inner": {"skin": 0}, "outer": {"skin": 2, "under inner": 5}}, {"inner": {"skin": 0}}]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",
