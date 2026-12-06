@@ -1,0 +1,45 @@
+"""A generated person's record (#223): her measures, the sources her route reads and her garments' own values, one
+JSON file a person under data/people/records/<name>.json. The route (`route.py`), body.py (through
+`generated.person.PEOPLE`) and the garment steps read a person's values here, never from constants in code.
+
+A record holds:
+- `name`, `height_m`, `head_m`, `sex` and the swap and clip fields `generated.person` documents (`cut_depth`,
+  `collar_depth`, `hood_open_front`, `dressed`, `dressed_in`, `tether`);
+- `sources`: each input the route reads by its key, a path under the sources folder the route is given;
+- `walk`, `garments` (under to over: each its `name`, `model` source path, `placed_by` source key, the cloth it is
+  simulated as `sim` and drawn as `drawn`, and its own read values), `newton` and `render`: the route's steps' values.
+A person whose route is not a28's yet holds only the first group.
+"""
+import json
+import pathlib
+
+RECORDS = pathlib.Path(__file__).resolve().parents[3] / "data/people/records"
+
+
+def read(name, records=RECORDS):
+    """The person `name`'s record (a dict)."""
+    path = pathlib.Path(records) / f"{name}.json"
+    if not path.exists():
+        raise SystemExit(f"no person record {path} (the records: {', '.join(sorted(table(records)))})")
+    return json.loads(path.read_text())
+
+
+def table(records=RECORDS):
+    """Every person's record by name."""
+    return {path.stem: json.loads(path.read_text()) for path in sorted(pathlib.Path(records).glob("*.json"))}
+
+
+def garment(record, name):
+    """The record's garment `name`."""
+    found = [item for item in record.get("garments", ()) if item["name"] == name]
+    if not found:
+        raise KeyError(f"{record['name']} wears no {name} (her garments: "
+                       f"{', '.join(item['name'] for item in record.get('garments', ()))})")
+    return found[0]
+
+
+def source(record, key, sources):
+    """The path of the record's source `key` under the `sources` folder."""
+    if key not in record.get("sources", {}):
+        raise KeyError(f"{record['name']}'s record names no source {key!r}")
+    return pathlib.Path(sources) / record["sources"][key]

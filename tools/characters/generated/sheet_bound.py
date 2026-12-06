@@ -189,7 +189,14 @@ from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import cloth_tether, layered, worn
+from tools.characters.person import record
 
+# The wearer's garments' own values (her photo's and her models' reads: the jeans' construction and wash, the puffer's
+# open front, pull and quilt) are her record's (../person/record.py), not this binder's: these garments are a's, the
+# only person dressed this way yet (#223; the garment step of the rewrite passes the wearer in).
+WEARER = "a_stairwell_woman"
+JEANS = record.garment(record.read(WEARER), "jeans")["construction"]
+PUFFER = record.garment(record.read(WEARER), "puffer")["front"]
 REGIONS = ("left_leg", "right_leg", "pelvis", "torso_front", "torso_back", "left_shoulder", "right_shoulder",
            "left_sleeve", "right_sleeve")
 BONE_REGION = {"Root": "pelvis", "Hips": "pelvis", "Spine1": "pelvis", "Spine2": "torso", "Chest": "torso",
@@ -252,27 +259,18 @@ MARK_MM = {"fly_jeans_gold": (45.0, 190.0), "pocket_front_jeans_gold": (110.0, 9
 # marks laid on a pair of trousers' front (fabrics.MARKS, each patch's width along the waist and height, mm, as
 # fabrics.py draws it; #223 jeans round 8, owner on round 13: "It needs the zipper. It needs like the different
 # stitching at the buckle"; the whiskers, jeans9)
-THREAD = (0.491, 0.352, 0.202)  # the jeans marks' thread, linear (sRGB 186, 160, 124): her photo's worn pale tan
-# (#223 jeans round 8: the library's tobacco gold, sRGB 200, 140, 60, drew orange beside it; its stitches' least blue
-# pixels at the waistband read L 59, near grey, the denim round them mixed in)
-FLY_SIDE = 1.0  # the fly's J-stitch lies on her left (+x): her photo's
-SCOOP_FROM_FRONT_M = 0.105  # the front scoop's opening starts this far round from the centre front, the library's
-# scoop scaled to reach from there to the side seam (a's jeans model's own openings start 100 to 110 mm off its centre
-# front at the waistband, her front's way round to each side seam 250 mm: the library's 110 mm scoop laid as drawn
-# began 140 mm off the centre)
-LOOPS_M = (0.06, -0.07)  # a belt loop this far round from the centre front and this far behind each side seam; one
-# more at the centre back. Her photo's front loops lie 82 px either side of the middle between her puffer's fronts,
-# its waistband 52 px tall: 1.6 bands, 60 mm on our 38 mm band (#223 jeans9, owner on a19's waist: "no belt loops are
-# visible"; at a's model's own 73 and 83 mm, 80 mm, they lay under the puffer's fronts, 55 and 63 mm off her middle)
-WHISKERS_M = (0.03, 0.14)  # the library's whiskers laid on each front panel from this far round from the centre
-# front, their patch's top this far under the top edge, so its creases (18 to 80 mm up its 100 mm) lie 160 to 220 mm
-# under it, by the fly's foot 228 mm under it (#223 jeans9, owner on a19's waist: "there is no wash ... whiskers at the
-# hips"; her photo's run out over each hip from beside the fly's lower half to its foot and the crotch, 0.9 to 1.2
-# of the fly's length under the top edge, some 10 to 15 L over the cloth between them)
+THREAD = tuple(JEANS["thread_linear"])  # the jeans marks' thread, linear: her photo's (the record's `thread_why`)
+FLY_SIDE = JEANS["fly_side"]  # the fly's J-stitch's side (+1: her left, +x)
+SCOOP_FROM_FRONT_M = JEANS["scoop_from_front_m"]  # the front scoop's opening starts this far round from the centre
+# front, the library's scoop scaled to reach from there to the side seam
+LOOPS_M = tuple(JEANS["loops_m"])  # a belt loop this far round from the centre front and this far behind each side
+# seam; one more at the centre back
+WHISKERS_M = tuple(JEANS["whiskers_m"])  # the library's whiskers laid on each front panel from this far round from
+# the centre front, their patch's top this far under the top edge
 WASH_KNEE_M = 0.55  # the wash marks' knee this far up their patch (fabrics.WASH_KNEE_MM): each patch laid by its
 # wearer's knee (`wash_places`; #223 wash31: her photo's jeans faded over the thighs' fronts and knees, the shins flat)
-RIVETS_MM = ((14.0, 84.0), (104.0, 17.0))  # the scoop's rivets in its patch (u from 100 mm in, v up): the opening's
-# two ends (fabrics.front_scoop_mark's curve from (10, 90) to (110, 15))
+RIVETS_MM = tuple(tuple(rivet) for rivet in JEANS["rivets_mm"])  # the scoop's rivets in its patch (u from 100 mm
+# in, v up)
 LOOP_M = 0.002  # a belt loop stands this far over the waistband (a folded strip, three layers of 0.7 mm)
 BUTTON_M = 0.003  # the tack button's dome over the waistband
 FLY_LIFT_M = CLOTH_M  # the fly's placket (its facing under the front) one cloth over the panel inside its J-stitch
@@ -305,18 +303,17 @@ WORN_SHARE = 0.9
 SEAM_WORN_M = 0.003  # a seam's ridge worn lighter over this either side of its line (the photo's outseam: a pale line
 # some 5 mm wide down the stitch line)
 RUB_M = (0.004, 0.025)  # cloth this near the skin is rubbed fully, this far not at all (a thigh's front, a knee)
-WASH_TURN = 0.5  # a pair of jeans' wash fade down each leg's front: its share falls as a Gaussian over this many
-# radians of the way the cloth faces off her front (the photo's jeans: their legs' middle 3 to 4 L over the leg, its
-# sides 1 to 3 under, the light band some 0.35 to 0.65 of the leg's width seen from the front)
-WASH_HEIGHT_M = (0.32, 0.48)  # ... none under the first height over the garment's lowest point, all over the second
-# (smoothstep): the photo's thighs 8.3 L their middle over their sides, its shins none (-0.1)
+WASH_TURN = JEANS["wash_turn"]  # a pair of jeans' wash fade down each leg's front: its share falls as a Gaussian
+# over this many radians of the way the cloth faces off her front
+WASH_HEIGHT_M = tuple(JEANS["wash_height_m"])  # ... none under the first height over the garment's lowest point,
+# all over the second (smoothstep)
 CURVE_SCALE_M = (0.01, 0.04)  # the drawn surface's mean curvature reported smoothed over each of these
 SHADE_SIGMA_PX = 4.0  # the paint's light and dark kept blurred over this many texels (of its 2048)
 SHADE_RANGE = (0.4, 1.8)  # ... and at most this far from its median
 QUILT_SMOOTH_M = 0.015  # a puffer's outer wall's offset smoothed over this along its channels only (its lumps; its
 # channels kept: smoothed over it every way, a 10 cm quilt's channels lost a third of their depth, 2.6 to 1.8 mm)
 QUILT_ACROSS = 0.1  # ... across its channels at this share of the smoothing along them (`surface_laplacian`'s `across`)
-QUILT_RISE_M = 0.01  # a puffer's tube stands this far out over its stitch lines (her photo's three body tubes; the
+QUILT_RISE_M = PUFFER["quilt_rise_m"]  # a puffer's tube stands this far out over its stitch lines (the
 # TRELLIS.2 model's body has none: its relief off itself smoothed over 4 cm under 1 mm up its front, its paint flat)
 QUILT_ROUND_M = 0.04  # ... rising as a quarter round over this from each line and from the garment's edges
 QUILT_LINE_SHARE = 0.6  # a photo row is a stitch line where this share of a front panel's columns is darkest there
@@ -333,8 +330,8 @@ TAPE_M = (0.01, 0.0025)  # a zip tape's width and thickness (each half of an ope
 # proud of the front, her photo's), past the front's turned edge
 ZIP_MARKS = ("zip_moulded_grey", "zip_pull_grey")  # the library's zip marks (fabrics.MARKS) an open front's tape and its
 # pull take (`trims`)
-PULL_ON_M = 0.02  # a zip's slider lies on its tape's last this much, its pull tab hanging under it past the hem (her
-# photo's pull hangs at the hem on her left front)
+PULL_ON_M = PUFFER["pull_on_m"]  # a zip's slider lies on its tape's last this much, its pull tab hanging under it
+# past the hem
 PULL_THICK_M = 0.002  # the slider and pull's plate's thickness, laid on the tape's face
 PULL_GRID = (3, 11)  # ... its points across and down
 QUILT_SHEET_M = 0.01  # ... and its sheet's own bumps finer than this taken off at every frame
@@ -355,11 +352,8 @@ FRONT_REACH_M = 0.05  # the body's middle front to back read off the skin within
 GLOSSY = ("nylon_taffeta_grey",)  # fabrics `tone` reads on the photo's diffuse pixels alone (`diffuse`)
 DIFFUSE_TOP = 85  # a glossy garment's pixels over this lightness centile are its highlights
 HIGHLIGHT_GREY = 0.5  # ... and its bright ones (over the median lightness) greyer than this share of its median chroma
-OPEN_DRAPE = (0.6, 0.8, 0.036)  # the open front's cut widened by this much (m) from the first share of the front's
-# height down, fully by the second, to the hem: the fronts drape in toward each other as they hang, so a cut as wide as
-# the photo's gap drew narrower (#223 run 21, owner on a19's waist beside her photo: the puffer's hem hides the belt
-# loops; at the jeans' waistband top, read on the photo's masks at its 1325 px a metre and on the render's at 888,
-# the photo's gap 141 mm, a19's drawn 105 mm on a cut of 137 mm there; the waistband lies at the front's 0.78 share)
+OPEN_DRAPE = tuple(PUFFER["open_drape"])  # the open front's cut widened by this much (m) from the first share of
+# the front's height down, fully by the second, to the hem: the fronts drape in toward each other as they hang
 FRONT_PAST = 0.05  # the open front's cut reaches this share of the front's height past its top and hem (the collar's
 # and the hem's turned edges)
 QUILT_OWN_M = 0.06  # a puffer's own relief finer than this taken off its body where the photo's tubes are drawn

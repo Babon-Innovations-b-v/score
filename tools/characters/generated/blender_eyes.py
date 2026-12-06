@@ -22,8 +22,6 @@ import numpy as np
 from mathutils import Vector
 from mathutils.kdtree import KDTree
 
-# blender_skin.py and blender_lids.py import this file with their own arguments after these six
-MODEL, EYES, LIBRARY, HEIGHT, SAMPLES, OUT = sys.argv[sys.argv.index("--") + 1:][:6]
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "whole"))
 import render  # noqa: E402
 import blender_face  # noqa: E402  (on the path render.py put it)
@@ -47,14 +45,20 @@ SURFACES = {"eyes": ["face_sclera", "face_iris_brown", "face_pupil"], "cornea": 
 IRIS_FIBRES = (0.24, 0.14, 0.07)  # the library iris's fibre colour (its record's `fibres.towards`), found by it
 
 
-def imported():
-    """The glb's one mesh, its holder scaled so the model is HEIGHT tall, centred, its bottom at LIFT_M."""
-    bpy.ops.import_scene.gltf(filepath=MODEL)
+def arguments():
+    """The six arguments every head drawer is run with after Blender's `--` (blender_skin.py, blender_lids.py and
+    blender_head.py take theirs after these): (model, eyes npz, library, height, samples, out)."""
+    return sys.argv[sys.argv.index("--") + 1:][:6]
+
+
+def imported(model, height):
+    """The glb's one mesh, its holder scaled so the model is `height` tall, centred, its bottom at LIFT_M."""
+    bpy.ops.import_scene.gltf(filepath=str(model))
     items = [item for item in bpy.context.scene.objects if item.type == "MESH"]
     if len(items) != 1:
-        raise RuntimeError(f"{MODEL} imported {len(items)} meshes; a generated head is one")
+        raise RuntimeError(f"{model} imported {len(items)} meshes; a generated head is one")
     low, high = render.bounds(items)
-    scale = float(HEIGHT) / (high.z - low.z)
+    scale = float(height) / (high.z - low.z)
     holder = bpy.data.objects.new("holder", None)
     bpy.context.scene.collection.objects.link(holder)
     for item in list(bpy.context.scene.objects):
@@ -138,8 +142,8 @@ def iris_toned(material, colour):
     raise RuntimeError(f"{material.name} has no fibre mix towards {IRIS_FIBRES}; the iris record changed")
 
 
-def laid(head, eyes):
-    """The eyeballs, the cornea's shell and the wet line as pieces in the head's mesh frame, each in its library
+def laid(head, eyes, library):
+    """The eyeballs, the cornea's shell and the wet line as pieces in the head's mesh frame, each in its `library`
     finishes, the iris toned to the photo's colour."""
     pieces = {}
     for name, surfaces in SURFACES.items():
@@ -149,7 +153,7 @@ def laid(head, eyes):
                  if f"{name}.{field}" in eyes}
         piece[f"{name}.finish"] = eyes.get(f"{name}.finish", np.zeros(len(eyes[f"{name}.triangles"]), np.int64))
         piece[f"{name}.surfaces"] = np.array(surfaces)
-        item = blender_face.piece_object(piece, name, LIBRARY, [])
+        item = blender_face.piece_object(piece, name, library, [])
         item.parent = head
         pieces[name] = item
     eyeballs = pieces["eyes"].data.materials
@@ -158,28 +162,29 @@ def laid(head, eyes):
     return pieces
 
 
-def shots(camera, turntable, aim, focus, prefix):
-    """The face from the front and the eyes close up (landscape, focused on `focus`) into <OUT>/<prefix>-*.png."""
+def shots(camera, turntable, aim, focus, prefix, out):
+    """The face from the front and the eyes close up (landscape, focused on `focus`) into <out>/<prefix>-*.png."""
     scene = bpy.context.scene
     back = 1.0 / math.tan(camera.data.angle_y / 2.0) / 2.0
     render.aimed(camera, aim + Vector((0.0, -FACE_FRAME_M * back, 0.0)), aim, render.STOPS["face"], focus)
-    render.drawn(scene, turntable, 0.0, OUT, f"{prefix}-face")
+    render.drawn(scene, turntable, 0.0, out, f"{prefix}-face")
     if prefix == "after":
-        render.drawn(scene, turntable, THREE_QUARTER_DEGREES, OUT, f"{prefix}-three_quarter")
+        render.drawn(scene, turntable, THREE_QUARTER_DEGREES, out, f"{prefix}-three_quarter")
     portrait = (scene.render.resolution_x, scene.render.resolution_y)
     scene.render.resolution_x, scene.render.resolution_y = portrait[1], portrait[0]
     render.aimed(camera, focus + Vector((0.0, -EYES_FRAME_M * back, 0.0)), focus, EYES_FSTOP, focus)
-    render.drawn(scene, turntable, 0.0, OUT, f"{prefix}-eyes")
+    render.drawn(scene, turntable, 0.0, out, f"{prefix}-eyes")
     scene.render.resolution_x, scene.render.resolution_y = portrait
 
 
-def staged(holder, middle):
-    """The park's light, the film, the camera and a turntable under the holder; (camera, turntable)."""
+def staged(holder, middle, library, samples):
+    """The park's light (the `library`'s sky), the film at `samples`, the camera and a turntable under the holder;
+    (camera, turntable)."""
     scene = bpy.context.scene
-    render.film(scene, render.place(LIBRARY, middle, SETTING))
+    render.film(scene, render.place(library, middle, SETTING))
     scene.view_settings.view_transform, scene.view_settings.look = VIEW
     render.on_card(scene)
-    scene.cycles.samples = int(SAMPLES)
+    scene.cycles.samples = int(samples)
     scene.render.threads_mode = "FIXED"
     scene.render.threads = THREADS
     camera = render.camera_made(scene)
@@ -199,18 +204,19 @@ def mean_point(points):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    eyes = dict(np.load(EYES, allow_pickle=False))
-    head, holder = imported()
+    model, eyes_path, library, height, samples, out = arguments()
+    eyes = dict(np.load(eyes_path, allow_pickle=False))
+    head, holder = imported(model, height)
     low, high = render.bounds([head])
-    camera, turntable = staged(holder, (low + high) / 2.0)
+    camera, turntable = staged(holder, (low + high) / 2.0, library, samples)
     painted = mean_point(world_points(head, eyes["painted_pupils"]))
     aim = painted + Vector((0.0, 0.0, -0.03))
-    pathlib.Path(OUT).mkdir(parents=True, exist_ok=True)
-    shots(camera, turntable, aim, painted, "before")
+    pathlib.Path(out).mkdir(parents=True, exist_ok=True)
+    shots(camera, turntable, aim, painted, "before", out)
     print(f"pushed {floor_pushed(head, eyes['moved_from'], eyes['moved_to'])} painted points back", flush=True)
     print(f"removed {floor_removed(head, eyes['removed'])} painted triangles", flush=True)
-    laid(head, eyes)
-    shots(camera, turntable, aim, mean_point(world_points(head, eyes["cornea_apex"])), "after")
+    laid(head, eyes, library)
+    shots(camera, turntable, aim, mean_point(world_points(head, eyes["cornea_apex"])), "after", out)
     print("EYES RENDER DONE", flush=True)
 
 

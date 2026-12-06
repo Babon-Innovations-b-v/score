@@ -601,7 +601,7 @@ def main(argv=None):
     """python -m tools.characters.generated.swing <body folder> <groom folder> <led_in.npz> <run.npz> <out folder>
     [<garment>=<clear m> ...]: the hair's guides swung through the run's walk (`walked`) kept off the skin and the
     named garments' sheets, to <out>/swing.npz (`offsets` F x G x K x 3 in the groom's Blender space, as
-    blender_swing.py's draw reads them; `guides`, `lengths`) and <out>/swing.json (the measures)."""
+    `strands_swung` reads them; `guides`, `lengths`) and <out>/swing.json (the measures)."""
     import argparse
     import json
     import pathlib

@@ -38,35 +38,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 HEAD_DIR = MADE / "head"
 
 
-def loaded_with(arguments, loader):
-    """`loader()` run with sys.argv's arguments after "--" set to `arguments` (the generated scripts read theirs on
-    import), then put back."""
-    kept = sys.argv
-    sys.argv = [kept[0], "--", *map(str, arguments)]
-    try:
-        return loader()
-    finally:
-        sys.argv = kept
-
-
-def cloth_module():
-    """blender_cloth.py's functions without running its main (its last line calls it)."""
-    path = HERE / "blender_cloth.py"
-    source = path.read_text()
-    body, tail = source.rsplit("\nmain()", 1)
-    if tail.strip():
-        raise RuntimeError(f"{path} no longer ends with its main() call")
-    module = types.ModuleType("blender_cloth")
-    module.__file__ = str(path)
-    exec(compile(body, str(path), "exec"), module.__dict__)
-    return module
-
-
 sys.path.insert(0, str(HERE))
-cloth = loaded_with([REPO, RIG, CLOTH, LIBRARY, OUT, "cloth", SAMPLES, SIZE, FILM_SAMPLES, FILM_SIZE], cloth_module)
-blender_head = loaded_with([HEAD_DIR / "head.glb", HEAD_DIR / "eyes/eyes.npz", LIBRARY, 0.42, SAMPLES, OUT, HEAD_DIR],
-                           lambda: __import__("blender_head"))
-import blender_eyes  # noqa: E402  (loaded above with the head's arguments)
+import blender_cloth as cloth  # noqa: E402
+import blender_head  # noqa: E402
+import blender_eyes  # noqa: E402
 import blender_sheet  # noqa: E402
 import blender_skin  # noqa: E402
 import head_swap  # noqa: E402
@@ -1064,10 +1039,10 @@ def head_dressed(armature, shell, pieces, data):
     print(f"the head rides the Head alone from its chin, {chin:.4f} body heights over the cut", flush=True)
     weights_copied(head, weights, armature, rigid)
     eyes.update({"wet.points": lids["wet.points"], "wet.triangles": lids["wet.triangles"]})
-    laid = blender_eyes.laid(head, eyes)
+    laid = blender_eyes.laid(head, eyes, LIBRARY)
     for item in laid.values():
         item.parent = frame
-    blender_head.iris_pictured(laid["eyes"])
+    blender_head.iris_pictured(laid["eyes"], HEAD_DIR)
     fibres = json.loads((HEAD_DIR / "lids/fibre.json").read_text())
     lashes = blender_sheet.strand_pieces("lashes", lids["lashes.counts"], lids["lashes.points"],
                                          lids["lashes.radius"], fibres["lashes"], frame)
@@ -1107,7 +1082,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     data = dict(np.load(CLOTH))
     pieces = dict(np.load(MADE / "pieces.npz"))
-    armature, shell = cloth.imported()
+    armature, shell = cloth.imported(RIG)
     for item in list(bpy.data.objects):  # the importer's stray sphere (as ../hair/groom.py finds it), under the ground
         if item.name.startswith("Icosphere"):
             bpy.data.objects.remove(item)

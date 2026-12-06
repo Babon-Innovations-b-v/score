@@ -13,7 +13,6 @@ import sys
 import bpy
 import numpy as np
 
-ARGS = sys.argv[sys.argv.index("--") + 1:]
 NEIGHBOURS = 6  # guides a root's strand is interpolated from
 CLUMP = {"Factor": 0.75, "Shape": 0.4, "Tip Spread": 0.0015, "Distance Threshold": 0.004, "Guide Distance": 0.006,
          "Seed": 47}  # a lock some 6 mm apart at its root, its strands drawn in to it toward the tip
@@ -132,7 +131,7 @@ def evaluated(item):
 
 
 def main():
-    guides_path, out = ARGS[:2]
+    guides_path, out = sys.argv[sys.argv.index("--") + 1:][:2]
     record = np.load(guides_path)
     for item in list(bpy.data.objects):
         bpy.data.objects.remove(item)

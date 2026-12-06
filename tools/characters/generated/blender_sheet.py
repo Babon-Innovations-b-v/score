@@ -22,12 +22,11 @@ import numpy as np
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
-MODEL, GROOM, LIBRARY, LIFT, SAMPLES, OUT = sys.argv[sys.argv.index("--") + 1:][:6]  # `blender_lids.py` passes more
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "whole"))
 import render  # noqa: E402
 import blender_face  # noqa: E402  (on the path render.py put it)
-import blender_eyes  # noqa: E402  (reads the same first six arguments; its VIEW: the face developed in plain sRGB)
+import blender_eyes  # noqa: E402  (its VIEW: the face developed in plain sRGB)
 
 SETTING = {"sky": "polyhaven_cloudy_vondelpark"}
 VIEWS = {"front": 0.0, "three_quarter": 35.0, "side": 90.0, "back": 180.0}
@@ -116,10 +115,10 @@ def strand_pieces(name, counts, points, radius, block, holder, white=None):
     return items
 
 
-def groomed(groom, fibre, holder):
-    """The model without its hair (its beard's faces smoothed in place), its scalp (the neck's back) and its strands:
-    the objects."""
-    items = imported(pathlib.Path(GROOM) / "kept.glb", holder)
+def groomed(groom, fibre, holder, folder):
+    """The model without its hair (the groom `folder`'s kept.glb: its beard's faces smoothed in place), its scalp (the
+    neck's back) and its strands: the objects."""
+    items = imported(pathlib.Path(folder) / "kept.glb", holder)
     scalp = mesh_of("scalp", groom["scalp_points"], groom["scalp_triangles"], holder)
     painted(scalp, groom["scalp_colours"])
     items.append(scalp)
@@ -134,12 +133,12 @@ def groomed(groom, fibre, holder):
     return items
 
 
-def raw_model(groom, holder):
-    """The raw model, scaled as `__main__` read it (to its height), under its own empty in `holder`."""
+def raw_model(groom, holder, model):
+    """The raw `model`, scaled as `__main__` read it (to its height), under its own empty in `holder`."""
     raw = bpy.data.objects.new("raw", None)
     bpy.context.scene.collection.objects.link(raw)
     raw.parent = holder
-    items = imported(MODEL, raw)
+    items = imported(model, raw)
     bpy.context.view_layer.update()
     low, high = render.bounds(items)
     raw.scale = (float(groom["height"]) / (high.z - low.z),) * 3
@@ -173,23 +172,30 @@ def head_framed(camera, groom, lift):
     return hairline
 
 
-def drawn_all(scene, camera, turntable, groom, lift, prefix):
+def drawn_all(scene, camera, turntable, groom, lift, prefix, out):
     """The four sides and the hairline close-up, each to <out>/<prefix>-<view>.png."""
     hairline = head_framed(camera, groom, lift)
     for view, degrees in VIEWS.items():
-        render.drawn(scene, turntable, degrees, OUT, f"{prefix}-{view}")
+        render.drawn(scene, turntable, degrees, out, f"{prefix}-{view}")
     distance = HAIRLINE["frame_m"] / 2.0 / math.tan(camera.data.angle_y / 2.0)
     lifted = math.radians(HAIRLINE["rise_deg"])
     location = hairline + Vector((0.0, -distance * math.cos(lifted), distance * math.sin(lifted)))
     render.aimed(camera, location, hairline, render.STOPS["hair"], hairline)
-    render.drawn(scene, turntable, 0.0, OUT, f"{prefix}-hairline")
+    render.drawn(scene, turntable, 0.0, out, f"{prefix}-hairline")
+
+
+def arguments():
+    """The six arguments after Blender's `--` (blender_swatch.py's are these too): (model, groom folder, library,
+    lift m, samples, out)."""
+    return sys.argv[sys.argv.index("--") + 1:][:6]
 
 
 def main():
+    model, folder, library, lift_m, samples, out = arguments()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    groom = dict(np.load(pathlib.Path(GROOM) / "groom.npz"))
-    fibre = json.loads((pathlib.Path(GROOM) / "fibre.json").read_text())
-    lift = float(LIFT) - float(groom["low"])
+    groom = dict(np.load(pathlib.Path(folder) / "groom.npz"))
+    fibre = json.loads((pathlib.Path(folder) / "fibre.json").read_text())
+    lift = float(lift_m) - float(groom["low"])
     eyes = blender_face.z_up(np.asarray(groom["eyes"]).mean(axis=0)[None])[0]
     turntable = bpy.data.objects.new("turntable", None)
     bpy.context.scene.collection.objects.link(turntable)
@@ -197,34 +203,34 @@ def main():
     holder = bpy.data.objects.new("holder", None)
     bpy.context.scene.collection.objects.link(holder)
     holder.location = Vector((0.0, 0.0, lift))
-    raw_items = raw_model(groom, holder)
-    groom_items = groomed(groom, fibre, holder)
+    raw_items = raw_model(groom, holder, model)
+    groom_items = groomed(groom, fibre, holder, folder)
     bpy.context.view_layer.update()
     holder.parent = turntable
     holder.matrix_parent_inverse = turntable.matrix_world.inverted()
     scene = bpy.context.scene
-    exposure = render.place(LIBRARY, Vector((eyes[0], eyes[1], lift)), SETTING)
+    exposure = render.place(library, Vector((eyes[0], eyes[1], lift)), SETTING)
     render.film(scene, exposure)
     scene.view_settings.view_transform, scene.view_settings.look = blender_eyes.VIEW
     render.on_card(scene)
-    scene.cycles.samples = int(SAMPLES)
+    scene.cycles.samples = int(samples)
     scene.render.threads_mode = "FIXED"
     scene.render.threads = THREADS
     scene.render.resolution_x, scene.render.resolution_y = SIZE
     scene.render.resolution_percentage = 100
     camera = render.camera_made(scene)
-    pathlib.Path(OUT).mkdir(parents=True, exist_ok=True)
+    pathlib.Path(out).mkdir(parents=True, exist_ok=True)
     shown(groom_items, False)
-    if not all((pathlib.Path(OUT) / f"raw-{view}.png").exists() for view in (*VIEWS, "hairline")):
-        drawn_all(scene, camera, turntable, groom, lift, "raw")
+    if not all((pathlib.Path(out) / f"raw-{view}.png").exists() for view in (*VIEWS, "hairline")):
+        drawn_all(scene, camera, turntable, groom, lift, "raw", out)
     shown(groom_items, True)
     shown(raw_items, False)
-    drawn_all(scene, camera, turntable, groom, lift, "hair")
-    hair_mask(scene, camera, turntable, groom, (lift, holder), groom_items)
+    drawn_all(scene, camera, turntable, groom, lift, "hair", out)
+    hair_mask(scene, camera, turntable, groom, (lift, holder), groom_items, out)
     print("SHEET RENDER DONE", flush=True)
 
 
-def hair_mask(scene, camera, turntable, groom, placed, items):
+def hair_mask(scene, camera, turntable, groom, placed, items, out):
     """The head hair's own pixels in the front view, <out>/hair-front-mask.png (its alpha: everything else a holdout,
     the world not drawn), and the pupils' pixels there, <out>/hair-front.json: `sheet.py` reads the drawn hair's
     colour over them as `labels.photo_hair` reads the photo's."""
@@ -235,13 +241,13 @@ def hair_mask(scene, camera, turntable, groom, placed, items):
         item.is_holdout = not item.name.startswith("hair")
     scene.render.film_transparent = True
     scene.cycles.samples, scene.cycles.use_denoising = MASK_SAMPLES, False
-    scene.render.filepath = str(pathlib.Path(OUT) / "hair-front-mask.png")
+    scene.render.filepath = str(pathlib.Path(out) / "hair-front-mask.png")
     bpy.ops.render.render(write_still=True)
     bpy.context.view_layer.update()
     places = [holder.matrix_world @ Vector(tuple(eye)) for eye in blender_face.z_up(np.asarray(groom["eyes"]))]
     pupils = [[view.x * scene.render.resolution_x, (1.0 - view.y) * scene.render.resolution_y]
               for view in (world_to_camera_view(scene, camera, place) for place in places)]
-    (pathlib.Path(OUT) / "hair-front.json").write_text(json.dumps({"pupils": pupils}))
+    (pathlib.Path(out) / "hair-front.json").write_text(json.dumps({"pupils": pupils}))
 
 
 if __name__ == "__main__":  # imported by `blender_lids.py`

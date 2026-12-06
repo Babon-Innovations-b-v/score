@@ -1,0 +1,9 @@
+{
+ "about": "c, the older woman (#223): her measures (her route is not yet a28's: no sources or garments here yet)",
+ "name": "c_older_woman",
+ "height_m": 1.64,
+ "head_m": 0.42,
+ "sex": "female",
+ "dressed": "character/dress_woman_stair_made/1/body.glb",
+ "tether": {"jacket": 0.10}
+}

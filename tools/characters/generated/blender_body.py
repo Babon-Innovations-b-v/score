@@ -25,6 +25,8 @@ and exposed to its garments' regions) so the standing renders are judged against
 Writes <renders>/standing_<view>.png, walk_<view>_<point>.png, walk_back_passing.png, close_<part>.png and
 film/<frame>.png (<film frames> at FILM_FPS, the walk looped, from three quarters). Under SCORE_SHARE="k/n" (card pods
 side by side, tools/cloud/people_cloud.py) only every n-th picture from the k-th (`in_share`).
+The arguments are read in `main` alone: the functions take their folders, so another drawer imports this module as it
+is (../person/blender_render.py).
 """
 import ast
 import itertools
@@ -39,15 +41,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-ARGS = sys.argv[sys.argv.index("--") + 1:]
-REPO, MADE, HEAD, LIBRARY, OUT, SAMPLES, SIZE, FILM_SAMPLES, FILM_SIZE, FILM_FRAMES, HEIGHT = ARGS[:11]
-GARMENT = pathlib.Path(ARGS[11]) if len(ARGS) > 11 and ARGS[11] != "none" else None  # blender_garment's folder:
-# a sewn garment worn ("none": none, a quick look of the body alone)
-PREVIEW = len(ARGS) > 12 and ARGS[12] == "preview"  # a garment's quick look: PREVIEW_CLOSE, denoised, no film
 # TWIN=<capture.json> (twin.capture_of's): the photo twin's studio in place of the park, the standing views framed as
 # the photo is and exposed to its regions (render.studio, twin_exposed), so a render is judged against its photo
 TWIN = os.environ.get("TWIN")
-MADE, HEAD, OUT = pathlib.Path(MADE), pathlib.Path(HEAD), pathlib.Path(OUT)
 HERE = pathlib.Path(__file__).resolve().parent
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # glTF (y up) to Blender (z up)
 STANDING = {"front": 180.0, "three_quarter": 215.0, "side": 270.0, "back": 0.0}
@@ -67,7 +63,6 @@ GARMENT_CLOSE = {"hem_front": ("Hips", 0.40, 200.0), "hem_back": ("Hips", 0.40, 
 # a round's quick look may name its own close-ups (PREVIEW_CLOSE="waist_front,knee,ankle"; #223 step 3's trousers)
 PREVIEW_CLOSE = tuple(os.environ.get("PREVIEW_CLOSE", "neck_front,neck_back,chest_front,cuff_right,hem_front,"
                                                       "armpit_right").split(","))
-HAIR_FOLDER = HEAD.parent / "hair"  # the hair step's (`__main__`), beside the head's: the strands body.py bared
 HAIR_UNDER_ROOTS_M = 0.02  # the skin the strands lie on: the body's faces this far under the hair's lowest root
 FACE_UNDER_JOINT_M = -0.06  # the face's close-ups aimed this far over the Head joint
 CLOSE_FSTOP = 8.0
@@ -76,34 +71,10 @@ HAND_MATCH_M = 1e-5  # a body point is a hand place this near it
 FILM_FPS = 24
 
 
-def loaded_with(arguments, loader):
-    """`loader()` run with sys.argv's arguments after "--" set to `arguments` (the generated scripts read theirs on
-    import), then put back."""
-    kept = sys.argv
-    sys.argv = [kept[0], "--", *map(str, arguments)]
-    try:
-        return loader()
-    finally:
-        sys.argv = kept
-
-
-def cloth_module():
-    """blender_cloth.py's functions without running its main (its last line calls it)."""
-    path = HERE / "blender_cloth.py"
-    body, tail = path.read_text().rsplit("\nmain()", 1)
-    if tail.strip():
-        raise RuntimeError(f"{path} no longer ends with its main() call")
-    module = types.ModuleType("blender_cloth")
-    module.__file__ = str(path)
-    exec(compile(body, str(path), "exec"), module.__dict__)
-    return module
-
-
 sys.path.insert(0, str(HERE))
-cloth = loaded_with([REPO, MADE / "body.glb", "none", LIBRARY, OUT, "skinned", SAMPLES, SIZE], cloth_module)
-blender_head = loaded_with([HEAD / "head.glb", HEAD / "face/eyes.npz", LIBRARY, 0.42, SAMPLES, OUT, HEAD],
-                           lambda: __import__("blender_head"))
-import blender_eyes  # noqa: E402  (loaded above with the head's arguments)
+import blender_cloth as cloth  # noqa: E402
+import blender_head  # noqa: E402
+import blender_eyes  # noqa: E402
 import over_cloth  # noqa: E402
 import blender_sheet  # noqa: E402
 import blender_skin  # noqa: E402
@@ -132,16 +103,35 @@ def linear_of(colour):
     return [((value + 0.055) / 1.055) ** 2.4 if value > 0.04045 else value / 12.92 for value in colour]
 
 
-def one_skin(body, paint_path, tone, finish_path, relief_most, hair_roughness):
+def arguments():
+    """The arguments after Blender's `--` (module docstring), read by `main` alone."""
+    given = sys.argv[sys.argv.index("--") + 1:]
+    names = ("repo", "made", "head", "library", "out", "samples", "size", "film_samples", "film_size", "film_frames",
+             "height")
+    found = types.SimpleNamespace(**dict(zip(names, given[:11])))
+    found.made, found.head, found.out = pathlib.Path(found.made), pathlib.Path(found.head), pathlib.Path(found.out)
+    # blender_garment's folder: a sewn garment worn ("none": none, a quick look of the body alone)
+    found.garment = pathlib.Path(given[11]) if len(given) > 11 and given[11] != "none" else None
+    found.preview = len(given) > 12 and given[12] == "preview"  # a quick look: PREVIEW_CLOSE, denoised, no film
+    return found
+
+
+def hair_folder(head):
+    """The hair step's folder (`__main__`) beside the head's out folder: the strands body.py bared."""
+    return pathlib.Path(head).parent / "hair"
+
+
+def one_skin(body, paint_path, tone, finish_path, relief_most, hair_roughness, made, library):
     """The body's one material: score_lib's skin (cloth.SKIN: its gloss, index, light under the surface, oil coat,
     scanned pores, mottle and spots, on the rest points in metres) over the paint (body.py's, on the body's one set of
     texture places) laid by its alpha over the skin `tone` (sRGB). The mottle's and the spots' colours are the
     library's moved as the tone is moved off the library's own colour, and the mottle eases out under the paint (the
-    photo has its own). Then body.py's finish (`finished`)."""
-    record = blender_face.library_record(LIBRARY, cloth.SKIN)
+    photo has its own). Then body.py's finish (`finished`), and the hands' detail where body.py's `made` body.npz
+    holds its hand fields (a body made before hands.py has none: its hands are drawn without that detail)."""
+    record = blender_face.library_record(library, cloth.SKIN)
     if not record:
-        raise FileNotFoundError(f"score_lib surface {cloth.SKIN} is not fetched under {LIBRARY}")
-    entry = sorted((pathlib.Path(LIBRARY) / "surface" / cloth.SKIN).glob("*/surface.json"))[-1].parent
+        raise FileNotFoundError(f"score_lib surface {cloth.SKIN} is not fetched under {library}")
+    entry = sorted((pathlib.Path(library) / "surface" / cloth.SKIN).glob("*/surface.json"))[-1].parent
     body.data.attributes.new(cloth.REST, "FLOAT_VECTOR", "POINT").data.foreach_set(
         "vector", cloth.coordinates(body.data).ravel())
     material = body.data.materials[0]
@@ -186,7 +176,10 @@ def one_skin(body, paint_path, tone, finish_path, relief_most, hair_roughness):
              for spot in record["detail"].get("spots", [])]
     blender_face.spotted(tree, principled, spots, rest)
     finished(tree, principled, finish_path, body.data.uv_layers[0].name, relief_most, hair_roughness)
-    print(f"hand fields on {hand_fields(body, MADE)} points", flush=True)
+    if "hands_points" not in np.load(pathlib.Path(made) / "body.npz").files:
+        print("hand detail OFF: this body predates hands.py (straight fingers, no nail or crease fields)", flush=True)
+        return material.name
+    print(f"hand fields on {hand_fields(body, made)} points", flush=True)
     hand_detail(tree, principled, library_hands(record, cloth.SKIN), moved, rest)
     return material.name
 
@@ -207,7 +200,7 @@ def hand_fields(body, made):
     """body.py's hand fields (hands.py) on the body's points as two point attributes, `hands_first` and
     `hands_second`, matched by place (the importer splits points along the texture's seams and turns y up to z up);
     a point off the hands takes hands.OFF_HAND's and none."""
-    record = np.load(made / "body.npz")
+    record = np.load(pathlib.Path(made) / "body.npz")
     places = blender_face.z_up(np.asarray(record["hands_points"], float))
     points = cloth.coordinates(body.data)
     tree = cloth.tree_of(places)
@@ -369,40 +362,44 @@ def finished(tree, principled, finish_path, uv_name, relief_most, hair_roughness
     tree.links.new(mixed_value(tree, scale.default_value, scale.default_value * blender_skin.UNDER_DARK, beard), scale)
 
 
-def skinned(body, record, tone):
-    """`one_skin` on the body with body.py's paint, finish and their numbers (body.npz's `record`)."""
-    return one_skin(body, MADE / "paint.png", tone, MADE / "finish.png", float(record["relief_most"]),
-                    float(record["hair_roughness"]))
+def skinned(body, record, tone, made, library):
+    """`one_skin` on the body with body.py's paint, finish and their numbers (body.npz's `record`, in its `made`
+    folder)."""
+    made = pathlib.Path(made)
+    return one_skin(body, made / "paint.png", tone, made / "finish.png", float(record["relief_most"]),
+                    float(record["hair_roughness"]), made, library)
 
 
-def eyes_dressed(armature, body, record):
+def eyes_dressed(armature, body, record, head, library):
     """The eyes, corneas, wet lines and lashes fitted to the photo (face_fit.py's face/eyes.npz and face/lids.npz)
     riding the Head joint in the head model's own frame (body.npz's head_to_rig): the body's lid margins were pinned
-    to the fitted face's. (the joint's frame, eyes)."""
-    eyes = dict(np.load(HEAD / "face/eyes.npz", allow_pickle=False))
-    lids = dict(np.load(HEAD / "face/lids.npz", allow_pickle=False))
+    to the fitted face's (the head step's out folder `head`; their finishes the `library`'s). (the joint's frame,
+    eyes)."""
+    head = pathlib.Path(head)
+    eyes = dict(np.load(head / "face/eyes.npz", allow_pickle=False))
+    lids = dict(np.load(head / "face/lids.npz", allow_pickle=False))
     rest = body.matrix_world @ TO_BLENDER @ matrix_of(record["head_to_rig"]) @ TO_BLENDER.inverted()
     frame = riding(armature, rest)
     eyes.update({"wet.points": lids["wet.points"], "wet.triangles": lids["wet.triangles"]})
-    laid = blender_eyes.laid(body, eyes)
+    laid = blender_eyes.laid(body, eyes, library)
     for item in laid.values():
         item.parent = frame
-    blender_head.iris_pictured(laid["eyes"])
+    blender_head.iris_pictured(laid["eyes"], head)
     blender_sheet.strand_pieces("lashes", lids["lashes.counts"], lids["lashes.points"], lids["lashes.radius"],
-                                __import__("json").loads((HEAD / "lids/fibre.json").read_text())["lashes"], frame)
+                                json.loads((head / "lids/fibre.json").read_text())["lashes"], frame)
     return frame, eyes
 
 
-def hair_dressed(frame, record):
-    """The hair step's strands (HAIR_FOLDER's groom.npz: the hair and a man's beard, in blender_sheet's finish fitted
+def hair_dressed(frame, record, folder):
+    """The hair step's strands (its `folder`'s groom.npz: the hair and a man's beard, in blender_sheet's finish fitted
     to the photo, fibre.json) riding the Head joint in the groom's space under `frame` (the head model's frame times
     body.npz's `hair_scale`: body.py laid the skin on the scalp they grow from). [(each strands object, its points as
     laid, local)]; none when the body keeps the head model's painted hair (`hair_scale` 0)."""
     scale = float(record.get("hair_scale", 0.0))
     if not scale:
         return []
-    groom = dict(np.load(HAIR_FOLDER / "groom.npz"))
-    fibre = __import__("json").loads((HAIR_FOLDER / "fibre.json").read_text())
+    groom = dict(np.load(pathlib.Path(folder) / "groom.npz"))
+    fibre = json.loads((pathlib.Path(folder) / "fibre.json").read_text())
     space = bpy.data.objects.new("groom_space", None)
     bpy.context.scene.collection.objects.link(space)
     space.parent = frame
@@ -418,13 +415,13 @@ def hair_dressed(frame, record):
     return [(item, positions_of(item)) for item in items]
 
 
-def beard_rooted(hair, body):
+def beard_rooted(hair, body, folder):
     """Each beard strand moved whole so its root lies on the `body`'s skin at the bind, along its root's way out of its
     skin (`root_ways`, `over_cloth.rooted_along`; a root meeting no skin facing it is dropped): the skin lies on the
     head model's lumpy painted beard, the strands grew on the hair step's smoothed one, and half buried they drew as
     black blots (2026-12-01); moved to the skin's closest place, the roots by the jaw's corner and under the nose piled
     on the ears' lobes and the nostrils' rims (#223 beard). Moved, a strand is kept off the nose again (`off_nose`).
-    The beard's [(object, its points as laid)] in place of the old."""
+    The beard's [(object, its points as laid)] in place of the old; `folder` the hair step's."""
     from mathutils.bvhtree import BVHTree
     world = np.array(body.matrix_world)
     points = cloth.coordinates(body.data) @ world[:3, :3].T + world[:3, 3]
@@ -438,11 +435,11 @@ def beard_rooted(hair, body):
             frame = np.array(item.matrix_world)
             strands = rest.reshape(len(item.data.curves), -1, 3)
             placed = strands @ frame[:3, :3].T + frame[:3, 3]
-            moved, kept = over_cloth.rooted_along(placed, root_ways(item, frame), over_cloth.caster(tree))
+            moved, kept = over_cloth.rooted_along(placed, root_ways(item, frame, folder), over_cloth.caster(tree))
             shift = (moved - placed)[kept, 0]
             strands = (moved - frame[:3, 3]) @ np.linalg.inv(frame[:3, :3]).T
             radius_dropped(item, kept)
-            strands = off_nose(item, strands)
+            strands = off_nose(item, strands, folder)
             rest = strands.reshape(-1, 3)
             item.data.attributes["position"].data.foreach_set("vector", rest.astype(np.float32).ravel())
             item.data.update_tag()
@@ -453,13 +450,13 @@ def beard_rooted(hair, body):
     return laid
 
 
-def off_nose(item, strands):
+def off_nose(item, strands, folder):
     """A beard object's `strands` (local, strands x points x 3) kept off the nose's places the hair step read
     (groom.npz's `beard_nose`, `beard.nose_under`) by over_cloth.NOSTRIL_CLEAR_M (`over_cloth.ended_before`): moved onto
     the skin, a moustache root under the nose landed in a nostril (2026-12-01). A dropped strand is drawn at no
     radius. The strands."""
     from mathutils.kdtree import KDTree
-    nose = dict(np.load(HAIR_FOLDER / "groom.npz")).get("beard_nose", np.zeros((0, 3)))
+    nose = dict(np.load(pathlib.Path(folder) / "groom.npz")).get("beard_nose", np.zeros((0, 3)))
     if not len(nose):
         return strands
     nose = blender_face.z_up(nose)  # as `blender_sheet.strands_of` lays the strands in the groom's space
@@ -475,12 +472,13 @@ def off_nose(item, strands):
     return ended
 
 
-def root_ways(item, frame):
-    """A beard object's roots' ways out of their skin in the world (unit): groom.npz's `beard_normals`, chosen as
-    `blender_sheet.strand_pieces` chose the object's strands (the grey ones `<name>_white`), turned by its `frame`."""
-    groom = np.load(HAIR_FOLDER / "groom.npz")
+def root_ways(item, frame, folder):
+    """A beard object's roots' ways out of their skin in the world (unit): the hair step `folder`'s groom.npz's
+    `beard_normals`, chosen as `blender_sheet.strand_pieces` chose the object's strands (the grey ones
+    `<name>_white`), turned by its `frame`."""
+    groom = np.load(pathlib.Path(folder) / "groom.npz")
     if "beard_normals" not in groom.files:
-        raise SystemExit(f"{HAIR_FOLDER / 'groom.npz'} has no beard_normals: make the hair step again (#223 beard)")
+        raise SystemExit(f"{pathlib.Path(folder) / 'groom.npz'} has no beard_normals: make the hair step again (#223 beard)")
     white = groom["beard_white"].astype(bool)
     ways = blender_face.z_up(groom["beard_normals"][white if item.name.endswith("_white") else ~white].astype(float))
     ways = ways @ frame[:3, :3].T
@@ -568,7 +566,7 @@ def joint_point(armature, joint):
     return armature.matrix_world @ armature.pose.bones[joint].head
 
 
-def close_drawn(scene, camera, turntable, armature, name, joint, frame_m, degrees):
+def close_drawn(scene, camera, turntable, armature, name, joint, frame_m, degrees, out):
     """`joint` close up, `frame_m` tall, the person turned `degrees`, focused on what the frame's middle sees (at the
     joint inside the head, the face's front lay some 9 cm before the focus and the chin drew blurred, 2026-12-01)."""
     turntable.rotation_euler = (0.0, 0.0, -math.radians(degrees))
@@ -580,7 +578,7 @@ def close_drawn(scene, camera, turntable, armature, name, joint, frame_m, degree
     location = Vector((aim.x, aim.y - distance, aim.z))
     hit, seen, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), location, (aim - location).normalized())
     render.aimed(camera, location, aim, CLOSE_FSTOP, seen if hit else aim)
-    path = OUT / f"close_{name}.png"
+    path = pathlib.Path(out) / f"close_{name}.png"
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
     render.developed(path, camera.data.dof.aperture_fstop)
@@ -595,27 +593,30 @@ def in_share(index):
 
 
 def main():
+    given = arguments()
+    made, head, library, out, size = given.made, given.head, given.library, given.out, given.size
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    record = dict(np.load(MADE / "body.npz"))
-    armature, work = cloth.imported()
+    record = dict(np.load(made / "body.npz"))
+    armature, work = cloth.imported(made / "body.glb")
     for item in list(bpy.data.objects):  # the importer's stray sphere, under the ground
         if item.name.startswith("Icosphere"):
             bpy.data.objects.remove(item)
     armature.data.pose_position = "REST"
     bpy.context.view_layer.update()
-    frame, eyes = eyes_dressed(armature, work, record)
-    hair = beard_rooted(hair_dressed(frame, record), work)
+    frame, eyes = eyes_dressed(armature, work, record, head, library)
+    hair = beard_rooted(hair_dressed(frame, record, hair_folder(head)), work, hair_folder(head))
     solids = [(work, skin_met(work, hair))] if hair else []
     tone = [float(value) for value in record["skin_srgb"]]
-    print(f"one skin: {skinned(work, record, tone)} over tone {np.round(tone, 3).tolist()}", flush=True)
+    print(f"one skin: {skinned(work, record, tone, made, library)} over tone {np.round(tone, 3).tolist()}", flush=True)
     garments, garment_data, arms_out, drawn_by = ({}, {}, 0.0, None)
-    if GARMENT is not None:
+    garment = given.garment
+    if garment is not None:
         sys.path.insert(0, str(HERE))
         import blender_garment
         drawn_by = blender_garment
-        if (GARMENT / "worn.json").exists():  # ready-made garments (worn.py), their models bound to the cloth
+        if (garment / "worn.json").exists():  # ready-made garments (worn.py), their models bound to the cloth
             import blender_worn as drawn_by
-        garments, garment_data = drawn_by.made(GARMENT, armature)
+        garments, garment_data = drawn_by.made(garment, armature)
         solids += [(follower["render"], None) for follower in getattr(drawn_by, "FOLLOWERS", {}).values()] if hair \
             else []
         solids += [(garment, None) for garment, _ in garments.values()] if hair else []
@@ -637,7 +638,7 @@ def main():
             print(f"{key} {index}: strands laid over the clothes and skin {hair_over(hair, solids)}", flush=True)
 
     armature.data.pose_position = "POSE"
-    scale = float(HEIGHT) / float(record["height"])
+    scale = float(given.height) / float(record["height"])
     holder, turntable = cloth.staged(scale)
     bpy.context.view_layer.update()
     scene = bpy.context.scene
@@ -656,61 +657,61 @@ def main():
         render.film(scene, 0.0)
         render.studio(middle, capture)
     else:
-        render.film(scene, render.place(LIBRARY, middle, cloth.SETTING, blender_head_face(frame, eyes)))
+        render.film(scene, render.place(library, middle, cloth.SETTING, blender_head_face(frame, eyes)))
     scene.view_settings.view_transform, scene.view_settings.look = cloth.VIEW
     render.on_card(scene)
     # the stills undenoised (person.py's: the denoiser smeared the skin into wax), the film denoised
-    scene.cycles.samples, scene.cycles.use_denoising = int(SAMPLES), False
-    scene.render.resolution_x, scene.render.resolution_y = int(SIZE) * 2 // 3, int(SIZE)
+    scene.cycles.samples, scene.cycles.use_denoising = int(given.samples), False
+    scene.render.resolution_x, scene.render.resolution_y = int(size) * 2 // 3, int(size)
     scene.render.resolution_percentage = 100
     camera = render.camera_made(scene)
-    OUT.mkdir(parents=True, exist_ok=True)
+    out.mkdir(parents=True, exist_ok=True)
     if capture:
-        twin_lit(scene, camera, turntable, (middle, low, high), capture)
+        twin_lit(scene, camera, turntable, (middle, low, high), capture, out, size)
     picture = itertools.count()
     for view, degrees in STANDING.items():
-        if PREVIEW and view not in ("front", "three_quarter"):
+        if given.preview and view not in ("front", "three_quarter"):
             continue
         if capture:
             render.twin_framed(camera, middle, low, high, capture)
         else:
             render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
         if in_share(next(picture)):
-            render.drawn(scene, turntable, degrees, OUT, f"standing_{view}")
+            render.drawn(scene, turntable, degrees, out, f"standing_{view}")
     render.twin_unframed(camera)
-    scene.render.resolution_x = int(SIZE) * 4 // 5
-    if PREVIEW:
-        preview(scene, camera, turntable, armature, at, middle, high)
+    scene.render.resolution_x = int(size) * 4 // 5
+    if given.preview:
+        preview(scene, camera, turntable, armature, at, (middle, high), (out, size))
         return
     for name, (joint, frame_m, degrees) in CLOSE.items():
         if in_share(next(picture)):
-            close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees)
+            close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees, out)
     walking = cloth.playing(armature, "walking")
     at(walking, "walking/passing", 0)
     for name, (joint, frame_m, degrees) in CLOSE.items():
         if not name.startswith("face") and in_share(next(picture)):
-            close_drawn(scene, camera, turntable, armature, f"walking_{name}", joint, frame_m, degrees)
-    scene.render.resolution_x = int(SIZE) * 2 // 3
+            close_drawn(scene, camera, turntable, armature, f"walking_{name}", joint, frame_m, degrees, out)
+    scene.render.resolution_x = int(size) * 2 // 3
     render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
     for view, degrees in cloth.VIEWS:
         for point in ("left_ahead", "passing", "right_ahead"):
             at(walking, f"walking/{point}", 0)
             if in_share(next(picture)):
-                render.drawn(scene, turntable, degrees, OUT, f"walk_{view}_{point}")
+                render.drawn(scene, turntable, degrees, out, f"walk_{view}_{point}")
     at(walking, "walking/passing", 0)
     if in_share(next(picture)):
-        render.drawn(scene, turntable, 0.0, OUT, "walk_back_passing")
+        render.drawn(scene, turntable, 0.0, out, "walk_back_passing")
     print("SHEET RENDER DONE", flush=True)
-    if not int(FILM_FRAMES):
+    if not int(given.film_frames):
         return
-    scene.cycles.samples, scene.cycles.use_denoising = int(FILM_SAMPLES), True
-    scene.render.resolution_x, scene.render.resolution_y = int(FILM_SIZE) * 2 // 3, int(FILM_SIZE)
-    film = OUT / "film"
+    scene.cycles.samples, scene.cycles.use_denoising = int(given.film_samples), True
+    scene.render.resolution_x, scene.render.resolution_y = int(given.film_size) * 2 // 3, int(given.film_size)
+    film = out / "film"
     film.mkdir(exist_ok=True)
     start, end = walking.frame_range
     seconds = (end - start) / (scene.render.fps / scene.render.fps_base)
     own_film = "walking/film/time" in garment_data  # the run's own frames, each its time in the clip
-    for index in range(len(garment_data["walking/film/time"]) if own_film else int(FILM_FRAMES)):
+    for index in range(len(garment_data["walking/film/time"]) if own_film else int(given.film_frames)):
         path = film / f"{index:03d}.png"
         if not in_share(next(picture)) or path.exists():
             continue
@@ -723,12 +724,12 @@ def main():
     print("FILM RENDER DONE", flush=True)
 
 
-def twin_lit(scene, camera, turntable, standing, capture):
+def twin_lit(scene, camera, turntable, standing, capture, out, size):
     """The twin's picture size (the photo's shape at the run's height), its camera on the standing person (`standing`:
     her middle, low and high corners) from the front, and its exposure fitted to the photo's regions the scene draws
     (render.twin_exposed: each capture region an object of that name, the garments)."""
     width, height = capture["size"]
-    scene.render.resolution_x = round(int(SIZE) * width / height)
+    scene.render.resolution_x = round(int(size) * width / height)
     regions = {name: bpy.data.objects[name] for name in capture["regions"] if name in bpy.data.objects}
     if not regions:
         raise SystemExit(f"TWIN: none of the photo's regions {sorted(capture['regions'])} is drawn; the twin is "
@@ -736,23 +737,25 @@ def twin_lit(scene, camera, turntable, standing, capture):
     render.twin_framed(camera, *standing, capture)
     turntable.rotation_euler = (0.0, 0.0, -math.radians(STANDING["front"]))
     bpy.context.view_layer.update()
-    print(f"twin: exposed {render.twin_exposed(scene, capture, regions, OUT):+.2f} stops to {sorted(regions)}",
+    print(f"twin: exposed {render.twin_exposed(scene, capture, regions, out):+.2f} stops to {sorted(regions)}",
           flush=True)
 
 
-def preview(scene, camera, turntable, armature, at, middle, high):
+def preview(scene, camera, turntable, armature, at, standing, drawn_to):
     """A garment's quick look (blender_body's `preview`): denoised, the stand standing from three quarters, the
-    PREVIEW_CLOSE close-ups standing, and the walk's passing from the side and three quarters."""
+    PREVIEW_CLOSE close-ups standing, and the walk's passing from the side and three quarters (`standing`: her middle
+    and high corner; `drawn_to`: the out folder and the picture size)."""
+    (middle, high), (out, size) = standing, drawn_to
     scene.cycles.use_denoising = os.environ.get("PREVIEW_DENOISE", "1") == "1"  # 0: strands seen as drawn
     for name in PREVIEW_CLOSE:
         joint, frame_m, degrees = CLOSE[name]
-        close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees)
-    scene.render.resolution_x = int(SIZE) * 2 // 3
+        close_drawn(scene, camera, turntable, armature, f"standing_{name}", joint, frame_m, degrees, out)
+    scene.render.resolution_x = int(size) * 2 // 3
     render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
     walking = cloth.playing(armature, "walking")
     at(walking, "walking/passing", 0)
     for view, degrees in cloth.VIEWS:
-        render.drawn(scene, turntable, degrees, OUT, f"walk_{view}_passing")
+        render.drawn(scene, turntable, degrees, out, f"walk_{view}_passing")
     print("PREVIEW RENDER DONE", flush=True)
 
 

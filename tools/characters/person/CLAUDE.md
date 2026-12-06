@@ -1,0 +1,27 @@
+# tools/characters/person/
+
+A generated person's route as one runner (#223; a28's run28.sh, render_27.py and body_frames.py brought into the
+repo). Experimental, like `../generated/` whose steps it runs.
+
+- **The record is the person.** Her measures, her sources and her garments' own values (cuts, collar depth, hood, the
+  jeans' construction and thread, the puffer's front, its Newton bending, the hair's clearances, the render's samples)
+  are one file, `data/people/records/<name>.json` (`record.py` documents it). Code reads them there; a value typed
+  again in a module is a fault. `generated.person.PEOPLE` is the table of records; `sheet_bound`'s jeans and puffer
+  constants are read off a's record until its steps take the garment from the route.
+- **`route.py` runs the steps in order** (its docstring lists them): `python -m tools.characters.person.route <name>
+  --sources <folder> [--home <folder>] [--cluster] [--only <step> | --from <step>] [--shots ...]`. A step is skipped
+  when its outputs are there, newer than its inputs, under the same stamp (`<home>/stamps/<step>.json`). Each step logs
+  to `<home>/logs/<step>.log`; the run ends `ROUTE DONE` or `ROUTE FAILED <step>: <why>`. Run it detached: it takes
+  hours from the body.
+- **The gates are a28's, no looser.** The sheets: nothing refused, no crossings, one piece, no holes but a garment's own
+  (`own_holes` in its record); the walk: not blown, no crossings at any frame, every garment on; a denim bind carries
+  its whiskers mark, an open garment's its trims; the render writes every picture `render_input.expected` names. The
+  measures run28 printed beside them (support, drops, hair overflow) were reports, not gates, and are not run here.
+- **The renderer takes one plain file.** `render_input.py` is what `blender_render.py` is handed (`blender -b --python
+  blender_render.py -- <render_input.json>`). No Blender module here or in `../generated/` reads `sys.argv` at import or
+  patches another module; its arguments are read in its `main()`. The test fails a module that does.
+- **Card work through the card queue**, one Blender at a time (`../CLAUDE.md`); with `--cluster` the paid steps run on
+  the cluster through `tools/cloud/people_cloud.py` and a pod Pending ten minutes runs here instead.
+- **The body step needs the person's own body** (`own_body.py`'s output, body.py's `<own.npz>` since a28): a record
+  without an `own_body` source refuses the step and says so.
+- Test: `test_a_person_runs_from_her_record_through_plain_inputs.py`.

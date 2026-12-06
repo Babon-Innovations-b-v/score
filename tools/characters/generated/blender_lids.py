@@ -19,18 +19,16 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import blender_eyes  # noqa: E402  (reads the first six arguments: the model, eyes.npz, library, height, samples, out)
+import blender_eyes  # noqa: E402
 import blender_sheet  # noqa: E402
 import render  # noqa: E402  (on the path blender_eyes.py put it)
 import blender_face  # noqa: E402
 
-LIDS = pathlib.Path(sys.argv[sys.argv.index("--") + 7])
 
-
-def mended(head, lids):
+def mended(head, lids, folder):
     """The head's mesh replaced by the mended one (lids.npz's `head.*`, the model's own frame) with its corners' UVs,
     smooth, in the model's own materials, its base colour picture (only that: the glb's metal and roughness picture is
-    another, 2026-11-26) `lids.py`'s texture."""
+    another, 2026-11-26) `lids.py`'s texture (in its out `folder`)."""
     points = blender_face.z_up(lids["head.points"])
     triangles = lids["head.triangles"]
     mesh = bpy.data.meshes.new("mended")
@@ -41,7 +39,7 @@ def mended(head, lids):
     for material in head.data.materials:
         mesh.materials.append(material)
     head.data = mesh
-    picture = bpy.data.images.load(str(LIDS / "texture.png"))
+    picture = bpy.data.images.load(str(pathlib.Path(folder) / "texture.png"))
     for material in mesh.materials:
         for link in blender_face.principled_of(material).inputs["Base Color"].links:
             if link.from_node.type == "TEX_IMAGE":
@@ -60,20 +58,22 @@ def hairs(head, lids, fibres):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    eyes = dict(np.load(blender_eyes.EYES, allow_pickle=False))
-    lids = dict(np.load(LIDS / "lids.npz", allow_pickle=False))
-    fibres = json.loads((LIDS / "fibre.json").read_text())
-    head, holder = blender_eyes.imported()
+    model, eyes_path, library, height, samples, out = blender_eyes.arguments()
+    folder = pathlib.Path(sys.argv[sys.argv.index("--") + 7])
+    eyes = dict(np.load(eyes_path, allow_pickle=False))
+    lids = dict(np.load(folder / "lids.npz", allow_pickle=False))
+    fibres = json.loads((folder / "fibre.json").read_text())
+    head, holder = blender_eyes.imported(model, height)
     low, high = render.bounds([head])
-    camera, turntable = blender_eyes.staged(holder, (low + high) / 2.0)
+    camera, turntable = blender_eyes.staged(holder, (low + high) / 2.0, library, samples)
     painted = blender_eyes.mean_point(blender_eyes.world_points(head, eyes["painted_pupils"]))
-    print(f"mended head: {mended(head, lids)} triangles", flush=True)
+    print(f"mended head: {mended(head, lids, folder)} triangles", flush=True)
     eyes.update({"wet.points": lids["wet.points"], "wet.triangles": lids["wet.triangles"]})
-    blender_eyes.laid(head, eyes)
+    blender_eyes.laid(head, eyes, library)
     print(f"hairs: {len(hairs(head, lids, fibres))} curve objects", flush=True)
-    pathlib.Path(blender_eyes.OUT).mkdir(parents=True, exist_ok=True)
+    pathlib.Path(out).mkdir(parents=True, exist_ok=True)
     blender_eyes.shots(camera, turntable, painted + blender_eyes.Vector((0.0, 0.0, -0.03)),
-                       blender_eyes.mean_point(blender_eyes.world_points(head, eyes["cornea_apex"])), "after")
+                       blender_eyes.mean_point(blender_eyes.world_points(head, eyes["cornea_apex"])), "after", out)
     print("LIDS RENDER DONE", flush=True)
 
 

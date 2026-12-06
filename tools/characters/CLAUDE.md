@@ -10,7 +10,8 @@ OpenUSD stage as skinned characters (UsdSkel) playing their clips. Bible chapter
   played on a person's build (the sim body's, and prop_build.py's arithmetic until its next paid re-make); `hair/`
   grows strand hair on a kept person and writes it as USD curves (#223); `garments/` sews and drapes its clothes
   (#225) and `accessories/` fits its shoes and belt (#228); `generated/` mends the generated person (TRELLIS.2 from
-  one photo: eyes, regrown hair, its detailed head put on its whole body; #223); `posture/` stands a relaxed clip at ease and fails one
+  one photo: eyes, regrown hair, its detailed head put on its whole body; #223); `person/` runs a generated person's route from her record
+  (data/people/records; #223); `posture/` stands a relaxed clip at ease and fails one
   that holds the arms out or gazes up (#223). Each has its own overlay.
 - **Card work goes through this PC's card queue** (`garment-drape`, `whole-person`, the hair's and accessories' draws), so a
   chain script that shares the card with another session exports `SCORE_CARD_LOCK=<the lock file>` and never wraps a

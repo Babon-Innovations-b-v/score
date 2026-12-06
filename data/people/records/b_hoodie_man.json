@@ -1,0 +1,11 @@
+{
+ "about": "b, the hoodie man (#223): his measures (his route is not yet a28's: no sources or garments here yet)",
+ "name": "b_hoodie_man",
+ "height_m": 1.80,
+ "head_m": 0.42,
+ "cut_depth": 0.155,
+ "collar_depth": 0.11,
+ "hood_open_front": true,
+ "dressed": "character/dress_person_made_v2/1/body.glb",
+ "dressed_in": "props"
+}

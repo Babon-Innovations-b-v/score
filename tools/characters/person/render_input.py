@@ -1,0 +1,83 @@
+"""What the person's renderer (`blender_render.py`) is handed (#223): one plain JSON file, written by the route
+(`route.py`) and read by the renderer inside Blender (standard library only, so Blender's own Python reads it).
+
+    {"made": <body.py's out folder>, "head": <the head step's out folder>, "hair": <the hair step's out folder>,
+     "library": <score_lib>, "run_body": <the sheets' led_in.npz: the body as the garments were simulated on it>,
+     "bound": <a folder of <garment>_bound.npz>, "garments": [{"name": "tee", "drawn": "jersey"}, ...],
+     "denim_fabrics": <the denim and its construction marks>, "tones": <the denim's tone set, json>,
+     "top_fabrics": <the tops' toned fabrics and the zip's marks>, "shoes": <the drawn shoes' folder>,
+     "swing": <the hair rods' swing.npz, or null: the strands ride the head>,
+     "still_samples": 512, "film_samples": 64, "shots": ["front", ...], "out": <the renders' folder>}
+
+The shots, in the order their pictures are numbered (SCORE_SHARE="k/n" splits them over card pods by that number;
+a shot not asked keeps its number, so shares split the same way whatever is asked):
+- front: the photo's framing, and each garment's own mask but the denim's (front_<name>_mask.png);
+- three_quarter, back;
+- close_head: the head and shoulders;
+- close50: a 50 cm square of the denim garment's right leg, and its mask (close50_mask.png);
+- waist: the waist at the photo's framing at twice its pixels, and the denim garment's front mask;
+- film: every second run frame from three quarters, film/<nnn>.png (pictures FILM_FIRST on);
+- check: the body posed at three frames and checked against the run's skin, nothing drawn (alone).
+"""
+import json
+import pathlib
+
+SHOTS = ("front", "three_quarter", "back", "close_head", "close50", "waist")  # numbered 0.. in this order
+FILM_FIRST = len(SHOTS)  # the film's first picture's number
+DRAWN = ("denim", "jersey", "nylon")  # the fabrics the renderer draws a garment in
+FOLDERS = ("made", "head", "hair", "library", "bound", "denim_fabrics", "top_fabrics", "shoes")
+FILES = ("run_body", "tones")
+KEYS = FOLDERS + FILES + ("garments", "swing", "still_samples", "film_samples", "shots", "out")
+
+
+def checked(given):
+    """`given` (a render input) when it is whole: every key, every input there, its garments drawn in a known fabric
+    (one at most in denim), its shots known; else ValueError naming what is wrong."""
+    faults = [f"no {key}" for key in KEYS if key not in given]
+    faults += [f"{key} {given[key]} is not there" for key in FOLDERS + FILES
+               if key in given and not pathlib.Path(given[key]).exists()]
+    if given.get("swing") and not pathlib.Path(given["swing"]).exists():
+        faults.append(f"swing {given['swing']} is not there")
+    garments = given.get("garments", [])
+    faults += [f"garment {item.get('name')} drawn as {item.get('drawn')!r}, not one of {DRAWN}" for item in garments
+               if item.get("drawn") not in DRAWN]
+    if sum(item.get("drawn") == "denim" for item in garments) > 1:
+        faults.append("more than one garment drawn in denim")
+    if "bound" in given and pathlib.Path(given["bound"]).exists():
+        faults += [f"no {item['name']}_bound.npz in {given['bound']}" for item in garments
+                   if not (pathlib.Path(given["bound"]) / f"{item['name']}_bound.npz").exists()]
+    shots = given.get("shots", [])
+    faults += [f"shot {shot!r} is not one of {SHOTS + ('film', 'check')}" for shot in shots
+               if shot not in SHOTS + ("film", "check")]
+    if "check" in shots and len(shots) > 1:
+        faults.append("check is asked alone")
+    if faults:
+        raise ValueError("render input: " + "; ".join(faults))
+    return given
+
+
+def written(path, given):
+    """`given` checked and written to `path` (JSON); the path."""
+    path = pathlib.Path(path)
+    path.write_text(json.dumps(checked(given), indent=1))
+    return path
+
+
+def read(path):
+    """The render input at `path`, checked."""
+    return checked(json.loads(pathlib.Path(path).read_text()))
+
+
+def expected(given, film_frames):
+    """Every picture the render of `given` writes (all shares), its run `film_frames` long: the paths."""
+    out = pathlib.Path(given["out"])
+    denim = [item["name"] for item in given["garments"] if item["drawn"] == "denim"]
+    named = {"front": ["front"] + [f"front_{item['name']}_mask" for item in given["garments"]
+                                   if item["drawn"] != "denim"],
+             "three_quarter": ["three_quarter"], "back": ["back"], "close_head": ["close_head"],
+             "close50": ["close50", "close50_mask"] if denim else [],
+             "waist": ["waist"] + [f"front_{name}_mask" for name in denim]}
+    found = [out / f"{name}.png" for shot in given["shots"] for name in named.get(shot, ())]
+    if "film" in given["shots"]:
+        found += [out / "film" / f"{number:03d}.png" for number in range(len(range(0, film_frames, 2)))]
+    return found

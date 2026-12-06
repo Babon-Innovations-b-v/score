@@ -31,11 +31,9 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
-ARGS = sys.argv[sys.argv.index("--") + 1:]
-REPO, GLB, CLOTH, LIBRARY, OUT, MODE, SAMPLES, SIZE = ARGS[:8]
-FILM = ARGS[8:] if len(ARGS) > 8 else None
-sys.path.insert(0, str(pathlib.Path(REPO) / "tools/characters/whole"))
-sys.path.insert(0, str(pathlib.Path(REPO) / "tools/characters/generated"))
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "whole"))
+sys.path.insert(0, str(HERE))
 import render  # noqa: E402
 import blender_face  # noqa: E402  (on the path render.py put it)
 import painted  # noqa: E402
@@ -78,11 +76,12 @@ def to_blender(points):
     return np.stack([points[..., 0], -points[..., 2], points[..., 1]], axis=-1)
 
 
-def imported():
-    """The person imported into an empty scene, its far body hidden; (armature, its shell mesh: still_rig's `work`)."""
+def imported(glb):
+    """The person (`glb`) imported into an empty scene, its far body hidden; (armature, its shell mesh: still_rig's
+    `work`)."""
     for item in list(bpy.data.objects):
         bpy.data.objects.remove(item)
-    bpy.ops.import_scene.gltf(filepath=GLB)
+    bpy.ops.import_scene.gltf(filepath=str(glb))
     armature = next(item for item in bpy.data.objects if item.type == "ARMATURE")
     for item in bpy.data.objects:
         if item.type == "MESH" and item.name.startswith("far"):
@@ -269,15 +268,15 @@ class RestCoordinates:
         self.outputs = {"Object": node.outputs["Vector"]}
 
 
-def hands_skinned(shell):
+def hands_skinned(shell, library):
     """The shell's hand material (HAND) given the library's skin (SKIN) over its own base colour: the finish's
     roughness, index, light under the surface, oil coat, scanned pores, mottle and spots (as blender_face's `grained`
     lays them, on the rest points), the map's roughness (a nail's glossier) scaling the finish's over HAND_ROUGHNESS.
-    The number of hand materials made so."""
-    record = blender_face.library_record(LIBRARY, SKIN)
+    The number of hand materials made so (the `library`'s skin)."""
+    record = blender_face.library_record(library, SKIN)
     if not record:
-        raise FileNotFoundError(f"score_lib surface {SKIN} is not fetched under {LIBRARY}")
-    entry = sorted((pathlib.Path(LIBRARY) / "surface" / SKIN).glob("*/surface.json"))[-1].parent
+        raise FileNotFoundError(f"score_lib surface {SKIN} is not fetched under {library}")
+    entry = sorted((pathlib.Path(library) / "surface" / SKIN).glob("*/surface.json"))[-1].parent
     rest = shell.data.attributes.new(REST, "FLOAT_VECTOR", "POINT")
     rest.data.foreach_set("vector", coordinates(shell.data).ravel())
     made = 0
@@ -414,14 +413,17 @@ def staged(scale):
 
 
 def main():
+    given = sys.argv[sys.argv.index("--") + 1:]
+    _, glb, cloth_npz, library, out, mode, samples, size = given[:8]
+    film_given = given[8:] if len(given) > 8 else None
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    data = dict(np.load(CLOTH))
-    armature, shell = imported()
+    data = dict(np.load(cloth_npz))
+    armature, shell = imported(glb)
     garments = {}
-    if MODE == "cloth":
+    if mode == "cloth":
         garments = garments_made(shell, data)
         body_made(armature, shell, data)
-    print(f"hand materials skinned: {hands_skinned(shell)}", flush=True)
+    print(f"hand materials skinned: {hands_skinned(shell, library)}", flush=True)
     holder, turntable = staged(float(data["scale"]))
     scene = bpy.context.scene
     standing = playing(armature, "standing")
@@ -431,18 +433,18 @@ def main():
     middle = Vector((0.0, 0.0, (low.z + high.z) / 2))
     high = Vector((0.0, 0.0, high.z))
     print(f"standing height {high.z - low.z:.3f} m", flush=True)
-    exposure = render.place(LIBRARY, middle, SETTING)
+    exposure = render.place(library, middle, SETTING)
     render.film(scene, exposure)
     scene.view_settings.view_transform, scene.view_settings.look = VIEW
     render.on_card(scene)
-    scene.cycles.samples = int(SAMPLES)
-    scene.render.resolution_x, scene.render.resolution_y = int(SIZE) * 2 // 3, int(SIZE)
+    scene.cycles.samples = int(samples)
+    scene.render.resolution_x, scene.render.resolution_y = int(size) * 2 // 3, int(size)
     scene.render.resolution_percentage = 100
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 8
     camera = render.camera_made(scene)
     render.framed(camera, middle, high, render.MARGIN, render.EYE_HEIGHT, render.STOPS["side"])
-    out = pathlib.Path(OUT)
+    out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     render.drawn(scene, turntable, 180.0, out, "standing_front")
     walking = playing(armature, "walking")
@@ -453,9 +455,9 @@ def main():
     at(armature, walking, garments, data, "walking/passing", 0, holder)
     render.drawn(scene, turntable, 0.0, out, "walk_back_passing")
     print("SHEET RENDER DONE", flush=True)
-    if FILM:
-        scene.cycles.samples = int(FILM[0])
-        scene.render.resolution_x, scene.render.resolution_y = int(FILM[1]) * 2 // 3, int(FILM[1])
+    if film_given:
+        scene.cycles.samples = int(film_given[0])
+        scene.render.resolution_x, scene.render.resolution_y = int(film_given[1]) * 2 // 3, int(film_given[1])
         film = out / "film"
         film.mkdir(exist_ok=True)
         for index in range(len(data["walking/film/time"])):
@@ -466,4 +468,5 @@ def main():
         print("FILM RENDER DONE", flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

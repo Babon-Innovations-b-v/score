@@ -24,10 +24,9 @@ from mathutils import Vector
 from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import blender_eyes  # noqa: E402  (reads its six arguments; the skin folder is the seventh)
+import blender_eyes  # noqa: E402
 from blender_eyes import blender_face, render  # noqa: E402
 
-SKIN_FOLDER = sys.argv[sys.argv.index("--") + 1:][6]
 SKIN = "face_skin_light"
 FACE_DROP_M = 0.03  # the face's shots aimed this far under the eyes
 CLOSE_FRAME_M = 0.06
@@ -209,11 +208,10 @@ def skin_material(head, library, folder, space):
     mesh.update()
 
 
-def shots(camera, turntable, aim, eyes_focus, close_focus, prefix):
+def shots(camera, turntable, aim, eyes_focus, close_focus, prefix, out):
     """The face from the front and three quarters, the eyes 9 cm and the cheek and nose CLOSE_FRAME_M close up into
-    <OUT>/<prefix>-*.png."""
+    <out>/<prefix>-*.png."""
     scene = bpy.context.scene
-    out = blender_eyes.OUT
     back = 1.0 / math.tan(camera.data.angle_y / 2.0) / 2.0
     render.aimed(camera, aim + Vector((0.0, -blender_eyes.FACE_FRAME_M * back, 0.0)), aim, render.STOPS["face"],
                  eyes_focus)
@@ -228,35 +226,37 @@ def shots(camera, turntable, aim, eyes_focus, close_focus, prefix):
     scene.render.resolution_x, scene.render.resolution_y = portrait
 
 
-def frames(scene):
-    """<OUT>/frames.json: each shot's frame height (m), the face's aim under the eyes and the portrait's width over
+def frames(scene, out):
+    """<out>/frames.json: each shot's frame height (m), the face's aim under the eyes and the portrait's width over
     its height, for the sheet to crop the photo the same way."""
     size = {"face": blender_eyes.FACE_FRAME_M, "face_drop": FACE_DROP_M, "eyes": blender_eyes.EYES_FRAME_M,
             "close": CLOSE_FRAME_M, "portrait": scene.render.resolution_x / scene.render.resolution_y}
-    (pathlib.Path(blender_eyes.OUT) / "frames.json").write_text(json.dumps(size))
+    (pathlib.Path(out) / "frames.json").write_text(json.dumps(size))
 
 
 def main():
+    model, eyes_path, library, height, samples, out = blender_eyes.arguments()
+    folder = sys.argv[sys.argv.index("--") + 1:][6]
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    eyes = dict(np.load(blender_eyes.EYES, allow_pickle=False))
-    skin = dict(np.load(pathlib.Path(SKIN_FOLDER) / "skin.npz", allow_pickle=False))
-    head, holder = blender_eyes.imported()
+    eyes = dict(np.load(eyes_path, allow_pickle=False))
+    skin = dict(np.load(pathlib.Path(folder) / "skin.npz", allow_pickle=False))
+    head, holder = blender_eyes.imported(model, height)
     low, high = render.bounds([head])
-    camera, turntable = blender_eyes.staged(holder, (low + high) / 2.0)
-    pathlib.Path(blender_eyes.OUT).mkdir(parents=True, exist_ok=True)
+    camera, turntable = blender_eyes.staged(holder, (low + high) / 2.0, library, samples)
+    pathlib.Path(out).mkdir(parents=True, exist_ok=True)
     attributes(head, skin)
     face_uv(head, skin["box"])
     skin_marked(head, skin["skin_centres"])
     blender_eyes.floor_pushed(head, eyes["moved_from"], eyes["moved_to"])
     blender_eyes.floor_removed(head, eyes["removed"])
-    blender_eyes.laid(head, eyes)
+    blender_eyes.laid(head, eyes, library)
     corneas = blender_eyes.mean_point(blender_eyes.world_points(head, eyes["cornea_apex"]))
     aim = corneas + Vector((0.0, 0.0, -FACE_DROP_M))
     close = blender_eyes.world_points(head, [skin["close_point"]])[0]
-    frames(bpy.context.scene)
-    shots(camera, turntable, aim, corneas, close, "before")
-    skin_material(head, blender_eyes.LIBRARY, SKIN_FOLDER, metric_space(turntable))
-    shots(camera, turntable, aim, corneas, close, "after")
+    frames(bpy.context.scene, out)
+    shots(camera, turntable, aim, corneas, close, "before", out)
+    skin_material(head, library, folder, metric_space(turntable))
+    shots(camera, turntable, aim, corneas, close, "after", out)
     print("SKIN RENDER DONE", flush=True)
 
 

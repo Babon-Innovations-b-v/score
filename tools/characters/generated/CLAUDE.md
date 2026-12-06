@@ -497,11 +497,10 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   <led_in.npz> <run.npz> <out> puffer=0.015 tee=0.004`, a python pod; #223 head8, 2026-12-04): the guides swung by
   `swung` through the run's Head (`groom_frames`), kept off the skin and the named garments' sheets by `kept_off`
   (each point held only from the side it came within reach on; a push moves a point but never sets its speed), the
-  offsets to swing.npz as `blender_swing.py draw` reads them; a render follows them per drawn frame by
+  offsets to swing.npz; a render follows them per drawn frame by
   `swing.strands_swung`. On the stairwell woman's 70 walk frames (every 4th guide): swing p95 1.9 cm, jitter p99
   6 mm, stretch p99 0.2%, 7 of 811 guides over 8 cm (the long locks on the puffer's shoulders), one 8 cm lock
-  held against the collar stretched 160%. `blender_swing.py export` writes the head's frame and the surfaces at the garment run's film
-  frames, `draw` draws the head close from three quarters and the side. Only that film swings: the stills still ride
+  held against the collar stretched 160%. Only the film swings: the stills still ride
   the Head (they have no history). Judge the hair at 256 samples undenoised: denoised at 16
   the strands read as clay. Quick look: `blender_body.py ... <garment folder | none> preview` with
   PREVIEW_CLOSE=face_front,face_three_quarter,face_side,face_back (PREVIEW_DENOISE=0 for strands as drawn).

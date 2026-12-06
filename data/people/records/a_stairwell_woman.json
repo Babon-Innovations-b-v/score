@@ -1,0 +1,127 @@
+{
+ "about": "a, the stairwell woman (#223): her measures, the sources her route reads (each path under the sources folder the route is given: a's are the people job's kept folder) and her garments' own values, read off her photo and her models (a28's route, run28.sh; the jeans' construction and the puffer's open front and quilt were sheet_bound.py's constants, her outfit's)",
+ "name": "a_stairwell_woman",
+ "height_m": 1.68,
+ "head_m": 0.42,
+ "collar_depth": 0.125,
+ "sex": "female",
+ "dressed": "character/dress_woman_stair_made/1/body.glb",
+ "sources": {
+  "person_model": "cleanscan/a/gate1/glb/a_stairwell_woman.glb",
+  "labels": "cleanscan/a/gate2/labels.npz",
+  "photo": "cleanscan/a/gate1/src/photo.png",
+  "cutout": "cleanscan/a/gate1/src/cutout.png",
+  "head": "foundation/head8/made/head",
+  "hair": "foundation/head8/made/hair",
+  "closeup": "gen2/closeups/a_stairwell_woman.png",
+  "marks": "gen3-lids/marks/a_stairwell_woman.json",
+  "shoe_model": "foundation/wdress/a/shoes/glb/shoes.glb",
+  "shoes_drawn": "foundation/wdress/a/r3/garment",
+  "denim_fabrics": "foundation/gf/bind/j9/fabrics",
+  "top_fabrics": "foundation/gf/bind/a11/fabrics",
+  "tones": "foundation/gf/bind/j8/tones.json",
+  "identity": "foundation/gf/clean/a/identity.npz",
+  "puffer_matrix": "foundation/gf/clean/a_puffer/puffer_matrix.npz"
+ },
+ "walk": {
+  "arms_clear_m": 0.04,
+  "why": "two garments over the arms and trunk: four cloth layers between them and their margins (wdress's 4 cm)"
+ },
+ "garments": [
+  {
+   "name": "tee",
+   "model": "foundation/gf/hem/a/fit/tee_render.glb",
+   "placed_by": "identity",
+   "sim": "jersey",
+   "drawn": "jersey",
+   "neck": true,
+   "hair_clear_m": 0.004,
+   "own_holes": true
+  },
+  {
+   "name": "jeans",
+   "model": "foundation/gf/hem/a/fit/jeans_render.glb",
+   "placed_by": "identity",
+   "sim": "twill",
+   "drawn": "denim",
+   "construction": {
+    "thread_linear": [
+     0.491,
+     0.352,
+     0.202
+    ],
+    "thread_why": "her photo's worn pale tan (sRGB 186, 160, 124); the library's tobacco gold (sRGB 200, 140, 60) drew orange beside it (#223 jeans round 8)",
+    "fly_side": 1.0,
+    "fly_side_why": "the fly's J-stitch lies on her left (+x): her photo's",
+    "scoop_from_front_m": 0.105,
+    "scoop_why": "her jeans model's own front openings start 100 to 110 mm off its centre front at the waistband; the library's 110 mm scoop laid as drawn began 140 mm off it",
+    "loops_m": [
+     0.06,
+     -0.07
+    ],
+    "loops_why": "a belt loop this far round from the centre front and this far behind each side seam, one more at the centre back: her photo's front loops lie 82 px either side of the middle, its waistband 52 px tall (#223 jeans9)",
+    "whiskers_m": [
+     0.03,
+     0.14
+    ],
+    "whiskers_why": "the whiskers' patch from this far round from the centre front, its top this far under the top edge: her photo's run out over each hip from beside the fly's lower half to its foot (#223 jeans9)",
+    "rivets_mm": [
+     [
+      14.0,
+      84.0
+     ],
+     [
+      104.0,
+      17.0
+     ]
+    ],
+    "rivets_why": "the scoop's rivets in its patch (u from 100 mm in, v up): the opening's two ends",
+    "wash_turn": 0.5,
+    "wash_height_m": [
+     0.32,
+     0.48
+    ],
+    "wash_why": "her photo's jeans: the legs' middle 3 to 4 L over the leg, its sides 1 to 3 under, the light band 0.35 to 0.65 of the leg's width; the thighs 8.3 L their middle over their sides, the shins none"
+   }
+  },
+  {
+   "name": "puffer",
+   "model": "foundation/gf/mannequin3/a/puffer/glb/puffer.glb",
+   "placed_by": "puffer_matrix",
+   "sim": "puffer_shell",
+   "drawn": "nylon",
+   "mask": "foundation/wdress/a/puffer/masks/photo_mask.png",
+   "seat": true,
+   "open": true,
+   "quilt": true,
+   "hair_clear_m": 0.015,
+   "newton": {
+    "bending_times": 10.0,
+    "bending_damping_share": 0.01,
+    "why": "run18's b10, as runs 21 to 28 wore it: the puffer's shell ten times as stiff in bending, damped at 0.01 of it"
+   },
+   "front": {
+    "open_drape": [
+     0.6,
+     0.8,
+     0.036
+    ],
+    "open_drape_why": "the open front's cut widened by this much (m) from the first share of the front's height down, fully by the second: the photo's gap 141 mm at the waistband, a19's drawn 105 mm on a cut of 137 mm (#223 run 21)",
+    "pull_on_m": 0.02,
+    "pull_why": "her photo's pull hangs at the hem on her left front",
+    "quilt_rise_m": 0.01,
+    "quilt_why": "her photo's three body tubes stand this far out over their stitch lines"
+   },
+   "sheet_rest": "nylon"
+  }
+ ],
+ "newton": {
+  "frames": 96,
+  "substeps": 80
+ },
+ "render": {
+  "still_samples": 512,
+  "film_samples": 64,
+  "pods": 2
+ }
+}

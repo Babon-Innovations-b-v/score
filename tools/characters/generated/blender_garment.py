@@ -124,7 +124,7 @@ def tile_mean(path):
 
 def arms_out(armature, degrees):
     """Each arm turned `degrees` out at its shoulder about the body's forward axis in the scene, the hand moving away
-    from the hips, as the Newton run's body was (step 2b body_frames `arms_turned_out`): the clip's pose kept with the
+    from the hips, as the Newton run's body was (`../person/frames.py`, its arms turned out): the clip's pose kept with the
     action taken off, until blender_body's `at` plays it again."""
     from mathutils import Matrix, Vector
     if not degrees:

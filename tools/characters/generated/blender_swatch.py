@@ -23,12 +23,11 @@ from mathutils import Vector
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))  # `fibre` reads the library's finish
-import blender_sheet  # noqa: E402  (reads the same six arguments; puts render.py and blender_face.py on the path)
+import blender_sheet  # noqa: E402  (puts render.py and blender_face.py on the path)
 import blender_eyes  # noqa: E402
 import render  # noqa: E402
 import fibre  # noqa: E402
 
-LIBRARY, SAMPLES, OUT = blender_sheet.LIBRARY, blender_sheet.SAMPLES, blender_sheet.OUT
 BALL = {"radius_m": 0.09, "centre_z": 1.55, "skin_srgb": (0.74, 0.6, 0.52)}
 MEASURED_DEG = 105.0  # the strands are read down to this far from the ball's top (lower, the ball shows through)
 STRANDS = {"count": 120000, "points": 16, "radius_m": 4e-5, "lowest_deg": 118.0, "layer_m": (0.0005, 0.012),
@@ -76,12 +75,12 @@ def bob():
     return np.full(len(polar), steps), points.reshape(-1, 3), np.full(len(polar) * steps, STRANDS["radius_m"])
 
 
-def drawn(scene, holder, counts, points, radius, case):
+def drawn(scene, holder, counts, points, radius, case, out):
     """One case's strands drawn to <out>/<case name>.png; the strands removed after."""
     block = dict(fibre.library_block(), melanin=case["melanin"], redness=case["redness"],
                  white_share=case["white_share"])
     items = blender_sheet.strand_pieces("swatch", counts, points, radius, block, holder)
-    path = pathlib.Path(OUT) / f"{case['name']}.png"
+    path = pathlib.Path(out) / f"{case['name']}.png"
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
     render.developed(path, scene.camera.data.dof.aperture_fstop)
@@ -100,18 +99,19 @@ def rows_measured(scene, camera):
 
 
 def main():
+    _, _, library, _, samples, out = blender_sheet.arguments()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     holder = bpy.data.objects.new("holder", None)
     scene.collection.objects.link(holder)
     ball()
-    exposure = render.place(LIBRARY, Vector((0.0, 0.0, 0.0)), blender_sheet.SETTING)
+    exposure = render.place(library, Vector((0.0, 0.0, 0.0)), blender_sheet.SETTING)
     render.film(scene, exposure)
     bpy.data.objects["ground"].visible_camera = False
     scene.render.film_transparent = True
     scene.view_settings.view_transform, scene.view_settings.look = blender_eyes.VIEW
     render.on_card(scene)
-    scene.cycles.samples = int(SAMPLES)
+    scene.cycles.samples = int(samples)
     scene.render.threads_mode = "FIXED"
     scene.render.threads = blender_sheet.THREADS
     frame_m = fibre.SWATCH["frame_m"]
@@ -123,13 +123,13 @@ def main():
     distance = frame_m / 2.0 / math.tan(camera.data.angle_y / 2.0)
     render.aimed(camera, aim + Vector((0.0, -distance, 0.0)), aim, render.STOPS["face"], aim)
     counts, points, radius = bob()
-    out = pathlib.Path(OUT)
+    out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     cases = fibre.swatch_cases()
     for case in cases:
         if not (out / f"{case['name']}.png").exists():
-            drawn(scene, holder, counts, points, radius, case)
-    (out / "cases.json").write_text(json.dumps({"cases": cases, "samples": int(SAMPLES),
+            drawn(scene, holder, counts, points, radius, case, out)
+    (out / "cases.json").write_text(json.dumps({"cases": cases, "samples": int(samples),
                                                 "mm_per_px": fibre.SWATCH["mm_per_px"],
                                                 "rows_measured": rows_measured(scene, camera)}, indent=1))
     print("SWATCH RENDER DONE", flush=True)
