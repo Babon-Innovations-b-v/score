@@ -849,11 +849,20 @@ reverted): `soma_marks.NECK_UNDER_JAW` -0.04 (the neck ring over the jaw ring); 
 rim point (no closed loop); soma.json written with the band not cut off the head (`masks`: 4791 points shared);
 `head_fit.TAUBIN_ROUNDS` 0 (the facets kept: over 3 degrees); `WALL_NEAR` 0 (the inner wall kept: 3688 faces);
 `outward` turning no piece (wound inward); `skin_piece` keeping every face (650 on the hair); STEPS' stiffness 1e-5
-(closest-place matching: areas off 0.85 to 1.6 and the facets copied); `band_blended` harmonic (the Laplacian, not
-its square: a kink at the rings) or filling no move.
+(closest-place matching: areas off 0.85 to 1.6 and the facets copied).
+The neck (#223 neck66, 2026-12-06, owner: "wipe the neck code and start fresh"): a tube whose head is registered 3 cm
+forward with its own 6 mm turn just over the jaw ring is joined to its unmoved neck with no gap (no edge stretched past
+1.25 of its rest), no normal break (no line down the tube turning 15 degrees or more) and no colour step (the drawn
+colour, the photo where it saw, the skin field where it did not, laid by the head's share over the tone, changes from
+ring to ring no more than 1.5 times the photo's own change; the field is the tone where the paint is not drawn); the
+head's share is 1 over the jaw ring, none under the neck ring and a half at the band's middle; the photo is worn only
+where that share is over 0.8 (`neck.joined`, `share`, `SkinField`, `photo_kept`). Breaks (each applied once, seen red,
+reverted, 2026-12-06): `joined` over the band alone (reach 0: the registration's turn kept, 50 degrees); the band left
+as laid (stretched 7.3 times, 82 degrees); the field asked to hold no tone (0.14 off it under the neck ring); the field
+smoothed over a metre (`FIELD_M`, SkinFill's broad colour: a step 4.2 times the photo's own).
 The chin and temple (#223 head34, 2026-12-05): SOMA's posed head stands 4.6 cm behind its neck against its mean (the
 dressed skeleton's Head joint), which crushed the skin under the chin and turned its faces over; the head is laid
-again from the mean and the band's move filled off the mean laid on the neck (`head_fit.unsheared`, `band_blended`), a
+again from the mean and the band's move filled off the mean laid on the neck (`head_fit.unsheared`, `neck.joined`), a
 folded band coming out unfolded; a surface asked nothing answers nothing (`body.Surface.among`: the bearded man's build died on it); a scalp
 is rooted where it is read, not at the body point under it (`body.paint_read`: a's temple, 6 to 12 mm under her
 scalp, read bald). Breaks (each applied once, seen red, reverted): `unsheared` returning the posed rest (the fold
@@ -863,16 +872,14 @@ The photo is laid through the camera face_fit fitted, at the body point itself (
 the body's normal met the head model, c's wrinkles were dragged sideways and her nose patched): a point hidden behind
 a nearer surface or edge-on to the camera wears none of it, a seen one all (`body.PhotoView`); the skin step's warp is
 undone at a photo pixel onto the front place it takes there (`HeadPaint.texture_place`); the photo is trusted on
-the fitted narrow face grown a little, never in its lid openings nor off it (`PhotoView.face_region`); where the photo
-has no good view the skin wears the seen skin's broad colour, never the unseen paint's (`body.SkinFill`); painted skin
+the fitted narrow face grown a little, never in its lid openings nor off it (`PhotoView.face_region`); painted skin
 and, on a bared head, every face but its scalp wear the skin's paint (`HeadPaint.skin_on`: the man's sideburn and collar drew
 torn hair and hood paint). Breaks (each applied once, seen red, reverted): the bared head's leftovers kept as hair
 (the second list's middle False); the depth test dropped (the hidden point wears the photo); the facing ramp dropped (the
-edge-on point wears it); the face region dropped (the lid's and the far point wear it); the displacement left out of the inversion (the round trip misses); the fill read off every
-point, not the seen ones (the far point takes the unseen red); the depth buffer of every point, turned away or not
+edge-on point wears it); the face region dropped (the lid's and the far point wear it); the displacement left out of
+the inversion (the round trip misses); the depth buffer of every point, turned away or not
 (the point behind a plate turned away is hidden: SOMA's mouth and eye bags hid c's chin and eye).
-Wired into the body (#223 head33, steps 5 and 6): the head's paint is its share over SOMA's band (`head_fit.band_share`:
-whole over the jaw ring, the harmonic fill across the band, none under it), never kept on hair over bare skin and
+Wired into the body (#223 head33, steps 5 and 6): the head's paint is its share over SOMA's band (`neck.share`), never kept on hair over bare skin and
 eased in from the hair's edge (`body.head_kept`); a bag's rim is registered with the head and its inside laid after
 (`head_fit.rim_points`, `region_of`); SOMA's head refined over its head and band carries its marks, a point between
 the head and the band the band's (`body.soma_head`); soma.json's marks become masks, the lid and mouth rims weigh
@@ -907,7 +914,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, beard_read, body, cloth, cloth_mesh, cloth_tether, colour, curl, denim_fit, eyes,
-                                        face_fit, fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, over_cloth, painted, person, scalp,
+                                        face_fit, fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, neck, over_cloth, painted, person, scalp,
                                         own_body, own_refine, patterned, projected, proportion, sheet_bound, shoes, skin, strands,
                                         soma_marks, swing, volume, worn)
 from tools.characters.accessories import shoe_model
@@ -3611,7 +3618,7 @@ def flat_grid(count=21, step=0.005):
 def neck_paint_faded():
     """[a point under the band (none), one in the band's middle far from hair (its share), one over the band far from
     hair (whole), one on the head's hair on bare skin (none), one 1.5 cm inside the hair's edge (half)]: the head's
-    paint is SOMA's head share (`head_fit.band_share`), never kept on hair over bare skin, eased in from there."""
+    paint is SOMA's head share (`neck.share`), never kept on hair over bare skin, eased in from there."""
     points, faces = flat_grid(count=41, step=0.005)
     points = points - [0.1, 0.1, 0.0]
     share = np.clip((points[:, 1] + 0.05) / 0.05, 0.0, 1.0)
@@ -7685,26 +7692,41 @@ def head_registered():
             bool(np.linalg.norm(laid[rim] - rest[rim], axis=1).max() < 0.002)]
 
 
-def band_filled():
-    """[a tube's neck under a band whose head moves 3 cm forward: the most any point under the band moves; the
-    sharpest turn down any line of the tube under 20 degrees (C1 at both rings); the band's middle ring as deep as it
-    is wide within 2%]."""
+def neck_joined():
+    """[no edge across the join stretched past 1.25 of its rest, no line down the tube turning 15 degrees or more, the
+    drawn colour changing from ring to ring at most 1.5 times the photo's own change, the skin field the tone under the
+    neck ring, the head's share on the neck's, the band's lower, middle and upper rows and the head's, the photo's
+    most at head shares 0.5, 0.9 and 1]: a tube's head registered 3 cm forward with its own 6 mm turn just over the jaw
+    ring, joined to its unmoved neck (`neck.joined`), painted by the head's share (`neck.share`) with the photo where it
+    saw (lighter toward its edge, as a's chin) and the skin field where it did not (`neck.SkinField`), over the tone."""
     points, faces = head_tube(height=0.12, rings=25)
     heights = points[:, 1]
     head = heights > 0.09 - 1e-9
-    band = (heights > 0.03 + 1e-9) & ~head
+    held = heights <= 0.03 + 1e-9
+    none = np.zeros(len(points), bool)
+    masks = {"head": head, "held": held, "eye": none, "mouth": none}
     laid = points.copy()
-    laid[head] += [0.0, 0.0, 0.03]
-    filled = head_fit.band_blended(points, laid, faces, band).reshape(25, 24, 3)
-    steps = np.diff(filled, axis=0)
+    laid[head, 2] += 0.03
+    lip = head & (heights < 0.1 - 1e-9)
+    laid[lip, 2] += 0.006 * np.sign(points[lip, 2])
+    rings = neck.joined(points, laid, faces, masks).reshape(25, 24, 3)
+    steps = np.diff(rings, axis=0)
+    stretch = np.linalg.norm(steps, axis=2) / np.linalg.norm(np.diff(points.reshape(25, 24, 3), axis=0), axis=2)
     steps /= np.linalg.norm(steps, axis=2, keepdims=True)
     turns = np.degrees(np.arccos(np.clip(np.einsum("rak,rak->ra", steps[1:], steps[:-1]), -1.0, 1.0)))
-    middle = filled[12]
-    under = heights <= 0.03 + 1e-9
-    return [float(np.abs(filled.reshape(-1, 3)[under] - points[under]).max()), bool(turns.max() < 20.0),
-            bool(abs(np.ptp(middle[:, 2]) / np.ptp(middle[:, 0]) - 1.0) < 0.02)]
-
-
+    share = neck.share(points, faces, masks)
+    tone, gradient = np.array([0.5, 0.45, 0.4]), np.array([1.0, 0.8, 0.7])
+    seen = (heights > 0.1 - 1e-9).astype(float)
+    photo = np.array([0.55, 0.38, 0.3]) + np.outer(np.clip(0.12 - heights, 0.0, None) * 5.0, gradient)
+    field = neck.SkinField(points, faces, photo, seen, share > 0, tone).at(points)
+    skin = seen[:, None] * photo + (1.0 - seen[:, None]) * field
+    drawn = (share[:, None] * skin + (1.0 - share[:, None]) * tone).reshape(25, 24, 3).mean(1)
+    change = np.linalg.norm(np.diff(drawn, axis=0), axis=1).max() / (0.005 * 5.0 * np.linalg.norm(gradient))
+    under = held & (heights > 0.03 - 1e-9)
+    return [bool(stretch.max() < 1.25), bool(turns.max() < 15.0), bool(change < 1.5),
+            bool(np.abs(field[under] - tone).max() < 1e-4),
+            share.reshape(25, 24).mean(1)[[0, 6, 12, 18, 24]].round(2).tolist(),
+            np.round(neck.photo_kept(np.array([0.5, 0.9, 1.0])), 2).tolist()]
 
 
 def head_unsheared():
@@ -7777,10 +7799,9 @@ def scalp_rooted_where_read():
 def photo_through_camera():
     """[the shares of a point hidden behind a nearer plate, of one beside it, of one on the plate, of one edge-on, of
     one in a lid opening, of one off the fitted face (`PhotoView.face_region`); whether the warp undone at the pixels
-    takes them back onto those pixels; whether a seen point wears its colour and one far from every seen point their
-    median; which faces wear the skin's paint on a head not bared and on a bared one (`HeadPaint.skin_on`); the share
+    takes them back onto those pixels; which faces wear the skin's paint on a head not bared and on a bared one (`HeadPaint.skin_on`); the share
     of the hidden point when the nearer plate is turned away]: the photo laid through the fitted camera
-    (`body.PhotoView`, `HeadPaint.texture_place`, `SkinFill`)."""
+    (`body.PhotoView`, `HeadPaint.texture_place`)."""
     back, back_faces = flat_grid(count=121, step=0.001)
     front, front_faces = flat_grid(count=41, step=0.001)
     points = np.r_[back - [0.06, 0.06, 0.0], front - [0.02, 0.02, -0.03]]
@@ -7817,31 +7838,12 @@ def photo_through_camera():
     places = Paint().texture_place(pixels)
     field = skin.control_field(warp["displacement"], warp["extent"], places[:, 0], places[:, 1])
     back_to = places[:, :2] @ warp["matrix"][:, :2].T + warp["matrix"][:, 2] + field
-    colours = np.tile([0.9, 0.1, 0.1], (len(points), 1))
-    seen = np.zeros(len(points))
-    seen[:200] = 1.0
-    colours[:200] = [0.2, 0.3, 0.4]
-    fill = body.SkinFill(points, colours, seen)
-    filled = fill.at(np.array([points[0], [5.0, 5.0, 5.0]]))
     head = body.HeadPaint.__new__(body.HeadPaint)
     head.painted, head.scalp, head.roots = np.array([True, False, False]), np.array([False, False, True]), None
     unbared = head.skin_on(np.arange(3)).tolist()
     head.roots = cKDTree(np.zeros((1, 3)))
-    return [np.round(share, 2).tolist(), bool(np.abs(back_to - pixels).max() < 1e-3),
-            bool(np.allclose(filled, [0.2, 0.3, 0.4])), unbared, head.skin_on(np.arange(3)).tolist(),
+    return [np.round(share, 2).tolist(), bool(np.abs(back_to - pixels).max() < 1e-3), unbared, head.skin_on(np.arange(3)).tolist(),
             round(float(behind_turned[0]), 2)]
-
-
-def head_share_filled():
-    """[the share on the head's rows, on the neck's under the band, the band's middle row's, whether it falls row by
-    row down the band]: a tube's band filled between its head and its neck (`head_fit.band_share`)."""
-    points, faces = head_tube(height=0.12, rings=25)
-    heights = points[:, 1]
-    head = heights > 0.09 - 1e-9
-    band = (heights > 0.03 + 1e-9) & ~head
-    share = head_fit.band_share(faces, head, band).reshape(25, 24)
-    rows = share.mean(1)
-    return [float(rows[24]), float(rows[0]), round(float(rows[12]), 2), bool(np.all(np.diff(rows[6:19]) > 0))]
 
 
 def bag_rims_region():
@@ -8594,17 +8596,15 @@ def photo_groom_settled():
      [True, 0, 0, True]),
     ("SOMA's head registered onto a deeper faceted head keeps its skin, lands its marks and holds its ring",
      head_registered, [0, True, True, True, True]),
-    ("the band between the rings fills smoothly from the head's move to the unmoved neck", band_filled,
-     [0.0, True, True]),
+    ("the head joins its neck with no gap, normal break or colour step: one smooth move and one skin field to the tone",
+     neck_joined, [True, True, True, True, [0.0, 0.0, 0.5, 1.0, 1.0], [0.0, 0.5, 1.0]]),
     ("SOMA's posed head is laid again from its mean and its folded band filled unfolded, the neck kept", head_unsheared,
      [True, 0, True, True]),
     ("a surface asked for no closest places answers none", surface_asked_nothing, [[0, 3], [0], [0, 3], [0]]),
     ("a body point under a rooted scalp reads scalp, under a rootless one skin", scalp_rooted_where_read, [1.0, 0.0]),
     ("the photo is laid through the fitted camera: a hidden or edge-on point wears none of it, a seen point all, the "
-     "warp undone lands on its pixel and the skin fill spreads the seen skin", photo_through_camera,
-     [[0.0, 1.0, 1.0, 0.0, 0.0, 0.0], True, True, [True, False, False], [True, True, False], 1.0]),
-    ("the head's share is whole over the jaw ring, none under the band and falls smoothly across it",
-     head_share_filled, [1.0, 0.0, 0.5, True]),
+     "warp undone lands on its pixel", photo_through_camera,
+     [[0.0, 1.0, 1.0, 0.0, 0.0, 0.0], True, [True, False, False], [True, True, False], 1.0]),
     ("a bag's rim is registered with the head, its inside never", bag_rims_region, [8, False, True, False]),
     ("SOMA's head refined over its head and band carries its marks: a point between the head and the band is the band's",
      soma_head_marked, [True, True, True, True, True]),

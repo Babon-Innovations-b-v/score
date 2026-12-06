@@ -342,11 +342,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   `menton_lift`) gives its skin faces alone, Taubin-smoothed, as the target (`head_fit.head_target`); SOMA's head
   region over its jaw ring (data/people/head/soma.json, `soma_marks`) is laid on it by similarities on its landmarks,
   then landmark-guided non-rigid ICP (trimesh's `nricp_amberg`: the lid margins, the mouth rim, the nose's tip and
-  the menton on the fitted face's, the jaw ring held, `head_fit.mid_laid`), the band to
-  the neck ring filled bi-harmonically (`band_blended`), nothing under the neck ring moved; refined (`soma_head`,
+  the menton on the fitted face's, the jaw ring held, `head_fit.mid_laid`), the join to
+  the neck ring laid by `neck.joined` (below), nothing under the neck ring moved; refined (`soma_head`,
   red-green, 4.7 mm to about 1.2 mm on the face) and laid once more (`fine_laid`), the eye bags laid on the balls and
   the mouth bag drawn in (left deep, the light under the skin came through them as a green glow). The paint's alpha
-  and the beard are masks on SOMA's points (the head share across the band, `band_share`; the beard zone). Measured
+  and the beard are masks on SOMA's points (the head share across the band, `neck.share`; the beard zone). Measured
   on a (`head_fit.measures` in body.json): the lid rims up to 3.75 mm and the menton 3 mm off their marks, the chin's
   normals 10 degrees off the head's median. **The posed head is laid again from SOMA's mean** (`head_fit.unsheared`,
   #223 head34): the dressed skeleton's Head joint stands the head 4.6 cm further back over the neck than SOMA's mean,
@@ -430,8 +430,8 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   through face.npz's camera to a photo pixel, the skin step's warp (skin.npz's `warp_*`, a head made before it is
   refused) undone there to the face texture's place (`HeadPaint.texture_place`), worn by the texture's alpha, how
   squarely the texel faces the camera (PHOTO_FACING) and only where no nearer body point stands in front of it (a
-  depth buffer, `PhotoView`). Where the photo has no good view the skin wears the person's own skin, the seen skin's
-  broad colour spread by distance (`SkinFill`), the library finish giving it its detail; TRELLIS.2's paint is read
+  depth buffer, `PhotoView`). Where the photo has no good view the skin wears the person's own skin continued from it
+  (`neck.SkinField`, below), the library finish giving it its detail; TRELLIS.2's paint is read
   only on the scalp and, on a head the hair step never bared, its hair (`HeadPaint.skin_on`); on a bared bearded
   head nothing past SOMA's beard zone wears the hair's finish or relief (the hood's edge round his neck drew as torn
   hair-finished patches), and no leftover face counts as hair over a beardless jaw (`HeadPaint.hair_at`: c's chin
@@ -447,6 +447,21 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   **The neck is SOMA's own under its neck ring** (#223 neck, 2026-12-01, owner: the stairwell woman's neck too long):
   nothing under the neck ring moves, so measure the neck's length as `head_fit.neck_ratio` (menton to jugular notch
   over the eyes to the menton) against the photo's.
+  **The join is `neck.py`, one module** (#223 neck66, 2026-12-06, owner: "neck still a lil fucked up, like cant u
+  just wipe the neck code and start fresh there"; his crop: a seam and shading band under the chin). The body is one
+  mesh, so the join cannot open; its form and colour could, and did on a. Form: the band was filled by a
+  uniform-weight bi-harmonic solve held at the jaw ring, so the ring kept the registration's own turn (a: 21.5 degrees
+  across at the median, 32 at the throat; SOMA's posed rest 8.3 and 20.5) and drew a line under the chin.
+  `neck.joined` lays the band and the head's skin within JOIN_M over the ring as one move off the band's reference,
+  bi-harmonic with the cotangent Laplacian over the lumped mass (uniform weights drew the refined mesh's fans as
+  streaks): a's ring 7.2 at the median, 25.3 at the throat. Colour: `SkinFill` (the seen skin's broad colour spread
+  toward its median by distance) met the photo's lighter chin 25 sRGB levels off it as a pale V, and the camera sees
+  the throat just under the chin's outline, so the photo's under-chin shade lay across her throat as a thin line.
+  `neck.SkinField` continues the photo's own colour (smoothed over FIELD_M) where it did not see, to the body's tone
+  wherever the paint is not drawn, one sparse solve; the photo is worn only where the head's share is over
+  PHOTO_KEPT (`neck.photo_kept`, `PhotoView`'s `kept`); the paint's alpha is `neck.share` (the cotangent harmonic
+  fill across the band). body.json's `join_turns_deg_p50_p90` against `join_turns_rest_deg_p50_p90` measures the
+  ring; look at the throat under the chin from the front at full size.
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'

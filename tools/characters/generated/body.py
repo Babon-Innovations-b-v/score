@@ -49,8 +49,9 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    fitted face's lid margins, the mouth rim on its lips' seam, the nose's tip and the menton on its, the jaw ring held
    at its start; the fitted face is head.py's face step, face_fit.py's ICT-FaceKit face solved on the close-up's
    MediaPipe points and laid on the head model, `face_laid`, and stands in the target for the sheet's face,
-   `head_fit.face_target`), and the band between the jaw ring and the neck ring is filled
-   bi-harmonically off SOMA's mean laid on the neck (`head_fit.band_blended`): nothing under the neck ring moves. SOMA's head and neck are then refined
+   `head_fit.face_target`), and the join (the band between the jaw ring and the neck ring, and the head's skin just
+   over the jaw ring) is laid as one smooth move off SOMA's mean laid on the neck (`neck.joined`): nothing under the
+   neck ring moves. SOMA's head and neck are then refined
    (`soma_head`: HEAD_ROUNDS rounds of red-green splitting over the head and band, then the head; 4.7 mm edges to some
    1.2 mm on the face), each new point carrying the mean of its edge's ends' weights, texture places and marks, laid
    once more (`head_fit.fine_laid`), each bag carried by its rim (`rims_carried`), the eye bags laid on the balls
@@ -62,11 +63,11 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    within BAKE_CAGE, its closest place only where no ray meets the piece): where it meets skin (`HeadPaint.skin_on`)
    the photo seen through the camera face_fit fitted at the texel itself (`PhotoView`: the face texture at the front
    place the skin step's warp took onto that pixel, by its alpha, how squarely the texel faces the camera and none
-   where the body hides it) over the person's own skin (`SkinFill`: the seen skin's broad colour spread by distance),
+   where the body hides it) over the person's own skin (`neck.SkinField`: continued from the photo to the tone),
    elsewhere the head model's paint (`HeadPaint.colour_on`: its hair, its scalp); where the photo saw its mirror image
    across the face's midplane better, read there (`sides_read`), a pale blot in the beard taken to
    the beard's colour round it (`beard_darkened`), the beard read in SOMA's beard zone alone; its alpha SOMA's head
-   share (whole over the jaw ring, eased out across the band to none at the neck ring, `head_fit.band_share`), none
+   share (whole over the jaw ring, eased out across the band to none at the neck ring, `neck.share`), none
    on hair over a beardless jaw, eased in from there over KEPT_FADE (`head_kept`). (Read at each texel's closest place
    with the photo at the texel itself, the brows, lids and nose drew twice, 2026-11-30.) A second picture, the finish:
    the head's relief (how far the hit lies off the body along the normal, less its smoothed lie, `masked_smooth`) on
@@ -92,7 +93,8 @@ from scipy.sparse import csgraph
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import beard as beard_step
-from tools.characters.generated import hands, head_fit, head_swap, own_refine, person, skin as skin_step
+from tools.characters.generated import hands, head_fit, head_swap, neck as neck_join, own_refine, person
+from tools.characters.generated import skin as skin_step
 from tools.characters.generated.eyes import midplane, reflected
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -230,16 +232,6 @@ PHOTO_DEPTH_M = 0.002
 PHOTO_SLOPE_M = 0.001  # per unit of slope (the surface's run over its rise toward the camera), up to PHOTO_SLOPE_MOST
 PHOTO_SLOPE_MOST = 8.0
 WARP_ROUNDS = 8  # rounds inverting the skin step's warp (its affine plus a smooth displacement) at a photo pixel
-# Where the photo has no good view the skin wears the person's own skin: the broad colour of the skin the photo saw
-# (over FILL_BROAD points round each seen point), spread to the rest by distance (FILL_SIGMA_M), the library's finish
-# giving it its detail. TRELLIS.2's paint there, lifted, drew a flat beige mask, an orange cast and brown and torn
-# patches at the hairline, ears and neck (#223 face52).
-FILL_SEEN = 0.9
-FILL_BROAD = 96
-FILL_NEAR = 48
-FILL_SIGMA_M = 0.02
-FILL_FLOOR = 1e-3  # the median's weight against the near points' (each up to 1)
-FILL_CHUNK = 200000
 MIRROR_GAP = (0.1, 0.5)  # how much better the photo saw a place's mirror image across the face's midplane than the
 # place (its share, or hair) before it takes some of that image, and then all: the thin dark mark is read off the photo,
 # so past its front the hoodie man's left cheek behind the beard line carried none and drew bald while his right, seen,
@@ -822,8 +814,8 @@ def texture_whole(share):
 
 class HeadPaint:
     """The head model's paint (its hair, beard edges and scalp; its skin faces, `painted`, wear the photo through the
-    fitted camera, `PhotoView`, over the person's own skin, `SkinFill`), the photo's face texture (skin.npz's planar
-    `box`, its warp onto the photo) and the fitted camera (face/face.npz). Only the `kept` faces (`head_piece`), in
+    fitted camera, `PhotoView`, over the person's own skin, `neck.SkinField`), the photo's face texture (skin.npz's
+    planar `box`, its warp onto the photo) and the fitted camera (face/face.npz). Only the `kept` faces (`head_piece`), in
     their order."""
 
     def __init__(self, head, head_out, kept, bare=None):
@@ -959,9 +951,10 @@ class PhotoView:
     is trusted there (`face_region`), how squarely it faces the camera and whether the body's own `points` (a depth
     buffer of PHOTO_BIN pixels of those facing it: SOMA's mouth and eye bags, turned away, stood in front of c's chin
     and eye and hid them) hide it; the face texture's place of every PHOTO_BIN-th pixel (`places`, the warp
-    undone once, `HeadPaint.texture_place`), read between them."""
+    undone once, `HeadPaint.texture_place`), read between them. With `kept` (each body point's share the photo may
+    have, `neck.photo_kept`) a place wears no more of it than its nearest body point's."""
 
-    def __init__(self, paint, placement, points, normals):
+    def __init__(self, paint, placement, points, normals, kept=None):
         camera = paint.camera
         self.paint, self.placement = paint, placement
         self.face = (float(camera["scale"]), np.asarray(camera["rotation"], float),
@@ -982,6 +975,7 @@ class PhotoView:
         buffer = np.full(self.size[::-1], np.inf)
         np.minimum.at(buffer, (bins[inside, 1], bins[inside, 0]), depth[inside])
         self.front = ndimage.minimum_filter(buffer, size=3, mode="nearest")
+        self.kept = None if kept is None else (cKDTree(points), np.asarray(kept, float))
 
     def face_region(self, camera):
         """Where the photo is trusted (0 to 1, the photo's pixels): the fitted narrow face (face.npz's points and
@@ -1042,33 +1036,10 @@ class PhotoView:
                            for axis in range(2)], -1)
         colour, whole = self.paint.photo_at(np.c_[places, np.zeros(len(places))])
         trusted = ndimage.map_coordinates(self.trusted, [pixels[:, 1], pixels[:, 0]], order=1, mode="constant")
+        if self.kept is not None:
+            tree, kept = self.kept
+            trusted = trusted * kept[tree.query(points, workers=-1)[1]]
         return colour, whole * trusted * skin_step.ramp(facing, *PHOTO_FACING) * shown
-
-
-class SkinFill:
-    """The person's own skin where the photo has no good view: the broad colour (over FILL_BROAD points) of the
-    `points` the photo saw (`seen`, its share over FILL_SEEN) spread by distance (FILL_SIGMA_M, FILL_NEAR points)
-    toward their median beyond."""
-
-    def __init__(self, points, colours, seen):
-        sources = seen > FILL_SEEN
-        if sources.sum() < FILL_BROAD:
-            raise ValueError("the photo saw too little of the body's face to fill its skin from")
-        self.points = points[sources]
-        self.tree = cKDTree(self.points)
-        _, nearest = self.tree.query(self.points, FILL_BROAD, workers=-1)
-        self.colours = colours[sources][nearest].mean(1)
-        self.median = np.median(colours[sources], axis=0)
-
-    def at(self, queries, chunk=FILL_CHUNK):
-        """The fill's linear colour at `queries` (`chunk` at a time: a texel pass asks millions)."""
-        colours = np.empty((len(queries), 3))
-        for first in range(0, len(queries), chunk):
-            distance, nearest = self.tree.query(queries[first:first + chunk], FILL_NEAR, workers=-1)
-            weight = np.exp(-0.5 * (distance / FILL_SIGMA_M) ** 2)
-            colours[first:first + chunk] = ((np.einsum("pk,pkc->pc", weight, self.colours[nearest])
-                                             + FILL_FLOOR * self.median) / (weight.sum(1) + FILL_FLOOR)[:, None])
-        return colours
 
 
 def groom_of(head_out):
@@ -1138,7 +1109,7 @@ def bare_jaw(points, eyes, front, bearded):
 
 def head_kept(points, faces, share, paint, placement, bare=None, fade=KEPT_FADE):
     """Each point's share of the head model's paint: `share` (whole over SOMA's jaw ring, eased out across the band
-    to none at its neck ring: `head_fit.band_share`), none on the head's hair where the point is `bare` (`bare_jaw`),
+    to none at its neck ring: `neck.share`), none on the head's hair where the point is `bare` (`bare_jaw`),
     eased in from there to whole `fade` inside along the surface. The head paint's own edge is never faded both ways
     (the beard's rim, the nape's painted hair showed at half its step, 2026-11-30); its neck paint, read by a height
     line and its paint's plainness, left a faded line along the jaw where the pull's fold lay (#223 head33)."""
@@ -1221,8 +1192,8 @@ def paint_read(paint, mesh, points, normals, placement, view, fill):
     linear colour, how much hair, how much thin dark paint, how much the photo saw, how far the hit lies along the
     normal (m) and whether it is the bared head's scalp. Where the hit is skin (`HeadPaint.skin_on`) the colour is
     the photo seen through the fitted camera at the point itself (`view`, `PhotoView.photo_on`) by its share, over
-    the `fill` (`SkinFill`); elsewhere (hair, the scalp) the head model's own colour, and the photo counts as whole.
-    A point reading the scalp with no strand's root within ROOT_REACH of the place it reads (`HeadPaint.rootless`)
+    the `fill` (`neck.SkinField`); elsewhere (hair, the scalp) the head model's own colour, and the photo counts as
+    whole. A point reading the scalp with no strand's root within ROOT_REACH of the place it reads (`HeadPaint.rootless`)
     reads as skin: asked at the body point, a's temple, registered 6 to
     12 mm under the scalp (no skin target there), read as bald skin to a hard edge inside her hair (#223 head34)."""
     scale, rotation, translation = placement
@@ -1368,7 +1339,7 @@ def under_hair(colour, hair, facing):
     return colour + under[:, None] * (shade - colour), under
 
 
-def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, has_beard=True, size=PAINT_SIZE):
+def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, tone, has_beard=True, size=PAINT_SIZE):
     """The body's paint and finish on its texture places (module step 6), baked from the head model's kept piece
     along each texel's normal (`sides_read`: its own reading, toward its mirror image's across the face's midplane
     between the `eyes` where the photo did not see it), as two pictures: the paint (sRGB RGBA, its alpha the points'
@@ -1378,7 +1349,8 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, has
     smoothed over BEARD_ROUNDS, never past the zone) is `beard_darkened`, laid `under_beard` on the face's bare skin tone (its median), and wears the
     relief and the beard's finish (flat, a mirrored beard read as a shadow); a person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a woman's chin); her
     hairline is drawn smooth (`hairline_even`) and her hair facing down is `under_hair`. Also each point's beard
-    share (smoothed over BEARD_ROUNDS), for `beard_inset`."""
+    share (smoothed over BEARD_ROUNDS), for `beard_inset`. Where the photo has no good view the skin is the person's
+    own continued from it to the body's `tone` (linear) wherever the paint is not drawn (`neck.SkinField`)."""
     scale, rotation, translation = placement
     on_tile = (places[..., 0] < 1.0).all(1)
     tile_faces = np.flatnonzero(on_tile)
@@ -1389,10 +1361,11 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, has
     mesh = trimesh.Trimesh(paint.points, paint.faces, process=False)
     point_normals = vertex_normals(points, faces)
     near = alpha > 0
-    view = PhotoView(paint, placement, points, point_normals)
-    photo, seen = view.photo_on(points[near], point_normals[near])
-    bare_seen = seen * (1.0 - zone[near] * has_beard)  # the photo's beard is no skin tone
-    fill = SkinFill(points[near], photo, bare_seen)
+    view = PhotoView(paint, placement, points, point_normals, neck_join.photo_kept(alpha))
+    photo, seen = np.zeros((len(points), 3)), np.zeros(len(points))
+    photo[near], seen[near] = view.photo_on(points[near], point_normals[near])
+    bare_seen = seen * (1.0 - zone * has_beard)  # the photo's beard is no skin tone
+    fill = neck_join.SkinField(points, faces, photo, bare_seen, near, tone)
     read = sides_read(paint, mesh, points[near], point_normals[near], placement, eyes, view, fill)
     point_colour, beard, point_hair = np.zeros((len(points), 3)), np.zeros(len(points)), np.zeros(len(points))
     point_scalp = np.zeros(len(points))
@@ -1830,15 +1803,17 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     pull_record = {**head_fit.measures(rest, points, faces, masks, target, ids, pins, rims,
                                        refining @ mean),
                    "neck_ratio": round(head_fit.neck_ratio(points, soma, (eyes[0] + eyes[1]) / 2.0), 3),
-                   "neck_lift_check_m": round(neck_lift(head, head_out, placement, points, masks["eye"]), 4)}
-    head_share = head_fit.band_share(faces, masks["head"], ~masks["head"] & ~masks["held"])
+                   "neck_lift_check_m": round(neck_lift(head, head_out, placement, points, masks["eye"]), 4),
+                   "join_turns_deg_p50_p90": neck_join.join_turns(points, faces, masks),
+                   "join_turns_rest_deg_p50_p90": neck_join.join_turns(rest, faces, masks)}
+    head_share = neck_join.share(points, faces, masks)
     bearded = "beard" in {str(label) for label in labels["label_names"]}
     alpha = head_kept(points, faces, head_share, paint, placement, bare_jaw(points, eyes, frame[2], bearded))
+    tone = photo_neck(photo, marks)
     picture, finish, beard_share = painted_body(points, faces, places, alpha, paint, placement, eyes, masks["beard"],
-                                                bearded)
+                                                linear_of(tone), bearded)
     mouth_rim = np.concatenate([loop for loop in bag_margins(faces, masks["mouth"]) if len(loop) > 8])
     points = beard_inset(points, faces, beard_share, frame[2], mouth_held(points, mouth_rim))
-    tone = photo_neck(photo, marks)
     padded = {joint: np.r_[share, np.zeros(len(points) - len(share))] for joint, share in hand_weights.items()}
     hand_points, hand_first, hand_second = hands.fields(points, padded, hand_joints, hand_moves)
     places = placed_on_tile(places)

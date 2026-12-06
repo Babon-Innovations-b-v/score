@@ -14,9 +14,8 @@ moves, stiff to loose, trimesh's `nricp_amberg`), never by closest-place project
   (`similarity_start`) (#223 face45: the lid openings and lip seam re-read on the sheet missed the photo's by 4 to
   12 px, the fitted face's by under 1.3 px);
 - SOMA's posed head is first laid again from its mean (`unsheared`: the posing crushed and folded the skin under the
-  chin), and the band between its jaw ring and neck ring is filled by one bi-harmonic solve of its move off SOMA's
-  mean laid on the neck (`band_blended`): the head region above, SOMA's posed neck under the neck ring, smooth across
-  both, no height bands.
+  chin), and the join between the head region and SOMA's posed neck under the neck ring is laid by `neck.joined`
+  (the band and the head's skin just over the jaw ring, one smooth move off SOMA's mean laid on the neck).
 Its measures (`turned_faces`, `area_ratios`, `normal_degrees`, `mark_misses`) are the design's M1 to M4.
 """
 import itertools
@@ -27,10 +26,9 @@ import numpy as np
 import trimesh
 from PIL import Image, ImageDraw
 from scipy import ndimage
-from scipy.sparse import linalg as splinalg
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import body, head_swap
+from tools.characters.generated import body, head_swap, neck as neck_join
 
 MARKS = pathlib.Path(__file__).resolve().parents[3] / "data/people/head/soma.json"  # `soma_marks`' record
 
@@ -184,19 +182,6 @@ def rim_points(faces, bag):
     return rim
 
 
-def band_share(faces, head, band):
-    """Each point's share of the head: 1 on the `head` region, 0 under the `band`, between them across the band the
-    harmonic (graph Laplacian) fill of the two, so its fade follows SOMA's rings, never a height."""
-    share = head.astype(float)
-    free = np.flatnonzero(band)
-    if not len(free):
-        return share
-    laplacian = body.graph_laplacian(faces, len(head)).tocsr()
-    held = np.flatnonzero(~band)
-    share[free] = splinalg.spsolve(laplacian[free][:, free].tocsc(), -(laplacian[free][:, held] @ share[held]))
-    return np.clip(share, 0.0, 1.0)
-
-
 def region_mesh(points, faces, kept):
     """The faces wholly on the `kept` points as their own mesh: (mesh, each of its points' id in `points`)."""
     chosen = faces[kept[faces].all(1)]
@@ -229,29 +214,12 @@ def registered(points, faces, target, ids, places, steps=STEPS, method="amberg")
     return current
 
 
-def band_blended(rest, laid, faces, band):
-    """The `band` points' move (laid less rest) filled bi-harmonically (the graph Laplacian squared, its move zero
-    over the band) from every other point's move held as laid: smooth into the head region's move above and SOMA's
-    unmoved neck under, with no height band. `rest` is `unsheared`'s reference: read off the posed rest, the fill kept
-    its folded chin and laid it on as a line across the throat (#223 head34); filled by places instead, a neck's
-    middle drew in by a fifth. The points."""
-    laplacian = body.graph_laplacian(faces, len(rest)).tocsr()
-    squared = (laplacian @ laplacian).tocsr()
-    free = np.flatnonzero(band)
-    held = np.flatnonzero(~band)
-    move = np.asarray(laid, float) - rest
-    solve = splinalg.factorized(squared[free][:, free].tocsc())
-    right = -(squared[free][:, held] @ move[held])
-    filled = move.copy()
-    filled[free] = np.column_stack([solve(np.ascontiguousarray(right[:, axis])) for axis in range(3)])
-    return rest + filled
-
-
 def unsheared(rest, mean, faces, masks, record, under=HEAD_CORE_UNDER_EYES, neck=NECK_REFERENCE_UNDER):
     """SOMA's posed mid points (`rest`) laid again where the posing folded them: (the points, the band's reference).
     The reference is SOMA's `mean` carried by one similarity onto the posed neck within `neck` under its neck ring;
     the head region is the mean carried by one similarity onto the posed head (its points over `under` under the
-    eyes, the bags left out), and the band between is filled from that reference (`band_blended`); the neck under the
+    eyes, the bags left out), and the band between is laid from that reference (`neck.joined` over the band alone: the
+    head's and the neck's moves are each one similarity, there is no registration's turn to ease); the neck under the
     band stays as posed. The dressed skeleton's Head joint stands the head 4.6 cm further back over the neck than
     SOMA's mean (a's posed low body: the head's middle 19 mm in front of the neck's, the mean's 64.6), so blending the
     two joints' moves crushed the skin under the chin from 34 mm to 13 mm and turned 39 of its faces over: the
@@ -263,7 +231,7 @@ def unsheared(rest, mean, faces, masks, record, under=HEAD_CORE_UNDER_EYES, neck
     laid = np.asarray(rest, float).copy()
     reference = head_swap.moved(mean, *head_swap.similarity(mean[below], laid[below]))
     laid[masks["head"]] = head_swap.moved(mean[masks["head"]], *head_swap.similarity(mean[core], laid[core]))
-    return band_blended(reference, laid, faces, ~masks["head"] & ~masks["held"]), reference
+    return neck_join.joined(reference, laid, faces, masks, reach=0.0), reference
 
 
 def soma_record(path=MARKS):
@@ -336,7 +304,7 @@ def region_of(faces, masks):
 def mid_laid(rest, faces, masks, record, target, face, balls, frame, reference):
     """SOMA's mid detail laid on the head: its head region `started` by similarities on the fitted `face`'s marks,
     registered onto the `target` (`face_target`'s: `region_laid`, the lid and mouth rims, nose tip and menton on their
-    places, the jaw ring held at its start by JAW_WEIGHT) and its band filled (`band_blended` off the band's
+    places, the jaw ring held at its start by JAW_WEIGHT) and its join laid (`neck.joined` off the band's
     `reference`); `rest` and `reference` are `unsheared`'s. (points, landmark ids, places, weights)."""
     moved, ids, places = started(rest, masks["head"], record, face, balls, frame)
     jaw = np.asarray(record["jaw_ring"], np.int64)
@@ -344,15 +312,15 @@ def mid_laid(rest, faces, masks, record, target, face, balls, frame, reference):
     ids, places = np.r_[ids, jaw], np.r_[places, moved[jaw]]
     weights = np.r_[landmark_weights(ids[:-len(jaw)], rims), np.full(len(jaw), JAW_WEIGHT)]
     laid = region_laid(moved, faces, region_of(faces, masks), target, ids, places, weights)
-    return band_blended(reference, laid, faces, ~masks["head"] & ~masks["held"]), ids, places, weights
+    return neck_join.joined(reference, laid, faces, masks), ids, places, weights
 
 
 def fine_laid(rest, points, faces, masks, target, ids, places, weights, balls, front, reference):
-    """The refined head (`body.soma_head` of `mid_laid`'s) laid once more (FINE_STEPS), its band filled again, each bag
-    carried by its rim (`body.rims_carried`), the eye bags laid on the balls (`body.bags_in_balls`) and the mouth bag
-    drawn in (`body.mouth_drawn_in`)."""
+    """The refined head (`body.soma_head` of `mid_laid`'s) laid once more (FINE_STEPS), its join laid again
+    (`neck.joined`), each bag carried by its rim (`body.rims_carried`), the eye bags laid on the balls
+    (`body.bags_in_balls`) and the mouth bag drawn in (`body.mouth_drawn_in`)."""
     laid = region_laid(points, faces, region_of(faces, masks), target, ids, places, weights, FINE_STEPS)
-    laid = band_blended(reference, laid, faces, ~masks["head"] & ~masks["held"])
+    laid = neck_join.joined(reference, laid, faces, masks)
     laid = body.rims_carried(rest, laid, faces, np.c_[masks["eye"], masks["mouth"]])
     laid = body.bags_in_balls(laid, masks["eye"] & ~rim_points(faces, masks["eye"]), balls)
     mouth_rim = rim_points(faces, masks["mouth"])
