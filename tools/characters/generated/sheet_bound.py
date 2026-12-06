@@ -149,7 +149,8 @@ selection sets):
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
-        npz> [<quilt json>]]] [under=<name>:<cloth> ...]: the model (carried into the body's frame by the matrix npz's `matrix` when given) built
+        npz> [<quilt json>]]] [under=<name>:<cloth> ...]: the model (carried into the body's frame by the matrix
+        npz's `matrix` when given) built
         as <cloth> (`FABRIC`, denim when none; a puffer's tubes between the quilt json's lines, module docstring 10;
         kept off the sheet of each garment worn under it, in its cloth, by its drawn build and stack, `kept_off_under`;
         an open edge finished, module docstring 8, and the npz's `trim`: kind, way along, share across); the body's
@@ -1685,8 +1686,23 @@ def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_
                  "finish_points": int(added), "pull_loop": left}
 
 
-def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, under=()):
-    """`draw` (module docstring); `under` the garments worn under it: (name, cloth) each."""
+def worn_under_of(words):
+    """The draw's words without its `under=<name>:<cloth>` ones, and those as (name, cloth) pairs: (words, pairs)."""
+    pairs = [tuple(word[len("under="):].split(":")) for word in words if word.startswith("under=")]
+    if any(len(pair) != 2 or not all(pair) for pair in pairs):
+        raise SystemExit(f"under= takes <name>:<cloth>, given {pairs}")
+    return [word for word in words if not word.startswith("under=")], pairs
+
+
+def unders_of(run, worn_under):
+    """Each garment worn under (`worn_under`: (name, cloth) pairs) as the draw keeps off it: (its sheet at rest, its
+    frames, its faces, its room: its cloth's drawn build and stack)."""
+    return [(np.asarray(run[f"{low}/rest"], float), run[low], np.asarray(run[f"{low}/faces"]).astype(np.int64),
+             drawn_build(low_cloth) + FABRIC[low_cloth]["stack"]) for low, low_cloth in worn_under]
+
+
+def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, worn_under=()):
+    """`draw` (module docstring); `worn_under` the garments worn under it: (name, cloth) each."""
     out.mkdir(parents=True, exist_ok=True)
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
@@ -1754,8 +1770,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     held = (deep > RAISED_LEAST_M) & ~uncarried
     skin_faces = np.asarray(body["faces"])
     hidden = drawn_inside.hidden_faces(np.asarray(body["weights"], float), names, skin_faces)
-    unders = [(np.asarray(run[f"{low}/rest"], float), run[low], run[f"{low}/faces"].astype(np.int64),
-               drawn_build(low_cloth) + FABRIC[low_cloth]["stack"]) for low, low_cloth in under]
+    unders = unders_of(run, worn_under)
     laid = kept_off_unders(drawn_kept(binding, sheet_rest, sheet_faces, held, fill, rest, skin, skin_faces, hidden),
                            [(low_rest, low_faces, room) for low_rest, _, low_faces, room in unders])
     outward = outward_of(binding, sheet_rest, sheet_faces)
@@ -2459,11 +2474,11 @@ def thread_marks(names, thread=THREAD):
 
 def main():
     given = sys.argv[1:]
-    unders = [tuple(word[len("under="):].split(":")) for word in given if word.startswith("under=")]
-    if unders and given[0] == "draw":
-        given = [word for word in given if not word.startswith("under=")]
+    unders = []
+    if given and given[0] == "draw":
+        given, unders = worn_under_of(given)
     if 6 <= len(given) <= 9 and given[0] == "draw":
-        return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], under=unders)
+        return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], worn_under=unders)
     if len(given) == 3 and given[0] == "denim":
         return denim(given[1], pathlib.Path(given[2]))
     if len(given) in (6, 9) and given[0] == "tone" and given[4] in TONED:
