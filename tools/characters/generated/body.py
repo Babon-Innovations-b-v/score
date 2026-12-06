@@ -143,6 +143,10 @@ SEAM_DEEP_M = 0.0005  # a crease at least this deep between the bulges either si
 SEAM_FOLLOW_M = 0.002  # along the mouth, each column's seam is looked for within this of the one beside it
 SEAM_COLUMN_M = 0.001  # m between the columns the seam is followed along
 SEAM_PAST_M = 0.003  # the seam is followed this far past SOMA's mouth rim's widest point
+LIP_MIDDLE_M = 0.005  # the lips' line in the photo is looked for this near the nose's column (`lips_spanned`)
+# SOMA's mouth rim is pinned across the lips' line the photo shows, corner to corner (#223 face68, 2026-12-06: pinned at
+# its own offsets across, a's rim ran 70 mm wide on lips 46 mm wide in her photo, and her mouth stood open as a thin
+# bright slit some 11 mm out of each corner)
 GIRDLE_ALONG = (0.02, 0.10)  # m along the upper arm from its joint: the skin over the arm's axis nearer the joint than
 # the first is the shoulder girdle's (`girdle_held`), the arm's own again by the second
 GIRDLE_OVER = (-0.02, 0.04)  # m over the arm's axis (toward the trunk's up): the girdle's share eases in from the first
@@ -648,9 +652,13 @@ def margin_targets(margin_flat, ring_points, ring_flat):
 
 
 def seam_pins(rim, nose, columns, seams, frame):
-    """Each SOMA mouth `rim` point's pin: the lips' seam (`columns`, its points' offsets across, and `seams`, its
-    points) at the point's own offset across from the `nose` tip, so the upper and the lower lip meet on it."""
+    """Each SOMA mouth `rim` point's pin: the lips' seam (`columns`, its points' offsets across from the `nose` tip,
+    and `seams`, its points, corner to corner) at the point's share across the rim's span, so the upper and the lower
+    lip meet on it and the rim's corners on the seam's."""
     offsets = (rim - nose) @ frame[0]
+    span = offsets.max() - offsets.min()
+    if span > 0:
+        offsets = columns.min() + (offsets - offsets.min()) / span * (columns.max() - columns.min())
     return np.column_stack([np.interp(offsets, columns, seams[:, axis]) for axis in range(3)])
 
 
@@ -808,12 +816,14 @@ def srgb_of_linear(linear):
 
 def texture_whole(share):
     """Where the face texture is the photo itself (0 to 1, its texels): inside the outline of its alpha (`share`,
-    the photo's share over the head model) with its holes filled, eased in over TEXTURE_EASE of its side. The alpha
-    itself drew the head model's own steep sides (the nose's, the lips' line) as cut lines through the photo, and
-    outside the outline the skin step toned the photo toward TRELLIS.2's paint (hair-brown at the hairline)."""
+    the photo's share over the head model) eased in over TEXTURE_EASE of its side, and by the alpha itself up to
+    TEXTURE_HELD. The alpha itself drew the head model's own steep sides (the nose's, the lips' line) as cut lines
+    through the photo, and outside the outline the skin step toned the photo toward TRELLIS.2's paint (hair-brown at
+    the hairline). Its holes are the eyes' openings, which the skin step leaves out: filled, the photo's irises were
+    worn on the lower lids under the eyeballs as second pupils (#223 face68, 2026-12-06)."""
     whole = ndimage.binary_fill_holes(share > TEXTURE_HELD)
     inside = ndimage.distance_transform_edt(whole) / len(share)
-    return skin_step.ramp(inside, 0.0, TEXTURE_EASE)
+    return skin_step.ramp(inside, 0.0, TEXTURE_EASE) * np.clip(share / TEXTURE_HELD, 0.0, 1.0)
 
 
 class HeadPaint:
@@ -827,6 +837,7 @@ class HeadPaint:
         self.atlas = np.asarray(head.visual.uv, float)
         welded_at = cKDTree(skin["points"]).query(self.points)[1]
         self.thin = np.asarray(skin["thin_dark"], float)[welded_at]
+        self.front = np.asarray(skin["front"], float)[welded_at]
         self.box = np.asarray(skin["box"], float)
         self.painted = painted_faces(np.asarray(head.vertices, float)[np.asarray(head.faces)].mean(1),
                                      skin["skin_centres"])[kept]
@@ -863,6 +874,7 @@ class HeadPaint:
         added = len(bare["scalp_points"])
         self.atlas = np.r_[self.atlas, np.zeros((added, 2))]
         self.thin = np.r_[self.thin, np.zeros(added)]
+        self.front = np.r_[self.front, np.zeros(added)]
         self.scalp_colour = np.r_[np.zeros((count, 3)), linear_of(np.asarray(bare["scalp_colours"], float))]
 
     def ears_filled(self, centre, eyes, scale):
@@ -888,6 +900,12 @@ class HeadPaint:
         inside = (planar >= 0).all(1) & (planar <= 1).all(1)
         planar = np.clip(planar, 0.0, 1.0)
         return still_rig.bilinear(self.face, planar), still_rig.bilinear(self.whole[..., None], planar)[:, 0] * inside
+
+    def seen_on(self, triangles, shares):
+        """How far the photo saw the head model's places (`triangles`, barycentric `shares`): skin.npz's `front`, the
+        places that are the front-most surface the close-up saw; a fold's hidden side (the lids' and the lips' inner
+        faces) is not, and wore the photo of the place in front of it (a28's reading, #223 face68)."""
+        return self.spread(self.front, triangles, shares)
 
     def rootless(self, queries, reach):
         """Which `queries` (the head model's frame) have no strand's root within `reach` (its units); none without
@@ -1079,26 +1097,29 @@ def beard_of(hair, thin, zone):
 class PhotoRead:
     """The photo's face texture worn on the body (#223 face68: a28's reading): at the head model's place each body
     point reads along its normal (`projected`, a cage of BAKE_CAGE; `HeadPaint.photo_at`), by the texture's share there,
-    how squarely the point faces the head's front (the close-up camera's axis, PHOTO_FACING) and its nearest body
-    point's `kept` share (`neck.photo_kept`: whole over the jaw ring, none down the band)."""
+    how far the photo saw that place (`HeadPaint.seen_on`), how squarely the point faces the head's front (the
+    close-up camera's axis, PHOTO_FACING) and its nearest body point's `kept` share (`neck.photo_kept`: whole over the
+    jaw ring, none down the band)."""
 
     def __init__(self, paint, mesh, placement, points, kept):
         self.paint, self.mesh, self.placement = paint, mesh, placement
         self.front = face_frame(placement[1])[2]
         self.tree, self.kept = cKDTree(points), np.asarray(kept, float)
 
-    def at(self, places, points, normals):
-        """(the face texture, linear, at head-model `places` read by body `points` with `normals`; its share)."""
+    def at(self, places, triangles, shares, points, normals):
+        """(the face texture, linear, at head-model `places` (on `triangles` at barycentric `shares`) read by body
+        `points` with `normals`; its share)."""
         colour, whole = self.paint.photo_at(places)
         facing = skin_step.ramp(normals @ self.front, *PHOTO_FACING)
-        return colour, whole * facing * self.kept[self.tree.query(points, workers=-1)[1]]
+        seen = self.paint.seen_on(triangles, shares)
+        return colour, whole * seen * facing * self.kept[self.tree.query(points, workers=-1)[1]]
 
     def photo_on(self, points, normals):
         """`at` the places body `points` read along their `normals`."""
         scale, rotation, translation = self.placement
-        places = projected(self.paint, self.mesh, (points - translation) @ rotation / scale, normals @ rotation,
-                           BAKE_CAGE / scale)[0]
-        return self.at(places, points, normals)
+        places, triangles, shares, _ = projected(self.paint, self.mesh, (points - translation) @ rotation / scale,
+                                                 normals @ rotation, BAKE_CAGE / scale)
+        return self.at(places, triangles, shares, points, normals)
 
 
 def paint_read(paint, mesh, points, normals, placement, view, fill):
@@ -1117,7 +1138,7 @@ def paint_read(paint, mesh, points, normals, placement, view, fill):
     bald = paint.scalp[triangles] & paint.rootless(places, ROOT_REACH / scale)
     colour = paint.colour_on(triangles, on)
     skin = paint.skin_on(triangles) | bald
-    photo, share = view.at(places, points, normals)
+    photo, share = view.at(places, triangles, on, points, normals)
     colour = np.where(skin[:, None], photo * share[:, None] + fill.at(points) * (1.0 - share[:, None]), colour)
     return np.c_[colour, hair, thin, np.where(skin, share, 1.0), lie * scale, paint.scalp[triangles] & ~bald]
 
@@ -1760,11 +1781,31 @@ def lip_seam(mesh, nose, near, half_width, frame):
     return np.asarray(seams)[np.argsort(columns)]
 
 
-def head_marks(laid_head, eyes_mesh, balls, frame, soma_points, record):
+def lips_spanned(seam, nose, paint, placement, frame):
+    """The `seam` (sorted across) from corner to corner of the lips' line the photo shows (`HeadPaint.photo_at` at
+    its points' places on the head model, `placement`): the run of columns darker than halfway from the darkest
+    within LIP_MIDDLE_M of the `nose`'s column to the seam's 90th percentile (the cheeks it was followed onto) that
+    holds that darkest column. The whole seam where the photo shows no line."""
+    scale, rotation, translation = placement
+    colour, _ = paint.photo_at((seam - translation) @ rotation / scale)
+    light = colour @ np.array([0.2126, 0.7152, 0.0722])
+    columns = (seam - nose) @ frame[0]
+    middle = np.flatnonzero(np.abs(columns) <= LIP_MIDDLE_M)
+    if not len(middle):
+        return seam
+    darkest = middle[np.argmin(light[middle])]
+    dark = light < (light[darkest] + np.percentile(light, 90)) / 2.0
+    runs, _ = ndimage.label(dark)
+    held = np.flatnonzero(runs == runs[darkest]) if dark[darkest] else np.arange(len(seam))
+    return seam[held.min():held.max() + 1]
+
+
+def head_marks(laid_head, eyes_mesh, balls, frame, soma_points, record, paint, placement):
     """The head model's own landmarks, laid on the body, that SOMA's head is registered on (`head_fit.face_marks`):
     {margins (each eye's lid margin, `lid_openings`), seam (the lips' meeting line, `lip_seam`), nose (`nose_tip`),
     menton (`menton_point`)}. The seam is looked for where SOMA's own mouth lies under its nose for its eyes' height
-    over its nose (`soma_points`, its `record`'s marks), and as wide as SOMA's mouth rim plus SEAM_PAST_M."""
+    over its nose (`soma_points`, its `record`'s marks), as wide as SOMA's mouth rim plus SEAM_PAST_M, and kept from
+    corner to corner of the lips' line the photo shows (`lips_spanned`, the head's `paint` laid by `placement`)."""
     across, up, _ = frame
     points = np.asarray(laid_head.vertices)
     eyes_middle = (balls[0][0] + balls[1][0]) / 2.0
@@ -1776,7 +1817,8 @@ def head_marks(laid_head, eyes_mesh, balls, frame, soma_points, record):
     scale = ((nose - eyes_middle) @ up) / ((soma_nose - soma_eyes) @ up)
     half_width = float(np.abs((soma_mouth - soma_mouth.mean(0)) @ across).max()) * scale + SEAM_PAST_M
     return {"margins": lid_openings(laid_head, eyes_mesh, [ball[0] for ball in balls], frame),
-            "seam": lip_seam(laid_head, nose, near, half_width, frame), "nose": nose,
+            "seam": lips_spanned(lip_seam(laid_head, nose, near, half_width, frame), nose, paint, placement, frame),
+            "nose": nose,
             "menton": menton_point(points, eyes_middle, frame)}
 
 
@@ -1817,7 +1859,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     masks = head_fit.masks_of(soma, bags)
     mean = np.asarray(own["rest_points"], float)
     clean, reference = head_fit.unsheared(tissue, mean, mid_faces, masks, soma)
-    face = head_marks(laid_head, eye_mesh(head_out, placement), balls, frame, clean, soma)
+    face = head_marks(laid_head, eye_mesh(head_out, placement), balls, frame, clean, soma, paint, placement)
     laid, ids, pins, pulls = head_fit.mid_laid(clean, mid_faces, masks, soma, target, face, balls, frame, reference)
     points, faces, places, point_weights, masks, refining = soma_head(laid, mid_faces, corner_places(model), weights,
                                                                       masks)

@@ -405,8 +405,12 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   margins (`lid_openings`: where the eye shows before the head along the front), lip seam (`lip_seam`: the crease
   nearest SOMA's mouth, followed to the corners), nose tip and menton (`head_marks`), the eyes and lashes the head
   step's (eyes/eyes.npz, lids/lids.npz, iris.png), and the photo the skin step's face texture read at the head
-  model's place each body point reads (`PhotoRead`: by the texture's alpha, how squarely the point faces the head's
-  front, PHOTO_FACING, and the head's kept share across the band). Judge a face against the photo by likeness on
+  model's place each body point reads (`PhotoRead`: by the texture's alpha, the eyes' openings left out of it
+  (`texture_whole`), how far the photo saw that place, skin.npz's `front` (`HeadPaint.seen_on`), how squarely the
+  point faces the head's front, PHOTO_FACING, and the head's kept share across the band). SOMA's mouth rim is pinned
+  across the lips' line the photo shows, corner to corner (`lips_spanned`, `seam_pins`). (The first face68 round wore
+  the photo's irises on the lower lids as second pupils, the eyes' holes in the alpha filled, and stood the mouth open
+  as a slit 11 mm out of each corner, a 70 mm rim pinned at its own offsets on lips 46 mm wide.) Judge a face against the photo by likeness on
   landmark-aligned crops (photo | a28 | new) and an identity measure, never by MediaPipe contour error alone: the ICT
   fit's lids and lips lay within 1.3 px of the photo's and the face was another person. Where the photo has no good view the skin wears the person's own skin continued from it
   (`neck.SkinField`, below), the library finish giving it its detail; TRELLIS.2's paint is read
