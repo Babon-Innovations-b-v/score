@@ -13,7 +13,7 @@ between mesh points>,
 path>": value}, "knee_ease_cm": <optional: a Pants leg taken in at the knee to the knee's girth and this, `slim_legs`>,
 "trousers_read" or "top_read": <optional: lengths and widths read off a photo (cm), setting the design's lengths and
 widths over `set` (`trousers_read`, `top_read`)>, "open_front": <optional: a shirt left open down its front,
-`front_opened`>, "layer_m": <optional: the garment's layer off the skin (m, the drape's), 0 if left out: the garments
+`front_opened`>, "hood_down": <optional: a hood worn down, laid folded back off the head, `hood_laid_down`>, "layer_m": <optional: the garment's layer off the skin (m, the drape's), 0 if left out: the garments
 cut innermost first, a photo read's sleeves never narrower than those under them, `sleeves_under`>}]}.
 
 Writes <out>/measurements.yaml and .json (the 26 measurements the patterns are sized to) and <out>/<name>/ for each
@@ -37,6 +37,12 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import measure  # noqa: E402  (numpy and scipy only, shared with the score side)
+
+# A hood worn down (`hood_laid_down`): folded back over a line this far over its neck edge, curled round this radius to
+# this angle, the line sloped down toward the front from the least of HOOD_SLOPES_DEG that keeps the folded hood out of
+# the box the rest of its garment is laid in (a hood laid in it is sewn shut inside the garment's torso or sleeve).
+HOOD_FOLD_CM, HOOD_CURL_CM, HOOD_FOLD_DEG = 3.0, 4.0, 170.0
+HOOD_SLOPES_DEG = range(10, 65, 5)
 
 
 def arguments():
@@ -185,13 +191,19 @@ def trousers_read(body, legs, design, read, layer=0.0):
     level: GarmentCode's own (hips to waist at the band's top, StraightWB's) laid `layer` further out (m off the
     skin, the garment's `layer_m`: 2 pi times it more), never under GarmentCode's least. Cut 0.97 of the bare skin's
     over her tee, a's band was worn 7% stretched and rode 1.1 to 1.8 cm up her waist's narrowing while sewing and
-    walking (#223 garm56)."""
+    walking (#223 garm56). A read with no `top`, `thigh_across` or `hem_across` (hidden in the photo under another
+    garment, the man's waistband under his hoodie, c's thighs under her coat, or read outside GarmentCode's range,
+    photo.py's `unread`) leaves the rise, width or flare to the design's `set`."""
     band = design["waistband"]["width"]["v"] * body["hips_line"]
     reach = body["leg_circ"] - body["hips"] / 2.0 + 5.0
-    width = max((np.pi * read["thigh_across"] - body["hips"] / 2.0 + 4.0) / reach,
-                design["pants"]["width"]["range"][0])
+    width = design["pants"]["width"]["v"]
+    if "thigh_across" in read:
+        width = max((np.pi * read["thigh_across"] - body["hips"] / 2.0 + 4.0) / reach,
+                    design["pants"]["width"]["range"][0])
     thigh = body["hips"] / 2.0 + reach * width - 4.0
-    rise = (read["top"] - band - body["_leg_length"]) / body["hips_line"]
+    rise = design["pants"]["rise"]["v"]
+    if "top" in read:
+        rise = (read["top"] - band - body["_leg_length"]) / body["hips_line"]
     share = design["waistband"]["width"]["v"]
     level = min(rise, 1.0 - share) + share  # StraightWB's top: hips to waist at its rise and width
     worn_over = body["hips"] + (body["waist"] - body["hips"]) * level
@@ -199,8 +211,9 @@ def trousers_read(body, legs, design, read, layer=0.0):
     settings = {"pants.rise": rise,
                 "pants.length": 1.0 - hem / body["_leg_length"],
                 "pants.width": width,
-                "pants.flare": 1.0 + (np.pi * read["hem_across"] - thigh) / body["leg_circ"],
                 "waistband.waist": 1.0 + 2.0 * np.pi * layer * 100.0 / worn_over}
+    if "hem_across" in read:
+        settings["pants.flare"] = 1.0 + (np.pi * read["hem_across"] - thigh) / body["leg_circ"]
     settings = {path: within_range(design, path, value) for path, value in settings.items()}
     return settings, float(np.pi * read["knee_across"] - legs["knee_circ"])
 
@@ -217,13 +230,15 @@ def top_read(body, design, read, under=0.0):
     A sleeve's top is never cut narrower than `under` (cm, `sleeves_under`: the half-girth the sleeves of the tops
     worn under it take), its cuff still the girth read: cut to the photo's 32 cm round, a's open puffer's sleeve tops
     stood 4 cm narrower than her tee's under them, and laid out it crossed the tee's sleeves at both armpits
-    (#223 garm48)."""
-    armhole = body["armscye_depth"] + 2.5
-    top = max(np.pi * read["sleeve_across"] / 2.0, under)
-    settings = {"shirt.length": (body["height"] - body["head_l"] - read["hem"]) / body["waist_line"],
-                "sleeve.length": read["sleeve_along"] / body["arm_length"],
-                "sleeve.connecting_width": top / armhole - 1.0,
-                "sleeve.end_width": np.pi * read["cuff_across"] / 2.0 / top}
+    (#223 garm48). A read with no sleeves (`sleeve_along` left out: a top worn under another, its sleeves hidden) or
+    no `collar` leaves those to the design's `set`; the hem is always read."""
+    settings = {"shirt.length": (body["height"] - body["head_l"] - read["hem"]) / body["waist_line"]}
+    if "sleeve_along" in read:
+        armhole = body["armscye_depth"] + 2.5
+        top = max(np.pi * read["sleeve_across"] / 2.0, under)
+        settings.update({"sleeve.length": read["sleeve_along"] / body["arm_length"],
+                         "sleeve.connecting_width": top / armhole - 1.0,
+                         "sleeve.end_width": np.pi * read["cuff_across"] / 2.0 / top})
     if "collar" in read:
         settings["collar.component.depth"] = int(round(read["collar"]))
     return {path: within_range(design, path, value) for path, value in settings.items()}
@@ -364,6 +379,56 @@ def lowered_to_cut(record, top):
     return moved
 
 
+def hood_folded(points, corner, line, normal, side):
+    """`points` (cm) of a hood panel laid upright in the plane x = constant, folded back over the line through `corner`
+    along `line` (in y and z): each point past it along `normal` curled round HOOD_CURL_CM out of the plane, away from
+    the body's middle (`side`, each point's), to HOOD_FOLD_DEG and on straight; the folded sheet keeps every length of
+    its panel (a fold, not a stretch). Points short of the line are left."""
+    across = (points[:, [2, 1]] - corner) @ normal
+    past = np.maximum(across, 0.0)
+    turned = np.minimum(past / HOOD_CURL_CM, np.radians(HOOD_FOLD_DEG))
+    beyond = past - turned * HOOD_CURL_CM
+    folded_at = np.radians(HOOD_FOLD_DEG)
+    along = np.where(across > 0.0, HOOD_CURL_CM * np.sin(turned) + beyond * np.cos(folded_at), across)
+    outward = HOOD_CURL_CM * (1.0 - np.cos(turned)) + beyond * np.sin(folded_at)
+    zy = corner + np.outer((points[:, [2, 1]] - corner) @ line, line) + np.outer(along, normal)
+    return np.c_[points[:, 0] + outward * side, zy[:, 1], zy[:, 0]]
+
+
+def hood_laid_down(record):
+    """The box mesh with its hood (GarmentCode's Hood2Panels, panels named *_hood, laid upright round the head) laid
+    down, folded back off the head behind the neck for the drape to let fall on the back: GarmentCode lays every hood
+    up, and sewn there a hood worn down in the photo was worn over the head and face (#223, the hoodie man). Its neck
+    edge (the points it shares with the rest of the garment) stays where GarmentCode sews it; the rest is folded back
+    over a line HOOD_FOLD_CM over that edge (`hood_folded`), sloped down toward the front at the least of
+    HOOD_SLOPES_DEG that leaves no folded point in the box the rest of the garment is laid in. A garment with no hood,
+    or no slope that keeps its hood out of that box, is refused."""
+    names = [str(name) for name in record["panel_names"]]
+    hood = np.isin(record["panel"], [number for number, name in enumerate(names) if name.endswith("_hood")])
+    if not hood.any():
+        raise SystemExit("hood_down asked of a garment with no hood")
+    shared = np.zeros(len(record["points"]), dtype=bool)
+    shared[record["box"][~hood]] = True
+    moving = np.zeros(len(record["points"]), dtype=bool)
+    moving[record["box"][hood]] = True
+    moving &= ~shared
+    edge = record["copies"][hood & shared[record["box"]]][:, [2, 1]]
+    rest = record["copies"][~hood]
+    low, high = rest.min(axis=0), rest.max(axis=0)
+    for slope in np.radians(list(HOOD_SLOPES_DEG)):
+        line = np.array([np.cos(slope), -np.sin(slope)])  # (z, y): down toward the front
+        normal = np.array([np.sin(slope), np.cos(slope)])  # up off the line, over the edge
+        corner = edge[0] + normal * (float(((edge - edge[0]) @ normal).max()) + HOOD_FOLD_CM)
+        points = record["points"].copy()
+        points[moving] = hood_folded(points[moving], corner, line, normal, np.sign(points[moving, 0]))
+        folded = moving & ((record["points"][:, [2, 1]] - corner) @ normal > 0.0)
+        if not ((points[folded] > low) & (points[folded] < high)).all(axis=1).any():
+            copies = record["copies"].copy()
+            copies[hood] = hood_folded(copies[hood], corner, line, normal, np.sign(copies[hood, 0]))
+            return dict(record, points=points, copies=copies)
+    raise SystemExit("hood_down: no fold keeps the hood out of the box its garment is laid in")
+
+
 def made(job):
     """Every garment's pattern and box mesh in the job's folder."""
     import yaml
@@ -391,6 +456,8 @@ def made(job):
             raise SystemExit(f"{garment['name']}: GarmentCode's box mesh has panels crossing themselves")
         box.load()
         record = lowered_to_cut(box_record(box), top)
+        if garment.get("hood_down"):
+            record = hood_laid_down(record)
         np.savez(folder / f"{garment['name']}.npz", **record)
         print(f"{garment['name']}: {len(record['points'])} points, {len(record['faces'])} triangles, "
               f"{len(record['panel_names'])} panels", flush=True)

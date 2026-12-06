@@ -25,6 +25,8 @@ panel's inseam strip through her calf and knee: sewn, the leg's lower cloth was 
 and hung from it as a flap (#225 round 8; round 6's hems as well). Laid here, each leg's points are moved across to
 stand over the body's own leg first (`over_legs`).
 """
+import itertools
+
 import numpy as np
 from scipy.spatial import ConvexHull, cKDTree
 
@@ -40,6 +42,7 @@ LEG_LEVELS = 9  # levels of a leg's lower half its move across is read at
 RING_WAYS = 360  # level ways out from a waistband's middle the skin's ring round her is read along
 CROTCH_GAP_M = 0.01  # a leg moved in towards the crotch's middle keeps its points this far off it (the legs apart)
 UNDER_FOOT_M = 0.03  # sewn cloth whose nearest skin lies this near a point's is the cloth over (or under) it
+ROOM_PAIRS = 1_000_000  # skin point pairs `room_ahead` reads at a time (about 100 MB of arrays)
 FACING_DEGREES = 45.0  # off a skin point's normal, the skin ahead of it that faces it is looked for
 ROOM_SLACK_M = 0.001  # a worn run's `Layer` puts a point back at most its reach less this (`rooms_within`)
 FASTEST_POINTS = 32  # a blown worn run records this many of each garment's fastest points (`fastest`)
@@ -223,24 +226,44 @@ def worn_skin(skin, faces, under, clear):
     return skin + normals * lift[:, None]
 
 
-def room_ahead(skin, normals, reach):
+def room_ahead(skin, normals, reach, most_pairs=None):
     """Each skin point's room along its normal (m): how far ahead of it the nearest skin facing it stands (a point
     within FACING_DEGREES of its normal whose own normal turns back towards it), looked for out to `reach` (m, one a
     point), infinite where none is. `worn_skin` lifts a point at most half its room, so skin that faces skin (an arm
     hanging against the torso, the thighs) meets in the middle rather than lifting each side through the other:
     lifted in full, man_coat's arm and torso stood inside each other's lifted skin under his shirt, and a coat point
-    laid out of one into the other could not leave the two (3 left inside, 2026-11-26)."""
+    laid out of one into the other could not leave the two (3 left inside, 2026-11-26). The skin points within reach
+    are read at most `most_pairs` (ROOM_PAIRS) point pairs at a time: read for every point at once, the hoodie man's
+    skin lifted by his hood 10 to 30 cm (reach twice that over 91 thousand skin points) held about a billion pairs as
+    Python lists, 27 GB, and the kernel killed his drape before his jacket was laid (outfit58, 2026-12-06). Each
+    point's skin is looked for in the ball that just holds its cone out to its reach (centred half its reach over
+    cos(FACING_DEGREES) ahead, as wide): the ball round the point held its own skin round it, which never faces it."""
+    most_pairs = ROOM_PAIRS if most_pairs is None else most_pairs
+    reach = np.asarray(reach, dtype=float)
     room = np.full(len(skin), np.inf)
-    ahead = np.flatnonzero(np.asarray(reach) > 0.0)
+    ahead = np.flatnonzero(reach > 0.0)
     slope = np.tan(np.radians(FACING_DEGREES))
-    for index, near in zip(ahead, cKDTree(skin).query_ball_point(skin[ahead], np.asarray(reach)[ahead])):
-        near = np.asarray(near, dtype=np.int64)
-        way = skin[near] - skin[index]
-        along = way @ normals[index]
-        side = np.linalg.norm(way - along[:, None] * normals[index], axis=1)
-        facing = (along > 0.0) & (side <= slope * along) & (normals[near] @ normals[index] < 0.0)
-        if facing.any():
-            room[index] = along[facing].min()
+    half = reach / (2.0 * np.cos(np.radians(FACING_DEGREES)))
+    centres, radii = skin + normals * half[:, None], half * (1.0 + 1e-9) + 1e-12
+    tree = cKDTree(skin)
+    counts = np.cumsum(tree.query_ball_point(centres[ahead], radii[ahead], return_length=True))
+    start = 0
+    while start < len(ahead):
+        taken = counts[start - 1] if start else 0
+        end = max(start + 1, int(np.searchsorted(counts, taken + most_pairs, side="right")))
+        chunk = ahead[start:end]
+        near = tree.query_ball_point(centres[chunk], radii[chunk])
+        owner = np.repeat(chunk, [len(each) for each in near])
+        other = np.fromiter(itertools.chain.from_iterable(near), np.int64, len(owner))
+        del near
+        way = skin[other] - skin[owner]
+        along = np.einsum("ij,ij->i", way, normals[owner])
+        side = np.linalg.norm(way - along[:, None] * normals[owner], axis=1)
+        turned = np.einsum("ij,ij->i", normals[other], normals[owner])
+        within = np.einsum("ij,ij->i", way, way) <= reach[owner] ** 2
+        facing = within & (along > 0.0) & (side <= slope * along) & (turned < 0.0)
+        np.minimum.at(room, owner[facing], along[facing])
+        start = end
     return room
 
 

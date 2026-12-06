@@ -51,7 +51,9 @@ on a body that narrows above the hips), its side seams' tops not held (the ring 
 where its own level way in meets the skin, spaced by count rather than by its cut, or run the other way round her (left
 and right swapped), or a side seam closed by the point under its top; the skin an outer layer is sewn alone on not
 past the cloth under it by its clear, moved in rather than out, or moved where no cloth lies, or lifted in full where two
-thighs face (each through the other's, its room ahead not halved: seen red 2026-11-26); an outer layer's points the
+thighs face (each through the other's, its room ahead not halved: seen red 2026-11-26), or the skin's room read for every
+point at once (a hood's lift held 27 GB of point pairs, 2026-12-06) or looked for in a ball that misses its cone; an
+outer layer's points the
 lay takes through the cloth under it not put back, a crossing at cloth that crosses itself held (neither cloth's own
 crossings, or only one's, looked at) or every crossing left out, or cloth that crosses nothing read as crossing itself
 by its triangles sharing a corner (seen red 2026-11-26). In inside/laying.py for a worn run (#223 garment foundation): the floor read at the
@@ -65,7 +67,9 @@ fold sharper than an edge closes through itself unseen, #223 fixself), leaving o
 rest than its margin, or leaving out two garments' pairs near at rest (a jacket through the hoodie under it, #223);
 its rim edges left out of Newton's edge rows (`laying.contact_edges` returning the hinges alone: VBD's edge-edge
 contact never sees a rim, and two rim edges of a's tee's hole under her arm passed through each other at walk frame 69,
-#223 check25c), or a rim's missing far corner numbered from the garment's first particle rather than kept -1. In inside/pattern.py: a waistband laid where
+#223 check25c), or a rim's missing far corner numbered from the garment's first particle rather than kept -1. In inside/pattern.py: a hood worn down left up, its neck edge folded with it, folded
+stretched rather than kept to its panel's lengths, or folded at a slope that lays it in its garment's box (each seen red
+2026-12-06, #223 outfit58); a waistband laid where
 GarmentCode lays it rather than at the level it is cut for, moved up rather than down, its flat copies left behind its
 points, or a garment with no worn top moved. In fabrics.py: a strip mark's pattern not a whole number of times in its
 repeat (the rib's 1.6 mm ribs in 12 mm), or the denim's wear mottled across its tile, or a fabric's roughness range
@@ -82,7 +86,12 @@ without the thigh the width gives, a read outside GarmentCode's range taken, the
 on the shoe rather than the lower back's, the waistband's top cut to the bare skin's girth under a garment laid out
 over another (a's band worn 7% stretched over her tee rode up her waist, #223 garm56), a top's length from the floor
 rather than the neck's base, a sleeve's girth from the armhole's depth without GarmentCode's 2.5 cm, or a sleeve's top
-cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
+cut narrower than a sleeve worn under it laid its layers' gap out (a's open puffer over her tee, #223 garm48), or a
+part left unread (hidden under another garment, or outside GarmentCode's range: the man's waistband under his hoodie,
+c's thighs under her coat, outfit58) read anyway or given no value. In photo.py (outfit58): a sleeve read off the
+lowest or longest piece of rows standing apart whatever its side (c's coat's fronts over its lining taken for her
+sleeve, or a front read for a sleeve that never stands apart), its width off the whole half rather than its outermost run, a sleeve against the body read at all, or a
+read's set paths taken out for keys it does not hold (seen red 2026-12-06). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
@@ -96,6 +105,7 @@ fronts' shells held on the body's side of her lining). In measure.py: a photo's 
 import json
 import math
 import pathlib
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -526,6 +536,30 @@ def skins_worn_facing(gap):
     return float(-worn[left, 0].min()), float(np.median(worn[outer, 0] - points[outer, 0]))
 
 
+def room_read_in_shares(most_pairs):
+    """Two toy thighs 2 cm apart, each skin point's room ahead read out to 50 cm (a hood's lift, `laying.room_ahead`)
+    `most_pairs` point pairs at a time: the most memory traced reading it (bytes) and the largest gap to each point's
+    room found over every pair of skin points at once."""
+    points, faces = toy_thighs(0.14)
+    normals, reach = laying.skin_normals(points, faces), np.full(len(points), 0.5)
+    tracemalloc.start()
+    try:
+        room = laying.room_ahead(points, normals, reach, most_pairs=most_pairs)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    way = points[None, :, :] - points[:, None, :]
+    along = np.einsum("ijk,ik->ij", way, normals)
+    side = np.linalg.norm(way - along[:, :, None] * normals[:, None, :], axis=2)
+    slope = math.tan(math.radians(laying.FACING_DEGREES))
+    facing = ((np.linalg.norm(way, axis=2) <= 0.5) & (along > 0.0) & (side <= slope * along)
+              & (normals @ normals.T < 0.0))
+    every = np.where(facing, along, np.inf).min(axis=1)
+    found = np.isfinite(every)
+    assert np.array_equal(found, np.isfinite(room)) and found.any(), (found.sum(), np.isfinite(room).sum())
+    return peak, float(np.abs(room[found] - every[found]).max())
+
+
 def legs_laid(moved):
     """Toy trousers laid as GarmentCode lays them (each leg's front and back panels flat, 24 cm wide, from 6 cm off the
     crotch's middle outwards, a crotch point both legs hold) beside two toy legs 8 cm either side of the middle, 8 cm
@@ -756,6 +790,8 @@ def photo_cut(kind, read):
                          for key, value in paths.items()} for group, paths in RANGES.items()},
               "waistband": {"width": {"v": 0.15, "range": [0.1, 1.0]}, "waist": {"v": 0.97, "range": [1.0, 2.0]}}}
     design = ranged(design)
+    for group, key in (("pants", "rise"), ("pants", "width"), ("pants", "flare")):
+        design[group][key]["v"] = 1.0  # GarmentCode's own, what a part left unread keeps
     body = {"hips": 100.0, "waist": 70.0, "leg_circ": 60.0, "hips_line": 30.0, "_leg_length": 80.0, "height": 170.0,
             "head_l": 25.0,
             "waist_line": 30.0, "arm_length": 50.0, "armscye_depth": 12.5}
@@ -821,6 +857,39 @@ def quilt_shell(laid_under=False):
             sorted({float(sign) for sign in signs}))
 
 
+def toy_coat_mask(against=False):
+    """A toy open coat's photo mask (1 cm a pixel, its middle at column 150): two fronts either side of the middle down
+    to a hem at row 350, a sleeve 21 wide hanging straight down each side from row 60 to 250, 20 off the fronts (or
+    touching them, `against`), and under the left sleeve's cuff its front standing apart from the lining shown inside
+    it (rows 300 to 340), lower than the sleeve and nearer the middle."""
+    picture = np.zeros((400, 300), dtype=bool)
+    picture[50:351, 100:148] = picture[50:351, 153:201] = True
+    left, right = ((80, 100), (200, 220)) if against else ((60, 81), (220, 241))
+    picture[60:251, left[0]:left[1]] = picture[60:251, right[0]:right[1]] = True
+    picture[300:341, 126:130] = False  # the front's edge apart from the lining shown inside it
+    return picture
+
+
+def coat_sleeve(against=False):
+    """photo.sleeve's left sleeve off the toy coat (`toy_coat_mask`): angle, middle and cuff widths, cuff row."""
+    from tools.characters.garments import photo
+    return tuple(round(value, 3) for value in photo.sleeve(toy_coat_mask(against), 150, -1, 350, 1.0))
+
+
+def reads_set():
+    """An outfit's garments with photo reads set (photo.with_reads): the paths each read key sets taken out of
+    `set`, the rest kept; a garment with no read untouched."""
+    from tools.characters.garments import photo
+    outfit = {"garments": [
+        {"name": "coat", "set": {"shirt.length": 2.0, "sleeve.length": 1.1, "shirt.width": 1.2}},
+        {"name": "trousers", "set": {"pants.rise": 0.9, "pants.width": 1.1, "pants.flare": 0.5, "pants.length": 0.8}},
+        {"name": "tee", "set": {"shirt.length": 1.4}}]}
+    dressed = photo.with_reads(outfit, {"coat": ("top_read", {"hem": 50.0}),
+                                        "trousers": ("trousers_read", {"hem": 12.0, "knee_across": 12.0})})
+    return [(garment["name"], sorted(garment["set"]), sorted(key for key in garment if key.endswith("_read")))
+            for garment in dressed["garments"]]
+
+
 def photo_scale():
     """A toy head's nose tip height (its midline's furthest forward point between 6 cm under the Head joint and
     HeadEnd, a chin further forward under that and a cheek off the midline further still), and the photo's
@@ -847,6 +916,61 @@ def band_lowered(top):
     kept = all(np.array_equal(pattern.lowered_to_cut(given, cut)[key], given[key])
                for given, cut in ((tee, top), (record, None)) for key in ("points", "copies"))
     return ring, moves, kept
+
+
+def hood_down(named=True):
+    """A toy hood laid down by pattern.py (cm): each side's hood panel upright in the plane x = +-6 (4 columns of 4 cm
+    along z from -8, 6 rows of 5 cm from y 50 up), its bottom row shared with a neck panel under it (x = +-6, y 45 to
+    50), beside a torso box (x +-15, y 0 to 50, z +-10): (the neck edge's largest move, the most any edge of the hood
+    grew (a chord across the curl comes out shorter than its panel's, never longer), its folded points in the box the rest is laid in, its top's drop), or the refusal's text for a
+    garment whose hood panels are not named as GarmentCode names them (`named` False)."""
+    from tools.characters.garments.inside import pattern
+    copies, box, panel, faces, points, names = [], [], [], [], [], []
+    def panel_of(name, laid, sheet, shared=None):
+        start, first = len(copies), len(points)
+        names.append(name)
+        for number, point in enumerate(laid):
+            copies.append(point)
+            panel.append(len(names) - 1)
+            if shared is not None and number in shared:
+                box.append(shared[number])
+            else:
+                box.append(len(points))
+                points.append(point)
+        faces.extend((np.asarray(sheet) + start).tolist())
+        return {number: box[start + number] for number in range(len(laid))}
+    for z in (-10.0, 10.0):
+        panel_of(f"torso_{z:+.0f}", *grid(6, 5, [-15.0, 0.0, z], [5.0, 0.0, 0.0], [0.0, 10.0, 0.0]))
+    for side, x in (("left", 6.0), ("right", -6.0)):
+        neck = panel_of(f"{side}_neck", *grid(4, 1, [x, 45.0, -8.0], [0.0, 0.0, 4.0], [0.0, 5.0, 0.0]))
+        laid, sheet = grid(4, 6, [x, 50.0, -8.0], [0.0, 0.0, 4.0], [0.0, 5.0, 0.0])
+        panel_of(f"{side}_hood" if named else f"{side}_cowl", laid, sheet, {column: neck[5 + column]
+                                                                           for column in range(5)})
+    record = {"points": np.asarray(points), "copies": np.asarray(copies), "box": np.asarray(box),
+              "panel": np.asarray(panel), "panel_names": np.asarray(names), "faces": np.asarray(faces)}
+    try:
+        down = pattern.hood_laid_down(record)
+    except SystemExit as refused:
+        return str(refused)
+    hood = np.isin(record["panel"], [number for number, name in enumerate(names) if name.endswith("_hood")])
+    edge = np.unique([record["box"][copy] for copy in np.flatnonzero(hood)
+                      if record["box"][copy] in set(record["box"][~hood])])
+    lengths = lambda laid: np.linalg.norm(laid[record["faces"][hood[record["faces"][:, 0]]]]
+                                          - laid[record["faces"][hood[record["faces"][:, 0]]][:, [1, 2, 0]]], axis=2)
+    folded = np.unique(record["box"][hood])[np.linalg.norm(down["points"][np.unique(record["box"][hood])]
+                                                            - record["points"][np.unique(record["box"][hood])],
+                                                            axis=1) > 1e-9]
+    rest = record["copies"][~hood]
+    inside = ((down["points"][folded] > rest.min(axis=0)) & (down["points"][folded] < rest.max(axis=0))).all(axis=1)
+    return (float(np.abs(down["points"][edge] - record["points"][edge]).max()),
+            float((lengths(down["copies"]) - lengths(record["copies"])).max()), int(inside.sum()),
+            round(float(record["points"][hood_points(record, hood)][:, 1].max()
+                        - down["points"][hood_points(record, hood)][:, 1].max()), 1))
+
+
+def hood_points(record, hood):
+    """The box points a record's hood copies are."""
+    return np.unique(record["box"][hood])
 
 
 def fabric_repeats():
@@ -1100,7 +1224,10 @@ def worn_run_fastest():
     (1.0, "a waistband's top worn at its level", 0.0),
     (1.0, "a skin worn under the cloth sewn on it", 0.005),
     (1.0, "skins worn where two thighs face", 0.02),
+    (1.0, "a skin's room read a share at a time", 2000),
     (1.0, "a waistband laid at the level it is cut for", 25.0),
+    (1.0, "a hood worn down laid folded back off the head", (0.0, 0.0, 0, 18.0)),
+    (1.0, "a hood worn down refused on a garment with no hood", "hood_down asked of a garment with no hood"),
     (1.0, "trousers cut as a photo shows them",
      ({"top": 102.5, "hem": 12.0, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
        "hem_across": 52.0 / math.pi},
@@ -1119,6 +1246,16 @@ def worn_run_fastest():
     (1.0, "trousers cut as a photo shows them, the hem past GarmentCode's least length",
      ({"top": 102.5, "hem": 70.0, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
        "hem_across": 52.0 / math.pi}, None)),
+    (1.0, "trousers cut as a photo shows them, the top, thigh and hem left unread",
+     ({"hem": 12.0, "knee_across": 45.0 / math.pi},
+      ({"pants.rise": 1.0, "pants.length": 0.85, "pants.width": 1.0, "waistband.waist": 1.0}, 11.0))),
+    (1.0, "a top cut as a photo shows it, its sleeves and collar left unread", ({"hem": 100.0}, {"shirt.length": 1.5})),
+    (1.0, "a top's sleeve read off its photo mask, where it hangs apart from the fronts",
+     (False, (0.0, 21.0, 21.0, 250.0))),
+    (1.0, "a top's sleeve read off its photo mask, hanging against the body", (True, None)),
+    (1.0, "photo reads set in their outfit",
+     [("coat", ["shirt.width", "sleeve.length"], ["top_read"]), ("trousers", ["pants.flare", "pants.rise", "pants.width"],
+                                                                 ["trousers_read"]), ("tee", ["shirt.length"], [])]),
     (1.0, "a top cut as a photo shows it",
      ({"hem": 100.0, "sleeve_along": 50.0, "sleeve_across": 33.0 / math.pi, "cuff_across": 0.8 * 33.0 / math.pi,
        "collar": 5.4},
@@ -1201,6 +1338,11 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         covered, bare, most = skin_worn_under(failed)
         assert covered == pytest.approx(0.07 + failed, abs=0.0005), covered
         assert bare == pytest.approx(0.06, abs=1e-9) and most < 0.01 + failed + 0.0005, (bare, most)
+        return
+    if wear.startswith("a skin's room"):
+        # read a bounded share of point pairs at a time, the same room as every pair read at once (all at once: 16 MB)
+        peak, gap = room_read_in_shares(failed)
+        assert peak < 2_000_000 and gap < 1e-12, (peak, gap)
         return
     if wear.startswith("skins worn"):
         # each thigh's skin facing the other lifted half the gap, the two meeting in the middle, not through each other;
@@ -1327,6 +1469,31 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
                 photo_cut(kind, read)
             return
         assert photo_cut(kind, read) == wanted
+        return
+    if wear.startswith("a top's sleeve read"):
+        # the sleeve's straight line, its 21 wide at the middle and the cuff, its cuff's row: the piece of rows that
+        # stands apart outside the hem (not the front over its lining under the cuff, lower and inside the hem's reach); a sleeve that never
+        # stands apart from the body is no read
+        against, wanted = failed
+        if wanted is None:
+            with pytest.raises(ValueError):
+                coat_sleeve(against)
+            return
+        assert coat_sleeve(against) == wanted
+        return
+    if wear.startswith("photo reads set"):
+        # a hem read takes out the length it sets (and the trousers' waistband), a knee read nothing, the rest kept
+        assert reads_set() == failed
+        return
+    if wear.startswith("a hood worn down"):
+        # its neck edge where GarmentCode sews it, every length of its panels kept (folded, never stretched), none of
+        # it folded into the box its garment is laid in, its top down off the head; a garment with no hood refused
+        found = hood_down(named=wear.endswith("off the head"))
+        if isinstance(failed, str):
+            assert found == failed, found
+            return
+        assert found[0] == pytest.approx(failed[0], abs=1e-9) and found[1] <= failed[1] + 1e-9, found
+        assert found[2] == failed[2] and found[3] >= failed[3], found
         return
     if wear.startswith("a waistband laid"):
         # the top ring at its cut level (laid at 30 cm), every point and every flat copy moved down alike by the 5 cm

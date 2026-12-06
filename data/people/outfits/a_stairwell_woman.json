@@ -1,0 +1,97 @@
+{
+ "about": "a (the stairwell woman, #223): her tee, wide straight-leg high-rise jeans and an open cropped puffer (one cloth) as GarmentCode patterns sized to her own body; the jeans and puffer cut from photo reads (tools/characters/garments/photo.py, scaled from her nose tip; garm56, outfit58)",
+ "photo": {
+  "picture": "cleanscan/a/gate1/src/photo.png",
+  "cutout": "cleanscan/a/gate1/src/cutout.png"
+ },
+ "mean": "mean_female",
+ "garments": [
+  {
+   "name": "tee",
+   "design": "t-shirt.yaml",
+   "layer_m": 0.0,
+   "set": {
+    "shirt.length": 1.4,
+    "shirt.width": 1.05,
+    "collar.width": -0.3,
+    "sleeve.connecting_width": 0.3,
+    "collar.fc_depth": 0.15,
+    "sleeve.sleeve_angle": 45,
+    "sleeve.length": 0.22
+   },
+   "surface": {
+    "name": "jersey_heather_grey",
+    "address": "surface/jersey_heather_grey@1",
+    "recipe": "jersey"
+   }
+  },
+  {
+   "name": "jeans",
+   "design": "default.yaml",
+   "layer_m": 0.006,
+   "worn": [
+    "lower_interface"
+   ],
+   "set": {
+    "meta.upper": null,
+    "meta.wb": "StraightWB",
+    "meta.bottom": "Pants",
+    "pants.length": 0.77,
+    "pants.width": 1.25,
+    "pants.flare": 0.85,
+    "pants.rise": 0.65,
+    "waistband.width": 0.15,
+    "waistband.waist": 0.97
+   },
+   "surface": {
+    "name": "denim_indigo_twill",
+    "address": "surface/denim_indigo_twill@1",
+    "recipe": "denim"
+   },
+   "read": {
+    "kind": "trousers",
+    "photo": "foundation/wdress/a/jeans/masks/photo_mask.png",
+    "break": {
+     "front": [
+      "foundation/wdress/a/jeans/masks/front_mask.png",
+      "foundation/wdress/a/shoes/masks/front_mask.png"
+     ],
+     "back": [
+      "foundation/wdress/a/jeans/masks/back_mask.png",
+      "foundation/wdress/a/shoes/masks/back_mask.png"
+     ]
+    }
+   }
+  },
+  {
+   "name": "puffer",
+   "design": "t-shirt.yaml",
+   "layer_m": 0.015,
+   "set": {
+    "shirt.length": 1.25,
+    "shirt.width": 1.25,
+    "collar.component.style": "Turtle",
+    "collar.component.depth": 6,
+    "sleeve.length": 1.0,
+    "sleeve.sleeve_angle": 45,
+    "sleeve.connecting_width": 0.4,
+    "sleeve.cuff.type": "CuffBand",
+    "sleeve.cuff.cuff_len": 0.08,
+    "collar.width": 0.0,
+    "collar.fc_depth": 0.1
+   },
+   "surface": {
+    "name": "puffer",
+    "address": "-",
+    "recipe": "puffer_shell"
+   },
+   "open_front": true,
+   "read": {
+    "kind": "top",
+    "photo": "foundation/wdress/a/puffer/masks/photo_mask.png",
+    "sleeves": "photo",
+    "collar": "stand"
+   }
+  }
+ ]
+}
