@@ -73,26 +73,7 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   0.68 and drawn ginger). Checked on a strand patch under the photo twin's studio light (light42's `twin.STUDIO`),
   exposed so its bare skin reads the photo's lit cheek: melanin 0.93 drew the dark share at (9.1, 5.3, 3.7), 0.68 at
   (15.2, 10.7, 11.9), twice the photo's chroma.
-- **The photo's groom** (`photo_groom.py` guides and groom, `blender_groom.py`; #223 hair47, experimental, nothing in
-  the route runs it): guides grown from the hair step's roots over the bare head (never the shell), combed off the
-  crown, layered by height over the hairline, hanging straight beside the face and cut at the photo's lines (the
-  bob's end line off `labels.photo_hair` read down to 2 pupils' distances, the fringe's tips by their greyness over
-  the forehead, the fringe as wide as the face under it); every root's strand interpolated off them in Geometry Nodes
-  by group (fringe apart from the rest), clumped per group and frizzed with Blender's own hair assets, cut again at
-  the lines, kept off the head and neck (never the bust's coat: the ends flipped out over the bare shoulders). The
-  hair assets' Frizz and Noise distances are not metres along a strand: Noise at 2 mm moved strands 2.4 cm.
-  Measured on c against the shell groom (the shell's outer surface within 3 mm: 0.50 of the length against 0.75;
-  front silhouette IoU against the photo's hair 0.65 against 0.62, widths at the eyes and mouth within 1 cm, the ends
-  0.5 cm under the photo's against 2.7 cm over), but at full size it does not beat it: the fringe a blunt shelf
-  standing off the forehead with one straight edge, the sides a flat curtain (/tmp/hair47/c_compare.png). **Settled
-  from the roots** (`hair_settle.py`, #223 hair47 settle): a numpy XPBD settle (Newton's rods were not used: their
-  contacts overflow at a full head's guides, `hair_swing.py`), a lock's own bending (`swing.lock_of`), the bare
-  head's keep-off, a volume pressure on a grid, a bob's ends turned under by their rest, and each guide's length
-  mended until its tip lands at its line plus its lock's soft (the lines are targets, never cuts); the strands clump
-  per lock (`photo_groom.locks_of`, `clumped`). On c the locks part at the ends, but at full size it still loses to
-  the shell groom (the fringe a ragged flat block, the sides a flat sheet bulging at the cheeks, the ends flaring;
-  IoU 0.60 against 0.62) and the volume term is inert at the packing that keeps the outline. Open: where a bob's
-  volume comes from in a settle (root stiffness or hair-on-hair contact), not more tuning of this one.
+- **Tried and deleted (12-06): the photo's groom and its settle** (hair47). Guides grown from the roots and cut at the photo's lines, then a numpy XPBD settle; both lost to the shell groom at full size on c (a blunt fringe, flat sides; IoU 0.60 to 0.65 against 0.62). Open: where a bob's volume comes from in a settle (root stiffness or hair-on-hair contact).
 - **Reuse `../whole/hair.py`, never copy it.** Density, baby hairs, the parting and whorl's comb, locks, the cut,
   wave, flyaways and frizz are its functions and constants; the hair here only adds what a generated model needs (the
   labels, the scalp, the volume the guides are grown through, the beard).
