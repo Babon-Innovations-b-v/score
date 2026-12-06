@@ -818,6 +818,14 @@ turn left out of `surface_carry.carried` ([[0.0, 11.0, 0.0], ...]: the offset ca
 carrying (no `apart`: -0.98); `registered` with no pull (the ball's skin left 5 mm off); `drawn_inside.inside_body`
 reading the feet's hidden faces (642 inside); no contact (CONTACT_M 0: 7 under the inner garment); the open cut's middle read
 with the head (`headless` keeping all: 4.0, the chin's).
+Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
+another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
+2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
+the sleeve beside the tee's trunk across the armpit counted); the skin read's part left out ([5, 2, 5, 2]: the
+puffer's side panel read from her arm's inner side counted); `kept_over_sheet` moving nothing ([[-1.0, 8.0],
+...]); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
+(`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `kept_off_under` past the
+under sheet's rim ([4.0, 4.0, 20.0, 4.0]).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
@@ -6949,6 +6957,61 @@ def drawn_inside_counted():
     return [counts, hidden]
 
 
+def drawn_inside_beside():
+    """[a ball of skin under a garment of two walls (5 and 9 mm out, each turned out of the cloth) and an outer
+    garment's points: 3 3 mm under its inner wall, 2 between its walls, the rest 2 cm out: how many count inside it
+    when both lie on the chest, when the outer one's lie on the arm over the chest's skin, when both lie on the chest
+    over the arm's skin (read across the gap from the arm), and when the outer one's lie on the arm over the arm's
+    skin (beside it): in the last three only those within its cloth]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
+    skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    under = np.concatenate([skin * 1.05, skin * 1.09])
+    under_faces = np.concatenate([faces[:, ::-1], faces + len(skin)])
+    outer = skin * 1.2
+    outer[:3] = skin[:3] * 1.02
+    outer[3:5] = skin[3:5] * 1.06
+    names = ["Root", "Chest", "LeftShoulder", "LeftArm"]
+    parents = np.array([0, 0, 1, 2])
+    counted = []
+    for bone, skin_bone in ((1, 1), (3, 1), (1, 3), (3, 3)):
+        parts = {"inner": np.full(len(under), 1), "outer": np.full(len(outer), bone), "parents": parents,
+                 "limbs": drawn_inside.limbs_of(names, parents), "skin": np.full(len(skin), skin_bone)}
+        counts, _ = drawn_inside.frame_counts({"inner": under, "outer": outer}, {"inner": under_faces, "outer": faces},
+                                              skin, faces, np.zeros(len(faces), bool), ["inner", "outer"], parts)
+        counted.append(counts["outer"]["under inner"])
+    return counted
+
+
+def sheet_bound_kept_over_and_out():
+    """[a flat sheet (normal +z) with points bound 2 and 5 mm over it, drawn 3 mm low and 3 mm high: their heights
+    after `kept_over_sheet` (mm); points 2 mm inside a box of skin, one where it is drawn and one over its hidden
+    faces, and one 3 mm out of it: their heights over its top after `kept_out_of_skin` (mm); and a cloth's two walls
+    0.6 mm apart, the inner 1 mm in the skin: their gap after (mm, its outer wall carried with it)]."""
+    sheet, faces = flat_grid(21, 0.005)
+    front = sheet_bound.REGIONS.index("torso_front")
+    points = np.array([[0.05, 0.05, 0.002], [0.05, 0.06, 0.005]])
+    binding = sheet_bound.bound(points, np.full(len(points), front), sheet, faces, np.full(len(sheet), front))
+    placed = sheet_bound.drawn(binding, sheet, faces) + np.array([[0.0, 0.0, -0.003], [0.0, 0.0, 0.003]])
+    kept = sheet_bound.kept_over_sheet(placed, binding, sheet, faces)
+    box = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.01)
+    skin, skin_faces = np.asarray(box.vertices), np.asarray(box.faces)
+    hidden = skin[skin_faces].mean(axis=1)[:, 0] > 0.0
+    near = np.array([[-0.02, 0.0, 0.048], [0.02, 0.0, 0.048], [-0.02, 0.03, 0.053], [-0.03, -0.03, 0.049],
+                     [-0.03, -0.03, 0.0496]])
+    out = sheet_bound.kept_out_of_skin(near, skin, skin_faces, hidden)
+    return [np.round(kept[:, 2] * 1000, 2).tolist(), np.round((out[:3, 2] - 0.05) * 1000, 2).tolist(),
+            round(float(out[4, 2] - out[3, 2]) * 1000, 2)]
+
+
+def sheet_bound_kept_off_under():
+    """[the heights (mm) over a flat sheet of a garment worn under (its room 4 mm) of points 1 mm over it, 2 mm under
+    it, 2 cm over it and 1 mm over it at its rim, after `kept_off_under`]."""
+    sheet, faces = flat_grid(21, 0.005)
+    points = np.array([[0.03, 0.03, 0.001], [0.07, 0.03, -0.002], [0.05, 0.07, 0.02], [0.0, 0.05, 0.001]])
+    kept = sheet_bound.kept_off_under(points, sheet, faces, 0.004)
+    return np.round(kept[:, 2] * 1000, 2).tolist()
+
+
 def sheet_bound_quilt_risen():
     """[a puffer's tube's rise, mm: on a stitch line at 1.2 m, 4 and 8 cm over it, on its collar (over its base at
     1.45 m), on its hem's edge, on a sleeve, on a shoulder 6 cm off the sleeve; the photo's stitch lines (a dark row
@@ -8583,6 +8646,12 @@ def made_aside(request):
      [[[-1.0, 10.0, 0.0], [1.0, 11.0, 0.0]], -1.0, [0.0, 0.0, 1.0], 200, True]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
      drawn_inside_counted, [{"inner": {"skin": 0}, "outer": {"skin": 2, "under inner": 5}}, {"inner": {"skin": 0}}]),
+    ("a garment beside on another body part counts as passed through only where a point lies within its cloth",
+     drawn_inside_beside, [5, 2, 2, 2]),
+    ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
+     sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3]),
+    ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
+     sheet_bound_kept_off_under, [4.0, 4.0, 20.0, 1.0]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",

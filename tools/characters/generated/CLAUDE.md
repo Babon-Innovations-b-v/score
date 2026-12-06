@@ -936,7 +936,21 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   edges to 109 times, the walls crossed); its move is now one envelope over the model (HANG_SLOPE a metre between
   neighbours, the two walls together): 689 faces turned (none on the chest), edges to 25 times. `sheet_bound
   draw`'s report carries `front_folded` (front rays first meeting a face turned over from the model as made: the old
-  tee's rest 538, its hang alone 303, the new hang 4) and `hang_turned_over`.
+  tee's rest 538, its hang alone 303, the new hang 4) and `hang_turned_over`. (4) The puffer's 158 to 477 points
+  "inside the tee" were misjudged: its sleeve or its trunk's side panel read from her arm's skin, the way out across the
+  armpit to the tee's trunk beside it. `drawn_inside` now counts a garment under only on the point's own body part
+  read over its own part's skin (`parts_of`, `limbs_of`, `same_part`; limbs and the trunk on the posed rest), and a
+  garment beside where the point lies within its cloth (the way out leaves through the face met). (5) Where the sheet
+  bends in, a point's bound triangles' frames turn together and its weighted place sinks under the sheet (the puffer
+  2 to 5 mm under its sheet at her hips, 69 points in the jeans standing), and at a cuff or hem the sheet's rim curls
+  in across her (24 cuff points 2 to 3.6 mm in her hand): every frame is now kept over its sheet as bound
+  (`sheet_bound.kept_over_sheet`) and out of the drawn skin (`kept_out_of_skin`), each move carried to its
+  neighbours (`moved_together`: moved alone, the tee's inner wall passed its outer wall 0.6 mm off, 314 faces turned
+  on her chest). (6) The sim keeps the sheets a contact apart, not the under garment's drawn build: her sleeve hanging
+  at her hip lay 0.6 to 2.4 mm over the jeans' sheet (32 points within the jeans' cloth standing) and the puffer's hem
+  crossed 1.5 mm under it at walk frame 61 (71). Each garment's draw is given the garments under it (`under=<name>:
+  <cloth>`, the route passes those listed before it) and every frame is kept their drawn build and stack off their
+  sheets (`kept_off_under`, never past their rims).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

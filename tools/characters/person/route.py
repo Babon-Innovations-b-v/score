@@ -16,9 +16,9 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    a garment's bending times and damping), run by garments/inside/worn.py on a card.
 7. walk: the walk's measures and the walk gate (`walk_faults`).
 8. binds: each garment's model carried on its moving sheet in its fabric (sheet_bound draw), gathered under
-   bound/all and gated (a denim garment carries its whiskers mark, an open garment its trims); hair: the hair's
-   guides as Newton rods (hair_swing.py); fabrics: the denim and its construction marks with her thread; tops: the
-   tops' fabrics and the zip's marks.
+   bound/all and gated (each kept off the sheets of the garments listed before it, `under=`; a denim garment
+   carries its whiskers mark, an open garment its trims); hair: the hair's guides as Newton rods (hair_swing.py);
+   fabrics: the denim and its construction marks with her thread; tops: the tops' fabrics and the zip's marks.
 9. inside: every drawn garment's points inside the skin or the garment under it, standing and at every walk frame
    (drawn_inside.py), and its gate (`inside_faults`: none past the contact depth, or the render is refused).
 10. render: the render input (`render_input.py`) and the renderer (`blender_render.py`) on a card; the film's frames
@@ -282,11 +282,12 @@ def bind_steps(person, sources, home):
     """Each garment's bind (beside the others and the hair on the cluster), the hair's rods, the fabrics and tops."""
     run, led_in, models = home / "run/run.npz", home / "sheets/led_in.npz", garment_models(person, sources, home)
     steps, binds = [], {"bind_" + garment["name"] for garment in person["garments"]} | {"hair"}
-    for garment in person["garments"]:
+    for number, garment in enumerate(person["garments"]):
         name, out = garment["name"], home / "bound" / garment["name"]
         extra = ([records.source(person, garment["placed_by"], sources), home / "quilt" / f"{name}.json"]
                  if garment.get("quilt") else [])
-        arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra]
+        unders = [f"under={low['name']}:{low['drawn']}" for low in person["garments"][:number]]  # innermost first
+        arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         steps.append(Step(f"bind_{name}", [run, models[name][1], led_in, *extra], [*files, home / "bound/all" /
                                                                                     f"{name}_bound.npz"],

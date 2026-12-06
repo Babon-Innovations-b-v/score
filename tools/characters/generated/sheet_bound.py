@@ -139,14 +139,19 @@ selection sets):
    drawn tee 549 points under her left arm, her jeans' waistband's inside 84 in her back and 505 under the tucked
    tee, every one of them filled; her puffer's cuffs 381 in her hands, every one past the sheet's cuff). Each is laid
    on its nearest sheet place, FACING_M out of it, under the inner wall (`uncarried_of`, `laid_on_sheet`): a facing
-   lies on the cloth's inside. A point far over its sheet is still filled. The drawn rest and frame 0 report how many
-   front rays first meet a face turned over from the model as made (`front_folded`: a crack line on the chest).
+   lies on the cloth's inside. A point far over its sheet is still filled. At every frame each drawn point is kept no
+   lower over its bound triangles than it is bound (`kept_over_sheet`: where the sheet bends in, its triangles' frames
+   turn toward each other and the weighted place sinks under it) and out of the skin where the skin is drawn
+   (`kept_out_of_skin`: at a cuff or hem the sheet's rim curls in and its triangles turn across her). The drawn rest
+   and frame 0 report how many front rays first meet a face turned over from the model as made (`front_folded`: a
+   crack line on the chest).
 
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
-        npz> [<quilt json>]]]: the model (carried into the body's frame by the matrix npz's `matrix` when given) built
+        npz> [<quilt json>]]] [under=<name>:<cloth> ...]: the model (carried into the body's frame by the matrix npz's `matrix` when given) built
         as <cloth> (`FABRIC`, denim when none; a puffer's tubes between the quilt json's lines, module docstring 10;
+        kept off the sheet of each garment worn under it, in its cloth, by its drawn build and stack, `kept_off_under`;
         an open edge finished, module docstring 8, and the npz's `trim`: kind, way along, share across); the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
         (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
@@ -200,7 +205,8 @@ from scipy.sparse import csgraph
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
-from tools.characters.generated import cloth_tether, layered, worn
+from tools.characters.generated import body as generated_body
+from tools.characters.generated import cloth_tether, drawn_inside, layered, worn
 from tools.characters.person import record
 
 # The wearer's garments' own values (her photo's and her models' reads: the jeans' construction and wash, the puffer's
@@ -394,6 +400,8 @@ NECK_SEAT_M = 0.003  # the neckline's top laid this far off the neck's skin (the
 NECK_ROUNDS = 3  # ... read and moved again this many times (moved once, a's tee's rim's highest point per turn was a
 # point the fade had moved only part way: 6.7 mm between turns where the rounded rim holds none)
 RAISED_LEAST_M = 1e-4  # a point `raised_deep` moved more than this is held to its sheet's side (`drawn_held`)
+SKIN_READ_M = 0.01  # a drawn point this near a skin point is read for lying in the skin (`kept_out_of_skin`)
+UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it is read for lying in it (`kept_off_under`)
 FABRIC = {  # each cloth's drawn build (module docstring 7)
     "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "seen",
               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None,
@@ -622,6 +630,97 @@ def drawn_held(binding, sheet, faces, held):
     over = np.maximum(out - np.maximum(heights_of(binding)[held], CLEAR_M), 0.0)
     placed[held] -= over[:, None] * normals[nearest]
     return placed
+
+
+def bound_heights(placed, binding, sheet, faces):
+    """Each drawn point's height over its bound triangles as the `sheet` now lies (along each one's normal at its bound
+    place, weighted as bound) and that way out, the normals weighted: (heights, ways)."""
+    normals = cloth_tether.vertex_normals(sheet, faces)
+    origin, _, _, normal = frames_at(sheet, faces, normals, binding["triangles"], binding["bary"])
+    heights = np.einsum("pk,pk->p", binding["weights"], np.sum((placed[:, None, :] - origin) * normal, axis=-1))
+    ways = np.einsum("pk,pkd->pd", binding["weights"], normal)
+    return heights, ways / np.maximum(np.linalg.norm(ways, axis=1, keepdims=True), 1e-12)
+
+
+def moved_together(placed, need, ways, slope=layered.HANG_SLOPE):
+    """`placed` moved along `ways` by at least each point's `need` (m), its neighbours carried with it by the least move
+    that changes by `slope` a metre between neighbours (`layered.envelope` over the points within reach of a needing
+    one): one point moved alone passed through its cloth's other wall 0.6 mm off (garm71's tee's chest, its skin's
+    contact moved alone: 314 faces turned over at frame 0)."""
+    needing = need > 0.0
+    if not needing.any():
+        return placed
+    tree = cKDTree(placed)
+    reach = float(need.max()) / slope
+    near = np.unique(np.concatenate(tree.query_ball_point(placed[needing], reach, workers=-1)).astype(np.int64))
+    spread = layered.envelope(placed[near], need[near], slope) if len(near) > 1 else need[near]
+    moved = placed.copy()
+    moved[near] += spread[:, None] * ways[near]
+    return moved
+
+
+def kept_over_sheet(placed, binding, sheet, faces):
+    """`placed` (`drawn` on the `sheet`) with no point lower over its triangles than it is bound (`heights_of`): where
+    the sheet bends in, a point's triangles' frames turn toward each other and their weighted place sinks under it
+    (garm70's puffer, laid 5 to 9 mm over its sheet, drew 2 to 5 mm under it standing at her hips and forearm, 69
+    points within her jeans; 105 at walk frame 49); each is moved out along its triangles' normals to its height."""
+    heights, ways = bound_heights(placed, binding, sheet, faces)
+    return moved_together(placed, np.maximum(heights_of(binding) - heights, 0.0), ways)
+
+
+def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
+    """`placed` with no point in the `skin` where it is drawn (its closest place on none of the `hidden` faces): one
+    under it (read within `read` of a skin point, by the normals blended at its closest place) moved out onto it, its
+    neighbours with it (`moved_together`). A point over its sheet still lies in her where the sheet's rim curls in at
+    a cuff or a hem and its triangles turn across her: garm70's puffer cuffs drew 24 points 2 to 3.6 mm in her right hand at walk frame 49 off a sheet 4.5 mm
+    over it, turned 75 degrees from her skin, and her jeans' 7 at frame 78."""
+    near = np.flatnonzero(cKDTree(skin).query(placed, distance_upper_bound=read)[0] < np.inf)
+    if not len(near):
+        return placed
+    places, triangles, shares, _ = generated_body.Surface(skin, skin_faces).closest(placed[near])
+    normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(skin, skin_faces)[skin_faces[triangles]])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    heights = np.einsum("pa,pa->p", placed[near] - places, normals)
+    need = np.where((heights < 0.0) & ~hidden[triangles], -heights, 0.0)
+    kept = placed.copy()
+    kept[near] = moved_together(placed[near], need, normals)
+    return kept
+
+
+def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
+    """`placed` kept `room` out over the `sheet` of a garment worn under it (as it now lies; `room` its drawn build,
+    `drawn_build`, and stack: how far its drawn model stands over it): a point within `read` of it, over a place off
+    its rim, under that moved out along its normals there, its neighbours with it (`moved_together`). The sim keeps
+    the sheets a contact apart, a few mm, not the under one's drawn build: garm71's puffer's sleeve hanging against her
+    hip lay 0.6 to 2.4 mm over the jeans' sheet and 32 of its points within the jeans' drawn cloth standing, and its
+    hem 1.5 mm under it at walk frame 61 (71)."""
+    near = np.flatnonzero(cKDTree(sheet).query(placed, distance_upper_bound=room + read)[0] < np.inf)
+    if not len(near):
+        return placed
+    places, triangles, shares, _ = generated_body.Surface(sheet, faces).closest(placed[near])
+    normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(sheet, faces)[faces[triangles]])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    heights = np.einsum("pa,pa->p", placed[near] - places, normals)
+    rim = np.zeros(len(sheet), bool)
+    rim[rim_edges(faces).ravel()] = True
+    inside = (heights > -read) & (heights < room) & ~rim[faces[triangles]].any(axis=1)
+    kept = placed.copy()
+    kept[near] = moved_together(placed[near], np.where(inside, room - heights, 0.0), normals)
+    return kept
+
+
+def kept_off_unders(placed, unders):
+    """`placed` kept off each garment worn under it in turn (`kept_off_under`), `unders` (sheet, faces, room) each."""
+    for sheet, faces, room in unders:
+        placed = kept_off_under(placed, sheet, faces, room)
+    return placed
+
+
+def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden):
+    """One frame drawn: `drawn_held`, kept over its sheet (`kept_over_sheet`), its far points `filled` from the `rest`,
+    and all kept out of the skin (`kept_out_of_skin`)."""
+    placed = filled(kept_over_sheet(drawn_held(binding, sheet, faces, held), binding, sheet, faces), rest, fill)
+    return kept_out_of_skin(placed, skin, skin_faces, hidden)
 
 
 def bound_raised(points, faces, regions, sheet, sheet_faces, sheet_regions, far_of_binding, deep,
@@ -1586,8 +1685,8 @@ def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_
                  "finish_points": int(added), "pull_loop": left}
 
 
-def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None):
-    """`draw` (module docstring)."""
+def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, under=()):
+    """`draw` (module docstring); `under` the garments worn under it: (name, cloth) each."""
     out.mkdir(parents=True, exist_ok=True)
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
@@ -1598,6 +1697,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     rest, faces, hung_count = model_rest(points, model_faces, skin, body["weights"], names, posed)
     made = welded(points, model_faces)[0]
     made = smoothed(made, surface_laplacian(made, faces), MODEL_SMOOTH_M)  # the model as made, before its hang
+    hang_turned = int(turned_over(made, rest, faces).sum())  # read before the raise moves `rest`
     skin_regions = labelled(skin, skin, body["weights"], names)
     rest_regions = labelled(rest, skin, body["weights"], names)
     sheet_regions = labelled(sheet, skin, body["weights"], names)
@@ -1652,7 +1752,12 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
         sheets = sheet_banded(sheets, sheet, sheet_faces, fabric["sheet_band"])
     sheet_rest, *sheet_frames = sheets
     held = (deep > RAISED_LEAST_M) & ~uncarried
-    laid = filled(drawn_held(binding, sheet_rest, sheet_faces, held), rest, fill)
+    skin_faces = np.asarray(body["faces"])
+    hidden = drawn_inside.hidden_faces(np.asarray(body["weights"], float), names, skin_faces)
+    unders = [(np.asarray(run[f"{low}/rest"], float), run[low], run[f"{low}/faces"].astype(np.int64),
+               drawn_build(low_cloth) + FABRIC[low_cloth]["stack"]) for low, low_cloth in under]
+    laid = kept_off_unders(drawn_kept(binding, sheet_rest, sheet_faces, held, fill, rest, skin, skin_faces, hidden),
+                           [(low_rest, low_faces, room) for low_rest, _, low_faces, room in unders])
     outward = outward_of(binding, sheet_rest, sheet_faces)
     raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward, worn.signed_off(laid, skin, body["faces"])[0],
                              seams)
@@ -1661,8 +1766,13 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     stitch = (np.where(np.isfinite(sides), sides, 1.0), laid[:, 1])
     if marks:
         stitch = waistband_stitched(sides, laid[:, 1], depth, arcs[0], fly)
-    frames = np.stack([filled(drawn_held(binding, frame, sheet_faces, held), rest, fill)
-                       for frame in sheet_frames]).astype(np.float32)
+    start, skins = int(body["clip_start"]), body["frames"]
+    frames = np.stack([kept_off_unders(drawn_kept(binding, frame, sheet_faces, held, fill, rest,
+                                                  np.asarray(skins[min(start + number, len(skins) - 1)], float),
+                                                  skin_faces, hidden),
+                                       [(np.asarray(low_frames[number], float), low_faces, room)
+                                        for _, low_frames, low_faces, room in unders])
+                       for number, frame in enumerate(sheet_frames)]).astype(np.float32)
     wall = outer & ~far
     curvature = {"before": {key: curvature_measure(points, faces, wall) for key, points in plain.items()},
                  "after": {"rest": curvature_measure(laid, faces, wall),
@@ -1688,7 +1798,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
              "sheet_points_per_region": {REGIONS[region]: int((sheet_regions == region).sum())
                                          for region in np.unique(sheet_regions)},
              "filled_far": int(len(fill["far"])), "laid_on_sheet": int(uncarried.sum()), "bound_across_regions": across, "bound_to_other_side": other,
-             "model_hung_points": hung_count, "hang_turned_over": int(turned_over(made, rest, faces).sum()),
+             "model_hung_points": hung_count, "hang_turned_over": hang_turned,
              "front_folded": {"rest": front_folded(made, laid, faces),
                               "frame0": front_folded(made, frames[0].astype(float), faces)},
              "raised_deep": {"points": int(held.sum()), "most_m": round(float(deep.max()), 4)},
@@ -2349,8 +2459,11 @@ def thread_marks(names, thread=THREAD):
 
 def main():
     given = sys.argv[1:]
+    unders = [tuple(word[len("under="):].split(":")) for word in given if word.startswith("under=")]
+    if unders and given[0] == "draw":
+        given = [word for word in given if not word.startswith("under=")]
     if 6 <= len(given) <= 9 and given[0] == "draw":
-        return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:])
+        return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], under=unders)
     if len(given) == 3 and given[0] == "denim":
         return denim(given[1], pathlib.Path(given[2]))
     if len(given) in (6, 9) and given[0] == "tone" and given[4] in TONED:
