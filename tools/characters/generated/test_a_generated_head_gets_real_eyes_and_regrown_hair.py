@@ -817,12 +817,6 @@ the walk, its top 39 mm down). Breaks (each applied once, seen red, reverted, 20
 ([0.0, 0.0, 0.0, ...]); read on every shoulder point, the collar front drawn into the throat too (SEAT_PAST_M 0:
 [9.0, 5.0, 9.0, ...]); the sleeves lifted whole (`seat_moved` without the ease: [..., [3.0, 3.0, 3.0]]: run 25's
 first seat put a's cuffs 4.6 cm up into her forearms, 10 self-crossings as her arms came down).
-Dress65 (#223, a28's garments carried from the borrowed library body they were placed on onto her own body). Breaks
-(each applied once, seen red, reverted, 2026-12-06): `carry_moves` without the scale (the arm's point at [0.0, 125.0,
--10.0]); each point by its one nearest skin point (`carried_points` near 1: the point between by the trunk alone,
-[5.0, 30.0, 0.0]); the plain mean of the nearest skin's weights, no fall off (the point 3 cm nearer the trunk at
-[2.5, 64.0, -2.5]: a's tee's sheet crossed itself 6 times at the neck where the mean jumped between its walls);
-the feet's and neck's skin carrying too (`carrying_skin` off the head alone: [..., [True, True, True, True]]).
 Garm69 (#223, a28's garments carried onto her own body by the two bodies' surfaces, and the drawn garments' points
 inside the skin or the garment under counted). Breaks (each applied once, seen red, reverted, 2026-12-06): the blended
 turn left out of `surface_carry.carried` ([[0.0, 11.0, 0.0], ...]: the offset carried unturned); the other leg
@@ -6958,30 +6952,6 @@ def sheet_bound_seated_on_tops():
                                         up=up) * 100, 1) for up in (sheet_bound.SEAT_UP, -1.0)]
 
 
-def sheet_bound_body_carried():
-    """[a model point by the arm's skin and one by the trunk's carried onto a body whose arm joint stands 20 cm higher
-    and turned a quarter about up, at half the model's scale (cm), a point between them (its skin both bones' in
-    half) and one 3 cm nearer the trunk's skin (the trunk's share 0.6 under the fall off), the stands' scales, which
-    skin carries (a foot's under half kept, from half off) read off a stand's `matrix` and own_body's `model_matrix`]."""
-    import tempfile
-    turned = np.array([[0.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 1.2], [-1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]])
-    lifted = np.eye(4)
-    lifted[1, 3] = 1.0
-    moves = sheet_bound.carry_moves(np.stack([np.eye(4), lifted]), np.stack([np.eye(4), turned]), 0.5)
-    skin = np.array([[0.0, 0.1, 0.0], [0.0, 0.2, 0.0], [0.0, 0.55, 0.0], [0.0, 0.65, 0.0], [0.0, 1.0, 0.0],
-                     [0.0, 1.1, 0.0]])
-    weights = np.array([[1.0, 0.0], [1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0], [0.0, 1.0]])
-    model = np.array([[0.1, 1.05, 0.0], [0.1, 0.15, 0.0], [0.1, 0.6, 0.0], [0.1, 0.58, 0.0]])
-    carried = sheet_bound.carried_points(model, skin, weights, moves, near=2, spread=0.02)
-    with tempfile.TemporaryDirectory() as folder:
-        np.savez(f"{folder}/stand.npz", matrix=np.diag([2.0, 2.0, 2.0, 1.0]))
-        np.savez(f"{folder}/own.npz", model_matrix=np.diag([3.0, 3.0, 3.0, 1.0]))
-        scales = [round(sheet_bound.stand_scale(f"{folder}/{name}.npz"), 3) for name in ("stand", "own")]
-    kept = sheet_bound.carrying_skin(np.array([[1.0, 0.0, 0.0], [0.4, 0.6, 0.0], [0.6, 0.0, 0.4], [0.0, 0.0, 1.0]]),
-                                     ["Chest", "LeftShin", "LeftFoot"])
-    return [np.round(carried * 100, 2).tolist(), scales, kept.tolist()]
-
-
 def surface_carried():
     """[a point 1 cm over a skin patch, and one 1 cm inside it, carried onto the patch turned a quarter about z and
     moved 10 cm up (cm); a point 1 cm over the left leg's patch 1 cm from the gap to the right leg's (the legs moved
@@ -8549,10 +8519,6 @@ def made_aside(request):
      sheet_bound_seated, [3.0, 0.0, 9.0, [3.0, 1.33, 0.0]]),
     ("an outer garment's model is lifted by what its shoulders' tops ask, never by the arm's steep side",
      sheet_bound_seated_on_tops, [1.0, 4.0]),
-    ("a model placed on one body is carried onto another by its nearest skin's joints, at the full-person model's "
-     "scale on each", sheet_bound_body_carried,
-     [[[0.0, 122.5, -5.0], [5.0, 7.5, 0.0], [2.5, 65.0, -2.5], [2.98, 57.26, -2.02]], [2.0, 3.0],
-      [True, True, True, False]]),
     ("a garment is carried from one body onto another by their surfaces: a rigid move kept, the other leg never "
      "carrying, a skin registered onto another's surface", surface_carried,
      [[[-1.0, 10.0, 0.0], [1.0, 11.0, 0.0]], -1.0, [0.0, 0.0, 1.0], 200, True]),
