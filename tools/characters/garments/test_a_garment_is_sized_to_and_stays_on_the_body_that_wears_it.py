@@ -51,7 +51,9 @@ on a body that narrows above the hips), its side seams' tops not held (the ring 
 where its own level way in meets the skin, spaced by count rather than by its cut, or run the other way round her (left
 and right swapped), or a side seam closed by the point under its top; the skin an outer layer is sewn alone on not
 past the cloth under it by its clear, moved in rather than out, or moved where no cloth lies, or lifted in full where two
-thighs face (each through the other's, its room ahead not halved: seen red 2026-11-26); an outer layer's points the
+thighs face (each through the other's, its room ahead not halved: seen red 2026-11-26), or the skin's room read for every
+point at once (a hood's lift held 27 GB of point pairs, 2026-12-06) or looked for in a ball that misses its cone; an
+outer layer's points the
 lay takes through the cloth under it not put back, a crossing at cloth that crosses itself held (neither cloth's own
 crossings, or only one's, looked at) or every crossing left out, or cloth that crosses nothing read as crossing itself
 by its triangles sharing a corner (seen red 2026-11-26). In inside/laying.py for a worn run (#223 garment foundation): the floor read at the
@@ -101,6 +103,7 @@ fronts' shells held on the body's side of her lining). In measure.py: a photo's 
 import json
 import math
 import pathlib
+import tracemalloc
 
 import numpy as np
 import pytest
@@ -529,6 +532,30 @@ def skins_worn_facing(gap):
     left = (points[:, 0] > 0.0) & (points[:, 1] > 0.25) & (points[:, 1] < 0.35)
     outer = left & (points[:, 0] > middles + 0.059)
     return float(-worn[left, 0].min()), float(np.median(worn[outer, 0] - points[outer, 0]))
+
+
+def room_read_in_shares(most_pairs):
+    """Two toy thighs 2 cm apart, each skin point's room ahead read out to 50 cm (a hood's lift, `laying.room_ahead`)
+    `most_pairs` point pairs at a time: the most memory traced reading it (bytes) and the largest gap to each point's
+    room found over every pair of skin points at once."""
+    points, faces = toy_thighs(0.14)
+    normals, reach = laying.skin_normals(points, faces), np.full(len(points), 0.5)
+    tracemalloc.start()
+    try:
+        room = laying.room_ahead(points, normals, reach, most_pairs=most_pairs)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    way = points[None, :, :] - points[:, None, :]
+    along = np.einsum("ijk,ik->ij", way, normals)
+    side = np.linalg.norm(way - along[:, :, None] * normals[:, None, :], axis=2)
+    slope = math.tan(math.radians(laying.FACING_DEGREES))
+    facing = ((np.linalg.norm(way, axis=2) <= 0.5) & (along > 0.0) & (side <= slope * along)
+              & (normals @ normals.T < 0.0))
+    every = np.where(facing, along, np.inf).min(axis=1)
+    found = np.isfinite(every)
+    assert np.array_equal(found, np.isfinite(room)) and found.any(), (found.sum(), np.isfinite(room).sum())
+    return peak, float(np.abs(room[found] - every[found]).max())
 
 
 def legs_laid(moved):
@@ -1140,6 +1167,7 @@ def worn_run_fastest():
     (1.0, "a waistband's top worn at its level", 0.0),
     (1.0, "a skin worn under the cloth sewn on it", 0.005),
     (1.0, "skins worn where two thighs face", 0.02),
+    (1.0, "a skin's room read a share at a time", 2000),
     (1.0, "a waistband laid at the level it is cut for", 25.0),
     (1.0, "trousers cut as a photo shows them",
      ({"top": 102.5, "hem": 12.0, "thigh_across": 64.0 / math.pi, "knee_across": 45.0 / math.pi,
@@ -1251,6 +1279,11 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         covered, bare, most = skin_worn_under(failed)
         assert covered == pytest.approx(0.07 + failed, abs=0.0005), covered
         assert bare == pytest.approx(0.06, abs=1e-9) and most < 0.01 + failed + 0.0005, (bare, most)
+        return
+    if wear.startswith("a skin's room"):
+        # read a bounded share of point pairs at a time, the same room as every pair read at once (all at once: 16 MB)
+        peak, gap = room_read_in_shares(failed)
+        assert peak < 2_000_000 and gap < 1e-12, (peak, gap)
         return
     if wear.startswith("skins worn"):
         # each thigh's skin facing the other lifted half the gap, the two meeting in the middle, not through each other;
