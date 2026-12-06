@@ -4,7 +4,7 @@ bodies every other one by stature from the second; the make folder
 handed to characters.py names a program characters.py runs as on_machine.py, steps on_machine.py has, every rig clip
 the cases play and the standing clip, the flat walk's constraints and the sim body's rig code; and a run folder laid
 from a stored set gives each of its 615 jobs the run's model, the body asked and its own targets there, the stored
-bytes, beside the set's split and rig. Nothing is rented: characters.py is never run, nor the bucket read.
+bytes, beside the set's split and rig, and a tuned run's weights and end shifts as the seeds' own. Nothing is rented: characters.py is never run, nor the bucket read.
 
 Breaks, each applied once, seen red, reverted (2026-12-03):
 - recipe.split's `ranked[1::2]` made `ranked[::2]` -> tuning takes the shortest hypercube body and every other one
@@ -13,6 +13,8 @@ Breaks, each applied once, seen red, reverted (2026-12-03):
 - run_folder.run_job's `"targets": str(targets)` dropped -> each job's targets stay "targets.npz", read from wherever
   level 1's worker runs.
 - characters.PROGRAMS without "level1_cases.py" -> characters.py refuses the make folder.
+- (2026-12-06) run_folder.tuned_into's `run / f"seed_{name}.json"` made `run / f"result_{name}.json"` -> the seeds
+  step finds no seed_weights.json and solves at level 1's starting weights and end shifts.
 """
 import ast
 import json
@@ -50,6 +52,11 @@ def programs():
     found = next(node for node in tree.body if isinstance(node, ast.Assign)
                  and any(getattr(target, "id", None) == "PROGRAMS" for target in node.targets))
     return ast.literal_eval(found.value)
+
+
+def on_machine_motor_script():
+    """The level 1 batch's seeds script for a MOTOR run (../on_machine.py), the file that reads the seed files."""
+    return (HERE.parent / "on_machine.py").read_text()
 
 
 def stored_set(folder, store):
@@ -109,3 +116,11 @@ def _lands_once(tmp_path, case_set, clips):
         assert targets.is_absolute() and targets.parent == pathlib.Path(job_path).parent
         assert float(np.load(targets)["world"][0]) == cases.index(case)
     assert json.loads((run / "split.json").read_text()) == split and (run / "rig.npz").is_file()
+    tuned = tmp_path / "tuned"
+    tuned.mkdir()
+    (tuned / "result_weights.json").write_text(json.dumps({"marker goal": 2.1, "end weight": 2.1}))
+    (tuned / "result_shifts.json").write_text(json.dumps({"C7_T1": [0.0, -0.002, 0.006]}))
+    run_folder.tuned_into(run, tuned)
+    for name in ("weights", "shifts"):
+        assert (run / f"seed_{name}.json").read_bytes() == (tuned / f"result_{name}.json").read_bytes()
+    assert all(f'run / "seed_{name}.json"' in on_machine_motor_script() for name in ("weights", "shifts"))

@@ -2,14 +2,17 @@
 (cloud.py), for one MOTOR commit and one model body:
 
     .venv/bin/python tools/cloud/level1/caseset/run_folder.py <run dir> --motor <MOTOR checkout> --commit <sha> \
-        --table <table.json> --body research|commercial [--cases <stored output>]
+        --table <table.json> --body research|commercial [--cases <stored output>] [--tuned <level 1 run dir>]
 
 The run folder gets src/ (`git archive` of the commit: the run's frozen code, which its machine runs), cases/<body>/
 <clip>/ (each case's targets.npz, a read-only link to its stored blob, fetched from the store bucket on its first read,
 and its job.json given the run's "model" <run>/src/vendor/myofullbody, the "body" asked and its targets' path here:
 the set names none of them, MOTOR refusing a run whose cases name two bodies), cases.json ({case: its job.json}),
 split.json and rig.npz from the set, and table.json copied from --table. --cases names the set's stored output; the
-newest record under cloud.NODE without it. A run folder already there is refused.
+newest record under cloud.NODE without it. --tuned copies a finished level 1 run's result_weights.json and
+result_shifts.json in as seed_weights.json and seed_shifts.json, so a seeds-only batch solves at that run's tuned
+global weights and end shifts instead of level 1's starting ones (on_machine.MOTOR_SEED_SCRIPT). A run folder already
+there is refused.
 """
 import argparse
 import json
@@ -52,6 +55,12 @@ def laid(run, store, output, body, model):
     return found
 
 
+def tuned_into(run, tuned):
+    """A finished level 1 run's tuned global weights and end shifts copied into `run` as the seeds' own."""
+    for name in ("weights", "shifts"):
+        shutil.copy2(tuned / f"result_{name}.json", run / f"seed_{name}.json")
+
+
 def archived(src, motor, commit):
     """The MOTOR commit's tree unpacked into `src` (`git archive`)."""
     src.mkdir(parents=True)
@@ -79,8 +88,12 @@ def main():
     parser.add_argument("--table", type=pathlib.Path, required=True, help="the starting landmark rows")
     parser.add_argument("--body", choices=BODIES, required=True)
     parser.add_argument("--cases", help="the case set's stored output (default: the newest kept)")
+    parser.add_argument("--tuned", type=pathlib.Path,
+                        help="a finished level 1 run whose result weights and end shifts the seeds are solved at")
     options = parser.parse_args()
     run = options.run.resolve()
+    if options.tuned and not all((options.tuned / f"result_{name}.json").is_file() for name in ("weights", "shifts")):
+        raise SystemExit(f"{options.tuned} holds no result_weights.json and result_shifts.json: not a finished run")
     if run.exists():
         raise SystemExit(f"{run} is there already: a run folder is laid once")
     from score.store import Store, offload
@@ -93,6 +106,8 @@ def main():
         raise SystemExit(f"MOTOR {options.commit} holds no {MODEL}")
     found = laid(run, store, output, options.body, model)
     shutil.copy2(options.table, run / "table.json")
+    if options.tuned:
+        tuned_into(run, options.tuned)
     print(f"{run}: {len(found)} cases of set {output}, body {options.body}, MOTOR {options.commit}", flush=True)
 
 
