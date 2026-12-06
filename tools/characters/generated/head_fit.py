@@ -6,13 +6,12 @@ onto it by one landmark-guided non-rigid ICP (Amberg, Romdhani and Vetter 2007: 
 moves, stiff to loose, trimesh's `nricp_amberg`), never by closest-place projection:
 - the target is the head model's skin faces only (never its hair, beard, cloth or the hair step's scalp patch: under
   them SOMA's own skull and jaw are carried by the stiffness and the skull's landmarks), welded across the glTF's UV
-  seams, wound outward and Taubin-smoothed (`skin_target`), so its ~4 mm facets are no target; over the face the
-  sheet's skin is swapped for the face fitted to the photo (face_fit.py's ICT-FaceKit face laid on the head model,
-  `face_target`: the sheet's faces under its footprint, within FACE_REACH_M in depth, off, its narrow face in);
-- the landmarks are that fitted face's own (`face_marks`): SOMA's lid rims on its lid margins, its mouth rim on its
-  lips' seam, the nose's tip and the menton on its, the jaw ring held where the similarity start put it
-  (`similarity_start`) (#223 face45: the lid openings and lip seam re-read on the sheet missed the photo's by 4 to
-  12 px, the fitted face's by under 1.3 px);
+  seams, wound outward and Taubin-smoothed (`skin_target`), so its ~4 mm facets are no target; the face too is the
+  head model's own (#223 face68, 2026-12-06: the ICT-FaceKit face fitted to the photo that stood in for it from face45
+  read as a younger, doll-like person, its chin a V, the owner's "old face was better");
+- the landmarks are the head model's own (`face_marks` on `body.head_marks`): SOMA's lid rims on its lid openings'
+  margins, its mouth rim on its lips' seam, the nose's tip and the menton on its, the jaw ring held on the skin under
+  the chin (`neck.jaw_places`);
 - SOMA's posed head is first laid again from its mean (`unsheared`: the posing crushed and folded the skin under the
   chin), and the join between the head region and SOMA's posed neck under the neck ring is laid by `neck.joined`
   (the band and the head's skin just over the jaw ring, one smooth move off SOMA's mean laid on the neck).
@@ -24,9 +23,6 @@ import pathlib
 
 import numpy as np
 import trimesh
-from PIL import Image, ImageDraw
-from scipy import ndimage
-from scipy.spatial import cKDTree
 
 from tools.characters.generated import body, head_swap, neck as neck_join
 
@@ -48,8 +44,6 @@ POINT_WEIGHT = 10  # the nose's tip and the menton
 JAW_WEIGHT = 1  # the jaw ring at its place (`neck.jaw_places`) (at 10 it pulled the skin under the chin over onto the chin's front)
 HEAD_MIDDLE_BEHIND = 0.08  # m behind the eyes' middle: the head's middle, the outer wall's rays start there
 HEAD_CORE_UNDER_EYES = 0.02  # m: the head moved whole by SOMA's Head joint alone lies over this under the eyes
-FACE_REACH_M = 0.03  # m: a head-model skin face this near the fitted face in depth, over or under it, is the face's
-FOOTPRINT_M = 0.001  # m: the grid the fitted face's footprint along its front is drawn on
 NECK_REFERENCE_UNDER = 0.03  # m: the band's reference is SOMA's mean laid on the posed neck this far under its ring
 
 
@@ -112,10 +106,10 @@ def similarity_start(source, target):
 
 
 def face_marks(points, eye_rims, mouth_rim, nose_tip, menton, face, balls, frame):
-    """Each SOMA landmark's place on the face fitted to the photo (`face`: `body.face_laid`'s, laid on the body),
-    SOMA's `points` already laid near it (the similarity start): each lid rim point on its eye's fitted lid margin at
-    its turn round it (`body.margin_targets`), each mouth rim point on the fitted lips' seam at its own place across
-    (`body.seam_pins`), the nose's tip and the menton on the fitted face's. (ids, places)."""
+    """Each SOMA landmark's place on the head model's face (`face`: `body.head_marks`', laid on the body), SOMA's
+    `points` already laid near it (the similarity start): each lid rim point on its eye's lid margin at its turn round
+    it (`body.margin_targets`), each mouth rim point on the lips' seam at its own place across (`body.seam_pins`), the
+    nose's tip and the menton on the face's. (ids, places)."""
     across, up, _ = frame
     ids, places = [], []
     for ball in balls:
@@ -133,8 +127,8 @@ def face_marks(points, eye_rims, mouth_rim, nose_tip, menton, face, balls, frame
 
 
 def started(rest, head, marks, face, balls, frame):
-    """SOMA's `head` region laid on the fitted face by similarities alone (`similarity_start`): first its eye rims'
-    middles, nose tip and menton onto the fitted margins' middles, nose tip and menton, then every landmark
+    """SOMA's `head` region laid on the head model's face by similarities alone (`similarity_start`): first its eye
+    rims' middles, nose tip and menton onto the margins' middles, nose tip and menton, then every landmark
     (`face_marks`) onto its place from there. (points, landmark ids, their places)."""
     landmarks = marks["landmarks"]
     eye_rims = [np.asarray(loop) for loop in marks["eye_rims"]]
@@ -259,41 +253,6 @@ def head_target(points, faces, skin, balls, frame):
     return skin_target(points, faces, skin, middle)
 
 
-def footprint(flat, triangles, cell):
-    """The fitted face seen along its front as a filled mask (its eye and mouth openings filled): (mask, the grid's
-    corner, `cell`)."""
-    corner = flat.min(0) - 2 * cell
-    size = np.ceil((flat.max(0) + 2 * cell - corner) / cell).astype(int)
-    picture = Image.new("L", tuple(size), 0)
-    draw = ImageDraw.Draw(picture)
-    for triangle in (flat[triangles] - corner) / cell:
-        draw.polygon([tuple(point) for point in triangle], fill=1)
-    return ndimage.binary_fill_holes(np.asarray(picture, bool)), corner
-
-
-def face_target(target, face_points, face_triangles, frame, reach=FACE_REACH_M, cell=FOOTPRINT_M):
-    """The registration's target with the face the photo's: the head model's skin `target` (`head_target`'s) less
-    its faces lying over or under the fitted face (seen along the face's front inside its narrow face, its openings
-    filled, on a grid of `cell`, and within `reach` of its points in depth), with the fitted narrow face
-    (`face_points`, `face_triangles`, laid) in their place, wound out as the target is."""
-    across, up, front = frame
-    mask, corner = footprint(np.c_[face_points @ across, face_points @ up], face_triangles, cell)
-    middles = np.asarray(target.triangles_center)
-    columns, rows = np.floor((np.c_[middles @ across, middles @ up] - corner) / cell).astype(int).T
-    inside = (columns >= 0) & (rows >= 0) & (columns < mask.shape[1]) & (rows < mask.shape[0])
-    over = np.zeros(len(middles), bool)
-    over[inside] = mask[rows[inside], columns[inside]]
-    near = cKDTree(face_points).query(middles)[0] < reach
-    kept = ~(over & near)
-    fitted = trimesh.Trimesh(face_points, face_triangles, process=False)
-    triangles = np.asarray(fitted.faces)
-    if (fitted.face_normals @ front).sum() < 0:
-        triangles = triangles[:, ::-1]
-    count = len(target.vertices)
-    return trimesh.Trimesh(np.r_[target.vertices, face_points], np.r_[np.asarray(target.faces)[kept], triangles + count],
-                           process=False)
-
-
 def region_of(faces, masks):
     """The points registered: the head region but the bags' insides (their rims, the lid margins and the lips' seam,
     are its landmarks)."""
@@ -302,8 +261,8 @@ def region_of(faces, masks):
 
 
 def mid_laid(rest, faces, masks, record, target, face, balls, frame, reference):
-    """SOMA's mid detail laid on the head: its head region `started` by similarities on the fitted `face`'s marks,
-    registered onto the `target` (`face_target`'s: `region_laid`, the lid and mouth rims, nose tip and menton on their
+    """SOMA's mid detail laid on the head: its head region `started` by similarities on the `face`'s marks
+    (`body.head_marks`), registered onto the `target` (`head_target`'s: `region_laid`, the lid and mouth rims, nose tip and menton on their
     places, the jaw ring held by JAW_WEIGHT at its start or on the skin under the chin: `neck.jaw_places`) and its join laid (`neck.joined` off the band's
     `reference`); `rest` and `reference` are `unsheared`'s. (points, landmark ids, places, weights)."""
     moved, ids, places = started(rest, masks["head"], record, face, balls, frame)

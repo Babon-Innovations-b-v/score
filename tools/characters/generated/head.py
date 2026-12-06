@@ -18,14 +18,14 @@
    skin's colour (`skin.paint_toned`) and its dark baked shading lifted where the photo does not reach
    (`skin.paint_shade`); registered on the raw paint (the toning moves the face's clusters apart), its fade toned to
    that paint.
-5. **Face** (`face_fit.py`): ICT-FaceKit's face solved on the close-up's 478 MediaPipe points (identity, expression
-   and camera), laid in the head model's frame; its eyes, lid margins, lips' seam, nose tip and menton are what the
-   body's head is registered on (`body.py`), its eyes and lashes what is drawn (face/eyes.npz, face/lids.npz), its
-   iris picture toned to the photo's iris in CIELAB (face/iris.png).
-6. The hair (later) and the swap onto the body (`head_swap.py`) follow.
+5. The hair (later) and the body (`body.py`: SOMA's head registered on this head's skin and its own lid openings, lip
+   seam, nose tip and menton, its eyes and lashes drawn) follow. (An ICT-FaceKit face solved on the close-up's 478
+   MediaPipe points, face_fit.py, stood in for this head's face from face45 to face68, 2026-12-05 to 12-06, and was
+   deleted: it read as a younger, doll-like person, ArcFace likeness to the photo 0.35 to 0.36 against a28's 0.46
+   to 0.51.)
 
 Writes <out>/colour.glb and colour.json (not with --keep-paint), <out>/proportion.glb (the toned head with its face
-moved, the model's own units), <out>/eyes/, <out>/lids/, <out>/skin/ and <out>/face/ (each
+moved, the model's own units), <out>/eyes/, <out>/lids/ and <out>/skin/ (each
 step's own files), <out>/iris.png (the photo's iris on the eyeball's UV, sRGB), <out>/head.glb (the model's own
 units and frame: the mended head in its paint, its skin toned to the photo's, the eyeballs wearing iris.png, the
 cornea's clear shell) and stats.json; prints one line.
@@ -39,7 +39,7 @@ import numpy as np
 import trimesh
 from PIL import Image
 
-from tools.characters.generated import colour, eyes, face_fit, lids, proportion, skin
+from tools.characters.generated import colour, eyes, lids, proportion, skin
 
 SCLERA_LINEAR = (0.68, 0.58, 0.5)  # score_lib's face_sclera diffuse colour: the eyeball's white in head.glb
 
@@ -124,10 +124,8 @@ def made(model, cutout, photo_path, marks_path, out, height, toning=True, beard=
                                                out / "skin", scale, raw, marks, beard)
     head_scene((lid_result["points"] / scale, lid_result["triangles"], lid_result["uv"]), toned, eyes_npz,
                iris).export(out / "head.glb")
-    fitted = face_fit.made(out, photo_path, marks_path)
-    face_fit.written(fitted, out / "face")
     return {"proportion": proportion_stats, "eyes": eye_result["stats"], "iris": iris_stats,
-            "lids": lid_result["stats"], "skin": skin_stats, "face": fitted["record"]}
+            "lids": lid_result["stats"], "skin": skin_stats}
 
 
 def arguments():

@@ -1,6 +1,6 @@
 """The close-up photo's eye, brow and face-outline landmarks (#223), read by MediaPipe's Face Landmarker (Apache-2.0,
 on the CPU), for `lids.py`: each eye's upper and lower lid margin, its corners and its iris, each brow's upper and
-lower edge; for `proportion.py` the face's outline (FACE_OVAL); and for `face_fit.py` all 478 points.
+lower edge; for `proportion.py` the face's outline (FACE_OVAL); and all 478 points.
 
     uv run --no-project -p 3.12 --with mediapipe==1.2.3 --with pillow python -m tools.characters.generated.marks \
         <close-up photo> <marks.json>
@@ -59,7 +59,7 @@ def landmarks(photo):
 
 def marks_of(points):
     """The eyes', brows' and face's marks out of the 478 landmarks: {eyes: [{upper, lower, iris_centre, iris_radius}],
-    brows: [{upper, lower}], face_oval: the outline, points: all 478 (`face_fit.py` solves the face on them)}, pixel
+    brows: [{upper, lower}], face_oval: the outline, points: all 478}, pixel
     lists."""
     eyes = []
     for eye in EYES:

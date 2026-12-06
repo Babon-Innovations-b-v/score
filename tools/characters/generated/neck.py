@@ -113,9 +113,9 @@ def share(points, faces, masks):
 
 def photo_kept(head_share, kept=PHOTO_KEPT):
     """Each point's most of the photo: none where the head's paint share is under `kept`'s low end, all over its high
-    end, smooth between. The camera sees the throat just under the chin's outline, so the fitted face's outline grown
-    there (`body.PhotoView.face_region`) laid the photo's under-chin shade across a's throat as a thin dark and light
-    line (6 and 10 sRGB levels off the skin round it)."""
+    end, smooth between. The camera sees the throat just under the chin's outline, so the photo trusted out to the face's
+    outline grown there laid the photo's under-chin shade across a's throat as a thin dark and light line (6 and 10
+    sRGB levels off the skin round it)."""
     share = np.clip((np.asarray(head_share, float) - kept[0]) / (kept[1] - kept[0]), 0.0, 1.0)
     return share * share * (3.0 - 2.0 * share)
 

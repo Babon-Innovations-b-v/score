@@ -371,13 +371,12 @@ def skinned(body, record, tone, made, library):
 
 
 def eyes_dressed(armature, body, record, head, library):
-    """The eyes, corneas, wet lines and lashes fitted to the photo (face_fit.py's face/eyes.npz and face/lids.npz)
+    """The head step's eyes, corneas, wet lines and lashes (its out folder `head`'s eyes/eyes.npz and lids/lids.npz)
     riding the Head joint in the head model's own frame (body.npz's head_to_rig): the body's lid margins were pinned
-    to the fitted face's (the head step's out folder `head`; their finishes the `library`'s). (the joint's frame,
-    eyes)."""
+    to the head model's lid openings (their finishes the `library`'s). (the joint's frame, eyes)."""
     head = pathlib.Path(head)
-    eyes = dict(np.load(head / "face/eyes.npz", allow_pickle=False))
-    lids = dict(np.load(head / "face/lids.npz", allow_pickle=False))
+    eyes = dict(np.load(head / "eyes/eyes.npz", allow_pickle=False))
+    lids = dict(np.load(head / "lids/lids.npz", allow_pickle=False))
     rest = body.matrix_world @ TO_BLENDER @ matrix_of(record["head_to_rig"]) @ TO_BLENDER.inverted()
     frame = riding(armature, rest)
     eyes.update({"wet.points": lids["wet.points"], "wet.triangles": lids["wet.triangles"]})

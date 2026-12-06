@@ -394,24 +394,21 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   lifted the Head 4.25, which `standing_lift` paid for by laying the head 4.25 down at the rest (the chin pressed 10 to
   20 mm into the throat against the person's own model, the standing head 2 to 3 cm behind the model's face).
   The lid margins are eye-bag points, never skin: they are landmarks of the registration (`head_fit.RIM_WEIGHT`).
-  **The face is fitted to the photo** (#223 face45, 2026-12-05): head.py's face step (`face_fit.py`) solves
-  ICT-FaceKit (MIT; 100 identity modes, 53 ARKit expressions, its eyeballs) on the close-up's 478 MediaPipe points
-  (marks.json's `points`) through a pinhole camera: its features, its lid and lip contours (MediaPipe's points to the
-  projected chain) and its irises, identity and resting expressions held by priors. It came within 0.6 to 1.2 px
-  mean on the lids and lips at 2048 px (the sheet's lid openings and lip seam missed by 4 to 12 px). The face is
-  laid on the head model (its camera's turn, then a trimmed ICP of its narrow face for scale and place) and writes
-  head out/face/: the eyes (its balls, fitted 24 to 26 mm), the lashes and wet line on its lid margins, the iris
-  picture toned to the photo's iris ring in CIELAB (pupil and highlights left out), and the face itself, which
-  stands in the registration's target for the sheet's face (`head_fit.face_target`) and gives SOMA's marks
-  (`head_fit.face_marks`). Open: the eyeball's iris ring is about 20% smaller than the photo's iris (6 to 7 px of
-  radius); `menton_lift` still reads the sheet. **The photo is laid through the fit's camera** (#223 face52,
-  2026-12-05: read where the body's normal met the head model, whose shell no longer lies under SOMA's fitted face,
-  the older woman's wrinkles were dragged sideways and her nose patched, the stairwell woman wore a flat beige mask,
-  the hoodie man an orange cast and torn hair and hood paint at his sideburn and neck): each texel's own place goes
-  through face.npz's camera to a photo pixel, the skin step's warp (skin.npz's `warp_*`, a head made before it is
-  refused) undone there to the face texture's place (`HeadPaint.texture_place`), worn by the texture's alpha, how
-  squarely the texel faces the camera (PHOTO_FACING) and only where no nearer body point stands in front of it (a
-  depth buffer, `PhotoView`). Where the photo has no good view the skin wears the person's own skin continued from it
+  **The face is the head model's own** (#223 face68, 2026-12-06, owner on a28 against face45's head: "old face was
+  better, also chin has weird little drop at the bottom"). From face45 to face68 an ICT-FaceKit face solved on the
+  close-up's 478 MediaPipe points (face_fit.py, deleted) stood in the registration's target for the head model's face,
+  gave SOMA's marks and the eyes, and its camera laid the photo. Its priors held the eyes wide (eyeWide 0.8 and 1.0)
+  and the jaw open (jawOpen 0.56): MediaPipe's face height over the pupils' distance 2.71 against the photo's 2.57,
+  the jaw 1.67 against 1.74, its narrow face a V reaching under the head model's U chin, and the person read younger
+  and doll-like (ArcFace likeness to the photo 0.35 to 0.36 against a28's 0.46 to 0.51, `insightface` buffalo_l). So,
+  as a28: the target is the head model's skin alone (`head_fit.head_target`), SOMA's marks its own lid openings'
+  margins (`lid_openings`: where the eye shows before the head along the front), lip seam (`lip_seam`: the crease
+  nearest SOMA's mouth, followed to the corners), nose tip and menton (`head_marks`), the eyes and lashes the head
+  step's (eyes/eyes.npz, lids/lids.npz, iris.png), and the photo the skin step's face texture read at the head
+  model's place each body point reads (`PhotoRead`: by the texture's alpha, how squarely the point faces the head's
+  front, PHOTO_FACING, and the head's kept share across the band). Judge a face against the photo by likeness on
+  landmark-aligned crops (photo | a28 | new) and an identity measure, never by MediaPipe contour error alone: the ICT
+  fit's lids and lips lay within 1.3 px of the photo's and the face was another person. Where the photo has no good view the skin wears the person's own skin continued from it
   (`neck.SkinField`, below), the library finish giving it its detail; TRELLIS.2's paint is read
   only on the scalp and, on a head the hair step never bared, its hair (`HeadPaint.skin_on`); on a bared bearded
   head nothing past SOMA's beard zone wears the hair's finish or relief (the hood's edge round his neck drew as torn
@@ -440,7 +437,7 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   the throat just under the chin's outline, so the photo's under-chin shade lay across her throat as a thin line.
   `neck.SkinField` continues the photo's own colour (smoothed over FIELD_M) where it did not see, to the body's tone
   wherever the paint is not drawn, one sparse solve; the photo is worn only where the head's share is over
-  PHOTO_KEPT (`neck.photo_kept`, `PhotoView`'s `kept`); the paint's alpha is `neck.share` (the cotangent harmonic
+  PHOTO_KEPT (`neck.photo_kept`, `PhotoRead`'s `kept`); the paint's alpha is `neck.share` (the cotangent harmonic
   fill across the band). body.json's `join_turns_deg_p50_p90` against `join_turns_rest_deg_p50_p90` measures the
   ring; look at the throat under the chin from the front at full size. The chin: the head model's skin under a's chin
   lies 30 mm under SOMA's jaw ring at the throat, and the ring held where the similarities started it kept the skin

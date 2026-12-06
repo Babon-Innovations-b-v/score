@@ -30,7 +30,7 @@ IRIS, PUPIL = 1, 2  # the eyeballs' finish indices (face.eye_finish)
 
 
 def iris_pictured(eyes, head):
-    """The eyeballs' iris wearing the photo's iris (the `head` out folder's face/iris.png on their UV `st`) as its base colour, and their pupil's
+    """The eyeballs' iris wearing the photo's iris (the `head` out folder's iris.png on their UV `st`) as its base colour, and their pupil's
     triangles turned to it (the picture holds the photo's pupil, its own size)."""
     material = eyes.data.materials[IRIS].copy()
     material.name = "iris_photo"
@@ -39,7 +39,7 @@ def iris_pictured(eyes, head):
     for link in list(principled.inputs["Base Color"].links):
         tree.links.remove(link)
     image = tree.nodes.new("ShaderNodeTexImage")
-    image.image = bpy.data.images.load(str(pathlib.Path(head) / "face/iris.png"))
+    image.image = bpy.data.images.load(str(pathlib.Path(head) / "iris.png"))
     image.image.colorspace_settings.name = "sRGB"
     image.interpolation = "Cubic"
     uv = tree.nodes.new("ShaderNodeUVMap")
