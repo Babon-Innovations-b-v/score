@@ -461,7 +461,12 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   wherever the paint is not drawn, one sparse solve; the photo is worn only where the head's share is over
   PHOTO_KEPT (`neck.photo_kept`, `PhotoView`'s `kept`); the paint's alpha is `neck.share` (the cotangent harmonic
   fill across the band). body.json's `join_turns_deg_p50_p90` against `join_turns_rest_deg_p50_p90` measures the
-  ring; look at the throat under the chin from the front at full size.
+  ring; look at the throat under the chin from the front at full size. The chin: the head model's skin under a's chin
+  lies 30 mm under SOMA's jaw ring at the throat, and the ring held where the similarities started it kept the skin
+  under the chin off it, so the menton's pull drew the chin to a point over a shelf (from the front a V with a spike, 14
+  mm shallower than the model's U; the coordinator's sheet, 2026-12-06). `neck.jaw_places` holds each jaw ring point
+  the model's skin faces down under (within JAW_DROP_M) on that skin: a's outline a U at 231 mm under the crown, the
+  model's 238.
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'

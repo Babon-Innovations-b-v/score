@@ -45,7 +45,7 @@ STEPS = ((1.0, 10.0, 1.0, 10, 0.04), (0.3, 5.0, 1.0, 10, 0.03), (0.1, 2.0, 1.0, 
 FINE_STEPS = ((0.1, 2.0, 1.0, 3, 0.004),)
 RIM_WEIGHT = 50  # each lid rim and mouth rim point counts this many times in the landmark term
 POINT_WEIGHT = 10  # the nose's tip and the menton
-JAW_WEIGHT = 1  # the jaw ring at its start (at 10 it pulled the skin under the chin over onto the chin's front)
+JAW_WEIGHT = 1  # the jaw ring at its place (`neck.jaw_places`) (at 10 it pulled the skin under the chin over onto the chin's front)
 HEAD_MIDDLE_BEHIND = 0.08  # m behind the eyes' middle: the head's middle, the outer wall's rays start there
 HEAD_CORE_UNDER_EYES = 0.02  # m: the head moved whole by SOMA's Head joint alone lies over this under the eyes
 FACE_REACH_M = 0.03  # m: a head-model skin face this near the fitted face in depth, over or under it, is the face's
@@ -304,12 +304,12 @@ def region_of(faces, masks):
 def mid_laid(rest, faces, masks, record, target, face, balls, frame, reference):
     """SOMA's mid detail laid on the head: its head region `started` by similarities on the fitted `face`'s marks,
     registered onto the `target` (`face_target`'s: `region_laid`, the lid and mouth rims, nose tip and menton on their
-    places, the jaw ring held at its start by JAW_WEIGHT) and its join laid (`neck.joined` off the band's
+    places, the jaw ring held by JAW_WEIGHT at its start or on the skin under the chin: `neck.jaw_places`) and its join laid (`neck.joined` off the band's
     `reference`); `rest` and `reference` are `unsheared`'s. (points, landmark ids, places, weights)."""
     moved, ids, places = started(rest, masks["head"], record, face, balls, frame)
     jaw = np.asarray(record["jaw_ring"], np.int64)
     rims = sum(len(loop) for loop in record["eye_rims"]) + len(record["mouth_rim"])
-    ids, places = np.r_[ids, jaw], np.r_[places, moved[jaw]]
+    ids, places = np.r_[ids, jaw], np.r_[places, neck_join.jaw_places(moved[jaw], target, frame[1])]
     weights = np.r_[landmark_weights(ids[:-len(jaw)], rims), np.full(len(jaw), JAW_WEIGHT)]
     laid = region_laid(moved, faces, region_of(faces, masks), target, ids, places, weights)
     return neck_join.joined(reference, laid, faces, masks), ids, places, weights

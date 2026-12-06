@@ -20,6 +20,10 @@ break there, and did on a, is its form and its colour:
   the jaw ring, none under the neck ring, the cotangent harmonic fill between, and the photo is worn only where that
   share is near whole (`photo_kept`: the camera sees the throat just under the chin's outline, and the photo's
   under-chin shade lay across a's throat as a thin line).
+- the chin: the head model's skin under the chin lies lower than SOMA's jaw ring at the throat (a's 30 mm), and the
+  ring held where the similarities started it kept the skin under the chin from reaching it, so the menton's pull drew
+  the chin down to a point over a shelf (its outline from the front a V 14 mm shallower than the model's U, a hard
+  edge with a spike under it). `jaw_places` lays each jaw ring point the head model's skin lies under on that skin.
 `join_turns` measures the join: how sharply the surface turns across the jaw ring.
 """
 import numpy as np
@@ -37,6 +41,8 @@ FIELD_SEEN_LEAST = 96  # points the photo must see well (share over FIELD_SEEN) 
 FIELD_SEEN = 0.9
 FIELD_HOLD = 1e-4  # the seen colours' median's weight against the data's (each up to 1): an island the photo never saw
 FIELD_NEAREST = 4  # points a query reads the field off, by inverse distance
+JAW_DROP_M = 0.05  # m: the most a jaw ring point is laid down onto the head model's skin under the chin
+JAW_UNDER = 0.5  # the least a face of the head model's skin must face down (its normal on -up) to be under the chin
 PHOTO_KEPT = (0.8, 1.0)  # the head's share over which the photo may be worn, eased in up to whole (`photo_kept`)
 
 
@@ -53,6 +59,23 @@ def zone_of(points, faces, masks, reach=JOIN_M):
     distance = csgraph.dijkstra(graph, directed=False, indices=start, limit=reach, min_only=True)
     bags = masks["eye"] | masks["mouth"]
     return band | (masks["head"] & (distance <= reach) & ~bags)
+
+
+def jaw_places(points, target, up, reach=JAW_DROP_M):
+    """Where the jaw ring's `points` are held in the registration: each laid down along -`up` onto the head model's
+    skin (`target`) where the first face that way within `reach` faces down (the skin under the chin, over its
+    throat), every other one where it is."""
+    points, up = np.asarray(points, float), np.asarray(up, float) / np.linalg.norm(up)
+    places = points.copy()
+    hits, rays, triangles = target.ray.intersects_location(points, np.tile(-up, (len(points), 1)))
+    if not len(hits):
+        return places
+    depth = (points[rays] - hits) @ up
+    order = np.lexsort((depth, rays))
+    first = order[np.r_[True, np.diff(rays[order]) > 0]]
+    under = (depth[first] <= reach) & (target.face_normals[triangles[first]] @ -up > JAW_UNDER)
+    places[rays[first][under]] = hits[first][under]
+    return places
 
 
 def joined(reference, laid, faces, masks, reach=JOIN_M):

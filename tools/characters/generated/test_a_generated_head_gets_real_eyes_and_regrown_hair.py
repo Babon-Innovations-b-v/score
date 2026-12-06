@@ -859,7 +859,10 @@ head's share is 1 over the jaw ring, none under the neck ring and a half at the 
 where that share is over 0.8 (`neck.joined`, `share`, `SkinField`, `photo_kept`). Breaks (each applied once, seen red,
 reverted, 2026-12-06): `joined` over the band alone (reach 0: the registration's turn kept, 50 degrees); the band left
 as laid (stretched 7.3 times, 82 degrees); the field asked to hold no tone (0.14 off it under the neck ring); the field
-smoothed over a metre (`FIELD_M`, SkinFill's broad colour: a step 4.2 times the photo's own).
+smoothed over a metre (`FIELD_M`, SkinFill's broad colour: a step 4.2 times the photo's own). A jaw ring point is laid
+down onto the head model's skin facing down under it within JAW_DROP_M, never onto skin facing up or out of reach
+(`neck.jaw_places`: a's chin drawn to a point over a shelf while her ring was held 30 mm over the model's skin under
+it). Breaks: no facing asked (laid 20 mm onto the plate facing up); a reach of 10 cm (laid 60 mm).
 The chin and temple (#223 head34, 2026-12-05): SOMA's posed head stands 4.6 cm behind its neck against its mean (the
 dressed skeleton's Head joint), which crushed the skin under the chin and turned its faces over; the head is laid
 again from the mean and the band's move filled off the mean laid on the neck (`head_fit.unsheared`, `neck.joined`), a
@@ -7696,9 +7699,11 @@ def neck_joined():
     """[no edge across the join stretched past 1.25 of its rest, no line down the tube turning 15 degrees or more, the
     drawn colour changing from ring to ring at most 1.5 times the photo's own change, the skin field the tone under the
     neck ring, the head's share on the neck's, the band's lower, middle and upper rows and the head's, the photo's
-    most at head shares 0.5, 0.9 and 1]: a tube's head registered 3 cm forward with its own 6 mm turn just over the jaw
+    most at head shares 0.5, 0.9 and 1, how far each of four jaw ring points is laid down (mm: over a plate facing down
+    2 cm under it, over one 6 cm under it, over one facing up, beside every plate)]: a tube's head registered 3 cm forward with its own 6 mm turn just over the jaw
     ring, joined to its unmoved neck (`neck.joined`), painted by the head's share (`neck.share`) with the photo where it
-    saw (lighter toward its edge, as a's chin) and the skin field where it did not (`neck.SkinField`), over the tone."""
+    saw (lighter toward its edge, as a's chin) and the skin field where it did not (`neck.SkinField`), over the tone;
+    jaw ring points held over the skin under a chin (`neck.jaw_places`)."""
     points, faces = head_tube(height=0.12, rings=25)
     heights = points[:, 1]
     head = heights > 0.09 - 1e-9
@@ -7726,7 +7731,16 @@ def neck_joined():
     return [bool(stretch.max() < 1.25), bool(turns.max() < 15.0), bool(change < 1.5),
             bool(np.abs(field[under] - tone).max() < 1e-4),
             share.reshape(25, 24).mean(1)[[0, 6, 12, 18, 24]].round(2).tolist(),
-            np.round(neck.photo_kept(np.array([0.5, 0.9, 1.0])), 2).tolist()]
+            np.round(neck.photo_kept(np.array([0.5, 0.9, 1.0])), 2).tolist(), jaw_dropped()]
+
+
+def jaw_dropped():
+    """How far `neck.jaw_places` lays four jaw ring points down (mm), for `neck_joined`."""
+    corners = np.array([[-0.01, 0.0, -0.01], [0.01, 0.0, -0.01], [0.0, 0.0, 0.01]])
+    target = trimesh.Trimesh(np.r_[corners, corners + [0.1, -0.04, 0.0], corners + [0.2, 0.0, 0.0]],
+                             [[0, 1, 2], [3, 4, 5], [6, 8, 7]], process=False)  # facing down, down, up
+    points = np.array([[0.0, 0.02, 0.0], [0.1, 0.02, 0.0], [0.2, 0.02, 0.0], [0.3, 0.02, 0.0]])
+    return np.round((points - neck.jaw_places(points, target, [0.0, 1.0, 0.0]))[:, 1] * 1000.0, 1).tolist()
 
 
 def head_unsheared():
@@ -8597,7 +8611,7 @@ def photo_groom_settled():
     ("SOMA's head registered onto a deeper faceted head keeps its skin, lands its marks and holds its ring",
      head_registered, [0, True, True, True, True]),
     ("the head joins its neck with no gap, normal break or colour step: one smooth move and one skin field to the tone",
-     neck_joined, [True, True, True, True, [0.0, 0.0, 0.5, 1.0, 1.0], [0.0, 0.5, 1.0]]),
+     neck_joined, [True, True, True, True, [0.0, 0.0, 0.5, 1.0, 1.0], [0.0, 0.5, 1.0], [20.0, 0.0, 0.0, 0.0]]),
     ("SOMA's posed head is laid again from its mean and its folded band filled unfolded, the neck kept", head_unsheared,
      [True, 0, True, True]),
     ("a surface asked for no closest places answers none", surface_asked_nothing, [[0, 3], [0], [0, 3], [0]]),
