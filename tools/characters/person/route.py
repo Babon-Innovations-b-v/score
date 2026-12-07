@@ -626,12 +626,15 @@ def main():
     steps, render = steps_of(person, given.sources, home, given.shots.split(","), given.twin)
     try:
         todo = chosen(steps, home, given.only, given.start)
-        if any(step.name == "render" for step in todo):
-            home.mkdir(parents=True, exist_ok=True)
-            render_input.written(home / "render_input.json", render)
         print(f"{person['name']}: {len(todo)} of {len(steps)} steps to run ({', '.join(step.name for step in todo)})",
               flush=True)
-        run_steps(todo, home, given.cluster)
+        # the render input is checked whole, so it is written only once the steps that make its inputs have run
+        made = [step for step in todo if step.name != "render"]
+        run_steps(made, home, given.cluster)
+        if len(made) < len(todo):
+            home.mkdir(parents=True, exist_ok=True)
+            render_input.written(home / "render_input.json", render)
+            run_steps([step for step in todo if step.name == "render"], home, given.cluster)
     except (Failed, ValueError, KeyError) as fault:
         print(f"ROUTE FAILED {fault}", flush=True)
         raise SystemExit(1)
