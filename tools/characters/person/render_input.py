@@ -7,7 +7,9 @@
      "denim_fabrics": <the denim and its construction marks>, "tones": <the denim's tone set, json>,
      "top_fabrics": <the tops' toned fabrics and the zip's marks>, "shoes": <the drawn shoes' folder>,
      "swing": <the hair rods' swing.npz, or null: the strands ride the head>,
-     "still_samples": 512, "film_samples": 64, "shots": ["front", ...], "out": <the renders' folder>}
+     "still_samples": 512, "film_samples": 64, "shots": ["front", ...], "out": <the renders' folder>,
+     "twin": <optional: a capture key (twin.capture_of's json); the photo twin's studio in place of the park, the front
+              and three quarters framed and exposed as the photo is>}
 
 The shots, in the order their pictures are numbered (SCORE_SHARE="k/n" splits them over card pods by that number;
 a shot not asked keeps its number, so shares split the same way whatever is asked):
@@ -38,6 +40,8 @@ def checked(given):
                if key in given and not pathlib.Path(given[key]).exists()]
     if given.get("swing") and not pathlib.Path(given["swing"]).exists():
         faults.append(f"swing {given['swing']} is not there")
+    if given.get("twin") and not pathlib.Path(given["twin"]).exists():
+        faults.append(f"twin {given['twin']} is not there")
     garments = given.get("garments", [])
     faults += [f"garment {item.get('name')} drawn as {item.get('drawn')!r}, not one of {DRAWN}" for item in garments
                if item.get("drawn") not in DRAWN]

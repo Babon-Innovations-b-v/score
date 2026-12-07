@@ -5,9 +5,11 @@ JSON file a person under data/people/records/<name>.json. The route (`route.py`)
 A record holds:
 - `name`, `height_m`, `head_m`, `sex` and the swap and clip fields `generated.person` documents (`cut_depth`,
   `collar_depth`, `hood_open_front`, `dressed`, `dressed_in`, `tether`);
-- `sources`: each input the route reads by its key, a path under the sources folder the route is given;
-- `walk`, `garments` (under to over: each its `name`, `model` source path, `placed_by` source key, the cloth it is
-  simulated as `sim` and drawn as `drawn`, and its own read values), `newton` and `render`: the route's steps' values.
+- `sources`: each input the route reads by its key, a path under the sources folder the route is given (`sources_why`:
+  where one not plain from its name came from);
+- `walk`, `garments` (under to over: each its `name`, `model` source path, `placed_by` source key (placing the model
+  on the library body, for the carry), the cloth it is simulated as `sim` and drawn as `drawn`, and its own read
+  values), `newton` and `render`: the route's steps' values.
 A person whose route is not a28's yet holds only the first group.
 """
 import json

@@ -21,7 +21,13 @@
   "top_fabrics": "foundation/gf/bind/a11/fabrics",
   "tones": "foundation/gf/bind/j8/tones.json",
   "identity": "foundation/gf/clean/a/identity.npz",
-  "puffer_matrix": "foundation/gf/clean/a_puffer/puffer_matrix.npz"
+  "puffer_matrix": "foundation/gf/clean/a_puffer/puffer_matrix.npz",
+  "own_body": "own_body/a_stairwell_woman.npz",
+  "library_body": "foundation/gf/runclean/a/shod.npz"
+ },
+ "sources_why": {
+  "own_body": "own_body.py's read of her photo, refined on her model (core57's r1_a.npz: the body face68 and garm70 were made on)",
+  "library_body": "the shod library body her garments' models were placed and fitted on: the carry's first body (garm70)"
  },
  "walk": {
   "arms_clear_m": 0.04,

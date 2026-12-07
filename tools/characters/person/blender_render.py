@@ -22,8 +22,9 @@ exactly where the garments were simulated against; every drawn frame's posed ski
   filaments: the tile's streaks drew a felt's mottle) under a clear coat, its open edge's zip tape, teeth and pull
   from the library's zip marks dyed the shell's colour (`trim_finish`, `zip_surface`).
 The light, lens and development are the generated route's (blender_cloth's park sky and ground, 85 mm, PBR Neutral;
-the stills undenoised, the film denoised). Under SCORE_SHARE="k/n" only every n-th picture from the k-th. Last line
-RENDER DONE.
+the stills undenoised, the film denoised); with the input's `twin` (a capture key) the photo twin's studio in place of
+the park, the front and three quarters framed and exposed as the photo is (render.studio, twin_framed, twin_exposed).
+Under SCORE_SHARE="k/n" only every n-th picture from the k-th. Last line RENDER DONE.
 """
 import json
 import math
@@ -783,17 +784,31 @@ def stills(scene, state, camera, standing, given):
     """The asked stills (render_input.SHOTS, each by its own picture number), `standing`: (front degrees, low, high,
     middle)."""
     front, low, high, middle = standing
-    shots = given["shots"]
+    shots, capture, size = given["shots"], state["capture"], SIZE
     photo_framed(camera, low, high)
+    if capture:  # the twin: the photo's shape and framing, exposed to its regions as the photo is
+        size = (round(SIZE[1] * capture["size"][0] / capture["size"][1]), SIZE[1])
+        scene.render.resolution_x, scene.render.resolution_y = size
+        render.twin_framed(camera, middle, low, high, capture)
+        state["turntable"].rotation_euler = (0.0, 0.0, -math.radians(front))
+        bpy.context.view_layer.update()
+        regions = {name: bpy.data.objects[name] for name in capture["regions"] if name in bpy.data.objects}
+        print(f"twin: exposed {render.twin_exposed(scene, capture, regions, given['out']):+.2f} stops to "
+              f"{sorted(regions)}", flush=True)
     if "front" in shots and in_share(0):
-        drawn(scene, state, front, "front", SIZE)
+        drawn(scene, state, front, "front", size)
         for item in given["garments"]:
             if item["drawn"] != "denim":
                 masked(scene, state, front, item["name"], f"front_{item['name']}_mask")
     for number, (name, degrees) in enumerate((("three_quarter", FILM_TURN_DEG), ("back", 180.0)), start=1):
-        render.framed(camera, middle, high, render.MARGIN, CAMERA_SHARE * (high.z - low.z), render.STOPS["side"])
+        if capture:
+            render.twin_framed(camera, middle, low, high, capture)
+        else:
+            render.framed(camera, middle, high, render.MARGIN, CAMERA_SHARE * (high.z - low.z), render.STOPS["side"])
         if name in shots and in_share(number):
-            drawn(scene, state, front + degrees, name, SIZE)
+            drawn(scene, state, front + degrees, name, size)
+    if capture:
+        render.twin_unframed(camera)
     if "close_head" in shots and in_share(3):
         state["turntable"].rotation_euler = (0.0, 0.0, -math.radians(front))
         bpy.context.view_layer.update()
@@ -849,7 +864,13 @@ def main():
     low, high = render.bounds(items)
     middle = Vector((0.0, 0.0, (low.z + high.z) / 2))
     print(f"standing height {high.z - low.z:.3f} m", flush=True)
-    render.film(scene, render.place(given["library"], middle, cloth.SETTING, blender_body.blender_head_face(frame, eyes)))
+    state["capture"] = json.loads(pathlib.Path(given["twin"]).read_text()) if given.get("twin") else None
+    if state["capture"]:  # the photo twin's studio in place of the park
+        render.film(scene, 0.0)
+        render.studio(middle, state["capture"])
+    else:
+        render.film(scene, render.place(given["library"], middle, cloth.SETTING,
+                                        blender_body.blender_head_face(frame, eyes)))
     scene.view_settings.view_transform, scene.view_settings.look = cloth.VIEW
     render.on_card(scene)
     scene.render.resolution_percentage = 100

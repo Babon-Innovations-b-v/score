@@ -1,7 +1,12 @@
-"""A person's route runs from her record, its gates as strict as a28's, and its Blender steps take plain inputs (#223).
+"""A person's route runs from her record, its gates as strict as a28's, its pods are sent all they read, and its Blender
+steps take plain inputs (#223).
 
 One row a case: what is measured (a Blender module's reads at import, the sheets' or walk's gate, the record's Newton
-settings on a job, the render input's pictures) and what it must be.
+settings on a job, the render input's pictures, the steps' order, what a pod step is sent) and what it must be. A pod
+step is sent every repo path its module reaches at import (its imports, followed module by module, and the repo paths
+its module-level constants name: the records, the cloth table, still_rig's grade), as `code` or its script's folder or
+an input, and every path its arguments (or its render input) name as an input or output, the head's hair step's folder
+beside it too (body.groom_of, blender_body.hair_folder).
 
 Breaks (each applied once, seen red, reverted), in route.py, render_input.py and the Blender modules:
 - `ARGS = sys.argv[sys.argv.index("--") + 1:]` put back at blender_body.py's top: the argv row turns red;
@@ -10,16 +15,28 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - walk_faults' "with " test dropped: the crossing row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
 - newton_set's `bending_times` multiply dropped: the Newton row turns red;
-- render_input.expected's non-denim masks dropped: the front row turns red.
+- render_input.expected's non-denim masks dropped: the front row turns red;
+- route.CODE without "tools/props" (garm74's miss) or "data/people" (garm75's): every python pod row turns red;
+- the body step's head/../hair input dropped: the body pod row turns red;
+- a carry step's placement (`placed_by`) left out of its inputs: its pod row turns red;
+- carry_steps run after cut_steps: the order row turns red;
+- cut_steps reading the garment's source model again (`sources / garment["model"]`): the carried row turns red;
+- render_step's twin key left out of its inputs: the render pod row turns red.
 """
 import ast
 import pathlib
+import sys
 
 import pytest
 
 from tools.characters.person import record, render_input, route
 
 HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+ROOTS = ("data", "score", "tools")
+NOT_READ = {  # repo paths a module-level constant names that no pod step reads
+    "tools/cloud/backends/card_queue.py": "garments' drape on this PC's card queue (CARD_QUEUE), not a pod's",
+    "score/stages/physics/inside/newton_env.sh": "garments' local Newton environment (NEWTON_SCRIPT), not a pod's"}
 BLENDER_MODULES = sorted((HERE.parent / "generated").glob("blender_*.py")) + [HERE / "blender_render.py"]
 GENERATION_ONE = {"blender_person.py"}  # gen-1's person draw, its arguments still read at import (not a28's route)
 
@@ -37,6 +54,78 @@ def read_at_import(path):
                                                      and isinstance(target.value, ast.Name) for target in node.targets)):
                 found.append(f"{path.name}:{node.lineno} sets another module's attribute")
     return found
+
+
+def module_file(name, importer):
+    """The repo file a module name imports from `importer`: tools and score by their package, a plain name from the
+    importer's folder or a folder beside it (the Blender modules' and still_rig's sys.path folders); None outside."""
+    parts = name.split(".")
+    bases = ([REPO] if parts[0] in ("tools", "score") else
+             [importer.parent, *sorted(path for path in importer.parent.parent.iterdir() if path.is_dir())])
+    for base in bases:
+        for found in (base.joinpath(*parts).with_suffix(".py"), base.joinpath(*parts) / "__init__.py"):
+            if found.is_file() and parts[0] not in sys.stdlib_module_names:
+                return found
+    return None
+
+
+def path_named(node):
+    """The repo path a constant names (`"data/people/records"`, or `... / "data" / "people" / "x.json"`), else None."""
+    words = []
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and isinstance(node.right, ast.Constant):
+        words.insert(0, str(node.right.value))
+        node = node.left
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        words = [node.value]
+    named = "/".join(words)
+    return named if named.split("/")[0] in ROOTS and "/" in named and " " not in named else None
+
+
+def reached(entry):
+    """Every repo path `entry` reaches at import: the files its module-level imports load, module by module, and the
+    repo paths their module-level assignments name."""
+    seen, todo, found = set(), [entry], set()
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        found.add(str(path.relative_to(REPO)))
+        nodes = [ast.parse(path.read_text())]
+        while nodes:
+            node = nodes.pop()
+            names = ([alias.name for alias in node.names] if isinstance(node, ast.Import) else
+                     [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+                     if isinstance(node, ast.ImportFrom) and node.module and not node.level else [])
+            todo += filter(None, (module_file(name, path) for name in names))
+            if isinstance(node, ast.Assign):
+                found |= set(filter(None, map(path_named, ast.walk(node))))
+            nodes += [child for child in ast.iter_child_nodes(node)
+                      if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))]
+    return found
+
+
+def under(path, folders):
+    """Whether `path` is one of `folders` or inside one."""
+    path = pathlib.Path(path)
+    return any(path == folder or folder in path.parents for folder in map(pathlib.Path, folders))
+
+
+def named_paths(values):
+    """The absolute paths among a command's arguments (a `name=path=path` argument's paths too)."""
+    return [pathlib.Path(word) for value in values for word in str(value).split("=") if word.startswith("/")]
+
+
+def unsent(step):
+    """What step's pod reads but is not sent: repo paths its module reaches missing from its code, script folder and
+    inputs; paths its arguments (the render: its input's) name missing from its inputs and outputs; a head's hair."""
+    spec, inputs = step.spec, [pathlib.Path(path) for path in step.spec["inputs"]]
+    entry = REPO / f"{spec['module'].replace('.', '/')}.py" if spec["engine"] == "python" else pathlib.Path(spec["script"])
+    sent = [REPO / path for path in spec.get("code", ())] + ([entry.parent] if "script" in spec else []) + inputs
+    missing = sorted(path for path in reached(entry) if path not in NOT_READ and not under(REPO / path, sent))
+    read = named_paths(spec["args"] + (list(A_GIVEN.values()) if step.name == "render" else []))
+    missing += [str(path) for path in read if not under(path, inputs + [pathlib.Path(out) for out in spec["outputs"]])]
+    return missing + [f"{head}/../hair" for head in inputs if head.name == "head" and head.parent / "hair" not in inputs]
 
 
 def sheet(holes=0, pieces=1, own=False):
@@ -57,6 +146,10 @@ def job():
 
 
 A = record.read("a_stairwell_woman")
+SOURCES, A_HOME = pathlib.Path("/sources"), pathlib.Path("/people/a")
+A_STEPS, A_GIVEN = route.steps_of(A, SOURCES, A_HOME, [*render_input.SHOTS, "film"], pathlib.Path("/keys/twin.json"))
+PLACED_ON_LIBRARY = {SOURCES / item["model"] for item in A["garments"]} | {
+    record.source(A, item["placed_by"], SOURCES) for item in A["garments"] if item["placed_by"] != route.CARRIED}
 A_FRONT = {"out": "/r", "shots": ["front"],
            "garments": [{"name": item["name"], "drawn": item["drawn"]} for item in A["garments"]]}
 MEASURES = {
@@ -67,6 +160,10 @@ MEASURES = {
     "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
                              + [job["substeps"]])(route.newton_set(given, A)),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
+    "order": lambda last: [step.name for step in A_STEPS][:[step.name for step in A_STEPS].index(last) + 1],
+    "carried": lambda models: [step.name for step in A_STEPS if not step.name.startswith("carry_")
+                               and set(map(pathlib.Path, step.inputs)) & models],
+    "pod": lambda name: unsent(next(step for step in A_STEPS if step.name == name)),
 }
 ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("tee's own holes pass", "sheets", {"garments": {"tee": sheet(holes=3, own=True)}}, []),
@@ -86,7 +183,12 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a's Newton settings", "newton", job(),
          [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80]),
         ("a's front and its masks", "pictures", A_FRONT,
-         ["front.png", "front_tee_mask.png", "front_puffer_mask.png"])]
+         ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
+        ("a's garments carried onto her body after her shoes, before the cuts", "order", "sheets",
+         ["body", "frames", "shoes", "carry_tee", "carry_jeans", "carry_puffer", "neck_tee", "seat_puffer",
+          "open_puffer", "quilt_puffer", "sheets"]),
+        ("after the carry no step reads a garment as placed on the library body", "carried", PLACED_ON_LIBRARY, []),
+        *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
 
 
 @pytest.mark.parametrize("measure,given,expected", [row[1:] for row in ROWS], ids=[row[0] for row in ROWS])
