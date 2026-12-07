@@ -14,7 +14,7 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - sheet_faults' `own_holes` test dropped: the tee row turns red (its own holes refused);
 - walk_faults' "with " test dropped: the crossing row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
-- newton_set's `bending_times` multiply dropped: the Newton row turns red;
+- newton_set's `bending_times` multiply or its `contact_mu` dropped: the Newton row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red;
 - route.CODE without "tools/props" (garm74's miss) or "data/people" (garm75's): every python pod row turns red;
 - the body step's head/../hair input dropped: the body pod row turns red;
@@ -142,7 +142,7 @@ def walked(**extra):
 
 def job():
     """A Newton job as layered.py writes it, the puffer's bending 2."""
-    return {"substeps": 40, "garments": [{"name": "tee", "material": {"bending": 1.0}},
+    return {"substeps": 40, "contact": {"mu": 0.2}, "garments": [{"name": "tee", "material": {"bending": 1.0}},
                                          {"name": "puffer", "material": {"bending": 2.0}}]}
 
 
@@ -159,7 +159,7 @@ MEASURES = {
     "walk": lambda walk: route.walk_faults({"blown_at": -1, "garments": walk}),
     "inside": lambda garments: route.inside_faults({"garments": garments}),
     "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
-                             + [job["substeps"]])(route.newton_set(given, A)),
+                             + [job["substeps"], job["contact"]["mu"]])(route.newton_set(given, A)),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
     "order": lambda last: [step.name for step in A_STEPS][:[step.name for step in A_STEPS].index(last) + 1],
     "carried": lambda models: [step.name for step in A_STEPS if not step.name.startswith("carry_")
@@ -184,7 +184,7 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          ["jeans inside the tee: 1 frames, standing 505, most 505"]),
         ("nothing inside passes", "inside", {"puffer": {"skin": [0, 0], "under tee": [0, 0]}}, []),
         ("a's Newton settings", "newton", job(),
-         [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80]),
+         [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.4]),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
         ("a's garments carried onto her body after her shoes, before the cuts", "order", "sheets",

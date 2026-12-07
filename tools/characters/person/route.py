@@ -139,9 +139,12 @@ def inside_faults(inside):
 
 
 def newton_set(job, person):
-    """The Newton job with the record's settings on it: its substeps, and each garment's bending times its record's
-    `bending_times`, damped at `bending_damping_share` of it."""
+    """The Newton job with the record's settings on it: its substeps, its contact friction where the record gives one
+    (`contact_mu`), and each garment's bending times its record's `bending_times`, damped at `bending_damping_share`
+    of it."""
     job["substeps"] = person["newton"]["substeps"]
+    if "contact_mu" in person["newton"]:
+        job["contact"]["mu"] = person["newton"]["contact_mu"]
     for garment in person["garments"]:
         settings = garment.get("newton")
         if not settings:
