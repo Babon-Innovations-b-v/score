@@ -38,4 +38,8 @@ repo). Experimental, like `../generated/` whose steps it runs.
   `twin_framed`, `twin_exposed`), into `renders_twin/`; without it the park, into `renders/`.
 - **The body step needs the person's own body** (`own_body.py`'s output, body.py's `<own.npz>` since a28): a record
   without an `own_body` source refuses the step and says so.
+- **The peel** (BREATH, #254): `peel.py` makes the inner layers' inputs off her walk and her own SOMA body (her SOMA
+  body on the walk's joints, MOTOR's job with the walk carried forward off its treadmill), `peel_motor.py` runs MOTOR
+  and its prepare step on a newton pod, `blender_peel.py` draws her skin, SOMA body and MOTOR's MyoFullBody in the
+  dressed film's own park, camera and frames. Their docstrings have the commands.
 - Test: `test_a_person_runs_from_her_record_through_plain_inputs.py`.

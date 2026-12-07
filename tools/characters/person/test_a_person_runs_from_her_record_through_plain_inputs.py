@@ -28,15 +28,17 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - every bind `beside` the others again (garm85: the puffer drew beside the jeans, kept off their sheet, not out of
   them as drawn): the tee and puffer drawn-under rows turn red;
 - `chosen` without `reads_made` (garm85: her binds made again and the inside gate, up to date by its times, left
-  out, the render next): the run-again row turns red.
+  out, the render next): the run-again row turns red;
+- peel.travel following the higher foot (`argmax`): the treadmill row turns red.
 """
 import ast
 import pathlib
 import sys
 
+import numpy as np
 import pytest
 
-from tools.characters.person import record, render_input, route
+from tools.characters.person import peel, record, render_input, route
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -44,7 +46,9 @@ ROOTS = ("data", "score", "tools")
 NOT_READ = {  # repo paths a module-level constant names that no pod step reads
     "tools/cloud/backends/card_queue.py": "garments' drape on this PC's card queue (CARD_QUEUE), not a pod's",
     "score/stages/physics/inside/newton_env.sh": "garments' local Newton environment (NEWTON_SCRIPT), not a pod's"}
-BLENDER_MODULES = sorted((HERE.parent / "generated").glob("blender_*.py")) + [HERE / "blender_render.py"]
+BLENDER_MODULES = sorted((HERE.parent / "generated").glob("blender_*.py")) + [HERE / "blender_render.py",
+                                                                              HERE / "blender_peel.py"]
+FEET_NAMES = [joint for foot in peel.FEET for joint in foot]
 GENERATION_ONE = {"blender_person.py"}  # gen-1's person draw, its arguments still read at import (not a28's route)
 
 
@@ -146,6 +150,17 @@ def walked(**extra):
     return {"self": [0, 0], "with tee": [0, 0], "stays_on": True, **extra}
 
 
+def treadmill():
+    """Three frames of a walk in place: the left foot on the floor sliding 0.1 m back a frame, the right swinging
+    forward 0.1 m over it."""
+    worlds = np.tile(np.eye(4), (3, len(FEET_NAMES), 1, 1))
+    for frame in range(3):
+        for joint, name in enumerate(FEET_NAMES):
+            left = name.startswith("Left")
+            worlds[frame, joint, :3, 3] = (0.1 if left else -0.1, 0.0 if left else 0.2, (-0.1 if left else 0.1) * frame)
+    return worlds
+
+
 def job():
     """A Newton job as layered.py writes it, the puffer's bending 2."""
     return {"substeps": 40, "contact": {"mu": 0.2}, "garments": [{"name": "tee", "material": {"bending": 1.0}},
@@ -202,6 +217,7 @@ MEASURES = {
                                                       [pathlib.Path(str(word)[len("drawn="):]).name for word in step.spec["args"]
                                                        if str(word).startswith("drawn=")]])(
         next(step for step in A_STEPS if step.name == name), [step.name for step in A_STEPS]),
+    "carry": lambda worlds: np.round(peel.travel(worlds, FEET_NAMES), 6).tolist(),
 }
 ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("tee's own holes pass", "sheets", {"garments": {"tee": sheet(holes=3, own=True)}}, []),
@@ -235,6 +251,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          [["bind_tee", "hair"], "hair", []]),
         ("her puffer binds after her tee and jeans, out of them as drawn", "drawn under", "bind_puffer",
          [None, "fabrics", ["tee_bound.npz", "jeans_bound.npz"]]),
+        ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
+         [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
 
 
