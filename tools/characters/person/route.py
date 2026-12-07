@@ -21,7 +21,8 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
 9. binds: each garment's model carried on its moving sheet in its fabric (sheet_bound draw), gathered under
    bound/all and gated (each kept off the sheets of the garments listed before it, `under=`; a denim garment
    carries its whiskers mark, an open garment its trims); hair: the hair's guides as Newton rods (hair_swing.py);
-   fabrics: the denim and its construction marks with her thread; tops: the tops' fabrics and the zip's marks.
+   fabrics: the denim and its construction marks with her thread; tops: the tops' fabrics and the zip's marks;
+   worn_shoes: her fitted shoes in the drawn shoes' look.
 10. inside: every drawn garment's points inside the skin or the garment under it, standing and at every walk frame
    (drawn_inside.py), and its gate (`inside_faults`: none past the contact depth, or the render is refused).
 11. render: the render input (`render_input.py`) and the renderer (`blender_render.py`) on a card; the film's frames
@@ -32,7 +33,7 @@ A step is skipped when it is up to date: every output there, newer than every in
 every one after. A step's output goes to <home>/logs/<step>.log, one line printed; a step that leaves one of its outputs
 unwritten fails. With --cluster every step that computes runs on the cluster (tools/cloud/people_cloud.py, its
 SCORE_K8S_* and SCORE_SPEND_TICKET from the caller), side by side where the route allows, and never here: only the job's
-settings, the fabrics' and tops' copies and the gates' reads run on this PC. Without it a card step goes through this
+settings, the fabrics', tops' and shoes' copies and the gates' reads run on this PC. Without it a card step goes through this
 PC's card queue (tools/cloud/backends/card_queue.py). Last line ROUTE DONE, or ROUTE FAILED <step>: <why>.
 """
 import argparse
@@ -339,6 +340,10 @@ def bind_steps(person, sources, home):
     tops = records.source(person, "top_fabrics", sources)
     steps.append(Step("tops", [tops], [home / "tops/zip_moulded_grey/decal.png", home / "tops/zip_pull_grey/decal.png"],
                       module("tools.characters.person.route", "--tops", tops, home / "tops", person["name"])))
+    drawn = records.source(person, "shoes_drawn", sources)
+    steps.append(Step("worn_shoes", [home / "shoes/shod.npz", drawn], [home / "worn_shoes/worn.json"],
+                      module("tools.characters.person.route", "--worn-shoes", home / "shoes", drawn,
+                             home / "worn_shoes", person["name"])))
     return steps
 
 
@@ -397,6 +402,25 @@ def tops_made(tops, out):
     return sheet_bound.trims(out)
 
 
+def worn_shoes_made(fitted, drawn, out):
+    """Her shoes for the render: the shoes step's models fitted to her feet (`fitted`, shoes.py's folder: each shoe's
+    render model, its skin weights and the skin hidden under the tops) in the drawn shoes' look (`drawn`, a drawn
+    folder's worn.json shoe entries with their paint and fabric; the same shoe model, so its paint fits). The drawn
+    folder's own models stood at the feet of the body it was made on (garm80: a's left shoe between her feet).
+    Returns the shoes written."""
+    out.mkdir(parents=True, exist_ok=True)
+    entries = [entry for entry in json.loads((drawn / "worn.json").read_text()) if "skin" in entry]
+    for entry in entries:
+        shutil.copy(drawn / entry["paint"], out / entry["paint"])
+        shutil.rmtree(out / entry["fabric"], ignore_errors=True)
+        shutil.copytree(drawn / entry["fabric"], out / entry["fabric"])
+        for suffix in ("_render.glb", "_skin.npz"):
+            shutil.copy(fitted / f"{entry['name']}{suffix}", out / f"{entry['name']}{suffix}")
+        shutil.copy(fitted / "hidden.npz", out / entry["hide_body"])
+    (out / "worn.json").write_text(json.dumps(entries, indent=1))
+    return [entry["name"] for entry in entries]
+
+
 def render_given(person, sources, home, shots, twin=None):
     """The render input (`render_input.py`) for her renders under <home>/renders (with `twin`, a capture key: the
     photo twin's studio in place of the park)."""
@@ -407,7 +431,7 @@ def render_given(person, sources, home, shots, twin=None):
             "run_body": str(home / "sheets/led_in.npz"), "bound": str(home / "bound/all"),
             "garments": [{"name": garment["name"], "drawn": garment["drawn"]} for garment in person["garments"]],
             "denim_fabrics": str(home / "fabrics"), "tones": str(records.source(person, "tones", sources)),
-            "top_fabrics": str(home / "tops"), "shoes": str(records.source(person, "shoes_drawn", sources)),
+            "top_fabrics": str(home / "tops"), "shoes": str(home / "worn_shoes"),
             "swing": str(swing_path), "still_samples": person["render"]["still_samples"],
             "film_samples": person["render"]["film_samples"], "shots": list(shots),
             "out": str(home / ("renders_twin" if twin else "renders")), **({"twin": str(twin)} if twin else {})}
@@ -612,12 +636,16 @@ def main():
     parser.add_argument("--twin", type=pathlib.Path, help="a capture key: the stills in the photo twin's studio")
     parser.add_argument("--fabrics", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the fabrics step's own
     parser.add_argument("--tops", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the tops step's own
+    parser.add_argument("--worn-shoes", nargs=3, type=pathlib.Path, help=argparse.SUPPRESS)  # the worn_shoes step's
     given = parser.parse_args()
     if given.fabrics:
         print(json.dumps(fabrics_made(*given.fabrics, given.name)))
         return
     if given.tops:
         print(json.dumps(tops_made(*given.tops), default=str))
+        return
+    if given.worn_shoes:
+        print(json.dumps(worn_shoes_made(*given.worn_shoes)))
         return
     if not given.sources:
         parser.error("--sources is needed")

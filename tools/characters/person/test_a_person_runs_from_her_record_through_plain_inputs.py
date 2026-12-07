@@ -21,7 +21,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - a carry step's placement (`placed_by`) left out of its inputs: its pod row turns red;
 - carry_steps run after cut_steps: the order row turns red;
 - cut_steps reading the garment's source model again (`sources / garment["model"]`): the carried row turns red;
-- render_step's twin key left out of its inputs: the render pod row turns red.
+- render_step's twin key left out of its inputs: the render pod row turns red;
+- render_given's shoes back to the drawn source's own (garm80: a28's shoes at a28's feet): the shoes row turns red.
 """
 import ast
 import pathlib
@@ -163,6 +164,8 @@ MEASURES = {
     "order": lambda last: [step.name for step in A_STEPS][:[step.name for step in A_STEPS].index(last) + 1],
     "carried": lambda models: [step.name for step in A_STEPS if not step.name.startswith("carry_")
                                and set(map(pathlib.Path, step.inputs)) & models],
+    "shoes": lambda folder: [step.name for step in A_STEPS if A_HOME / "shoes/shod.npz" in map(pathlib.Path, step.inputs)
+                             and any(under(out, [folder]) for out in step.outputs)],
     "pod": lambda name: unsent(next(step for step in A_STEPS if step.name == name)),
 }
 ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
@@ -188,6 +191,7 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          ["body", "frames", "shoes", "carry_tee", "carry_jeans", "carry_puffer", "neck_tee", "seat_puffer",
           "open_puffer", "quilt_puffer", "sheets"]),
         ("after the carry no step reads a garment as placed on the library body", "carried", PLACED_ON_LIBRARY, []),
+        ("the render's shoes are the ones fitted to her feet", "shoes", A_GIVEN["shoes"], ["worn_shoes"]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
 
 
