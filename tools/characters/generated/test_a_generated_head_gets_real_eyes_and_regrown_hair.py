@@ -826,6 +826,9 @@ puffer's side panel read from her arm's inner side counted); `kept_over_sheet` m
 ...]); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
 (`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `kept_off_under` past the
 under sheet's rim ([[4.0, 4.0, 20.0, 4.0], ...]).
+Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
+LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
+`drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
 Garm71's run crashed in all three binds: `draw`'s parameter `under` was shadowed by its own under-sheet mask (a bool
 array unpacked as pairs); the parameter is `worn_under` and its reading `worn_under_of` and `unders_of` (the words
 read as one: [..., 11, [], []]).
@@ -6989,6 +6992,41 @@ def drawn_inside_beside():
     return counted
 
 
+def drawn_inside_entered():
+    """[an arm's ball of skin and an outer garment's points 2 cm out of it, a garment under of two walls (9 and 9.4 cm
+    round a chest beside it, each turned out of the cloth, its outer wall read off the chest's skin at rest) 2.6 cm
+    out along the arm's way at the nearest, on the arm's parent bone: how many count inside it (each way out enters its
+    outer wall from outside); the beside garment's four counts (`drawn_inside_beside`) with its walls read]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=1.0)
+    unit, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    middle = np.array([0.24, 0.0, 0.0])
+    under = np.concatenate([middle + unit * 0.09, middle + unit * 0.094])
+    under_faces = np.concatenate([faces[:, ::-1], faces + len(unit)])
+    walls = {"inner": drawn_inside.outer_walls(under, under_faces, middle + unit * 0.085, faces)}
+    names, parents = ["Root", "Chest", "LeftShoulder", "LeftArm"], np.array([0, 0, 1, 2])
+    parts = {"inner": np.full(len(under), 2), "outer": np.full(len(unit), 3), "parents": parents,
+             "limbs": drawn_inside.limbs_of(names, parents), "skin": np.full(len(unit), 3)}
+    counts, _ = drawn_inside.frame_counts({"inner": under, "outer": unit * 0.12},
+                                          {"inner": under_faces, "outer": faces}, unit * 0.1, faces,
+                                          np.zeros(len(faces), bool), ["inner", "outer"], parts, walls)
+    skin = unit * 0.1
+    beside = np.concatenate([skin * 1.05, skin * 1.09])
+    beside_walls = {"inner": drawn_inside.outer_walls(beside, under_faces, skin, faces)}
+    outer = skin * 1.2
+    outer[:3] = skin[:3] * 1.02
+    outer[3:5] = skin[3:5] * 1.06
+    counted = []
+    for bone, skin_bone in ((1, 1), (3, 1), (1, 3), (3, 3)):
+        parts = {"inner": np.full(len(beside), 1), "outer": np.full(len(outer), bone), "parents": parents,
+                 "limbs": drawn_inside.limbs_of(names, parents), "skin": np.full(len(skin), skin_bone)}
+        beside_counts, _ = drawn_inside.frame_counts({"inner": beside, "outer": outer},
+                                                     {"inner": under_faces, "outer": faces}, skin, faces,
+                                                     np.zeros(len(faces), bool), ["inner", "outer"], parts,
+                                                     beside_walls)
+        counted.append(beside_counts["outer"]["under inner"])
+    return [counts["outer"]["under inner"], counted]
+
+
 def sheet_bound_kept_over_and_out():
     """[a flat sheet (normal +z) with points bound 2 and 5 mm over it, drawn 3 mm low and 3 mm high: their heights
     after `kept_over_sheet` (mm); points 2 mm inside a box of skin, one where it is drawn and one over its hidden
@@ -8678,6 +8716,8 @@ def made_aside(request):
      drawn_inside_counted, [{"inner": {"skin": 0}, "outer": {"skin": 2, "under inner": 5}}, {"inner": {"skin": 0}}]),
     ("a garment beside on another body part counts as passed through only where a point lies within its cloth",
      drawn_inside_beside, [5, 2, 2, 2]),
+    ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",
+     drawn_inside_entered, [0, [5, 2, 2, 2]]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
      sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3, 0.0, 3.0]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",

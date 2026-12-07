@@ -16,7 +16,11 @@ At each drawn frame (frame 0 the clip's first, standing; the body is the led-in 
   standing, whose closest skin was the arm's inner side, its way out across to the tee's side panel (the skin read
   must be of the point's own part too). A garment beside on another body part
   counts where the point lies within its cloth (the way out leaves it through the face met): her sleeve hanging
-  against her hip, 32 of its points within the jeans' cloth standing.
+  against her hip, 32 of its points within the jeans' cloth standing. A way out that enters the garment under through
+  its outer wall (`outer_walls`, the faces facing off the skin it is drawn at rest on) starts outside it, whatever
+  the parts: on her own body (#223 route80) her puffer's left sleeve, 12 to 20 mm off her upper arm's front at walk
+  frames 80 to 90, met the tee's side by her armpit 9 to 17 mm out (53 points at frame 86), a tee face her
+  LeftShoulder weighs most on, the arm's parent; each point lay 5.7 to 9.8 mm outside the tee's outer wall.
 Both must be 0 at every frame: the person route's `inside` step gates on them before the render
 (`tools.characters.person.route.inside_faults`). a28's own garments counted 157 tee, 18 jeans under the tee and 318
 puffer over the tee standing, 45,153 over its 96 frames (#223 garm70).
@@ -83,14 +87,24 @@ def same_part(first, second, parents, limbs):
     return (limbs[first] == limbs[second]) | (parents[first] == second) | (parents[second] == first)
 
 
+def outer_walls(rest, faces, skin, skin_faces):
+    """Which of a drawn garment's `faces` lie on its outer wall: facing off the `skin` it is drawn at rest on (its
+    `rest` on the posed skin; its faces turn out of the cloth, each wall's away from the other)."""
+    mesh = trimesh.Trimesh(rest, faces, process=False)
+    centres = mesh.triangles_center
+    places = generated_body.Surface(skin, skin_faces).closest(centres)[0]
+    return np.einsum("pa,pa->p", mesh.face_normals, centres - places) > 0.0
+
+
 def under_garment(points, places, normals, under, under_faces, skin, faces, reach=UNDER_REACH_M,
-                  same=SAME_SKIN_M, contact=CONTACT_M, parts=None):
+                  same=SAME_SKIN_M, contact=CONTACT_M, parts=None, outer=None):
     """Which `points` (their closest skin `places` and its `normals`) lie inside the garment `under` (its drawn points
     and faces): their way out meets it past `contact` and within `reach`, over skin within `same` of their own and,
     with `parts` (the points' bones, the under garment's points' bones, the bones' parents and limbs: `parts_of`,
     `limbs_of`, and the bones of the points' closest skin), on the same body part as the met face's first corner and
     as the skin read (`same_part`), or within its cloth (the way out leaves it through the face met: its faces turn
-    out of the cloth, each wall's away from the other)."""
+    out of the cloth, each wall's away from the other). With `outer` (the under garment's faces on its outer wall,
+    `outer_walls`) a way out met by an outer wall facing it enters the cloth from outside: never inside it."""
     mesh = trimesh.Trimesh(under, under_faces, process=False)
     hits, rays, met = mesh.ray.intersects_location(points + normals * START_M, normals, multiple_hits=False)
     inside = np.zeros(len(points), bool)
@@ -102,6 +116,8 @@ def under_garment(points, places, normals, under, under_faces, skin, faces, reac
         covered = (same_part(point_parts[rays], skin_parts[rays], parents, limbs)
                    & same_part(point_parts[rays], under_parts[under_faces[met, 0]], parents, limbs))
         near &= covered | through
+    if outer is not None:
+        near &= ~(outer[met] & (np.einsum("pa,pa->p", mesh.face_normals[met], normals[rays]) < 0.0))
     hits, rays = hits[near], rays[near]
     if len(rays):
         hit_places = skin_places(hits, skin, faces)[0]
@@ -124,11 +140,11 @@ def inside_body(points, skin, faces, hidden, contact=CONTACT_M):
     return inside
 
 
-def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None):
+def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None, walls=None):
     """One frame's counts: {name: {"skin": points inside the skin, "under <name>": points inside each one under it}},
     and the places of the points counted (for where they are); with `parts` ({name: its points' bones}, "parents"
     and "limbs": the bones' parents and limbs, "skin": each skin point's bone) a garment under on another body part counts only where passed
-    through."""
+    through; with `walls` ({name: its faces on its outer wall}) never where the way out enters it from outside."""
     counts, where = {}, []
     for number, name in enumerate(names):
         places, normals, _ = skin_places(drawn[name], skin, faces)
@@ -140,7 +156,7 @@ def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None):
             pair = None if parts is None else (parts[name], parts[under], parts["parents"], parts["limbs"],
                                                skin_parts)
             inside = under_garment(drawn[name], places, normals, drawn[under], faces_of[under], skin, faces,
-                                   parts=pair)
+                                   parts=pair, outer=None if walls is None else walls[under])
             record[f"under {under}"] = int(inside.sum())
             where.append(drawn[name][inside])
         counts[name] = record
@@ -161,12 +177,14 @@ def drawn_inside(body_path, bound, out_path, names):
     parts["parents"] = np.where(np.asarray(body["parents"]) < 0, np.arange(len(body["parents"])), body["parents"])
     parts["limbs"] = limbs_of([str(bone) for bone in body["names"]], parts["parents"])
     parts["skin"] = np.asarray(body["weights"]).argmax(axis=1)
+    walls = {name: outer_walls(np.asarray(garment["rest"], float), faces_of[name], posed, skin_faces)
+             for name, garment in garments.items()}
     found = {name: {} for name in names}
     worst = {}
     for frame in range(frames):
         skin = np.asarray(body["frames"][min(start + frame, len(body["frames"]) - 1)], float)
         drawn = {name: np.asarray(garment["frames"][frame], float) for name, garment in garments.items()}
-        counts, where = frame_counts(drawn, faces_of, skin, skin_faces, hidden, names, parts)
+        counts, where = frame_counts(drawn, faces_of, skin, skin_faces, hidden, names, parts, walls)
         for name, record in counts.items():
             for key, value in record.items():
                 found[name].setdefault(key, []).append(value)
