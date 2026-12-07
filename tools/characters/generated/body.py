@@ -1938,7 +1938,7 @@ def main():
     options = parser.parse_args()
     record = made(options.name, options.model, options.labels, options.head, options.photo, options.marks,
                   options.own, options.out)
-    print(f"body: shape {record['shape_numbers'][:4]}..., tissue most {record['tissue_most_m']} m, head rms "
+    print(f"body: height {record['height_m']} m, head rms "
           f"{record['head']['rms_m']} m, pull {record['head']}, skin {record['skin']}; {options.out / 'body.json'}",
           flush=True)
 
