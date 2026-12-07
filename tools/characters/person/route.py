@@ -39,6 +39,7 @@ PC's card queue (tools/cloud/backends/card_queue.py). Last line ROUTE DONE, or R
 import argparse
 import concurrent.futures
 import json
+import math
 import os
 import pathlib
 import shutil
@@ -59,7 +60,8 @@ NEWTON_ENV = pathlib.Path.home() / ".cache/score/newton-local"  # Newton 1.9 as 
 NEWTON_PYTHON = "3.12.13"
 MEMORY_MOST = "20G"  # a step here runs in a scope this big, never swapping (body.py peaks near 12 GB)
 CARD_GB = 13.0  # the renders' and Newton runs' card share (whole-person's measured 13.2 GB: the whole card)
-FILM_FPS = 15
+TIMED_FRAMES = 96  # the run frames the steps' minutes below were measured at (a's run, garm80)
+FILM_FPS = 30  # the run's rate: the film draws every run frame (render_input.FILM_STEP)
 # a python step's repo paths on the cluster: the modules and what they import (tools/props: colour.py's glb_file; the
 # made props' grade, which still_rig loads by its file) and read (the records, the cloth table, the library's
 # surfaces); garm76's binds ran with these
@@ -163,6 +165,12 @@ class Step:
     def __init__(self, name, inputs, outputs, command, kind="python", spec=None, after=None, beside=None):
         self.name, self.inputs, self.outputs, self.command = name, list(inputs), list(outputs), command
         self.kind, self.spec, self.after, self.beside = kind, spec, after, beside
+
+
+def timed(minutes, person):
+    """A step's pod minutes, measured at TIMED_FRAMES run frames, for her run's frames (a step over the frames takes
+    as much longer: garm80's 299-frame walk)."""
+    return math.ceil(minutes * max(1.0, person["newton"]["frames"] / TIMED_FRAMES))
 
 
 def python_step(name, module_name, arguments, inputs, outputs, minutes, memory="16Gi", brought=None, after=None,
@@ -295,10 +303,11 @@ def cloth_steps(person, sources, home):
                       kind="newton", spec={"engine": "newton", "script": worn, "args": [run / "job.json",
                                                                                        run / "run.npz"],
                                            "inputs": newton_inputs, "outputs": [run / "run.npz"],
-                                           "expect": [run / "run.npz"], "minutes": 120, "memory": "40Gi"}))
+                                           "expect": [run / "run.npz"], "minutes": timed(120, person),
+                                           "memory": "40Gi"}))
     steps.append(python_step("walk", "tools.characters.generated.layered",
                              ["walk", run / "run.npz", home / "walk.json", *names, "--body", sheets / "led_in.npz"],
-                             [run / "run.npz", sheets / "led_in.npz"], [home / "walk.json"], 20, "24Gi",
+                             [run / "run.npz", sheets / "led_in.npz"], [home / "walk.json"], timed(20, person), "24Gi",
                              after=lambda log: walk_gated(home, person)))
     return steps
 
@@ -320,7 +329,7 @@ def bind_steps(person, sources, home):
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
-                           [run, models[name][1], led_in, *extra], files, 30, "24Gi", brought=[out],
+                           [run, models[name][1], led_in, *extra], files, timed(30, person), "24Gi", brought=[out],
                            after=lambda log, garment=garment: bound_gathered(home, garment), beside=binds)
         bind.outputs.append(home / "bound/all" / f"{name}_bound.npz")  # its link, made here after it (`after`)
         steps.append(bind)
@@ -332,7 +341,8 @@ def bind_steps(person, sources, home):
     steps.append(Step("hair", [made, hair, led_in, run], [rods / "swing.npz", rods / "swing.json"],
                       [script, *arguments], kind="newton",
                       spec={"engine": "newton", "script": script, "args": arguments, "inputs": [made, hair, led_in, run],
-                            "outputs": [rods], "expect": [rods / "swing.npz", rods / "swing.json"], "minutes": 90},
+                            "outputs": [rods], "expect": [rods / "swing.npz", rods / "swing.json"],
+                            "minutes": timed(90, person)},
                       beside=binds))
     denim = records.source(person, "denim_fabrics", sources)
     steps.append(Step("fabrics", [denim], [home / "fabrics/denim_toned/surface.json"],
@@ -359,8 +369,8 @@ def inside_step(person, home):
     names = [garment["name"] for garment in person["garments"]]
     led_in, bound = home / "sheets/led_in.npz", home / "bound/all"
     return python_step("inside", "tools.characters.generated.drawn_inside",
-                       [led_in, bound, home / "inside.json", *names], [led_in, bound], [home / "inside.json"], 30,
-                       "24Gi", after=lambda log: inside_gated(home))
+                       [led_in, bound, home / "inside.json", *names], [led_in, bound], [home / "inside.json"],
+                       timed(30, person), "24Gi", after=lambda log: inside_gated(home))
 
 
 def bound_gathered(home, garment):
@@ -457,7 +467,8 @@ def render_step(person, sources, home, shots, twin=None):
     return Step("render", inputs, [*expected, *film], [HERE / "blender_render.py", path], kind="blender",
                 spec={"engine": "blender", "script": HERE / "blender_render.py", "args": [path],
                       "inputs": [REPO / "tools/characters", path, *inputs], "outputs": [renders],
-                      "expect": expected, "pods": person["render"]["pods"], "minutes": 50,
+                      "expect": expected, "pods": person["render"]["pods"],
+                      "minutes": timed(50 * 2, person) // person["render"]["pods"],
                       "classes": ["gpu-24gb", "gpu-48gb"]},
                 after=after), given
 

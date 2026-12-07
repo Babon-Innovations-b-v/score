@@ -18,7 +18,7 @@ a shot not asked keeps its number, so shares split the same way whatever is aske
 - close_head: the head and shoulders;
 - close50: a 50 cm square of the denim garment's right leg, and its mask (close50_mask.png);
 - waist: the waist at the photo's framing at twice its pixels, and the denim garment's front mask;
-- film: every second run frame from three quarters, film/<nnn>.png (pictures FILM_FIRST on);
+- film: every run frame (FILM_STEP) from three quarters, film/<nnn>.png (pictures FILM_FIRST on);
 - check: the body posed at three frames and checked against the run's skin, nothing drawn (alone).
 """
 import json
@@ -26,6 +26,7 @@ import pathlib
 
 SHOTS = ("front", "three_quarter", "back", "close_head", "close50", "waist")  # numbered 0.. in this order
 FILM_FIRST = len(SHOTS)  # the film's first picture's number
+FILM_STEP = 1  # the film draws every run frame (30 a second): every second one stuttered (garm80)
 DRAWN = ("denim", "jersey", "nylon")  # the fabrics the renderer draws a garment in
 FOLDERS = ("made", "head", "hair", "library", "bound", "denim_fabrics", "top_fabrics", "shoes")
 FILES = ("run_body", "tones")
@@ -83,5 +84,5 @@ def expected(given, film_frames):
              "waist": ["waist"] + [f"front_{name}_mask" for name in denim]}
     found = [out / f"{name}.png" for shot in given["shots"] for name in named.get(shot, ())]
     if "film" in given["shots"]:
-        found += [out / "film" / f"{number:03d}.png" for number in range(len(range(0, film_frames, 2)))]
+        found += [out / "film" / f"{number:03d}.png" for number in range(len(range(0, film_frames, FILM_STEP)))]
     return found

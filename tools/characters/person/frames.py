@@ -4,9 +4,10 @@ when the body has one), its skin at every frame of the run, and its measurements
 
 The run's frames (30 a second, the clips' rate): the bind (where the garments are placed), TURN frames turning to the
 standing clip's first frame (local rotations slerped, translations eased), REST frames standing (the rest the stills
-are drawn at), BRIDGE frames turning on to the walking clip's first frame, then the walking clip WALKS times (it walks
-in place and loops). Each clip's arms are turned out at the shoulders the least that leaves them `arms_clear_m` off
-the trunk and legs (`cleared`; the render turns them as much). clip_start is the rest's first frame: the garment and
+are drawn at), BRIDGE frames turning on to the walking clip's first frame, then the walking clip: WALKS times when it
+closes, once when it does not (it walks in place; a clip that does not close would jump at every seam). Each clip's
+arms are turned out at the shoulders the least that leaves them `arms_clear_m` off the trunk and legs (`cleared`; the
+render turns them as much). clip_start is the rest's first frame: the garment and
 hair runs record from there.
 
     python -m tools.characters.person.frames <body.glb> <out folder> --arms-clear <m>
@@ -205,17 +206,18 @@ def timeline(glb, out, arms_clear_m):
     walking = clips["walking"]
     closes = np.abs(walking[-1] - walking[0]).max() < 1e-3
     cycle = walking[:-1] if closes else walking
+    walks = WALKS if closes else 1  # a clip that does not close jumps at every seam: played once (garm80's jerks)
     sampled = np.concatenate([clips["standing"][:1], cycle[::3]])
     degrees, gap = cleared(sampled, points, weights, (names, parents, bind), arms_clear_m)
     standing = arms_turned_out(clips["standing"], names, parents, degrees)[0]
     cycle = arms_turned_out(cycle, names, parents, degrees)
     print(f"arms turned out {degrees} degrees at the shoulders: {1000 * gap:.1f} mm off the trunk and legs")
     worlds = np.concatenate([bind[None], turned(bind, standing, parents, TURN), np.repeat(standing[None], REST, 0),
-                             turned(standing, cycle[0], parents, BRIDGE)[:-1], np.tile(cycle, (WALKS, 1, 1, 1))])
+                             turned(standing, cycle[0], parents, BRIDGE)[:-1], np.tile(cycle, (walks, 1, 1, 1))])
     clip_start = 1 + TURN
-    times = ["standing"] * REST + ["bridge"] * (BRIDGE - 1) + ["walking"] * (len(cycle) * WALKS)
-    seconds = [0.0] * REST + [0.0] * (BRIDGE - 1) + list(np.tile(np.arange(len(cycle)) / 30.0, WALKS))
-    cycles = [-1] * (REST + BRIDGE - 1) + list(np.repeat(np.arange(WALKS), len(cycle)))
+    times = ["standing"] * REST + ["bridge"] * (BRIDGE - 1) + ["walking"] * (len(cycle) * walks)
+    seconds = [0.0] * REST + [0.0] * (BRIDGE - 1) + list(np.tile(np.arange(len(cycle)) / 30.0, walks))
+    cycles = [-1] * (REST + BRIDGE - 1) + list(np.repeat(np.arange(walks), len(cycle)))
     assert len(times) == len(worlds) - clip_start
     frames = skinned(points, weights, worlds, bind).astype(np.float32)
     body = {"bind": frames[0].astype(np.float64), "faces": faces, "weights": weights, "names": np.asarray(names),

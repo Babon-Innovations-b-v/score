@@ -5,7 +5,7 @@
  "head_m": 0.42,
  "collar_depth": 0.125,
  "sex": "female",
- "dressed": "character/dress_woman_stair_made/1/body.glb",
+ "dressed": "character/dress_woman_stair_made/2/body.glb",
  "sources": {
   "person_model": "cleanscan/a/gate1/glb/a_stairwell_woman.glb",
   "labels": "cleanscan/a/gate2/labels.npz",
@@ -122,12 +122,12 @@
   }
  ],
  "newton": {
-  "frames": 96,
+  "frames": 299,
   "substeps": 80
  },
  "render": {
   "still_samples": 512,
   "film_samples": 64,
-  "pods": 2
+  "pods": 8
  }
 }

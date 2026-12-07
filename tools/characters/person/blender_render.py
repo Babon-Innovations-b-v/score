@@ -835,14 +835,14 @@ def stills(scene, state, camera, standing, given):
 
 
 def film(scene, state, camera, standing, given):
-    """Every second run frame from FILM_TURN_DEG round her front, denoised, film/<nnn>.png."""
+    """Every run frame (render_input.FILM_STEP) from FILM_TURN_DEG round her front, denoised, film/<nnn>.png."""
     front, low, high, middle = standing
     scene.cycles.samples, scene.cycles.use_denoising = int(given["film_samples"]), True
     scene.render.resolution_x, scene.render.resolution_y = FILM_SIZE
     pixel_set(scene)
     folder = pathlib.Path(given["out"]) / "film"
     folder.mkdir(exist_ok=True)
-    for number, index in enumerate(range(0, state["frames"], 2)):
+    for number, index in enumerate(range(0, state["frames"], render_input.FILM_STEP)):
         if in_share(render_input.FILM_FIRST + number):
             staged_at(state, index)
             render.framed(camera, middle, high, render.MARGIN, CAMERA_SHARE * (high.z - low.z),
