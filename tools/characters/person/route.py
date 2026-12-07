@@ -332,7 +332,7 @@ def bind_steps(person, sources, home):
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
-                           [run, models[name][1], led_in, *extra], files, timed(30, person), "24Gi", brought=[out],
+                           [run, models[name][1], led_in, *extra], files, timed(60, person), "24Gi", brought=[out],
                            after=lambda log, garment=garment: bound_gathered(home, garment), beside=binds)
         bind.outputs.append(home / "bound/all" / f"{name}_bound.npz")  # its link, made here after it (`after`)
         steps.append(bind)
