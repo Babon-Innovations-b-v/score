@@ -508,7 +508,10 @@ def bound_object(garment, bound, fabrics):
     layer.data.foreach_set("uv", bound["corner_uv"].astype(np.float32).reshape(-1))
     point_vectors(mesh, "fabric_rest", z_up(bound["rest"].astype(float)))
     point_vectors(mesh, "hem", bound["hem"])
-    marks = [key.split("/", 1)[1] for key in bound.files if key.startswith("mark/")]
+    # the bind's marks the wearer's fabrics draw: a28's never drew the wash marks (its wash is the tone's `wash` share
+    # on the bind's `worn` column), so a bind's wash places are left off, as render_65b did (garm69, garm76)
+    marks = [key.split("/", 1)[1] for key in bound.files
+             if key.startswith("mark/") and (pathlib.Path(fabrics["denim"]) / key.split("/", 1)[1]).is_dir()]
     for surface in marks:  # the library's construction marks' patch coordinates (sheet_bound)
         point_vectors(mesh, surface, bound[f"mark/{surface}"])
     for key in ("seam", "trim"):  # the jeans' seams; an open edge's finish and zip tape (sheet_bound)
