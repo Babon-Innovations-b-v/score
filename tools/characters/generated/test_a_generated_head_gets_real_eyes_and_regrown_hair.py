@@ -826,7 +826,8 @@ puffer's side panel read from her arm's inner side counted); `kept_over_sheet` m
 ...]); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
 (`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `kept_off_under` past the
 under sheet's rim ([[4.0, 4.0, 20.0, 4.0, 4.0], ...]); `kept_off_under` leaving every point over a rim triangle (garm80:
-[[..., 1.0, 1.0], ...], the jeans' waistband through the tee's hem).
+[[..., 1.0, 1.0], ...], the jeans' waistband through the tee's hem); `unders_of` giving the run's sheets unbanded
+(garm81: [..., 3.0], the jeans kept off a sheet the tee is not drawn on, inside the tee at 13 walk frames).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
@@ -7063,13 +7064,18 @@ def sheet_bound_kept_off_under():
     it, 2 cm over it, 1 mm over it 3 mm past its rim and 1 mm over its rim's triangle, after `kept_off_under`; a puffer's draw words as the route writes
     them read into its words and the garments under it, and those as the draw keeps off them (their rooms, mm); a
     model point 1 mm under that sheet and two finish points past it, 1 mm and 2 cm over it: their heights after
-    `finish_kept` (mm, the model's own left as drawn)]."""
+    `finish_kept` (mm, the model's own left as drawn); a 3 mm bump on the tee's run sheet as `unders_of` keeps off it
+    (mm, band-stopped as the tee's own draw)]."""
     sheet, faces = flat_grid(21, 0.005)
     words, pairs = sheet_bound.worn_under_of(["draw", "run.npz", "puffer", "p.glb", "body.npz", "out", "nylon",
                                               "m.npz", "q.json", "under=tee:jersey", "under=jeans:denim"])
     run = {f"{low}{key}": value for low in ("tee", "jeans")
            for key, value in (("/rest", sheet), ("", sheet[None]), ("/faces", faces))}
     rooms = [round(room * 1000, 2) for *_, room in sheet_bound.unders_of(run, pairs)]
+    bumped = sheet.copy()
+    bumped[len(sheet) // 2, 2] = 0.003  # a 3 mm bump finer than the sheet band: the tee's draw takes it off
+    banded = sheet_bound.unders_of({"tee/rest": sheet, "tee": bumped[None], "tee/faces": faces}, [("tee", "jersey")])
+    bump = round(float(banded[0][1][0][len(sheet) // 2, 2]) * 1000, 1)
     points = np.array([[0.03, 0.03, 0.001], [0.07, 0.03, -0.002], [0.05, 0.07, 0.02], [-0.003, 0.095, 0.001],
                        [0.002, 0.005, 0.001]])
     kept = sheet_bound.kept_off_under(points, sheet, faces, 0.004)
@@ -7079,7 +7085,7 @@ def sheet_bound_kept_off_under():
     finished = sheet_bound.finish_kept({"frames": finish}, 1, [np.asarray(box.vertices)], np.asarray(box.faces),
                                        np.zeros(len(box.faces), bool), [(sheet[None], faces, 0.004)])
     return [np.round(kept[:, 2] * 1000, 2).tolist(), len(words), pairs, rooms,
-            np.round(finished["frames"][0, :, 2] * 1000, 2).tolist()]
+            np.round(finished["frames"][0, :, 2] * 1000, 2).tolist(), bump]
 
 
 def sheet_bound_quilt_risen():
@@ -8724,7 +8730,7 @@ def made_aside(request):
      sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3, 0.0, 3.0]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
      sheet_bound_kept_off_under, [[4.0, 4.0, 20.0, 1.0, 4.0], 9, [("tee", "jersey"), ("jeans", "denim")], [4.1, 6.0],
-                                 [-1.0, 4.0, 20.0]]),
+                                 [-1.0, 4.0, 20.0], 0.3]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),
     ("an open front's collar keeps the gap at its base, its cut edge on its line, finished and taped",

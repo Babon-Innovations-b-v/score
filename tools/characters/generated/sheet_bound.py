@@ -1724,9 +1724,18 @@ def worn_under_of(words):
 
 def unders_of(run, worn_under):
     """Each garment worn under (`worn_under`: (name, cloth) pairs) as the draw keeps off it: (its sheet at rest, its
-    frames, its faces, its room: its cloth's drawn build and stack)."""
-    return [(np.asarray(run[f"{low}/rest"], float), run[low], np.asarray(run[f"{low}/faces"]).astype(np.int64),
-             drawn_build(low_cloth) + FABRIC[low_cloth]["stack"]) for low, low_cloth in worn_under]
+    frames, its faces, its room: its cloth's drawn build and stack), its sheet band-stopped as its own draw bands it
+    (`sheet_banded`): its drawn build lies over that sheet, not the run's. Kept off the run's sheet, a's jeans drew
+    inside her tee at 13 walk frames (garm81: the tee drawn up to 6.6 mm over its run sheet, 5.0 over its banded one,
+    its room 4.1 mm)."""
+    unders = []
+    for low, low_cloth in worn_under:
+        rest, faces = np.asarray(run[f"{low}/rest"], float), np.asarray(run[f"{low}/faces"]).astype(np.int64)
+        sheets = [rest, *(np.asarray(frame, float) for frame in run[low])]
+        if FABRIC[low_cloth]["sheet_band"]:
+            sheets = sheet_banded(sheets, rest, faces, FABRIC[low_cloth]["sheet_band"])
+        unders.append((sheets[0], sheets[1:], faces, drawn_build(low_cloth) + FABRIC[low_cloth]["stack"]))
+    return unders
 
 
 def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, worn_under=()):
