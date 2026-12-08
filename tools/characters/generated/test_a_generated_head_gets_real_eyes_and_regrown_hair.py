@@ -825,7 +825,8 @@ the sleeve beside the tee's trunk across the armpit counted); the skin read's pa
 puffer's side panel read from her arm's inner side counted); `kept_over_sheet` moving nothing ([[-1.0, 8.0],
 ...]); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
 (`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `kept_off_under` past the
-under sheet's rim ([[4.0, 4.0, 20.0, 4.0], ...]).
+under sheet's rim ([[4.0, 4.0, 20.0, 4.0, 4.0], ...]); `kept_off_under` leaving every point over a rim triangle (garm80:
+[[..., 1.0, 1.0], ...], the jeans' waistband through the tee's hem).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
@@ -7059,7 +7060,7 @@ def sheet_bound_kept_over_and_out():
 
 def sheet_bound_kept_off_under():
     """[the heights (mm) over a flat sheet of a garment worn under (its room 4 mm) of points 1 mm over it, 2 mm under
-    it, 2 cm over it and 1 mm over it at its rim, after `kept_off_under`; a puffer's draw words as the route writes
+    it, 2 cm over it, 1 mm over it 3 mm past its rim and 1 mm over its rim's triangle, after `kept_off_under`; a puffer's draw words as the route writes
     them read into its words and the garments under it, and those as the draw keeps off them (their rooms, mm); a
     model point 1 mm under that sheet and two finish points past it, 1 mm and 2 cm over it: their heights after
     `finish_kept` (mm, the model's own left as drawn)]."""
@@ -7069,7 +7070,8 @@ def sheet_bound_kept_off_under():
     run = {f"{low}{key}": value for low in ("tee", "jeans")
            for key, value in (("/rest", sheet), ("", sheet[None]), ("/faces", faces))}
     rooms = [round(room * 1000, 2) for *_, room in sheet_bound.unders_of(run, pairs)]
-    points = np.array([[0.03, 0.03, 0.001], [0.07, 0.03, -0.002], [0.05, 0.07, 0.02], [0.0, 0.05, 0.001]])
+    points = np.array([[0.03, 0.03, 0.001], [0.07, 0.03, -0.002], [0.05, 0.07, 0.02], [-0.003, 0.095, 0.001],
+                       [0.002, 0.005, 0.001]])
     kept = sheet_bound.kept_off_under(points, sheet, faces, 0.004)
     box = trimesh.creation.box(extents=[0.1, 0.1, 0.1])
     box.apply_translation([0.05, 0.05, -1.0])
@@ -8721,7 +8723,7 @@ def made_aside(request):
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
      sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3, 0.0, 3.0]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
-     sheet_bound_kept_off_under, [[4.0, 4.0, 20.0, 1.0], 9, [("tee", "jersey"), ("jeans", "denim")], [4.1, 6.0],
+     sheet_bound_kept_off_under, [[4.0, 4.0, 20.0, 1.0, 4.0], 9, [("tee", "jersey"), ("jeans", "denim")], [4.1, 6.0],
                                  [-1.0, 4.0, 20.0]]),
     ("a puffer's tubes rise between the photo's stitch lines, never on its collar, edges or sleeves",
      sheet_bound_quilt_risen, [[0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0], [0.3, 0.85]]),

@@ -248,6 +248,9 @@ RAISE_ROUNDS = 10  # ... bound again and raised again at most this many times (a
 # depth changes fast: a's tee's bust, 63 mm under its sheet, still lay 10 mm under it after 4 rounds and drew 17 mm out
 # over it, p90; after 10, 4.4 mm under and drawn 2.4 mm out, p90; #223 puffer fit)
 CLEAR_M = 0.0005  # the least a drawn point lies outward of its sheet
+RIM_SIDEWAYS, RIM_SIDEWAYS_M = 0.25, 0.0001  # a point over an under sheet's rim triangle whose nearest place on it
+# lies sideways of it more than this share of its height and these metres is past the rim, not over it
+# (`kept_off_under`)
 FRONT_RAY_M = 0.001  # the front's rays this far apart (`front_folded`)
 FACING_M = CLEAR_M / 2.0  # a part of the model its sheet cannot carry is laid this far out of it (`laid_on_sheet`)
 RELIEF_M = 0.001  # the outer wall's top lies this much over its floor; under it the relief eases onto the floor
@@ -696,8 +699,12 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
 
 def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
     """`placed` kept `room` out over the `sheet` of a garment worn under it (as it now lies; `room` its drawn build,
-    `drawn_build`, and stack: how far its drawn model stands over it): a point within `read` of it, over a place off
-    its rim, under that moved out along its normals there, its neighbours with it (`moved_together`). The sim keeps
+    `drawn_build`, and stack: how far its drawn model stands over it): a point within `read` of it, over it (never
+    past its rim: over a rim triangle a point whose nearest place lies sideways of it, more than RIM_SIDEWAYS of its
+    height and RIM_SIDEWAYS_M, is past it), under that moved out along its normals there, its neighbours with it
+    (`moved_together`). Every point over a rim triangle was left (garm80: on the arm-swinging walk the jeans'
+    waistband drew through the tucked tee's hem and the puffer's hem through the jeans' waistband, 98 points over 20
+    walk frames, all by the under garment's rim). The sim keeps
     the sheets a contact apart, a few mm, not the under one's drawn build: garm71's puffer's sleeve hanging against her
     hip lay 0.6 to 2.4 mm over the jeans' sheet and 32 of its points within the jeans' drawn cloth standing, and its
     hem 1.5 mm under it at walk frame 61 (71)."""
@@ -710,7 +717,9 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
     heights = np.einsum("pa,pa->p", placed[near] - places, normals)
     rim = np.zeros(len(sheet), bool)
     rim[rim_edges(faces).ravel()] = True
-    inside = (heights > -read) & (heights < room) & ~rim[faces[triangles]].any(axis=1)
+    sideways = np.linalg.norm(placed[near] - places - heights[:, None] * normals, axis=1)
+    past = rim[faces[triangles]].any(axis=1) & (sideways > RIM_SIDEWAYS * np.abs(heights) + RIM_SIDEWAYS_M)
+    inside = (heights > -read) & (heights < room) & ~past
     kept = placed.copy()
     kept[near] = moved_together(placed[near], np.where(inside, room - heights, 0.0), normals)
     return kept
