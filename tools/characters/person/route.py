@@ -60,6 +60,8 @@ NEWTON_ENV = pathlib.Path.home() / ".cache/score/newton-local"  # Newton 1.9 as 
 NEWTON_PYTHON = "3.12.13"
 MEMORY_MOST = "20G"  # a step here runs in a scope this big, never swapping (body.py peaks near 12 GB)
 CARD_GB = 13.0  # the renders' and Newton runs' card share (whole-person's measured 13.2 GB: the whole card)
+INSIDE_MEMORY = "40Gi"  # the inside count's pod: an L4 node holds it (sized to 75 GB for 299 frames it waited 9 hours
+# for an L40S node, garm80; its 299-frame inputs are 2.6 GB on disk)
 TIMED_FRAMES = 96  # the run frames the steps' minutes below were measured at (a's run, garm80)
 FILM_FPS = 30  # the run's rate: the film draws every run frame (render_input.FILM_STEP)
 # a python step's repo paths on the cluster: the modules and what they import (tools/props: colour.py's glb_file; the
@@ -380,7 +382,7 @@ def inside_step(person, home):
     led_in, bound = home / "sheets/led_in.npz", home / "bound/all"
     return python_step("inside", "tools.characters.generated.drawn_inside",
                        [led_in, bound, home / "inside.json", *names], [led_in, bound], [home / "inside.json"],
-                       timed(30, person), sized(24, person), after=lambda log: inside_gated(home))
+                       timed(30, person), INSIDE_MEMORY, after=lambda log: inside_gated(home))
 
 
 def bound_gathered(home, garment):
