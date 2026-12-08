@@ -176,6 +176,12 @@ def timed(minutes, person):
     return math.ceil(minutes * max(1.0, person["newton"]["frames"] / TIMED_FRAMES))
 
 
+def sized(gigabytes, person):
+    """A step's pod memory, measured at TIMED_FRAMES run frames, for her run's frames (a step holding every frame
+    needs as much more: garm80's jeans bind was killed out of memory twice at 24 GB for 299 frames)."""
+    return f"{math.ceil(gigabytes * max(1.0, person['newton']['frames'] / TIMED_FRAMES))}Gi"
+
+
 def python_step(name, module_name, arguments, inputs, outputs, minutes, memory="16Gi", brought=None, after=None,
                 beside=None):
     """A python step: its command here and its pod's spec (people_cloud's python engine, CODE sent up):
@@ -332,7 +338,8 @@ def bind_steps(person, sources, home):
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
-                           [run, models[name][1], led_in, *extra], files, timed(60, person), "24Gi", brought=[out],
+                           [run, models[name][1], led_in, *extra], files, timed(60, person), sized(24, person),
+                           brought=[out],
                            after=lambda log, garment=garment: bound_gathered(home, garment), beside=binds)
         bind.outputs.append(home / "bound/all" / f"{name}_bound.npz")  # its link, made here after it (`after`)
         steps.append(bind)
@@ -373,7 +380,7 @@ def inside_step(person, home):
     led_in, bound = home / "sheets/led_in.npz", home / "bound/all"
     return python_step("inside", "tools.characters.generated.drawn_inside",
                        [led_in, bound, home / "inside.json", *names], [led_in, bound], [home / "inside.json"],
-                       timed(30, person), "24Gi", after=lambda log: inside_gated(home))
+                       timed(30, person), sized(24, person), after=lambda log: inside_gated(home))
 
 
 def bound_gathered(home, garment):
