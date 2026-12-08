@@ -827,7 +827,10 @@ puffer's side panel read from her arm's inner side counted); `kept_over_sheet` m
 (`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `kept_off_under` past the
 under sheet's rim ([[4.0, 4.0, 20.0, 4.0, 4.0], ...]); `kept_off_under` leaving every point over a rim triangle (garm80:
 [[..., 1.0, 1.0], ...], the jeans' waistband through the tee's hem); `unders_of` giving the run's sheets unbanded
-(garm81: [..., 3.0], the jeans kept off a sheet the tee is not drawn on, inside the tee at 13 walk frames).
+(garm81: [..., 3.0], the jeans kept off a sheet the tee is not drawn on, inside the tee at 13 walk frames);
+`kept_within_build` moving nothing (garm82: [..., [2.0, 10.0]], a's jeans 15 mm over their sheet at her hip, the
+puffer drawn inside them); `kept_out_of_skin` moving by the height over the normals ([..., [3.0, -2.0], ...]: a's
+jeans 11 mm in her ankle at walk frame 62, their height over the blended normal outward).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
@@ -7035,7 +7038,9 @@ def sheet_bound_kept_over_and_out():
     faces, and one 3 mm out of it: their heights over its top after `kept_out_of_skin` (mm); and a cloth's two walls
     0.6 mm apart, the inner 1 mm in the skin: their gap after (mm, its outer wall carried with it); a point 2 mm in a
     box of skin of 10 cm faces, 7 cm from its nearest point, and one 3 mm out of a skin whose normals turn in (read
-    in by them alone): their heights over its top after (mm)]."""
+    in by them alone) and one 2 mm in it (its height by them outward, never moved out by them): their heights over
+    its top after (mm); points 2 and 10 mm over the flat sheet after
+    `kept_within_build` to 6 mm (mm)]."""
     sheet, faces = flat_grid(21, 0.005)
     front = sheet_bound.REGIONS.index("torso_front")
     points = np.array([[0.05, 0.05, 0.002], [0.05, 0.06, 0.005]])
@@ -7052,11 +7057,12 @@ def sheet_bound_kept_over_and_out():
     middle = np.array([[0.0, 0.0, 0.048]])
     far = sheet_bound.kept_out_of_skin(middle, np.asarray(coarse.vertices), np.asarray(coarse.faces),
                                        np.zeros(len(coarse.faces), bool))
-    turned = sheet_bound.kept_out_of_skin(np.array([[0.0, 0.0, 0.053]]), skin, skin_faces[:, ::-1],
-                                          np.zeros(len(skin_faces), bool))
+    turned = sheet_bound.kept_out_of_skin(np.array([[0.0, 0.0, 0.053], [0.01, 0.0, 0.048]]), skin,
+                                          skin_faces[:, ::-1], np.zeros(len(skin_faces), bool))
+    within = sheet_bound.kept_within_build(np.array([[0.03, 0.05, 0.002], [0.07, 0.05, 0.01]]), sheet, faces, 0.006)
     return [np.round(kept[:, 2] * 1000, 2).tolist(), np.round((out[:3, 2] - 0.05) * 1000, 2).tolist(),
             round(float(out[4, 2] - out[3, 2]) * 1000, 2), round(float(far[0, 2] - 0.05) * 1000, 2),
-            round(float(turned[0, 2] - 0.05) * 1000, 2)]
+            np.round((turned[:, 2] - 0.05) * 1000, 2).tolist(), np.round(within[:, 2] * 1000, 2).tolist()]
 
 
 def sheet_bound_kept_off_under():
@@ -8727,7 +8733,7 @@ def made_aside(request):
     ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",
      drawn_inside_entered, [0, [5, 2, 2, 2]]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
-     sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3, 0.0, 3.0]),
+     sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0], [2.0, 6.0]]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
      sheet_bound_kept_off_under, [[4.0, 4.0, 20.0, 1.0, 4.0], 9, [("tee", "jersey"), ("jeans", "denim")], [4.1, 6.0],
                                  [-1.0, 4.0, 20.0], 0.3]),

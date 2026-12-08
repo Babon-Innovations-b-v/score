@@ -675,9 +675,11 @@ def kept_over_sheet(placed, binding, sheet, faces):
 def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
     """`placed` with no point in the `skin` where it is drawn (its closest place on none of the `hidden` faces): one
     under it (read within `read` and the skin's longest edge of a skin point: between her thighs a jeans point 2.1 mm
-    in her lay 10.9 mm from the nearest, garm72 walk frame 86; by the normals blended at its closest place, and inside
-    the closed skin by ray parity: read by the normals alone, 393 of the jeans' points beside an edge were moved in)
-    moved out onto it, its neighbours with it (`moved_together`). A point over its sheet still lies in her where the
+    in her lay 10.9 mm from the nearest, garm72 walk frame 86; inside the closed skin by ray parity: read by the
+    normals alone, 393 of the jeans' points beside an edge were moved in)
+    moved out onto its closest place, its neighbours with it (`moved_together`); never by its height along the
+    normals there (a point by her ankle, where the skin turns sharply at the shoe's top, lay 11 mm inside her with its
+    height over the blended normal positive, left in: a's jeans at walk frames 62, 63 and 233, #223 garm82). A point over its sheet still lies in her where the
     sheet's rim curls in at a cuff or a hem and its triangles turn across her: garm70's puffer cuffs drew 24 points 2
     to 3.6 mm in her right hand at walk frame 49 off a sheet 4.5 mm over it, turned 75 degrees from her skin, and her
     jeans' 7 at frame 78."""
@@ -688,12 +690,13 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
     places, triangles, shares, _ = generated_body.Surface(skin, skin_faces).closest(placed[near])
     normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(skin, skin_faces)[skin_faces[triangles]])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-    heights = np.einsum("pa,pa->p", placed[near] - places, normals)
-    under = (heights < 0.0) & ~hidden[triangles]
+    under = ~hidden[triangles]
     under[under] = trimesh.Trimesh(skin, skin_faces, process=False).contains(placed[near[under]])
-    need = np.where(under, -heights, 0.0)
+    toward = places - placed[near]
+    distance = np.linalg.norm(toward, axis=1)
+    ways = np.where((under & (distance > 1e-12))[:, None], toward / np.maximum(distance, 1e-12)[:, None], normals)
     kept = placed.copy()
-    kept[near] = moved_together(placed[near], need, normals)
+    kept[near] = moved_together(placed[near], np.where(under, distance, 0.0), ways)
     return kept
 
 
@@ -745,10 +748,33 @@ def kept_off_unders(placed, unders):
     return placed
 
 
-def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden):
+def kept_within_build(placed, sheet, faces, top):
+    """`placed` with no point farther out over its `sheet` (its closest place, along the sheet's normals there) than
+    `top` (its cloth's drawn build and stack, as a garment worn over it keeps off it: `unders_of`), each moved in with
+    its neighbours (`moved_together`). Where the sheet bends sharply in the walk a point's bound triangles turn apart
+    and draw it out of the sheet: a's jeans stood up to 15 mm over their banded sheet at her hip at walk frames 165 to
+    172 (their room 6 mm), and her puffer, kept 6 mm off that sheet, drew inside them (#223 garm82)."""
+    tree = cKDTree(sheet)
+    reach = tree.query(placed)[0]
+    near = np.flatnonzero(reach > top)  # a point within `top` of a sheet point stands no higher than `top` over it
+    if not len(near):
+        return placed
+    places, triangles, shares, _ = generated_body.Surface(sheet, faces).closest(placed[near])
+    normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(sheet, faces)[faces[triangles]])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    heights = np.einsum("pa,pa->p", placed[near] - places, normals)
+    kept = placed.copy()
+    kept[near] = moved_together(placed[near], np.maximum(heights - top, 0.0), -normals)
+    return kept
+
+
+def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden, top=None):
     """One frame drawn: `drawn_held`, kept over its sheet (`kept_over_sheet`), its far points `filled` from the `rest`,
-    and all kept out of the skin (`kept_out_of_skin`)."""
+    with `top` kept within its build over the sheet (`kept_within_build`), and all kept out of the skin
+    (`kept_out_of_skin`)."""
     placed = filled(kept_over_sheet(drawn_held(binding, sheet, faces, held), binding, sheet, faces), rest, fill)
+    if top is not None:
+        placed = kept_within_build(placed, sheet, faces, top)
     return kept_out_of_skin(placed, skin, skin_faces, hidden)
 
 
@@ -1808,7 +1834,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     skin_faces = np.asarray(body["faces"])
     hidden = drawn_inside.hidden_faces(np.asarray(body["weights"], float), names, skin_faces)
     unders = unders_of(run, worn_under)
-    laid = kept_off_unders(drawn_kept(binding, sheet_rest, sheet_faces, held, fill, rest, skin, skin_faces, hidden),
+    top = None if fabric["channels"] else drawn_build(cloth) + fabric["stack"]  # a quilt's loft stands out: worn outermost
+    laid = kept_off_unders(drawn_kept(binding, sheet_rest, sheet_faces, held, fill, rest, skin, skin_faces, hidden, top),
                            [(low_rest, low_faces, room) for low_rest, _, low_faces, room in unders])
     outward = outward_of(binding, sheet_rest, sheet_faces)
     raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward, worn.signed_off(laid, skin, body["faces"])[0],
@@ -1821,7 +1848,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     start, skins = int(body["clip_start"]), body["frames"]
     frames = np.stack([kept_off_unders(drawn_kept(binding, frame, sheet_faces, held, fill, rest,
                                                   np.asarray(skins[min(start + number, len(skins) - 1)], float),
-                                                  skin_faces, hidden),
+                                                  skin_faces, hidden, top),
                                        [(np.asarray(low_frames[number], float), low_faces, room)
                                         for _, low_frames, low_faces, room in unders])
                        for number, frame in enumerate(sheet_frames)]).astype(np.float32)
