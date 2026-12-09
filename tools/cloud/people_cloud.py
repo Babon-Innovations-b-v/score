@@ -98,8 +98,9 @@ def jobs_of(spec):
                "env": {"SCORE_SHARE": f"{mine + number * count}/{count * pods}", "FARM_CYCLES_GPU": "1"}}
         if spec["engine"] == "blender":
             job["kernel_cache"] = KERNELS
-        if spec["engine"] == "python":
+        if spec["engine"] == "python":  # numpy on the processor: no card reserved, so several share a card node
             job["env"]["HOME"] = str(pathlib.Path.home())
+            job["cards"] = 0
         job.update({key: str(value) for key, value in pod_of(spec).items()})
         jobs.append(job)
     return jobs

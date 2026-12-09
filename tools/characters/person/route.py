@@ -62,6 +62,8 @@ MEMORY_MOST = "20G"  # a step here runs in a scope this big, never swapping (bod
 CARD_GB = 13.0  # the renders' and Newton runs' card share (whole-person's measured 13.2 GB: the whole card)
 INSIDE_MEMORY = "40Gi"  # the inside count's pod: an L4 node holds it (sized to 75 GB for 299 frames it waited 9 hours
 # for an L40S node, garm80; its 299-frame inputs are 2.6 GB on disk)
+BIND_MEMORY = "10Gi"  # a bind pod of 96 frames: a 299-frame walk's jeans quarter used 4.5 GB (#223 garm84); four share an L4 node
+BIND_CPU = "1.5"  # and 1.4 cores of it (one numpy process): asked 4, two filled an L4 node's 7.8
 TIMED_FRAMES = 96  # the run frames the steps' minutes below were measured at (a's run, garm80)
 FILM_FPS = 30  # the run's rate: the film draws every run frame (render_input.FILM_STEP)
 # a python step's repo paths on the cluster: the modules and what they import (tools/props: colour.py's glb_file; the
@@ -341,10 +343,10 @@ def bind_steps(person, sources, home):
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         pods = bind_pods(person)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
-                           [run, models[name][1], led_in, *extra], files, 60, "24Gi", brought=[out],
+                           [run, models[name][1], led_in, *extra], files, 60, BIND_MEMORY, brought=[out],
                            after=lambda log, garment=garment, pods=pods: bind_joined(home, garment, pods),
                            beside=binds)
-        bind.spec["pods"] = pods
+        bind.spec["pods"], bind.spec["cpu"] = pods, BIND_CPU
         bind.spec["expect"] = [out / f"{name}_bound_part{part}.{kind}" for part in range(pods) for kind in ("npz", "json")]
         bind.outputs.append(home / "bound/all" / f"{name}_bound.npz")  # its link, made here after it (`after`)
         steps.append(bind)

@@ -16,7 +16,8 @@ image when it names newton-mj4, 2026-12-01), or a newton spec naming none sent t
 not newton-mj4; a newton or blender spec's own memory and cpu dropped from its job (the co-drape's card pod held to
 the 20 GiB default and OOMKilled after its lay, 2026-12-02, #223); a pod asking more cores or memory than any node of
 its classes holds let through (`refuse_unplaceable` dropped from `jobs_of`: the python step asking cpu 8 of the L4
-and L40S, 7.8 cores a node, sat Pending for hours, 2026-12-02).
+and L40S, 7.8 cores a node, sat Pending for hours, 2026-12-02); a python step's job left reserving a card (no
+`cards` 0: a bind's numpy pods on the card nodes held one card each, one pod a node, #223 garm84).
 """
 import pathlib
 import sys
@@ -88,7 +89,7 @@ def test_people_pods_each_take_one_share_of_the_same_job(tmp_path, monkeypatch, 
     sent = [] if engine == "python" else [str(script.parent)]
     assert all(job["inputs"] == [*sent, "/in/frames.npz"] and job["outputs"] == ["/out"] for job in jobs)
     assert all(job["code"] == named.get("code", []) and (job["env"].get("HOME") == str(pathlib.Path.home())) == (
-        engine == "python") for job in jobs)
+        engine == "python") and (job.get("cards") == 0) == (engine == "python") for job in jobs)
     assert all(("kernel_cache" in job) == kernels for job in jobs)
     asked = pod or (people_cloud.PYTHON_POD if engine == "python" else cluster_jobs.submitter.manifests.REQUESTS["gpu"])
     assert all(cluster_jobs.submitter.manifests.resources(job, 1)["requests"] == {**asked, "nvidia.com/gpu": "1"}
