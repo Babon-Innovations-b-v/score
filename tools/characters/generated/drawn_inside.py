@@ -31,6 +31,7 @@ puffer over the tee standing, 45,153 over its 96 frames (#223 garm70).
 Writes <out.json>: per garment `skin` (points inside the skin a frame) and `under <name>` (points inside that garment
 a frame), with the frame it is worst at and where, and prints the gate's line: DRAWN INSIDE 0 or DRAWN INSIDE <n>.
 """
+import ctypes
 import json
 import pathlib
 import sys
@@ -42,6 +43,8 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import body as generated_body
 from tools.characters.generated import layered, surface_carry
+
+LIBC = ctypes.CDLL("libc.so.6")
 
 UNDER_REACH_M = 0.03  # a garment under met this far out along the skin's normal lies over the point
 SAME_SKIN_M = 0.01  # ... and over the same skin when its closest skin place is this near the point's
@@ -168,7 +171,9 @@ def drawn_inside(body_path, bound, out_path, names):
     body = np.load(body_path)
     garments = {name: np.load(pathlib.Path(bound) / f"{name}_bound.npz") for name in names}
     faces_of = {name: np.asarray(garment["faces"]) for name, garment in garments.items()}
-    frames = len(garments[names[0]]["frames"])
+    # read once: an npz key reads its whole array, every frame (a's 299-frame walk read 2.6 GB a frame, 7 s each, and grew to 40 GB)
+    frames_of = {name: garment["frames"] for name, garment in garments.items()}
+    frames, skins = len(frames_of[names[0]]), body["frames"]
     start, skin_faces = int(body["clip_start"]), np.asarray(body["faces"])
     hidden = hidden_faces(np.asarray(body["weights"], float), [str(bone) for bone in body["names"]], skin_faces)
     posed = layered.pictured_pose(body)[0]
@@ -182,9 +187,10 @@ def drawn_inside(body_path, bound, out_path, names):
     found = {name: {} for name in names}
     worst = {}
     for frame in range(frames):
-        skin = np.asarray(body["frames"][min(start + frame, len(body["frames"]) - 1)], float)
-        drawn = {name: np.asarray(garment["frames"][frame], float) for name, garment in garments.items()}
+        skin = np.asarray(skins[min(start + frame, len(skins) - 1)], float)
+        drawn = {name: np.asarray(frames_of[name][frame], float) for name in garments}
         counts, where = frame_counts(drawn, faces_of, skin, skin_faces, hidden, names, parts, walls)
+        LIBC.malloc_trim(0)  # each frame's freed rays and trees handed back: kept, a's walk grew 60 MB a frame
         for name, record in counts.items():
             for key, value in record.items():
                 found[name].setdefault(key, []).append(value)
