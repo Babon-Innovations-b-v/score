@@ -22,7 +22,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - carry_steps run after cut_steps: the order row turns red;
 - cut_steps reading the garment's source model again (`sources / garment["model"]`): the carried row turns red;
 - render_step's twin key left out of its inputs: the render pod row turns red;
-- render_given's shoes back to the drawn source's own (garm80: a28's shoes at a28's feet): the shoes row turns red.
+- render_given's shoes back to the drawn source's own (garm80: a28's shoes at a28's feet): the shoes row turns red;
+- bind_pods returning 1 (garm84: the 299-frame walk drawn on one core, 1 to 3.7 hours a garment): the bind row
+  turns red.
 """
 import ast
 import pathlib
@@ -167,6 +169,9 @@ MEASURES = {
     "shoes": lambda folder: [step.name for step in A_STEPS if A_HOME / "shoes/shod.npz" in map(pathlib.Path, step.inputs)
                              and any(under(out, [folder]) for out in step.outputs)],
     "pod": lambda name: unsent(next(step for step in A_STEPS if step.name == name)),
+    "bind pods": lambda name: (lambda step: [step.spec["pods"], step.spec["memory"], step.spec["minutes"],
+                                             sorted(pathlib.Path(path).name for path in step.spec["expect"])])(
+        next(step for step in A_STEPS if step.name == name)),
 }
 ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("tee's own holes pass", "sheets", {"garments": {"tee": sheet(holes=3, own=True)}}, []),
@@ -192,6 +197,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
           "open_puffer", "quilt_puffer", "sheets"]),
         ("after the carry no step reads a garment as placed on the library body", "carried", PLACED_ON_LIBRARY, []),
         ("the render's shoes are the ones fitted to her feet", "shoes", A_GIVEN["shoes"], ["worn_shoes"]),
+        ("her 299-frame jeans bind runs on one pod a 96 frames, each a 96-frame bind's size", "bind pods", "bind_jeans",
+         [4, "24Gi", 60, [f"jeans_bound_part{part}.{kind}" for part in range(4) for kind in ("json", "npz")]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
 
 

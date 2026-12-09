@@ -196,6 +196,7 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         cut and the quilt lines then take <out glb> as the model.
 """
 import json
+import os
 import pathlib
 import sys
 
@@ -1751,12 +1752,12 @@ def worn_under_of(words):
     return [word for word in words if not word.startswith("under=")], pairs
 
 
-def unders_of(run, worn_under):
+def unders_of(run, worn_under, numbers=None):
     """Each garment worn under (`worn_under`: (name, cloth) pairs) as the draw keeps off it: (its sheet at rest, its
     frames, its faces, its room: its cloth's drawn build and stack), its sheet band-stopped as its own draw bands it
     (`sheet_banded`): its drawn build lies over that sheet, not the run's. Kept off the run's sheet, a's jeans drew
     inside her tee at 13 walk frames (garm81: the tee drawn up to 6.6 mm over its run sheet, 5.0 over its banded one,
-    its room 4.1 mm). The room over a garment is its own build and stack and every one worn between it and this one
+    its room 4.1 mm). With `numbers` only those run frames, in that order. The room over a garment is its own build and stack and every one worn between it and this one
     (`worn_under` innermost first): where the tee's sheet lay over the jeans' at her waistband's top the jeans were
     kept 4.1 mm off it, 10 to 14 mm over their own sheet, and her puffer, kept only the tee's 4.1 mm off it, drew
     inside them at walk frames 171 and 172 (garm83)."""
@@ -1764,7 +1765,9 @@ def unders_of(run, worn_under):
     unders = []
     for number, (low, low_cloth) in enumerate(worn_under):
         rest, faces = np.asarray(run[f"{low}/rest"], float), np.asarray(run[f"{low}/faces"]).astype(np.int64)
-        sheets = [rest, *(np.asarray(frame, float) for frame in run[low])]
+        frames = run[low]
+        sheets = [rest, *(np.asarray(frames[number], float)
+                          for number in (range(len(frames)) if numbers is None else numbers))]
         if FABRIC[low_cloth]["sheet_band"]:
             sheets = sheet_banded(sheets, rest, faces, FABRIC[low_cloth]["sheet_band"])
         unders.append((sheets[0], sheets[1:], faces, sum(builds[number:])))
@@ -1833,14 +1836,16 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
         tubes = outer & ~far & (rise > 0.0)
         binding = relief_flattened(binding, rest, faces, tubes, QUILT_OWN_M, CLEAR_M + fabric["cloth"])
     binding = laid_on_sheet(stacked(binding, lift, outer), uncarried)
-    sheets = [sheet, *(np.asarray(frame, float) for frame in run[name])]
+    run_frames = run[name]
+    numbers, part = shared_frames(len(run_frames))
+    sheets = [sheet, *(np.asarray(run_frames[number], float) for number in numbers)]
     if fabric["sheet_band"]:
         sheets = sheet_banded(sheets, sheet, sheet_faces, fabric["sheet_band"])
     sheet_rest, *sheet_frames = sheets
     held = (deep > RAISED_LEAST_M) & ~uncarried
     skin_faces = np.asarray(body["faces"])
     hidden = drawn_inside.hidden_faces(np.asarray(body["weights"], float), names, skin_faces)
-    unders = unders_of(run, worn_under)
+    unders = unders_of(run, worn_under, numbers)
     top = None if fabric["channels"] else drawn_build(cloth) + fabric["stack"]  # a quilt's loft stands out: worn outermost
     laid = kept_off_unders(drawn_kept(binding, sheet_rest, sheet_faces, held, fill, rest, skin, skin_faces, hidden, top),
                            [(low_rest, low_faces, room) for low_rest, _, low_faces, room in unders])
@@ -1856,16 +1861,16 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     frames = np.stack([kept_off_unders(drawn_kept(binding, frame, sheet_faces, held, fill, rest,
                                                   np.asarray(skins[min(start + number, len(skins) - 1)], float),
                                                   skin_faces, hidden, top),
-                                       [(np.asarray(low_frames[number], float), low_faces, room)
+                                       [(np.asarray(low_frames[position], float), low_faces, room)
                                         for _, low_frames, low_faces, room in unders])
-                       for number, frame in enumerate(sheet_frames)]).astype(np.float32)
+                       for position, (number, frame) in enumerate(zip(numbers, sheet_frames))]).astype(np.float32)
     wall = outer & ~far
     curvature = {"before": {key: curvature_measure(points, faces, wall) for key, points in plain.items()},
                  "after": {"rest": curvature_measure(laid, faces, wall),
                            "frame0": curvature_measure(frames[0].astype(float), faces, wall)}}
     across, other = across_regions(binding, rest_regions, sheet_faces, sheet_regions)
     stretches = [edge_stretch(frame, laid, faces) for frame in frames]
-    sheet_stretches = [layered.stretch(np.asarray(frame, float), sheet, sheet_faces) for frame in run[name]]
+    sheet_stretches = [layered.stretch(np.asarray(run_frames[number], float), sheet, sheet_faces) for number in numbers]
     saved = {"frames": frames, "rest": laid, "faces": faces, "corner_uv": uv[model_faces],
              "hem": np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1),
              "worn": np.stack([raised, rubbed, washed], axis=1),
@@ -1875,10 +1880,11 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
         saved, finish = finished(saved, loops, laid, outward, rest_regions, fabric["stack"], sheet_rest, sheet_faces,
                                  sheet_regions, sheet_frames)
         saved = finish_kept(saved, len(laid), [np.asarray(skins[min(start + number, len(skins) - 1)], float)
-                                               for number in range(len(sheet_frames))], skin_faces, hidden,
+                                               for number in numbers], skin_faces, hidden,
                             [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders])
-    np.savez(out / f"{name}_bound.npz", **{key: np.asarray(value, np.int32 if key == "faces" else np.float32)
-                                           for key, value in saved.items()})
+    piece = "" if part is None else f"_part{part}"  # a share's frames, joined by `joined` (route's bind step)
+    np.savez(out / f"{name}_bound{piece}.npz", numbers=np.asarray(numbers, np.int32),
+             **{key: np.asarray(value, np.int32 if key == "faces" else np.float32) for key, value in saved.items()})
     paint.save(out / f"{name}_paint.png")
     saved_shade(broad_shade(np.asarray(paint.convert("RGB"), float) / 255.0), out / f"{name}_shade.png")
     found = {"points": int(len(rest)), "faces": int(len(faces)),
@@ -1914,11 +1920,49 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
              "drawn_stretch_p99": max(stretch[0] for stretch in stretches),
              "drawn_stretch_p999_most": max(stretch[1] for stretch in stretches),
              "drawn_stretch_most": max(stretch[2] for stretch in stretches),
-             "drawn_stretch_most_frame": int(np.argmax([stretch[2] for stretch in stretches])),
+             "drawn_stretch_most_frame": int(numbers[int(np.argmax([stretch[2] for stretch in stretches]))]),
              "sheet_stretch_p99_most": max(stretch[0] for stretch in sheet_stretches),
              "sheet_stretch_most": max(stretch[1] for stretch in sheet_stretches)}
-    (out / f"{name}_bound.json").write_text(json.dumps(found, indent=1))
+    (out / f"{name}_bound{piece}.json").write_text(json.dumps(found, indent=1))
     print(json.dumps(found), flush=True)
+
+
+def shared_frames(count, share=None):
+    """The run frames this pod draws under SCORE_SHARE="k/n" (people_cloud's pods: frame i when i % n == k) and its
+    part k; every frame and no part when it is unset. A walk of 299 frames drawn on one core took 1 to 3.7 hours a
+    garment and up to 42 GB (#223 garm84)."""
+    share = share if share is not None else os.environ.get("SCORE_SHARE")
+    if not share:
+        return list(range(count)), None
+    part, parts = (int(word) for word in share.split("/"))
+    return list(range(part, count, parts)), part
+
+
+def joined(out, name, parts):
+    """<out>/<name>_bound.npz and .json from its `parts` shares' (`shared_frames`): the frames in run order, every
+    other array and the report part 0's but the drawn and sheet stretches, the worst over all parts; the parts
+    removed."""
+    out = pathlib.Path(out)
+    pieces = [np.load(out / f"{name}_bound_part{part}.npz") for part in range(parts)]
+    numbers = np.concatenate([piece["numbers"] for piece in pieces])
+    order = np.argsort(numbers)
+    if not np.array_equal(numbers[order], np.arange(len(numbers))):
+        raise SystemExit(f"{name}: the parts' frames are not every run frame once: {sorted(numbers.tolist())[:20]}")
+    saved = {key: pieces[0][key] for key in pieces[0].files if key not in ("frames", "numbers")}
+    saved["frames"] = np.concatenate([piece["frames"] for piece in pieces])[order]
+    np.savez(out / f"{name}_bound.npz", **saved)
+    reports = [json.loads((out / f"{name}_bound_part{part}.json").read_text()) for part in range(parts)]
+    found = dict(reports[0])
+    for key in ("drawn_stretch_p99", "drawn_stretch_p999_most", "sheet_stretch_p99_most", "sheet_stretch_most"):
+        found[key] = max(report[key] for report in reports)
+    worst = max(reports, key=lambda report: report["drawn_stretch_most"])
+    found["drawn_stretch_most"], found["drawn_stretch_most_frame"] = (worst["drawn_stretch_most"],
+                                                                      worst["drawn_stretch_most_frame"])
+    (out / f"{name}_bound.json").write_text(json.dumps(found, indent=1))
+    for part in range(parts):
+        (out / f"{name}_bound_part{part}.npz").unlink()
+        (out / f"{name}_bound_part{part}.json").unlink()
+    return found
 
 
 def photo_gap(mask):
@@ -2553,6 +2597,8 @@ def main():
         given, unders = worn_under_of(given)
     if 6 <= len(given) <= 9 and given[0] == "draw":
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], worn_under=unders)
+    if len(given) == 4 and given[0] == "join":
+        return joined(given[1], given[2], int(given[3]))
     if len(given) == 3 and given[0] == "denim":
         return denim(given[1], pathlib.Path(given[2]))
     if len(given) in (6, 9) and given[0] == "tone" and given[4] in TONED:

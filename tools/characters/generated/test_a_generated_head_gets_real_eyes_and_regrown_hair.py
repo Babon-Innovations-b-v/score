@@ -833,7 +833,8 @@ puffer drawn inside them); `unders_of` giving each garment under its own room al
 puffer kept 4.1 mm off the tee's sheet where the jeans lay pushed over it, inside the jeans, garm83); `kept_out_of_skin` moving by the height over the normals ([..., [3.0, -2.0], ...]: a's
 jeans 11 mm in her ankle at walk frame 62, their height over the blended normal outward); its neighbours carried
 along the blended normals ([..., [3.0, 0.0, -0.23], ...]: garm83, two of the jeans' hem points carried into her
-ankle at frame 63).
+ankle at frame 63). Garm84: `joined` keeping the parts' order ([..., [0.0, 2.0, 1.0, 3.0], ...]: the shared
+frames drawn out of run order).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
@@ -7068,6 +7069,27 @@ def sheet_bound_kept_over_and_out():
             np.round((turned[:, 2] - 0.05) * 1000, 2).tolist(), np.round(within[:, 2] * 1000, 2).tolist()]
 
 
+def sheet_bound_frames_shared():
+    """[the run frames of 10 pod 1 of 4 draws and its part; every frame unshared; two parts' frames (numbers 0, 2 and
+    1, 3, each frame's points its number) joined: the frames' numbers in order, the worst drawn stretch and its frame,
+    and the parts left]."""
+    import tempfile
+    shared, unshared = sheet_bound.shared_frames(10, "1/4"), sheet_bound.shared_frames(4, "")
+    with tempfile.TemporaryDirectory() as folder:
+        out = pathlib.Path(folder)
+        for part, numbers, worst in ((0, [0, 2], 1.5), (1, [1, 3], 2.5)):
+            frames = np.repeat(np.asarray(numbers, np.float32)[:, None, None], 2, axis=1).repeat(3, axis=2)
+            np.savez(out / f"tee_bound_part{part}.npz", numbers=np.asarray(numbers), frames=frames, faces=np.zeros((1, 3)))
+            (out / f"tee_bound_part{part}.json").write_text(json.dumps(
+                {"drawn_stretch_p99": 1.0, "drawn_stretch_p999_most": 1.1, "drawn_stretch_most": worst,
+                 "drawn_stretch_most_frame": numbers[1], "sheet_stretch_p99_most": 1.0, "sheet_stretch_most": 1.0}))
+        found = sheet_bound.joined(out, "tee", 2)
+        frames = np.load(out / "tee_bound.npz")["frames"]
+        left = sorted(path.name for path in out.iterdir())
+    return [list(shared), list(unshared), frames[:, 0, 0].tolist(), found["drawn_stretch_most"], found["drawn_stretch_most_frame"],
+            left]
+
+
 def sheet_bound_kept_off_under():
     """[the heights (mm) over a flat sheet of a garment worn under (its room 4 mm) of points 1 mm over it, 2 mm under
     it, 2 cm over it, 1 mm over it 3 mm past its rim and 1 mm over its rim's triangle, after `kept_off_under`; a puffer's draw words as the route writes
@@ -8737,6 +8759,9 @@ def made_aside(request):
      drawn_inside_entered, [0, [5, 2, 2, 2]]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
      sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0]]),
+    ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",
+     sheet_bound_frames_shared, [[[1, 5, 9], 1], [[0, 1, 2, 3], None], [0.0, 1.0, 2.0, 3.0], 2.5, 3,
+                                 ["tee_bound.json", "tee_bound.npz"]]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
      sheet_bound_kept_off_under, [[4.0, 4.0, 20.0, 1.0, 4.0], 9, [("tee", "jersey"), ("jeans", "denim")], [10.1, 6.0],
                                  [-1.0, 4.0, 20.0], 0.3]),

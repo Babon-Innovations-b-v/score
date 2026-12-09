@@ -339,10 +339,13 @@ def bind_steps(person, sources, home):
         unders = [f"under={low['name']}:{low['drawn']}" for low in person["garments"][:number]]  # innermost first
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
+        pods = bind_pods(person)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
-                           [run, models[name][1], led_in, *extra], files, timed(60, person), sized(24, person),
-                           brought=[out],
-                           after=lambda log, garment=garment: bound_gathered(home, garment), beside=binds)
+                           [run, models[name][1], led_in, *extra], files, 60, "24Gi", brought=[out],
+                           after=lambda log, garment=garment, pods=pods: bind_joined(home, garment, pods),
+                           beside=binds)
+        bind.spec["pods"] = pods
+        bind.spec["expect"] = [out / f"{name}_bound_part{part}.{kind}" for part in range(pods) for kind in ("npz", "json")]
         bind.outputs.append(home / "bound/all" / f"{name}_bound.npz")  # its link, made here after it (`after`)
         steps.append(bind)
     made, hair, rods = home / "body", records.source(person, "hair", sources), home / "rods"
@@ -383,6 +386,22 @@ def inside_step(person, home):
     return python_step("inside", "tools.characters.generated.drawn_inside",
                        [led_in, bound, home / "inside.json", *names], [led_in, bound], [home / "inside.json"],
                        timed(30, person), INSIDE_MEMORY, after=lambda log: inside_gated(home))
+
+
+def bind_pods(person):
+    """A bind's pods: one for every TIMED_FRAMES run frames (each draws every pods-th frame, `sheet_bound.shared_frames`),
+    so each pod's time and memory are those of a 96-frame bind (#223 garm84: the 299-frame walk drawn on one core took
+    1 to 3.7 hours a garment, asked 75 GB and waited hours for an L40S node)."""
+    return math.ceil(person["newton"]["frames"] / TIMED_FRAMES)
+
+
+def bind_joined(home, garment, pods):
+    """The bind's pods' parts joined into its one npz and report (`sheet_bound.joined`), then gathered."""
+    from tools.characters.generated import sheet_bound
+    out = home / "bound" / garment["name"]
+    if (out / f"{garment['name']}_bound_part0.npz").exists():  # run here, unshared, it wrote the whole npz
+        sheet_bound.joined(out, garment["name"], pods)
+    bound_gathered(home, garment)
 
 
 def bound_gathered(home, garment):
