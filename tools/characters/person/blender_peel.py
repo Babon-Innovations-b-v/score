@@ -86,7 +86,9 @@ def made(given, teaser):
     armature, work, frame, eyes, hair = blender_render.dressed_body(given)
     person = [item for item in bpy.data.objects if item.type in ("MESH", "CURVES", "CURVE")]
     body = dict(np.load(given["run_body"]))
-    state = {"body": body, "armature": armature, "work": work, "hair": hair, "swing_path": given["swing"],
+    drawn_hair = hair if "skin" in given["layers"] else []  # only the skin layer draws her strands: laid over her
+    # skin at every staged frame (60k to 65k moved), they were work no SOMA or MOTOR picture shows (#223, 299 frames)
+    state = {"body": body, "armature": armature, "work": work, "hair": drawn_hair, "swing_path": given["swing"],
              "names": [str(name) for name in body["names"]], "out": given["out"],
              "frame_of_skin": armature.matrix_world.inverted() @ work.matrix_world,
              "matched": blender_render.matched(work, body["bind"]), "garments": {}, "bounds": {},
