@@ -11,8 +11,8 @@ film frame drawn as `blender_render.py`'s park film draws her dressed, so the fo
 
 The input: {"made", "head", "hair", "library", "shoes": as the render input's; "run_body": the walk's body (shod.npz or
 the sheets' led_in.npz: the same joint worlds from its clip start); "swing": the hair rods' swing.npz or null (the
-strands ride the head); "frames": the run's frames (the film draws every second); "film_samples"; "soma"; "motor"
-(clip.npz, its pictures the film's, in order); "travel" (travel.npy); "figures": MOTOR's paper/motor/figures;
+strands ride the head); "frames": the run's frames (the film draws every `render_input.FILM_STEP`-th);
+"film_samples"; "soma"; "motor" (clip.npz, its pictures the film's, in order); "travel" (travel.npy); "figures": MOTOR's paper/motor/figures;
 "layers": any of skin, soma, motor; "out"}.
 
 The camera, light and park are the dressed film's (`blender_render.main` and `film`): standing at run frame 0 her
@@ -169,8 +169,8 @@ def sensor_width(data):
 
 
 def film(scene, state, camera, standing, given, teaser):
-    """Every second run frame from FILM_TURN_DEG round her front, each asked layer, <out>/<layer>/<nnn>.png; every
-    frame's camera in MOTOR's frame (all frames, whichever share)."""
+    """Every run frame (render_input.FILM_STEP) from FILM_TURN_DEG round her front, each asked layer,
+    <out>/<layer>/<nnn>.png; every frame's camera in MOTOR's frame (all frames, whichever share)."""
     front, low, high, middle = standing
     scene.cycles.samples, scene.cycles.use_denoising = int(given["film_samples"]), True
     scene.render.resolution_x, scene.render.resolution_y = blender_render.FILM_SIZE
@@ -178,7 +178,7 @@ def film(scene, state, camera, standing, given, teaser):
     for layer in given["layers"]:
         (out / layer).mkdir(parents=True, exist_ok=True)
     cameras = []
-    for number, index in enumerate(range(0, state["frames"], 2)):
+    for number, index in enumerate(range(0, state["frames"], blender_render.render_input.FILM_STEP)):
         blender_render.staged_at(state, index)  # every frame, drawn or not: the camera follows her hips
         render.framed(camera, middle, high, render.MARGIN, blender_render.CAMERA_SHARE * (high.z - low.z),
                       render.STOPS["side"])

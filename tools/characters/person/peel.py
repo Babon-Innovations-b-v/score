@@ -24,8 +24,8 @@ the SOMA body body.py's one skin was made on; its posture's 27 kept joints are t
   foot's slide (`travel`: each frame the lower foot's move along the floor taken back off the whole body), which keeps
   the stance foot still and changes no joint's turn; <out>/motor/travel.npy holds that carry per frame, so the drawing
   takes it off again and MOTOR's body stands where the film's does;
-- <out>/motor/frames.json: the film's run frames (every second of `--film-frames`, the record's Newton frames), the
-  frames MOTOR's prepare step draws.
+- <out>/motor/frames.json: the film's run frames (every `render_input.FILM_STEP`-th of `--film-frames`, by default
+  the whole walk from its clip start: the record's Newton frames), the frames MOTOR's prepare step draws.
 Last line PEEL MADE (or LODS MADE).
 """
 import argparse
@@ -165,7 +165,8 @@ def made(home, own_path, lods_path, out, film_frames):
     name = home.name
     job, kg, height = motor_job(rig, carried(worlds, carry), name, out / "motor" / name)
     np.save(out / "motor/travel.npy", carry)
-    film = list(range(0, film_frames, 2))
+    from tools.characters.person import render_input
+    film = list(range(0, film_frames or len(worlds), render_input.FILM_STEP))
     (out / "motor/frames.json").write_text(json.dumps(film))
     lowest = skinned_lowest(rig, worlds[film])
     print(f"soma: {len(own['points'])} points; motor: {len(worlds)} frames from the clip start, {kg} kg, "
@@ -185,7 +186,7 @@ def main():
     inputs.add_argument("own", type=pathlib.Path)
     inputs.add_argument("lods", type=pathlib.Path)
     inputs.add_argument("out", type=pathlib.Path)
-    inputs.add_argument("--film-frames", type=int, default=96, help="the run's frames the film draws every second of")
+    inputs.add_argument("--film-frames", type=int, help="the run's frames the film draws (default: the whole walk)")
     given = parser.parse_args()
     if given.step == "lods":
         lods(given.own, given.out)
