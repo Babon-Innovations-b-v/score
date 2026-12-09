@@ -45,7 +45,8 @@
   "own_body": "own_body.py's read of his cutin picture, refined on his model (12-09)",
   "identity": "a plain identity matrix (a's file: the same for every person)",
   "top_fabrics": "man16's toned fabrics under the renderer's names: his twill as cotton_twill_toned, his hoodie's jersey tone as fleece_toned (the library has no fleece tile; man16 drew it so)",
-  "library_body": "the shod library body his garments' models were placed and fitted on (runclean, 12-01)"
+  "library_body": "the shod library body his garments' models were placed and fitted on (runclean, 12-01)",
+  "jacket_paint": "the jacket's own plaid paint as man16 toned it to his photo (jacket_paint_toned.png in his top fabrics): no library tile holds his check"
  },
  "garments": [
   {
@@ -76,7 +77,8 @@
    "rules": [
     "skirt"
    ],
-   "hair_clear_m": 0.015
+   "hair_clear_m": 0.015,
+   "paint": "jacket_paint_toned.png"
   }
  ]
 }

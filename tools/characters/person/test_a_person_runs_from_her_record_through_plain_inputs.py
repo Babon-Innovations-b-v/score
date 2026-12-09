@@ -35,7 +35,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - render_input.paths_of asking the denim's fabrics and tones of every render (b and c wear none): the no-denim row
   turns red;
 - a garment's record `rules` left off its bind's command (the man's hood and skirt bound as a's tops): the rules row
-  turns red.
+  turns red;
+- a garment's record `paint` left out of the render input (the man's plaid jacket drawn as a plain flannel tile): the
+  paint row turns red.
 """
 import ast
 import pathlib
@@ -228,6 +230,9 @@ MEASURES = {
         {"garments": [{"name": kind, "drawn": kind} for kind in drawn]}, A_HOME)],
     "denim asked": lambda drawn: set(render_input.DENIM) <= set(render_input.paths_of(
         {"garments": [{"name": kind, "drawn": kind} for kind in drawn]})),
+    "paint": lambda paint: [entry.get("paint") for entry in route.render_given(
+        {**A, "garments": [{**garment, **({"paint": paint} if garment["name"] == "puffer" else {})}
+                           for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])["garments"]],
     "rules": lambda rules: (lambda steps: next(step for step in steps if step.name == "bind_puffer").spec["args"][-2:])(
         route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] == "puffer" else {})}
                                           for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]),
@@ -271,6 +276,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
           "tops/zip_pull_grey/decal.png"]),
         ("a render with no denim asks no denim fabrics or tones", "denim asked", ["fleece", "melton"], False),
         ("a render with denim asks its fabrics and tones", "denim asked", ["jersey", "denim"], True),
+        ("a garment's own paint reaches the render from her tops", "paint", "puffer_paint.png",
+         [None, None, str(A_HOME / "tops/puffer_paint.png")]),
         ("a garment's region rules reach its bind", "rules", ["skirt", "hood"], ["--rules", "skirt,hood"]),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),

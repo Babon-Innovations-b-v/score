@@ -3,7 +3,8 @@
 
     {"made": <body.py's out folder>, "head": <the head step's out folder>, "hair": <the hair step's out folder>,
      "library": <score_lib>, "run_body": <the sheets' led_in.npz: the body as the garments were simulated on it>,
-     "bound": <a folder of <garment>_bound.npz>, "garments": [{"name": "tee", "drawn": "jersey"}, ...],
+     "bound": <a folder of <garment>_bound.npz>, "garments": [{"name": "tee", "drawn": "jersey"}, ...] (a garment
+     may name "paint": its model's own paint, drawn in place of its fabric's colour),
      "denim_fabrics": <the denim and its construction marks>, "tones": <the denim's tone set, json> (both only
      with a garment drawn in denim), "top_fabrics": <the tops' toned fabrics (<kind>_toned) and the zip's marks>,
      "shoes": <the drawn shoes' folder>,
@@ -61,6 +62,8 @@ def checked(given):
                if item.get("drawn") not in DRAWN]
     if sum(item.get("drawn") == "denim" for item in garments) > 1:
         faults.append("more than one garment drawn in denim")
+    faults += [f"garment {item['name']} paint {item['paint']} is not there" for item in garments
+               if item.get("paint") and not pathlib.Path(item["paint"]).exists()]
     if "bound" in given and pathlib.Path(given["bound"]).exists():
         faults += [f"no {item['name']}_bound.npz in {given['bound']}" for item in garments
                    if not (pathlib.Path(given["bound"]) / f"{item['name']}_bound.npz").exists()]

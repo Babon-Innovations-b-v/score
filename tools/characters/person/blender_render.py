@@ -380,10 +380,11 @@ def mean_linear(path):
     return tuple(float(value) for value in linear.mean(axis=0))
 
 
-def top_material(kind, tops):
+def top_material(kind, tops, paint=None):
     """A top's library fabric toned to the photo (<tops>/<kind>_toned) in metres on the bind's rest: nylon glossy (its
     zip marks under `tops` too), any other cloth matte as the jersey (its surface.json's `roughness_range` when it
-    names one)."""
+    names one); with `paint` (the garment model's own paint toned to the photo: a plaid no library tile holds) its
+    colour is the paint's through the model's own UVs, the fabric giving its weave's relief, roughness and sheen."""
     matte = kind != "nylon"
     toned_dir = pathlib.Path(tops) / f"{kind}_toned"
     surface = json.loads((toned_dir / "surface.json").read_text())
@@ -395,7 +396,10 @@ def top_material(kind, tops):
     mapping.inputs["Scale"].default_value = (1.0 / float(surface["tile_m"]),) * 3
     tree.links.new(attribute(tree, "fabric_rest").outputs["Vector"], mapping.inputs["Vector"])
     colour, near = footprint_mix(tree, toned_dir, mapping, JERSEY_FOOTPRINT_M if kind in KNITS else FOOTPRINT_M)
-    if matte:
+    if matte and paint:
+        own = image(tree, paint, "sRGB", tree.nodes.new("ShaderNodeUVMap").outputs["UV"])
+        tree.links.new(own.outputs["Color"], shader.inputs["Base Color"])
+    elif matte:
         tree.links.new(colour.outputs["Result"], shader.inputs["Base Color"])
     else:  # a taffeta's filaments are one colour: the tile's streaks (denim's maps' heather) drew a felt's mottle
         base = mean_linear(toned_dir / "colour.png")
@@ -529,7 +533,7 @@ def bound_object(garment, bound, fabrics):
     mesh.attributes.new("fabric_normal", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", normals)
     drawn = garment["drawn"]
     mesh.materials.append(denim_material(fabrics["denim"], marks) if drawn == "denim"
-                          else top_material(drawn, fabrics["tops"]))
+                          else top_material(drawn, fabrics["tops"], garment.get("paint")))
     thing = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(thing)
     return thing

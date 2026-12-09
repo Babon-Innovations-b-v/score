@@ -494,7 +494,9 @@ def render_given(person, sources, home, shots, twin=None):
     return {"made": str(home / "body"), "head": str(records.source(person, "head", sources)),
             "hair": str(records.source(person, "hair", sources)), "library": str(generated.LIBRARY),
             "run_body": str(home / "sheets/led_in.npz"), "bound": str(home / "bound/all"),
-            "garments": [{"name": garment["name"], "drawn": garment["drawn"]} for garment in person["garments"]],
+            "garments": [{"name": garment["name"], "drawn": garment["drawn"],
+                          **({"paint": str(home / "tops" / garment["paint"])} if garment.get("paint") else {})}
+                         for garment in person["garments"]],
             **({"denim_fabrics": str(home / "fabrics"), "tones": str(records.source(person, "tones", sources))}
                if denim_garment(person) else {}),
             "top_fabrics": str(home / "tops"), "shoes": str(home / "worn_shoes"),
