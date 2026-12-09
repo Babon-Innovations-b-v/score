@@ -407,6 +407,8 @@ NECK_ROUNDS = 3  # ... read and moved again this many times (moved once, a's tee
 RAISED_LEAST_M = 1e-4  # a point `raised_deep` moved more than this is held to its sheet's side (`drawn_held`)
 SKIN_READ_M = 0.01  # a drawn point this near a skin point is read for lying in the skin (`kept_out_of_skin`)
 UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it is read for lying in it (`kept_off_under`)
+DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
+DRAWN_ROUNDS = 3  # ... read again at most this many times
 FABRIC = {  # each cloth's drawn build (module docstring 7)
     "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "seen",
               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None,
@@ -1752,6 +1754,67 @@ def worn_under_of(words):
     return [word for word in words if not word.startswith("under=")], pairs
 
 
+def drawn_words_of(words):
+    """The draw's words without its `drawn=<npz>` ones (each garment worn under as bound, innermost first), and those
+    paths: (words, paths)."""
+    return ([word for word in words if not word.startswith("drawn=")],
+            [word[len("drawn="):] for word in words if word.startswith("drawn=")])
+
+
+def drawn_unders_of(paths, numbers, skin, skin_faces, weights):
+    """Each garment worn under as it was drawn (`paths`: its bound npz): (its frames at the run frames `numbers`, its
+    faces, its points' bones and its outer wall's faces: `drawn_inside.parts_of`, `drawn_inside.outer_walls`, on the
+    `skin` it was drawn at rest on, its faces and `weights`)."""
+    found = []
+    for path in paths:
+        bound = np.load(path)
+        rest, faces = np.asarray(bound["rest"], float), np.asarray(bound["faces"]).astype(np.int64)
+        found.append((bound["frames"][list(numbers)], faces, drawn_inside.parts_of(rest, skin, weights),
+                      drawn_inside.outer_walls(rest, faces, skin, skin_faces)))
+    return found
+
+
+def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M, rounds=DRAWN_ROUNDS):
+    """One frame's `points` with each the inside gate counts inside a garment drawn under it (`drawn_inside.under_garment`,
+    its parts and outer walls) moved out along its skin's normal past where its way out meets that garment by `room`,
+    its neighbours with it (`moved_together`), read again at most `rounds` times. `bones`: (the points' bones, the
+    bones' parents and limbs, each skin point's bone); `unders`: (drawn points, faces, points' bones, outer walls) each.
+    Kept off only the under garment's sheet, where her tee's sheet folded over the jeans' waistband the jeans' draw
+    carried their cloth 10.5 to 13 mm over their own sheet and her puffer, kept 6 mm off it, drew 1 to 3 mm inside
+    them at walk frames 171, 172 and 236; kept off the jeans' wall at its closest place, 1 or 2 points a frame stayed
+    in, the gate's way out being the skin's normal (#223 garm85)."""
+    point_bones, parents, limbs, skin_bones = bones
+    for _ in range(rounds):
+        places, normals, _ = drawn_inside.skin_places(points, skin, skin_faces)
+        skin_parts = skin_bones[cKDTree(skin).query(places)[1]]
+        need = np.zeros(len(points))
+        for under, under_faces, under_bones, outer in unders:
+            inside = drawn_inside.under_garment(points, places, normals, under, under_faces, skin, skin_faces,
+                                                parts=(point_bones, under_bones, parents, limbs, skin_parts),
+                                                outer=outer)
+            if not inside.any():
+                continue
+            starts, ways = points[inside] + normals[inside] * drawn_inside.START_M, normals[inside]
+            hits, rays, _ = trimesh.Trimesh(under, under_faces, process=False).ray.intersects_location(
+                starts, ways, multiple_hits=False)
+            index = np.flatnonzero(inside)[rays]
+            need[index] = np.maximum(need[index], np.einsum("pa,pa->p", hits - points[index], normals[index]) + room)
+        if not need.any():
+            break
+        points = moved_together(points, need, normals)
+    return points
+
+
+def kept_off_drawn(saved, drawn, skins, skin_faces, bones):
+    """`saved`'s frames kept out of each garment worn under as it was drawn (`drawn_unders_of`), frame by frame
+    (`kept_out_of_drawn`; `skins` one per frame, `bones` the points' bones, parents, limbs and each skin point's bone)."""
+    frames = np.stack([kept_out_of_drawn(np.asarray(frame, float), skins[position], skin_faces, bones,
+                                         [(np.asarray(low_frames[position], float), faces, low_bones, outer)
+                                          for low_frames, faces, low_bones, outer in drawn])
+                       for position, frame in enumerate(saved["frames"])]).astype(np.float32)
+    return {**saved, "frames": frames}
+
+
 def unders_of(run, worn_under, numbers=None):
     """Each garment worn under (`worn_under`: (name, cloth) pairs) as the draw keeps off it: (its sheet at rest, its
     frames, its faces, its room: its cloth's drawn build and stack), its sheet band-stopped as its own draw bands it
@@ -1774,8 +1837,9 @@ def unders_of(run, worn_under, numbers=None):
     return unders
 
 
-def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, worn_under=()):
-    """`draw` (module docstring); `worn_under` the garments worn under it: (name, cloth) each."""
+def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, worn_under=(), drawn_under=()):
+    """`draw` (module docstring); `worn_under` the garments worn under it: (name, cloth) each; `drawn_under` their
+    bound npz as drawn, innermost first (`kept_off_drawn`)."""
     out.mkdir(parents=True, exist_ok=True)
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
@@ -1882,6 +1946,14 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
         saved = finish_kept(saved, len(laid), [np.asarray(skins[min(start + number, len(skins) - 1)], float)
                                                for number in numbers], skin_faces, hidden,
                             [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders])
+    if drawn_under:
+        parents = np.where(np.asarray(body["parents"]) < 0, np.arange(len(body["parents"])), body["parents"])
+        bones = (drawn_inside.parts_of(np.asarray(saved["rest"], float), skin, body["weights"]), parents,
+                 drawn_inside.limbs_of([str(bone) for bone in body["names"]], parents),
+                 np.asarray(body["weights"]).argmax(axis=1))
+        saved = kept_off_drawn(saved, drawn_unders_of(drawn_under, numbers, skin, skin_faces, body["weights"]),
+                               [np.asarray(skins[min(start + number, len(skins) - 1)], float) for number in numbers],
+                               skin_faces, bones)
     piece = "" if part is None else f"_part{part}"  # a share's frames, joined by `joined` (route's bind step)
     np.savez(out / f"{name}_bound{piece}.npz", numbers=np.asarray(numbers, np.int32),
              **{key: np.asarray(value, np.int32 if key == "faces" else np.float32) for key, value in saved.items()})
@@ -2593,10 +2665,13 @@ def thread_marks(names, thread=THREAD):
 def main():
     given = sys.argv[1:]
     unders = []
+    drawn = []
     if given and given[0] == "draw":
         given, unders = worn_under_of(given)
+        given, drawn = drawn_words_of(given)
     if 6 <= len(given) <= 9 and given[0] == "draw":
-        return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], worn_under=unders)
+        return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], worn_under=unders,
+                    drawn_under=drawn)
     if len(given) == 4 and given[0] == "join":
         return joined(given[1], given[2], int(given[3]))
     if len(given) == 3 and given[0] == "denim":

@@ -19,7 +19,8 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    a garment's bending times and damping), run by garments/inside/worn.py on a card.
 8. walk: the walk's measures and the walk gate (`walk_faults`).
 9. binds: each garment's model carried on its moving sheet in its fabric (sheet_bound draw), gathered under
-   bound/all and gated (each kept off the sheets of the garments listed before it, `under=`; a denim garment
+   bound/all and gated (each kept off the sheets of the garments listed before it, `under=`, and out of them as drawn,
+   `drawn=`, so after them; a denim garment
    carries its whiskers mark, an open garment its trims); hair: the hair's guides as Newton rods (hair_swing.py);
    fabrics: the denim and its construction marks with her thread; tops: the tops' fabrics and the zip's marks;
    worn_shoes: her fitted shoes in the drawn shoes' look.
@@ -62,7 +63,7 @@ MEMORY_MOST = "20G"  # a step here runs in a scope this big, never swapping (bod
 CARD_GB = 13.0  # the renders' and Newton runs' card share (whole-person's measured 13.2 GB: the whole card)
 INSIDE_MEMORY = "8Gi"  # the inside count's pod: a's 299-frame walk measured 3.4 GB with its frames read once and each frame's
 # memory handed back (#223 garm85; at 40Gi it waited 94 min for room on the one L4 node Scaleway could give)
-BIND_MEMORY = "6Gi"  # a bind pod of 75 frames: 2 to 4.4 GB measured (#223 garm85, a 299-frame walk); six share an L4 node
+BIND_MEMORY = "8Gi"  # a bind pod of 75 frames: 2 to 4.4 GB measured, and the drawn garments under it read whole (#223 garm85)
 BIND_CPU = "1.5"  # and 1.4 cores of it (one numpy process): asked 4, two filled an L4 node's 7.8
 TIMED_FRAMES = 96  # the run frames the steps' minutes below were measured at (a's run, garm80)
 FILM_FPS = 30  # the run's rate: the film draws every run frame (render_input.FILM_STEP)
@@ -333,19 +334,21 @@ def job_set(path, person):
 def bind_steps(person, sources, home):
     """Each garment's bind (beside the others and the hair on the cluster), the hair's rods, the fabrics and tops."""
     run, led_in, models = home / "run/run.npz", home / "sheets/led_in.npz", garment_models(person, home)
-    steps, binds = [], {"bind_" + garment["name"] for garment in person["garments"]} | {"hair"}
+    steps, binds = [], {"bind_" + person["garments"][0]["name"], "hair"}  # the innermost bind beside the hair
     for number, garment in enumerate(person["garments"]):
         name, out = garment["name"], home / "bound" / garment["name"]
         extra = ([records.source(person, CARRIED, sources), home / "quilt" / f"{name}.json"]
                  if garment.get("quilt") else [])
         unders = [f"under={low['name']}:{low['drawn']}" for low in person["garments"][:number]]  # innermost first
-        arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders]
+        drawn = [home / "bound/all" / f"{low['name']}_bound.npz" for low in person["garments"][:number]]
+        arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders,
+                     *(f"drawn={path}" for path in drawn)]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         pods = bind_pods(person)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
-                           [run, models[name][1], led_in, *extra], files, 60, BIND_MEMORY, brought=[out],
+                           [run, models[name][1], led_in, *extra, *drawn], files, 60, BIND_MEMORY, brought=[out],
                            after=lambda log, garment=garment, pods=pods: bind_joined(home, garment, pods),
-                           beside=binds)
+                           beside=None if number else binds)  # kept out of those drawn under it: after them
         bind.spec["pods"], bind.spec["cpu"] = pods, BIND_CPU
         bind.spec["expect"] = [out / f"{name}_bound_part{part}.{kind}" for part in range(pods) for kind in ("npz", "json")]
         bind.outputs.append(home / "bound/all" / f"{name}_bound.npz")  # its link, made here after it (`after`)
@@ -361,6 +364,7 @@ def bind_steps(person, sources, home):
                             "outputs": [rods], "expect": [rods / "swing.npz", rods / "swing.json"],
                             "minutes": timed(90, person)},
                       beside=binds))
+    steps.insert(1, steps.pop())  # the hair beside the innermost bind; the others after it, each out of those under
     denim = records.source(person, "denim_fabrics", sources)
     steps.append(Step("fabrics", [denim], [home / "fabrics/denim_toned/surface.json"],
                       module("tools.characters.person.route", "--fabrics", denim, home / "fabrics", person["name"])))
