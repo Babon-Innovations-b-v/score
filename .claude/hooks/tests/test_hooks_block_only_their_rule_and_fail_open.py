@@ -25,7 +25,8 @@ The break that turns each test red (applied once each, seen red, reverted):
     crashed on every stop and blocked nothing): the local hooks list runs it with `python3`.
   - its torn_commit_guard rows: `sourced_shell_dirs` returns [] at once; or `blocks` returns False at once.
   - its leftover_guard rows: `session_worktree` returns None at once.
-  - its agent_close rows: `write_down` returns at once (a held agent is never said); or its `if not held` return
+  - its agent_close rows: `block` returns '' at once (a held agent's stop and its starter's stop go through); or
+    `write_down` returns at once (a held agent is never said); or its `if not held` return
     dropped (a finished agent, closed already, is said); or its workflow check dropped (a workflow's agent is said);
     or `held_work` drops
     `ended | stopped` (a test that ended is said as held); or `cross_off` skips the `.closed` marker (a stopped agent
@@ -891,8 +892,8 @@ LEFTOVER_ASKS = [  # asked in this order
 ]
 
 
-# agent_close: no sub-agent waits on its own background work, and one that ended holding some is said to the session
-# that started it until it is closed; said, never blocked.
+# agent_close: no sub-agent waits on its own background work: its stop holding some is sent back once, then it is said
+# to the session that started it until it is closed, and that session's own stop is refused once per such agent.
 
 def close_world(world):
     """agent_close.py beside a project that names its detached runner, its ledger in the world."""
@@ -943,16 +944,20 @@ CLOSE_ASKS = [  # asked in this order
     ("close", IN_SESSION, "quiet", ()),
     ("close", lambda world: dict(agent_stop("a4", HELD)(world), agent_type="workflow-step"), "quiet", ()),
     ("close", IN_SESSION, "quiet", ()),
-    # held: its running copy named to the session its transcript sits in, twice at most, never inside an agent
-    ("close", agent_stop("a2", HELD), "quiet", ()),
+    # held: sent back once to finish or hand it back; on its second try its running copy is named to the session its
+    # transcript sits in, twice at most, never inside an agent, and that session's stop is refused once
+    ("close", agent_stop("a2", HELD), "said", ("bcopy1", "setsid"), SENT_BACK),
+    ("close", lambda world: dict(agent_stop("a2", HELD)(world), stop_hook_active=True), "quiet", ()),
     ("close", dict(IN_SESSION, agent_id="a9"), "quiet", ()),
     ("close", IN_SESSION, "said", ("holding its own background work (bcopy1)",), {"lacks": ("btest2", "bmon3")}),
     ("close", {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "hi"}, "said", ("a2",)),
     ("close", IN_SESSION, "quiet", ()),
+    ("close", {"hook_event_name": "Stop", "session_id": "s1"}, "said", ("a2", "Monitor"), SENT_BACK),
+    ("close", {"hook_event_name": "Stop", "session_id": "s1"}, "quiet", ()),
     # TaskStop crosses it off, and its late SubagentStop does not write it down again; a foreground agent never is
     ("close", {"hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": "TaskStop",
                "tool_input": {"task_id": "a2"}}, "quiet", ()),
-    ("close", agent_stop("a2", HELD), "quiet", ()),
+    ("close", lambda world: dict(agent_stop("a2", HELD)(world), stop_hook_active=True), "quiet", ()),
     ("close", agent_stop("a3", FINISHED, shape="foreground"), "quiet", ()),
     ("close", IN_SESSION, "quiet", ()),
 ]
