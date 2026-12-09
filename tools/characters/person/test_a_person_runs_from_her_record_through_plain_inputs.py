@@ -198,7 +198,7 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("after the carry no step reads a garment as placed on the library body", "carried", PLACED_ON_LIBRARY, []),
         ("the render's shoes are the ones fitted to her feet", "shoes", A_GIVEN["shoes"], ["worn_shoes"]),
         ("her 299-frame jeans bind runs on one pod a 96 frames, each a 96-frame bind's size", "bind pods", "bind_jeans",
-         [4, "10Gi", "1.5", 60, [f"jeans_bound_part{part}.{kind}" for part in range(4) for kind in ("json", "npz")]]),
+         [4, "6Gi", "1.5", 60, [f"jeans_bound_part{part}.{kind}" for part in range(4) for kind in ("json", "npz")]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
 
 
