@@ -612,7 +612,9 @@ def staged_at(state, index):
         placed(garment, state["bounds"][name]["frames"][index])
     holder.location = Vector((0.0, 0.0, 0.0))
     bpy.context.view_layer.update()
-    hips = armature.matrix_world @ armature.pose.bones["Hips"].head
+    # in the turntable's own space, where the holder's place is read: taken in the world's, the film's 35 degree turn
+    # turned the shift too, and her 299-frame walk drifted out of the frame's side (#223 garm85)
+    hips = holder.parent.matrix_world.inverted() @ (armature.matrix_world @ armature.pose.bones["Hips"].head)
     holder.location = Vector((-hips.x, -hips.y, 0.0))
     bpy.context.view_layer.update()
     gaps = checked(state["work"], body["frames"][frame], *state["matched"])
