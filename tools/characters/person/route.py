@@ -620,7 +620,10 @@ def last_line(log):
 
 
 def ran(step, home, cluster):
-    """`step` run (on the cluster when asked and it has a spec), its `after` done, its stamp written."""
+    """`step` run (on the cluster when asked and it has a spec), its `after` done, its stamp written: its old stamp
+    gone first, so a step that fails (its gate among it) is never up to date (garm85: the inside gate failed, its
+    output and an earlier stamp left it done, and the next run would have rendered past it)."""
+    (home / "stamps" / f"{step.name}.json").unlink(missing_ok=True)
     log = home / "logs" / f"{step.name}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("")
@@ -643,7 +646,8 @@ def ran(step, home, cluster):
 
 
 def chosen(steps, home, only=None, start=None):
-    """The steps to run: `only` that one, from `start` on all, else those not up to date."""
+    """The steps to run: `only` that one, from `start` on all, else those not up to date and every one after that
+    reads what one of those makes (`reads_made`)."""
     names = [step.name for step in steps]
     for name in filter(None, (only, start)):
         if name not in names:
@@ -652,7 +656,19 @@ def chosen(steps, home, only=None, start=None):
         return [step for step in steps if step.name == only]
     if start:
         return steps[names.index(start):]
-    return [step for step in steps if not up_to_date(step, home)]
+    found = []
+    for step in steps:
+        if not up_to_date(step, home) or reads_made(step, found):
+            found.append(step)
+    return found
+
+
+def reads_made(step, earlier):
+    """Whether `step` reads an output of one of the `earlier` steps (an input that is that output or a folder holding
+    it)."""
+    made = [pathlib.Path(path) for other in earlier for path in other.outputs]
+    return any(output == pathlib.Path(given) or pathlib.Path(given) in output.parents
+               for given in step.inputs for output in made)
 
 
 def run_steps(steps, home, cluster):

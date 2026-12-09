@@ -26,7 +26,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - bind_pods returning 1 (garm84: the 299-frame walk drawn on one core, 1 to 3.7 hours a garment): the bind row
   turns red;
 - every bind `beside` the others again (garm85: the puffer drew beside the jeans, kept off their sheet, not out of
-  them as drawn): the tee and puffer drawn-under rows turn red.
+  them as drawn): the tee and puffer drawn-under rows turn red;
+- `chosen` without `reads_made` (garm85: her binds made again and the inside gate, up to date by its times, left
+  out, the render next): the run-again row turns red.
 """
 import ast
 import pathlib
@@ -157,6 +159,26 @@ PLACED_ON_LIBRARY = {SOURCES / item["model"] for item in A["garments"]} | {
     record.source(A, item["placed_by"], SOURCES) for item in A["garments"] if item["placed_by"] != route.CARRIED}
 A_FRONT = {"out": "/r", "shots": ["front"],
            "garments": [{"name": item["name"], "drawn": item["drawn"]} for item in A["garments"]]}
+def chosen_after(made_again):
+    """The steps chosen of two stamped steps, the first's input newer than its output when `made_again` (so it runs
+    again), the second reading the first's output folder and newer than all."""
+    import json
+    import os
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        home = pathlib.Path(folder)
+        given, made, read = home / "given.txt", home / "made" / "a.txt", home / "b.txt"
+        made.parent.mkdir()
+        steps = [route.Step("a", [given], [made], ["a"]), route.Step("b", [made.parent], [read], ["b"])]
+        (home / "stamps").mkdir()
+        for when, path in enumerate((made, given, read) if made_again else (given, made, read)):
+            path.write_text(path.name)
+            os.utime(path, (1000 + when, 1000 + when))
+        for step in steps:
+            (home / "stamps" / f"{step.name}.json").write_text(json.dumps(route.stamp_of(step)))
+        return [step.name for step in route.chosen(steps, home)]
+
+
 MEASURES = {
     "argv": lambda path: [] if path.name in GENERATION_ONE else read_at_import(path),
     "sheets": route.sheet_faults,
@@ -174,6 +196,7 @@ MEASURES = {
     "bind pods": lambda name: (lambda step: [step.spec["pods"], step.spec["memory"], step.spec["cpu"], step.spec["minutes"],
                                              sorted(pathlib.Path(path).name for path in step.spec["expect"])])(
         next(step for step in A_STEPS if step.name == name)),
+    "chosen": chosen_after,
     "drawn under": lambda name: (lambda step, names: [sorted(step.beside) if step.beside else None,
                                                       names[names.index(name) + 1],
                                                       [pathlib.Path(str(word)[len("drawn="):]).name for word in step.spec["args"]
@@ -206,6 +229,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("the render's shoes are the ones fitted to her feet", "shoes", A_GIVEN["shoes"], ["worn_shoes"]),
         ("her 299-frame jeans bind runs on one pod a 96 frames, each a 96-frame bind's size", "bind pods", "bind_jeans",
          [4, "8Gi", "1.5", 60, [f"jeans_bound_part{part}.{kind}" for part in range(4) for kind in ("json", "npz")]]),
+        ("a step reading what a step run again makes runs again", "chosen", True, ["a", "b"]),
+        ("steps up to date run not", "chosen", False, []),
         ("her tee binds beside the hair, kept out of nothing drawn", "drawn under", "bind_tee",
          [["bind_tee", "hair"], "hair", []]),
         ("her puffer binds after her tee and jeans, out of them as drawn", "drawn under", "bind_puffer",
