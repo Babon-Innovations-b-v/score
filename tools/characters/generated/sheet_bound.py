@@ -679,7 +679,9 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
     normals alone, 393 of the jeans' points beside an edge were moved in)
     moved out onto its closest place, its neighbours with it (`moved_together`); never by its height along the
     normals there (a point by her ankle, where the skin turns sharply at the shoe's top, lay 11 mm inside her with its
-    height over the blended normal positive, left in: a's jeans at walk frames 62, 63 and 233, #223 garm82). A point over its sheet still lies in her where the
+    height over the blended normal positive, left in: a's jeans at walk frames 62, 63 and 233, #223 garm82); and its
+    neighbours carried along the same line out, never the blended normals (garm83: at that turn they pointed into her,
+    and two neighbours carried with the jeans' hem at frame 63 went in). A point over its sheet still lies in her where the
     sheet's rim curls in at a cuff or a hem and its triangles turn across her: garm70's puffer cuffs drew 24 points 2
     to 3.6 mm in her right hand at walk frame 49 off a sheet 4.5 mm over it, turned 75 degrees from her skin, and her
     jeans' 7 at frame 78."""
@@ -690,11 +692,12 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
     places, triangles, shares, _ = generated_body.Surface(skin, skin_faces).closest(placed[near])
     normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(skin, skin_faces)[skin_faces[triangles]])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-    under = ~hidden[triangles]
-    under[under] = trimesh.Trimesh(skin, skin_faces, process=False).contains(placed[near[under]])
-    toward = places - placed[near]
-    distance = np.linalg.norm(toward, axis=1)
-    ways = np.where((under & (distance > 1e-12))[:, None], toward / np.maximum(distance, 1e-12)[:, None], normals)
+    inside = trimesh.Trimesh(skin, skin_faces, process=False).contains(placed[near])
+    under = inside & ~hidden[triangles]
+    away = placed[near] - places  # every point moves on the line from its closest place: out of the skin
+    distance = np.linalg.norm(away, axis=1)
+    out = np.where(inside, -1.0, 1.0)[:, None] * away / np.maximum(distance, 1e-12)[:, None]
+    ways = np.where((distance > 1e-9)[:, None], out, normals)
     kept = placed.copy()
     kept[near] = moved_together(placed[near], np.where(under, distance, 0.0), ways)
     return kept
@@ -1753,14 +1756,18 @@ def unders_of(run, worn_under):
     frames, its faces, its room: its cloth's drawn build and stack), its sheet band-stopped as its own draw bands it
     (`sheet_banded`): its drawn build lies over that sheet, not the run's. Kept off the run's sheet, a's jeans drew
     inside her tee at 13 walk frames (garm81: the tee drawn up to 6.6 mm over its run sheet, 5.0 over its banded one,
-    its room 4.1 mm)."""
+    its room 4.1 mm). The room over a garment is its own build and stack and every one worn between it and this one
+    (`worn_under` innermost first): where the tee's sheet lay over the jeans' at her waistband's top the jeans were
+    kept 4.1 mm off it, 10 to 14 mm over their own sheet, and her puffer, kept only the tee's 4.1 mm off it, drew
+    inside them at walk frames 171 and 172 (garm83)."""
+    builds = [drawn_build(low_cloth) + FABRIC[low_cloth]["stack"] for _, low_cloth in worn_under]
     unders = []
-    for low, low_cloth in worn_under:
+    for number, (low, low_cloth) in enumerate(worn_under):
         rest, faces = np.asarray(run[f"{low}/rest"], float), np.asarray(run[f"{low}/faces"]).astype(np.int64)
         sheets = [rest, *(np.asarray(frame, float) for frame in run[low])]
         if FABRIC[low_cloth]["sheet_band"]:
             sheets = sheet_banded(sheets, rest, faces, FABRIC[low_cloth]["sheet_band"])
-        unders.append((sheets[0], sheets[1:], faces, drawn_build(low_cloth) + FABRIC[low_cloth]["stack"]))
+        unders.append((sheets[0], sheets[1:], faces, sum(builds[number:])))
     return unders
 
 
