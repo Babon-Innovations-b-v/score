@@ -69,6 +69,8 @@ CLOSE_M = 0.5  # the denim close-up's square side at the leg
 CLOSE_HEIGHT = 0.4  # ... its middle this share of the denim garment's height over the hem
 CLOSE_SIZE = (700, 700)
 JERSEY_FOOTPRINT_M = (0.0002, 0.0008)  # the knit's 0.8 mm loops whole, gone (as the twill's FOOTPRINT_M)
+KNITS = ("jersey", "fleece", "rib", "chunky_knit")  # drawn at the knit's footprint; the other matte cloths (flannel,
+# the twills, melton) at the weave's (FOOTPRINT_M); every cloth but nylon is drawn matte as the jersey is
 JERSEY_ROUGHNESS = (0.82, 0.95)  # a cotton jersey's matte, its orm's green mapped into this
 JERSEY_SHEEN = (0.35, 0.5)  # a cotton fuzz's sheen weight and roughness, white
 JERSEY_BUMP = 0.6  # the knit's normal map's strength up close
@@ -379,8 +381,10 @@ def mean_linear(path):
 
 
 def top_material(kind, tops):
-    """A top's library fabric toned to the photo (<tops>/<kind>_toned) in metres on the bind's rest: jersey or nylon
-    (the nylon's zip marks under `tops` too)."""
+    """A top's library fabric toned to the photo (<tops>/<kind>_toned) in metres on the bind's rest: nylon glossy (its
+    zip marks under `tops` too), any other cloth matte as the jersey (its surface.json's `roughness_range` when it
+    names one)."""
+    matte = kind != "nylon"
     toned_dir = pathlib.Path(tops) / f"{kind}_toned"
     surface = json.loads((toned_dir / "surface.json").read_text())
     made = bpy.data.materials.new(kind)
@@ -390,8 +394,8 @@ def top_material(kind, tops):
     mapping = tree.nodes.new("ShaderNodeMapping")
     mapping.inputs["Scale"].default_value = (1.0 / float(surface["tile_m"]),) * 3
     tree.links.new(attribute(tree, "fabric_rest").outputs["Vector"], mapping.inputs["Vector"])
-    colour, near = footprint_mix(tree, toned_dir, mapping, JERSEY_FOOTPRINT_M if kind == "jersey" else FOOTPRINT_M)
-    if kind == "jersey":
+    colour, near = footprint_mix(tree, toned_dir, mapping, JERSEY_FOOTPRINT_M if kind in KNITS else FOOTPRINT_M)
+    if matte:
         tree.links.new(colour.outputs["Result"], shader.inputs["Base Color"])
     else:  # a taffeta's filaments are one colour: the tile's streaks (denim's maps' heather) drew a felt's mottle
         base = mean_linear(toned_dir / "colour.png")
@@ -399,18 +403,18 @@ def top_material(kind, tops):
     normal_map = tree.nodes.new("ShaderNodeNormalMap")
     tree.links.new(image(tree, toned_dir / "normal.png", "Non-Color", mapping.outputs["Vector"], True).outputs["Color"],
                    normal_map.inputs["Color"])
-    strength = math_node(tree, "MULTIPLY", near.outputs["Result"], JERSEY_BUMP if kind == "jersey" else NYLON_BUMP)
+    strength = math_node(tree, "MULTIPLY", near.outputs["Result"], JERSEY_BUMP if matte else NYLON_BUMP)
     tree.links.new(strength.outputs["Value"], normal_map.inputs["Strength"])
     tree.links.new(normal_map.outputs["Normal"], shader.inputs["Normal"])
     orm = tree.nodes.new("ShaderNodeSeparateColor")
     tree.links.new(image(tree, toned_dir / "orm.png", "Non-Color", mapping.outputs["Vector"], True).outputs["Color"],
                    orm.inputs["Color"])
     rough = tree.nodes.new("ShaderNodeMapRange")
-    low, high = JERSEY_ROUGHNESS if kind == "jersey" else surface.get("roughness_range", (0.12, 0.35))
+    low, high = surface.get("roughness_range", JERSEY_ROUGHNESS if matte else (0.12, 0.35))
     rough.inputs["To Min"].default_value, rough.inputs["To Max"].default_value = low, high
     tree.links.new(orm.outputs["Green"], rough.inputs["Value"])
     tree.links.new(rough.outputs["Result"], shader.inputs["Roughness"])
-    if kind == "jersey":
+    if matte:
         shader.inputs["Sheen Weight"].default_value, shader.inputs["Sheen Roughness"].default_value = JERSEY_SHEEN
         shader.inputs["Sheen Tint"].default_value = (1.0, 1.0, 1.0, 1.0)
     else:
@@ -770,7 +774,7 @@ def made(given):
     shoes_worn(given["shoes"], armature, work)
     names = [item["name"] for item in given["garments"]]
     bounds = {name: np.load(pathlib.Path(given["bound"]) / f"{name}_bound.npz") for name in names}
-    fabrics = {"denim": given["denim_fabrics"], "tops": given["top_fabrics"]}
+    fabrics = {"denim": given.get("denim_fabrics"), "tops": given["top_fabrics"]}
     garments = {}
     for item in given["garments"]:
         garments[item["name"]] = bound_object(item, bounds[item["name"]], fabrics)

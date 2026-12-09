@@ -341,8 +341,9 @@ def bind_steps(person, sources, home):
                  if garment.get("quilt") else [])
         unders = [f"under={low['name']}:{low['drawn']}" for low in person["garments"][:number]]  # innermost first
         drawn = [home / "bound/all" / f"{low['name']}_bound.npz" for low in person["garments"][:number]]
+        rules = ["--rules", ",".join(garment["rules"])] if garment.get("rules") else []  # sheet_bound.RULES
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders,
-                     *(f"drawn={path}" for path in drawn)]
+                     *(f"drawn={path}" for path in drawn), *rules]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         pods = bind_pods(person)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
@@ -365,11 +366,13 @@ def bind_steps(person, sources, home):
                             "minutes": timed(90, person)},
                       beside=binds))
     steps.insert(1, steps.pop())  # the hair beside the innermost bind; the others after it, each out of those under
-    denim = records.source(person, "denim_fabrics", sources)
-    steps.append(Step("fabrics", [denim], [home / "fabrics/denim_toned/surface.json"],
-                      module("tools.characters.person.route", "--fabrics", denim, home / "fabrics", person["name"])))
+    if denim_garment(person):
+        denim = records.source(person, "denim_fabrics", sources)
+        steps.append(Step("fabrics", [denim], [home / "fabrics/denim_toned/surface.json"],
+                          module("tools.characters.person.route", "--fabrics", denim, home / "fabrics",
+                                 person["name"])))
     tops = records.source(person, "top_fabrics", sources)
-    steps.append(Step("tops", [tops], [home / "tops/zip_moulded_grey/decal.png", home / "tops/zip_pull_grey/decal.png"],
+    steps.append(Step("tops", [tops], tops_expected(person, home),
                       module("tools.characters.person.route", "--tops", tops, home / "tops", person["name"])))
     drawn = records.source(person, "shoes_drawn", sources)
     steps.append(Step("worn_shoes", [home / "shoes/shod.npz", drawn], [home / "worn_shoes/worn.json"],
@@ -426,12 +429,25 @@ def bound_gathered(home, garment):
             raise Failed(f"{name} bound without its trims")
 
 
+def denim_garment(person):
+    """The person's garment drawn in denim (one at most, render_input), or None."""
+    return next((garment for garment in person["garments"] if garment["drawn"] == "denim"), None)
+
+
+def tops_expected(person, home):
+    """What the tops step leaves under <home>/tops: each garment's toned fabric but the denim's (<drawn>_toned, read
+    by blender_render's top material) and, with a garment drawn in nylon, the zip's marks its trims are drawn with."""
+    kinds = sorted({garment["drawn"] for garment in person["garments"] if garment["drawn"] != "denim"})
+    zips = [home / "tops/zip_moulded_grey/decal.png", home / "tops/zip_pull_grey/decal.png"] if "nylon" in kinds else []
+    return [home / "tops" / f"{kind}_toned" / "surface.json" for kind in kinds] + zips
+
+
 def fabrics_made(denim, out, name):
     """The denim fabrics copied to `out` and the thread marks (the whiskers, the belt loop) drawn again with the
-    wearer's thread (sheet_bound.thread_marks): the marks' sizes."""
+    wearer's thread (sheet_bound.thread_marks, off her denim garment's construction): the marks' sizes."""
     from tools.characters.garments import fabrics
     from tools.characters.generated import sheet_bound
-    thread = tuple(records.garment(records.read(name), "jeans")["construction"]["thread_linear"])
+    thread = tuple(denim_garment(records.read(name))["construction"]["thread_linear"])
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(denim, out)
     found = {}
@@ -441,12 +457,14 @@ def fabrics_made(denim, out, name):
     return found
 
 
-def tops_made(tops, out):
-    """The tops' fabrics copied to `out` and the zip's marks drawn under it (sheet_bound.trims)."""
+def tops_made(tops, out, name):
+    """The tops' fabrics copied to `out` and, when the person wears a garment drawn in nylon, the zip's marks drawn
+    under it (sheet_bound.trims): the marks' sizes."""
     from tools.characters.generated import sheet_bound
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(tops, out)
-    return sheet_bound.trims(out)
+    zipped = any(garment["drawn"] == "nylon" for garment in records.read(name)["garments"])
+    return sheet_bound.trims(out) if zipped else {}
 
 
 def worn_shoes_made(fitted, drawn, out):
@@ -477,7 +495,8 @@ def render_given(person, sources, home, shots, twin=None):
             "hair": str(records.source(person, "hair", sources)), "library": str(generated.LIBRARY),
             "run_body": str(home / "sheets/led_in.npz"), "bound": str(home / "bound/all"),
             "garments": [{"name": garment["name"], "drawn": garment["drawn"]} for garment in person["garments"]],
-            "denim_fabrics": str(home / "fabrics"), "tones": str(records.source(person, "tones", sources)),
+            **({"denim_fabrics": str(home / "fabrics"), "tones": str(records.source(person, "tones", sources))}
+               if denim_garment(person) else {}),
             "top_fabrics": str(home / "tops"), "shoes": str(home / "worn_shoes"),
             "swing": str(swing_path), "still_samples": person["render"]["still_samples"],
             "film_samples": person["render"]["film_samples"], "shots": list(shots),
@@ -489,7 +508,7 @@ def render_step(person, sources, home, shots, twin=None):
     given = render_given(person, sources, home, shots, twin)
     path = home / "render_input.json"
     expected = render_input.expected(given, person["newton"]["frames"])
-    keys = render_input.FOLDERS + render_input.FILES
+    keys = render_input.paths_of(given)
     inputs = [pathlib.Path(given[key]) for key in keys] + [pathlib.Path(given["swing"])] + ([twin] if twin else [])
     renders = pathlib.Path(given["out"])
     film = [renders / "walk.mp4"] if "film" in shots else []
@@ -706,7 +725,7 @@ def main():
         print(json.dumps(fabrics_made(*given.fabrics, given.name)))
         return
     if given.tops:
-        print(json.dumps(tops_made(*given.tops), default=str))
+        print(json.dumps(tops_made(*given.tops, given.name), default=str))
         return
     if given.worn_shoes:
         print(json.dumps(worn_shoes_made(*given.worn_shoes)))

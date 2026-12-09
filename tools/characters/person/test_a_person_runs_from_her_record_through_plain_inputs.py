@@ -29,7 +29,13 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   them as drawn): the tee and puffer drawn-under rows turn red;
 - `chosen` without `reads_made` (garm85: her binds made again and the inside gate, up to date by its times, left
   out, the render next): the run-again row turns red;
-- peel.travel following the higher foot (`argmax`): the treadmill row turns red.
+- peel.travel following the higher foot (`argmax`): the treadmill row turns red;
+- tops_expected asking the zip's marks of every person (b and c wear no nylon, so their tops step never ends): the
+  man's tops row turns red;
+- render_input.paths_of asking the denim's fabrics and tones of every render (b and c wear none): the no-denim row
+  turns red;
+- a garment's record `rules` left off its bind's command (the man's hood and skirt bound as a's tops): the rules row
+  turns red.
 """
 import ast
 import pathlib
@@ -218,6 +224,13 @@ MEASURES = {
                                                        if str(word).startswith("drawn=")]])(
         next(step for step in A_STEPS if step.name == name), [step.name for step in A_STEPS]),
     "carry": lambda worlds: np.round(peel.travel(worlds, FEET_NAMES), 6).tolist(),
+    "tops": lambda drawn: [str(path.relative_to(A_HOME)) for path in route.tops_expected(
+        {"garments": [{"name": kind, "drawn": kind} for kind in drawn]}, A_HOME)],
+    "denim asked": lambda drawn: set(render_input.DENIM) <= set(render_input.paths_of(
+        {"garments": [{"name": kind, "drawn": kind} for kind in drawn]})),
+    "rules": lambda rules: (lambda steps: next(step for step in steps if step.name == "bind_puffer").spec["args"][-2:])(
+        route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] == "puffer" else {})}
+                                          for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]),
 }
 ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("tee's own holes pass", "sheets", {"garments": {"tee": sheet(holes=3, own=True)}}, []),
@@ -251,6 +264,14 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          [["bind_tee", "hair"], "hair", []]),
         ("her puffer binds after her tee and jeans, out of them as drawn", "drawn under", "bind_puffer",
          [None, "fabrics", ["tee_bound.npz", "jeans_bound.npz"]]),
+        ("the man's tops step tones his fleece, flannel and twill, no zip", "tops", ["fleece", "flannel", "cotton_twill"],
+         ["tops/cotton_twill_toned/surface.json", "tops/flannel_toned/surface.json", "tops/fleece_toned/surface.json"]),
+        ("a's tops step tones her jersey and nylon and draws the zip", "tops", ["jersey", "denim", "nylon"],
+         ["tops/jersey_toned/surface.json", "tops/nylon_toned/surface.json", "tops/zip_moulded_grey/decal.png",
+          "tops/zip_pull_grey/decal.png"]),
+        ("a render with no denim asks no denim fabrics or tones", "denim asked", ["fleece", "melton"], False),
+        ("a render with denim asks its fabrics and tones", "denim asked", ["jersey", "denim"], True),
+        ("a garment's region rules reach its bind", "rules", ["skirt", "hood"], ["--rules", "skirt,hood"]),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]

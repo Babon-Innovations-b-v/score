@@ -4,8 +4,9 @@
     {"made": <body.py's out folder>, "head": <the head step's out folder>, "hair": <the hair step's out folder>,
      "library": <score_lib>, "run_body": <the sheets' led_in.npz: the body as the garments were simulated on it>,
      "bound": <a folder of <garment>_bound.npz>, "garments": [{"name": "tee", "drawn": "jersey"}, ...],
-     "denim_fabrics": <the denim and its construction marks>, "tones": <the denim's tone set, json>,
-     "top_fabrics": <the tops' toned fabrics and the zip's marks>, "shoes": <the drawn shoes' folder>,
+     "denim_fabrics": <the denim and its construction marks>, "tones": <the denim's tone set, json> (both only
+     with a garment drawn in denim), "top_fabrics": <the tops' toned fabrics (<kind>_toned) and the zip's marks>,
+     "shoes": <the drawn shoes' folder>,
      "swing": <the hair rods' swing.npz, or null: the strands ride the head>,
      "still_samples": 512, "film_samples": 64, "shots": ["front", ...], "out": <the renders' folder>,
      "twin": <optional: a capture key (twin.capture_of's json); the photo twin's studio in place of the park, the front
@@ -27,17 +28,29 @@ import pathlib
 SHOTS = ("front", "three_quarter", "back", "close_head", "close50", "waist")  # numbered 0.. in this order
 FILM_FIRST = len(SHOTS)  # the film's first picture's number
 FILM_STEP = 1  # the film draws every run frame (30 a second): every second one stuttered (garm80)
-DRAWN = ("denim", "jersey", "nylon")  # the fabrics the renderer draws a garment in
-FOLDERS = ("made", "head", "hair", "library", "bound", "denim_fabrics", "top_fabrics", "shoes")
-FILES = ("run_body", "tones")
+DRAWN = ("denim", "jersey", "nylon", "fleece", "flannel", "cotton_twill", "wool_twill", "melton", "chunky_knit",
+         "rib")  # the fabrics the renderer draws a garment in: sheet_bound.FABRIC's cloths
+FOLDERS = ("made", "head", "hair", "library", "bound", "top_fabrics", "shoes")
+FILES = ("run_body",)
+DENIM = ("denim_fabrics", "tones")  # a folder and a file asked only when a garment is drawn in denim
 KEYS = FOLDERS + FILES + ("garments", "swing", "still_samples", "film_samples", "shots", "out")
 
 
+def denim_of(given):
+    """Whether a garment of `given` is drawn in denim."""
+    return any(item.get("drawn") == "denim" for item in given.get("garments", []))
+
+
+def paths_of(given):
+    """The render input's folder and file keys `given` must name: the denim's too when a garment is drawn in it."""
+    return FOLDERS + FILES + (DENIM if denim_of(given) else ())
+
+
 def checked(given):
-    """`given` (a render input) when it is whole: every key, every input there, its garments drawn in a known fabric
-    (one at most in denim), its shots known; else ValueError naming what is wrong."""
-    faults = [f"no {key}" for key in KEYS if key not in given]
-    faults += [f"{key} {given[key]} is not there" for key in FOLDERS + FILES
+    """`given` (a render input) when it is whole: every key (the denim's with a denim garment), every input there, its
+    garments drawn in a known fabric (one at most in denim), its shots known; else ValueError naming what is wrong."""
+    faults = [f"no {key}" for key in KEYS + paths_of(given) if key not in given]
+    faults += [f"{key} {given[key]} is not there" for key in paths_of(given)
                if key in given and not pathlib.Path(given[key]).exists()]
     if given.get("swing") and not pathlib.Path(given["swing"]).exists():
         faults.append(f"swing {given['swing']} is not there")
