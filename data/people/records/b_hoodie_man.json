@@ -1,11 +1,82 @@
 {
- "about": "b, the hoodie man (#223): his measures (his route is not yet a28's: no sources or garments here yet)",
+ "about": "b, the hoodie man (#223): his measures, the sources his route reads (each path under the people job's kept folder) and his garments, from his last bind round (man16, 12-04) on his own body and the head9 head",
  "name": "b_hoodie_man",
- "height_m": 1.80,
+ "height_m": 1.8,
  "head_m": 0.42,
  "cut_depth": 0.155,
  "collar_depth": 0.11,
  "hood_open_front": true,
  "dressed": "character/dress_person_made_v2/1/body.glb",
- "dressed_in": "props"
+ "dressed_in": "props",
+ "walk": {
+  "arms_clear_m": 0.04,
+  "why": "two garments over the arms and trunk, as a's (wdress's 4 cm)"
+ },
+ "newton": {
+  "frames": 299,
+  "contact_mu": 0.4,
+  "contact_mu_why": "a's (garm80): at 0.2 her open puffer slid down her shoulders",
+  "substeps": 80
+ },
+ "render": {
+  "still_samples": 512,
+  "film_samples": 64,
+  "pods": 8
+ },
+ "sources": {
+  "person_model": "cleanscan/gate1/glb/b_hoodie_man.glb",
+  "labels": "cleanscan/gate2/labels.npz",
+  "photo": "cleanscan/gate1/src/photo.png",
+  "cutout": "cleanscan/gate1/src/cutout.png",
+  "head": "foundation/head9/b_hoodie_man/made/head",
+  "hair": "foundation/head9/b_hoodie_man/made/hair",
+  "closeup": "gen2/closeups/b_hoodie_man.png",
+  "marks": "gen3-lids/marks/b_hoodie_man.json",
+  "shoe_model": "foundation/step3/shoes/glb/shoe.glb",
+  "shoes_drawn": "foundation/wdress2/hoodie_same/garment",
+  "top_fabrics": "foundation/tops_b/fabrics",
+  "identity": "foundation/gf/clean/a/identity.npz",
+  "hoodie_matrix": "foundation/gf/pattern/place/hoodie_matrix.npz",
+  "jacket_matrix": "foundation/gf/pattern/place/jacket_matrix.npz",
+  "own_body": "own_body/b_hoodie_man.npz",
+  "library_body": "foundation/gf/runclean/man/shod.npz"
+ },
+ "sources_why": {
+  "own_body": "own_body.py's read of his cutin picture, refined on his model (12-09)",
+  "identity": "a plain identity matrix (a's file: the same for every person)",
+  "top_fabrics": "man16's toned fabrics under the renderer's names: his twill as cotton_twill_toned, his hoodie's jersey tone as fleece_toned (the library has no fleece tile; man16 drew it so)",
+  "library_body": "the shod library body his garments' models were placed and fitted on (runclean, 12-01)"
+ },
+ "garments": [
+  {
+   "name": "trousers",
+   "model": "foundation/gf/hem/man/fit/trousers_render.glb",
+   "placed_by": "identity",
+   "sim": "twill",
+   "drawn": "cotton_twill"
+  },
+  {
+   "name": "hoodie",
+   "model": "foundation/gf/mannequin2/man/hoodie/glb/hoodie.glb",
+   "placed_by": "hoodie_matrix",
+   "sim": "jersey",
+   "drawn": "fleece",
+   "rules": [
+    "hood",
+    "skirt"
+   ],
+   "hair_clear_m": 0.006
+  },
+  {
+   "name": "jacket",
+   "model": "foundation/gf/bind/man14/open/jacket_open.glb",
+   "placed_by": "jacket_matrix",
+   "sim": "flannel",
+   "drawn": "flannel",
+   "rules": [
+    "skirt"
+   ],
+   "hair_clear_m": 0.015
+  }
+ ]
 }

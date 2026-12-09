@@ -1,9 +1,91 @@
 {
- "about": "c, the older woman (#223): her measures (her route is not yet a28's: no sources or garments here yet)",
+ "about": "c, the older woman (#223): her measures, the sources her route reads (each path under the people job's kept folder) and her garments, from her last bind round (c14, 12-04) on her own body and the head9 head",
  "name": "c_older_woman",
  "height_m": 1.64,
  "head_m": 0.42,
  "sex": "female",
  "dressed": "character/dress_woman_stair_made/1/body.glb",
- "tether": {"jacket": 0.10}
+ "tether": {
+  "jacket": 0.1
+ },
+ "walk": {
+  "arms_clear_m": 0.04,
+  "why": "two garments over the arms and trunk, as a's (wdress's 4 cm)"
+ },
+ "newton": {
+  "frames": 299,
+  "contact_mu": 0.4,
+  "contact_mu_why": "a's (garm80): at 0.2 her open puffer slid down her shoulders",
+  "substeps": 80
+ },
+ "render": {
+  "still_samples": 512,
+  "film_samples": 64,
+  "pods": 8
+ },
+ "sources": {
+  "person_model": "cleanscan/c/gate1/glb/c_older_woman.glb",
+  "labels": "cleanscan/c/gate2/labels.npz",
+  "photo": "cleanscan/c/gate1/src/photo.png",
+  "cutout": "cleanscan/c/gate1/src/cutout.png",
+  "head": "foundation/head9/c_older_woman/made/head",
+  "hair": "foundation/head9/c_older_woman/made/hair",
+  "closeup": "gen2/closeups/c_older_woman.png",
+  "marks": "foundation/head9/c_older_woman/marks.json",
+  "shoe_model": "foundation/wdress/c/shoes/glb/shoes.glb",
+  "shoes_drawn": "foundation/wdress2/c/r3/garment",
+  "top_fabrics": "foundation/tops_c/fabrics",
+  "identity": "foundation/gf/clean/c/identity.npz",
+  "coat_matrix": "foundation/gf/clean/c_coat/coat_matrix.npz",
+  "own_body": "own_body/c_older_woman.npz",
+  "library_body": "foundation/gf/runclean/c/shod.npz"
+ },
+ "sources_why": {
+  "own_body": "own_body.py's read of her cutin picture, refined on her model (12-09)",
+  "marks": "her close-up read again with face_oval (12-09; the 11-26 marks had none)",
+  "top_fabrics": "sheet_bound tone on her photo's garment masks (wdress/c, 12-09): trousers twill_cotton_grey, roll-neck jersey_heather_grey (cloth.json's rib_knit tile), coat melton_wool_grey, scarf knit_chunky_grey",
+  "library_body": "the shod library body her garments' models were placed and fitted on (runclean, 12-01)"
+ },
+ "garments": [
+  {
+   "name": "trousers",
+   "model": "foundation/gf/hem/c2/c/fit/trousers_render.glb",
+   "placed_by": "identity",
+   "sim": "twill",
+   "drawn": "wool_twill"
+  },
+  {
+   "name": "rollneck",
+   "model": "foundation/gf/hem/c2/c/fit/rollneck_render.glb",
+   "placed_by": "identity",
+   "sim": "rib_knit",
+   "drawn": "rib",
+   "rules": [
+    "skirt"
+   ],
+   "hair_clear_m": 0.006
+  },
+  {
+   "name": "coat",
+   "model": "foundation/gf/mannequin2/c/coat/glb/coat.glb",
+   "placed_by": "coat_matrix",
+   "sim": "melton",
+   "drawn": "melton",
+   "rules": [
+    "skirt"
+   ],
+   "hair_clear_m": 0.015
+  },
+  {
+   "name": "scarf",
+   "model": "foundation/gf/hem/c2/c/fit/scarf_render.glb",
+   "placed_by": "identity",
+   "sim": "cable_knit",
+   "drawn": "chunky_knit",
+   "rules": [
+    "scarf"
+   ],
+   "hair_clear_m": 0.02
+  }
+ ]
 }
