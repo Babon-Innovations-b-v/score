@@ -656,7 +656,7 @@ def moved_together(placed, need, ways, slope=layered.HANG_SLOPE):
     if not needing.any():
         return placed
     tree = cKDTree(placed)
-    reach = float(need.max()) / slope
+    reach = need[needing] / slope  # each its own: one reach of the most need held every point's ball (a's jeans, 37 GB)
     near = np.unique(np.concatenate(tree.query_ball_point(placed[needing], reach, workers=-1)).astype(np.int64))
     spread = layered.envelope(placed[near], need[near], slope) if len(near) > 1 else need[near]
     moved = placed.copy()
