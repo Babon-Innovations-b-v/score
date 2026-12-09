@@ -824,8 +824,9 @@ Garm71 (#223, the drawn garments kept over their sheets and out of the skin at e
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
 the sleeve beside the tee's trunk across the armpit counted); the skin read's part left out ([5, 2, 5, 2]: the
-puffer's side panel read from her arm's inner side counted); `kept_over_sheet` moving nothing ([[-1.0, 8.0],
-...]); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
+puffer's side panel read from her arm's inner side counted); `kept_over_sheet` moving nothing ([[-1.0, 8.0, -3.0],
+...]); `kept_over_sheet` moving a point past its sheet's rim
+([[2.0, 8.0, 0.0], ...]: #223's torn jeans hem); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
 (`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `kept_off_under` past the
 under sheet's rim ([[4.0, 4.0, 20.0, 4.0, 4.0], ...]); `kept_off_under` leaving every point over a rim triangle (garm80:
 [[..., 1.0, 1.0], ...], the jeans' waistband through the tee's hem); `unders_of` giving the run's sheets unbanded
@@ -7061,8 +7062,8 @@ def drawn_inside_entered():
 
 
 def sheet_bound_kept_over_and_out():
-    """[a flat sheet (normal +z) with points bound 2 and 5 mm over it, drawn 3 mm low and 3 mm high: their heights
-    after `kept_over_sheet` (mm); points 2 mm inside a box of skin, one where it is drawn and one over its hidden
+    """[a flat sheet (normal +z) with points bound 2 and 5 mm over it, drawn 3 mm low and 3 mm high, and one bound 1 cm
+    past its rim, drawn 3 mm low: their heights after `kept_over_sheet` (mm); points 2 mm inside a box of skin, one where it is drawn and one over its hidden
     faces, and one 3 mm out of it: their heights over its top after `kept_out_of_skin` (mm); and a cloth's two walls
     0.6 mm apart, the inner 1 mm in the skin: their gap after (mm, its outer wall carried with it); a point 2 mm in a
     box of skin of 10 cm faces, 7 cm from its nearest point, and one 3 mm out of a skin whose normals turn in (read
@@ -7071,9 +7072,10 @@ def sheet_bound_kept_over_and_out():
     `kept_within_build` to 6 mm (mm)]."""
     sheet, faces = flat_grid(21, 0.005)
     front = sheet_bound.REGIONS.index("torso_front")
-    points = np.array([[0.05, 0.05, 0.002], [0.05, 0.06, 0.005]])
+    points = np.array([[0.05, 0.05, 0.002], [0.05, 0.06, 0.005], [0.11, 0.05, 0.0]])
     binding = sheet_bound.bound(points, np.full(len(points), front), sheet, faces, np.full(len(sheet), front))
-    placed = sheet_bound.drawn(binding, sheet, faces) + np.array([[0.0, 0.0, -0.003], [0.0, 0.0, 0.003]])
+    placed = sheet_bound.drawn(binding, sheet, faces) + np.array([[0.0, 0.0, -0.003], [0.0, 0.0, 0.003],
+                                                                  [0.0, 0.0, -0.003]])
     kept = sheet_bound.kept_over_sheet(placed, binding, sheet, faces)
     box = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.01)
     skin, skin_faces = np.asarray(box.vertices), np.asarray(box.faces)
@@ -8892,7 +8894,7 @@ def sheet_bound_skirt_hem():
     ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",
      drawn_inside_entered, [0, [5, 2, 2, 2]]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
-     sheet_bound_kept_over_and_out, [[2.0, 8.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0]]),
+     sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0]]),
     ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",
      sheet_bound_frames_shared, [[[1, 5, 9], 1], [[0, 1, 2, 3], None], [0.0, 1.0, 2.0, 3.0], 2.5, 3,
                                  ["tee_bound.json", "tee_bound.npz"]]),

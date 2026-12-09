@@ -753,9 +753,13 @@ def kept_over_sheet(placed, binding, sheet, faces):
     """`placed` (`drawn` on the `sheet`) with no point lower over its triangles than it is bound (`heights_of`): where
     the sheet bends in, a point's triangles' frames turn toward each other and their weighted place sinks under it
     (garm70's puffer, laid 5 to 9 mm over its sheet, drew 2 to 5 mm under it standing at her hips and forearm, 69
-    points within her jeans; 105 at walk frame 49); each is moved out along its triangles' normals to its height."""
+    points within her jeans; 105 at walk frame 49); each is moved out along its triangles' normals to its height. A
+    point bound past its sheet's rim (`past_rim`) has no height over it and is left: its rim triangles' normals turn as
+    the rim curls, so read along them it sank up to 31 mm, and moved out 21 mm a point, it and its neighbours tore her
+    jeans' hem at her right shoe (#223: 914 edges over 3 times their rest at walk frame 0, 47 times at most)."""
     heights, ways = bound_heights(placed, binding, sheet, faces)
-    return moved_together(placed, np.maximum(heights_of(binding) - heights, 0.0), ways)
+    need = np.where(past_rim(binding, faces, 0.0), 0.0, np.maximum(heights_of(binding) - heights, 0.0))
+    return moved_together(placed, need, ways)
 
 
 def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
