@@ -710,7 +710,9 @@ with the right leg's sheet, [True, False, 1, 1]); the offset kept in the world, 
 adding it unturned: a turned sheet left the points behind, [True, False]); the label read off the skin point's first
 bone, not its dominant one (every point the pelvis's); a far point left bound (`fill_of` given no far points: the
 axis point bound 6.5 cm off the tube, [True, []]); the bound points left under the sheet (`laid_out` returning the
-binding unchanged: [False, True]).
+binding unchanged: [False, True]). Far points turn with the bound ring round them (`filled`, #223: moved alone, a's
+jeans' hem past its sheet's rim creased at the rim and her puffer's cuffs tore in the walk). Break (applied once,
+seen red, reverted, 2026-12-10): `filled` moving the far points alone ([63.38, False]).
 The cloth has its thickness (#223 bind, owner on a's jeans: "way to thin"; laid onto one floor her jeans' walls lay
 0.35 mm apart). Breaks (each applied once, seen red, reverted, 2026-12-03): the inner wall not laid under the outer
 (`laid_out` without `walls_apart`: [True, 0.95, ...]); the hem's fold not rounded (`hem_turn` without its quarter
@@ -830,7 +832,9 @@ another body part counted only where a point lies within its cloth). Breaks (eac
 the sleeve beside the tee's trunk across the armpit counted); the skin read's part left out ([5, 2, 5, 2]: the
 puffer's side panel read from her arm's inner side counted); `kept_over_sheet` moving nothing ([[-1.0, 8.0, -3.0],
 ...]); `kept_over_sheet` moving a point past its sheet's rim
-([[2.0, 8.0, 0.0], ...]: #223's torn jeans hem); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
+([[2.0, 8.0, 0.0], ...]: #223's torn jeans hem); `kept_within_build` pulling a point past its sheet's rim onto it ([..., [2.0, 6.0, 6.0], ...]) and
+`far_split` laying a far point past the rim on the sheet ([..., [False, True]]: a's jeans' hem pulled up onto the rim's
+curled edge, ragged; each seen red 2026-12-10); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
 (`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `kept_off_under` past the
 under sheet's rim ([[4.0, 4.0, 20.0, 4.0, 4.0], ...]); `kept_off_under` leaving every point over a rim triangle (garm80:
 [[..., 1.0, 1.0], ...], the jeans' waistband through the tee's hem); `unders_of` giving the run's sheets unbanded
@@ -6369,6 +6373,20 @@ def sheet_bound_far_filled():
     drawn = sheet_bound.filled(sheet_bound.drawn(binding, moved, faces), model, fill)
     return [bool(np.allclose(drawn[4], model[4] + [0.02, 0.03, 0.0])), fill["far"].tolist()]
 
+def sheet_bound_far_turned():
+    """[a leg's hem (its lowest three rings far: past its sheet's rim) turns with the leg's bound rings above it as the
+    leg swings 0.6 rad forward and shifts (mm, the farthest hem point off the swung leg); it moved as the leg did]."""
+    sheet, faces, _ = two_legs()
+    leg = np.flatnonzero(sheet[:, 0] > 0.0)
+    model, model_faces = sheet[leg], np.searchsorted(leg, faces[np.isin(faces, leg).all(axis=1)])
+    fill = sheet_bound.fill_of(model_faces, len(model), model[:, 1] < 0.08)
+    turn = trimesh.transformations.rotation_matrix(0.6, [1.0, 0.0, 0.0], [0.1, 0.8, 0.0])[:3, :3]
+    swung = (model - [0.1, 0.8, 0.0]) @ turn.T + [0.1, 0.8, 0.0] + [0.02, 0.0, 0.03]
+    drawn = sheet_bound.filled(swung, model, fill)
+    off = float(np.linalg.norm(drawn - swung, axis=1).max())
+    return [round(off * 1000, 2), bool(off < 1e-9)]
+
+
 def sheet_bound_left_leg():
     """[the right leg's point follows its sheet; a left leg point between the legs, nearer the right leg's sheet,
     stays where the left leg's sheet holds it; points bound across regions; to the other leg]."""
@@ -7098,8 +7116,9 @@ def sheet_bound_kept_over_and_out():
     0.6 mm apart, the inner 1 mm in the skin: their gap after (mm, its outer wall carried with it); a point 2 mm in a
     box of skin of 10 cm faces, 7 cm from its nearest point, and one 3 mm out of a skin whose normals turn in (read
     in by them alone), one 2 mm in it (its height by them outward, never moved out by them) and its neighbour 0.5 mm
-    out of it (carried out with it, never in along them): their heights over its top after (mm); points 2 and 10 mm over the flat sheet after
-    `kept_within_build` to 6 mm (mm)]."""
+    out of it (carried out with it, never in along them): their heights over its top after (mm); points 2 and 10 mm over the flat sheet and one
+    10 mm up 3 cm past its rim after `kept_within_build` to 6 mm (mm); `far_split` of (far, past, uncarried) for each of
+    eight points: (filled, laid)]."""
     sheet, faces = flat_grid(21, 0.005)
     front = sheet_bound.REGIONS.index("torso_front")
     points = np.array([[0.05, 0.05, 0.002], [0.05, 0.06, 0.005], [0.11, 0.05, 0.0]])
@@ -7119,10 +7138,13 @@ def sheet_bound_kept_over_and_out():
                                        np.zeros(len(coarse.faces), bool))
     turned = sheet_bound.kept_out_of_skin(np.array([[0.0, 0.0, 0.053], [0.01, 0.0, 0.048], [0.0105, 0.0, 0.0505]]), skin,
                                           skin_faces[:, ::-1], np.zeros(len(skin_faces), bool))
-    within = sheet_bound.kept_within_build(np.array([[0.03, 0.05, 0.002], [0.07, 0.05, 0.01]]), sheet, faces, 0.006)
+    within = sheet_bound.kept_within_build(np.array([[0.03, 0.05, 0.002], [0.07, 0.05, 0.01], [0.13, 0.05, 0.01]]),
+                                           sheet, faces, 0.006)
     return [np.round(kept[:, 2] * 1000, 2).tolist(), np.round((out[:3, 2] - 0.05) * 1000, 2).tolist(),
             round(float(out[4, 2] - out[3, 2]) * 1000, 2), round(float(far[0, 2] - 0.05) * 1000, 2),
-            np.round((turned[:, 2] - 0.05) * 1000, 2).tolist(), np.round(within[:, 2] * 1000, 2).tolist()]
+            np.round((turned[:, 2] - 0.05) * 1000, 2).tolist(), np.round(within[:, 2] * 1000, 2).tolist(),
+            [list(map(bool, pair)) for pair in zip(*sheet_bound.far_split(*np.array(
+                [[far, past, laid] for far in (False, True) for past in (False, True) for laid in (False, True)]).T))]]
 
 
 def sheet_bound_frames_shared():
@@ -8855,6 +8877,7 @@ def sheet_bound_skirt_hem():
      [True, True]),
     ("a point on the left leg never moves with the right leg's sheet", sheet_bound_left_leg, [True, True, 0, 0]),
     ("a point far off its sheet moves as its own mesh's bound points round it", sheet_bound_far_filled, [True, [4]]),
+    ("a hem past its sheet's rim turns with the leg's bound rings above it", sheet_bound_far_turned, [0.0, True]),
     ("a point bound under its sheet never lies under it once the sheet folds", sheet_bound_kept_out, [True, True]),
     ("a garment's two walls are drawn a cloth's thickness apart and its leg's hem turned up one more",
      sheet_bound_cloth_thick, [True, 1.0, 1.0, True, [0.0, 2.5, 0.0], True]),
@@ -8926,7 +8949,9 @@ def sheet_bound_skirt_hem():
     ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",
      drawn_inside_entered, [0, [5, 2, 2, 2]]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
-     sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0]]),
+     sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0, 10.0],
+     [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],
+      [True, False]]]),
     ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",
      sheet_bound_frames_shared, [[[1, 5, 9], 1], [[0, 1, 2, 3], None], [0.0, 1.0, 2.0, 3.0], 2.5, 3,
                                  ["tee_bound.json", "tee_bound.npz"]]),

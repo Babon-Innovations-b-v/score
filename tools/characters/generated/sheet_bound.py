@@ -15,8 +15,10 @@ selection sets):
    interpolated normal, its first edge across it), weighted by a smooth fall off over SPAN_M.
 3. `drawn`: each frame, the model's points rebuilt from the run's sheet; a point farther than FAR_M off the sheet
    (the model's inside at the waist, which no sheet covers; the way counted only outside the body, `far_of`: a point
-   drawn inside the skin is the garment's outside pressed into the flesh) takes the smoothest move of its own mesh
-   between the bound points round it (`fill_of`, `filled`), never a far triangle's turn.
+   drawn inside the skin is the garment's outside pressed into the flesh), or bound more than PAST_M past the sheet's
+   rim (a hem hanging below its sheet), takes the smoothest move of its own mesh between the bound points round it
+   (`fill_of`, `filled`), never a far triangle's turn: read off the rim's curling triangles a's jeans' hem drew
+   ragged, and laid on the rim (`laid_on_sheet`, as far under it) its patches were pulled up to it, tearing it (#223).
 4. `laid_out`: no point is carried under the sheet. The sheet is the cloth's outside and the run keeps it off the
    body, never the model under it: a's jeans lay wholly under their sheet (225303 bound points, 99.96% under it,
    median 6.2 mm, the inner wall to 13 mm), and as the sheet came within a few mm of the legs in the walk 15% of the
@@ -266,9 +268,12 @@ RAISE_ROUNDS = 10  # ... bound again and raised again at most this many times (a
 # depth changes fast: a's tee's bust, 63 mm under its sheet, still lay 10 mm under it after 4 rounds and drew 17 mm out
 # over it, p90; after 10, 4.4 mm under and drawn 2.4 mm out, p90; #223 puffer fit)
 CLEAR_M = 0.0005  # the least a drawn point lies outward of its sheet
-RIM_SIDEWAYS, RIM_SIDEWAYS_M = 0.25, 0.0001  # a point over an under sheet's rim triangle whose nearest place on it
-# lies sideways of it more than this share of its height and these metres is past the rim, not over it
-# (`kept_off_under`)
+RIM_SIDEWAYS, RIM_SIDEWAYS_M = 0.25, 0.0001  # a point over a sheet's rim triangle whose nearest place on it lies
+# sideways of it more than this share of its height and these metres is past the rim, not over it (`off_rim`)
+PAST_M = 0.005  # a model point bound farther than this past its sheet's rim follows its own mesh's neighbours
+# (`fill_of`), laid on the sheet only near it inside the skin (`uncarried_of`: a cuff run into the hand): a's jeans' hem
+# hangs up to 52 mm past the sheet's bottom rim (p90 24 mm, 6457 points past 5 mm); her tee's points past its rim lie
+# within 9.4 mm (6 past 5 mm)
 FRONT_RAY_M = 0.001  # the front's rays this far apart (`front_folded`)
 FACING_M = CLEAR_M / 2.0  # a part of the model its sheet cannot carry is laid this far out of it (`laid_on_sheet`)
 RELIEF_M = 0.001  # the outer wall's top lies this much over its floor; under it the relief eases onto the floor
@@ -811,10 +816,7 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
     normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(sheet, faces)[faces[triangles]])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     heights = np.einsum("pa,pa->p", placed[near] - places, normals)
-    rim = np.zeros(len(sheet), bool)
-    rim[rim_edges(faces).ravel()] = True
-    sideways = np.linalg.norm(placed[near] - places - heights[:, None] * normals, axis=1)
-    past = rim[faces[triangles]].any(axis=1) & (sideways > RIM_SIDEWAYS * np.abs(heights) + RIM_SIDEWAYS_M)
+    past = off_rim(placed[near], places, normals, heights, faces, triangles)
     inside = (heights > -read) & (heights < room) & ~past
     kept = placed.copy()
     kept[near] = moved_together(placed[near], np.where(inside, room - heights, 0.0), normals)
@@ -846,7 +848,9 @@ def kept_within_build(placed, sheet, faces, top):
     `top` (its cloth's drawn build and stack, as a garment worn over it keeps off it: `unders_of`), each moved in with
     its neighbours (`moved_together`). Where the sheet bends sharply in the walk a point's bound triangles turn apart
     and draw it out of the sheet: a's jeans stood up to 15 mm over their banded sheet at her hip at walk frames 165 to
-    172 (their room 6 mm), and her puffer, kept 6 mm off that sheet, drew inside them (#223 garm82)."""
+    172 (their room 6 mm), and her puffer, kept 6 mm off that sheet, drew inside them (#223 garm82). A point past the
+    sheet's rim (`off_rim`) has no height over it and is left: her jeans' hem, hanging past the sheet's bottom rim,
+    was pulled onto the rim's curled edge (#223: 74 edges over 3 times their rest at her standing frame, 55 left)."""
     tree = cKDTree(sheet)
     reach = tree.query(placed)[0]
     near = np.flatnonzero(reach > top)  # a point within `top` of a sheet point stands no higher than `top` over it
@@ -856,9 +860,30 @@ def kept_within_build(placed, sheet, faces, top):
     normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(sheet, faces)[faces[triangles]])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     heights = np.einsum("pa,pa->p", placed[near] - places, normals)
+    past = off_rim(placed[near], places, normals, heights, faces, triangles)
     kept = placed.copy()
-    kept[near] = moved_together(placed[near], np.maximum(heights - top, 0.0), -normals)
+    kept[near] = moved_together(placed[near], np.where(past, 0.0, np.maximum(heights - top, 0.0)), -normals)
     return kept
+
+
+def far_split(far, past, uncarried):
+    """(the points filled from their neighbours, the points laid on the sheet) of a model's points: `far` off the sheet,
+    `past` its rim more than PAST_M (`past_rim`), and `uncarried` (`uncarried_of`, asked of the far points not past the
+    rim): a point far or past the rim is filled unless it is laid; a far point past the rim is never laid (a's jeans'
+    hem, pulled up onto the rim, tore), a point near the sheet past its rim inside the skin is (a cuff run into the
+    hand, as before)."""
+    laid = uncarried & ~(far & past)
+    return (far | past) & ~laid, laid
+
+
+def off_rim(points, places, normals, heights, faces, triangles):
+    """Which `points` lie past their sheet's rim, not over it: their closest `places` on the sheet (on `triangles` of
+    its `faces`, `normals` and `heights` there) on a rim triangle (`rim_edges`) and sideways of them more than
+    RIM_SIDEWAYS of their height and RIM_SIDEWAYS_M."""
+    rim = np.zeros(faces.max() + 1, bool)
+    rim[rim_edges(faces).ravel()] = True
+    sideways = np.linalg.norm(points - places - heights[:, None] * normals, axis=1)
+    return rim[faces[triangles]].any(axis=1) & (sideways > RIM_SIDEWAYS * np.abs(heights) + RIM_SIDEWAYS_M)
 
 
 def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden, top=None):
@@ -1636,7 +1661,9 @@ def regions_bridged(sheet_faces, sheet_regions):
 
 def fill_of(faces, count, far):
     """The fill for the `far` points (bool, count): the far points of every piece of the mesh holding a near one,
-    the near points, the far block of the mesh's graph Laplacian factored and its coupling to the near points."""
+    the near points, the far block of the mesh's graph Laplacian factored, its coupling to the near points, each far
+    point's patch (the far points joined to it through far points) and each patch's ring (the near points it touches,
+    as indices into the near points)."""
     edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
     joined = sparse.coo_matrix((np.ones(2 * len(edges)), (np.r_[edges[:, 0], edges[:, 1]],
                                                           np.r_[edges[:, 1], edges[:, 0]])), shape=(count, count)).tocsr()
@@ -1646,15 +1673,44 @@ def fill_of(faces, count, far):
     far = far & held[pieces]
     laplacian = (sparse.diags(np.asarray(joined.sum(axis=1)).ravel()) - joined).tocsr()
     outer, inner = np.flatnonzero(far), np.flatnonzero(~far)
-    return {"far": outer, "near": inner, "solve": splu(laplacian[outer][:, outer].tocsc()),
-            "coupling": laplacian[outer][:, inner]}
+    block, coupling = laplacian[outer][:, outer], laplacian[outer][:, inner]
+    patches = csgraph.connected_components(block, directed=False)[1]
+    rows = np.argsort(patches, kind="stable")
+    starts = np.searchsorted(patches[rows], np.arange(patches.max() + 2 if len(outer) else 1))
+    rings = [np.unique(coupling[rows[start:end]].indices) for start, end in zip(starts[:-1], starts[1:])]
+    return {"far": outer, "near": inner, "solve": splu(block.tocsc()), "coupling": coupling, "patches": patches,
+            "rings": rings}
+
+
+def turned_fit(start, end):
+    """The rigid turn and shift that best carry the points `start` onto `end` (least squares, Kabsch; under three
+    points, no turn and their mean shift): (3 x 3, 3)."""
+    if len(start) < 3:
+        return np.eye(3), (end - start).mean(axis=0) if len(start) else np.zeros(3)
+    middle, moved = start.mean(axis=0), end.mean(axis=0)
+    left, _, right = np.linalg.svd((start - middle).T @ (end - moved))
+    turn = (left @ right).T
+    if np.linalg.det(turn) < 0.0:
+        right[-1] *= -1.0
+        turn = (left @ right).T
+    return turn, moved - turn @ middle
 
 
 def filled(points, rest, fill):
-    """The far points given the smoothest move between the near points' moves (the points rebuilt, every point)."""
-    moves = points - rest
-    moves[fill["far"]] = fill["solve"].solve(-(fill["coupling"] @ moves[fill["near"]]))
-    return rest + moves
+    """The far points carried by the rigid turn of the near points round their patch (`turned_fit` on its ring) and
+    given the smoothest move between what of the near points' moves that turn leaves (the points rebuilt, every
+    point). Moved alone, a's jeans' hem past its sheet's rim (PAST_M) lagged her swinging leg (walk frame 150: 36 edges
+    over 3 times their rest, 20 turned with its ring)."""
+    near, outer = fill["near"], fill["far"]
+    placed, need = points.copy(), np.zeros((len(outer), 3))
+    for patch, ring in enumerate(fill["rings"]):
+        rows = np.flatnonzero(fill["patches"] == patch)
+        turn, shift = turned_fit(rest[near[ring]], points[near[ring]])
+        placed[outer[rows]] = rest[outer[rows]] @ turn.T + shift
+        left = points[near[ring]] - (rest[near[ring]] @ turn.T + shift)
+        need[rows] = -(fill["coupling"][rows][:, ring] @ left)
+    placed[outer] += fill["solve"].solve(need)
+    return placed
 
 
 def turned_over(reference, points, faces):
@@ -1957,8 +2013,9 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                             lambda tied, place: far_of(tied, place, skin, body["faces"]),
                                             fabric["deep"])
     under = heights_of(binding)[~far] < 0.0
-    uncarried = uncarried_of(binding, rest, far, sheet_faces, skin, body["faces"], fabric["stack"])
-    far = far & ~uncarried
+    past = past_rim(binding, sheet_faces, PAST_M)
+    far, uncarried = far_split(far, past, uncarried_of(binding, rest, far & ~past, sheet_faces, skin, body["faces"],
+                                                       fabric["stack"]))
     over, waist, seams, arc = edges_of(rest, rest_regions, skin, skin_regions, fabric)
     loops = open_edges(rest, faces)
     over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]))  # turned as a hem is
