@@ -142,14 +142,14 @@ def placed_model(glb, matrix):
     return np.asarray(welded.vertices), np.asarray(welded.faces)
 
 
-def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M):
+def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M, shoes=()):
     """The innermost garment's sheet: the closed shell round its model and the skin its model lies under together
     (`covered_skin`), as an outer sheet's is round the sheet under it, so it starts outside the body, its faces inside
     that skin left out (`outside`); its outer side judged against the body as pictured alone, and outermost
     (`outermost`: a wall inside the garment's own, c's coat's back lining 1.5 to 5 cm under its back, faces out too
     and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
-    worn.side_cloth), its outer side opened at the cloth's scale (`kept_opened`) before the cut against the skin:
-    (points, faces)."""
+    worn.side_cloth), its outer side opened at the cloth's scale (`kept_opened`) before the cut against the skin, its
+    faces in a drawn shoe's hull (`shoes`, `shoe_planes`) left out (`clear_of_shoes`): (points, faces)."""
     covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
     parted = legs_parted(model, skin, skin_faces, limbs)
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing, parted=parted)
@@ -158,7 +158,23 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M):
     kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs, layer), shell_faces,
                               shell)
     kept = kept_opened(kept, shell, shell_faces, closing) & outside(shell, shell_faces, skin, skin_faces, covered[0])
-    return worn.side_cloth(shell, shell_faces[kept])
+    return worn.side_cloth(shell, shell_faces[kept & clear_of_shoes(shell, shell_faces, shoes, closing)])
+
+
+def clear_of_shoes(points, faces, planes, closing=CLOSING_M, clear=None):
+    """Which faces lie clear of every shoe hull (`planes`, `shoe_planes`: each corner `clear` or more over one of its
+    faces, garments.THICKNESS_M by default), opened at the cloth's scale (`kept_opened`). A pair of trousers worn over
+    boots is drawn on the boot (c's sheet: 53 points inside the drawn boots, 0.6 mm at the median) but inside its
+    hull, which fills the instep and the hollow over the heel (686 points); kept and lifted out (`out_of_shoes`), its
+    hems were drawn up the hulls' sides to their tops, 6 to 17 cm, and crossed themselves 180 times (#223 route). Left
+    out, the hem rests on the hull and the run's contact breaks it there."""
+    if clear is None:
+        from tools.characters import garments
+        clear = garments.THICKNESS_M
+    short = np.zeros(len(points), bool)
+    for equations in planes:
+        short |= (points @ equations[:, :3].T + equations[:, 3]).max(axis=1) < clear
+    return kept_opened(~short[faces].any(axis=1), points, faces, closing)
 
 
 def legs_parted(model, skin, skin_faces, limbs, half=LEGS_PARTED_M, edge=worn.SHELL_VOXEL_M):
@@ -682,10 +698,14 @@ def shoe_planes(body):
     return [ConvexHull(points[np.unique(faces)]).equations for faces in laying.collision_shapes(joined)[1:]]
 
 
-def out_of_shoes(points, faces, planes, clear=None, rounds=SHOE_LIFT_ROUNDS):
+def out_of_shoes(points, faces, planes, clear=None, rounds=SHOE_LIFT_ROUNDS, shorter=False):
     """`points` (a sheet's start or rest) lifted out of every shoe hull (`shoe_planes`) to `clear` over it
     (garments.THICKNESS_M by default), as `rest_of` lifts them out of the skin: each point inside or short of it
-    lifted straight up to where it leaves the hull (never down through the sole, as worn.off_shoes), the lifts spread
+    lifted straight up to where it leaves the hull (never down through the sole, as worn.off_shoes), or with `shorter`
+    (the innermost garment, cut clear of the hulls and lying on the boot itself: `clear_of_shoes`) moved the shorter way
+    of that and out through the hull face it lies least under where that face looks less down than worn.SHOE_DOWN (a
+    point of c's trousers a few mm inside a boot hull's upright side went straight up 6 to 17 cm to its top, and its
+    rest crossed itself 290 times; with the cut but lifted straight up, 6 to 10 times, #223 route), the lifts spread
     over the cloth (worn.spread at SHOE_LIFT_STIFFNESS) `rounds` times, then any still short lifted alone. Made against
     the skin alone, a's jeans' hems, drawn by TRELLIS.2 dipping into her shoes' openings in front of the ankles,
     started 64 points up to 33 mm inside the hulls the run collides with; the first settle threw the left hem out and
@@ -702,8 +722,15 @@ def out_of_shoes(points, faces, planes, clear=None, rounds=SHOE_LIFT_ROUNDS):
         for equations in planes:
             heights = points @ equations[:, :3].T + equations[:, 3]
             mine = heights.max(axis=1) < clear
+            if not mine.any():
+                continue
             up = equations[:, 1] > 0.0
-            moves[mine, 1] = ((clear - heights[mine][:, up]) / equations[up, 1]).min(axis=1)
+            lift = ((clear - heights[mine][:, up]) / equations[up, 1]).min(axis=1)
+            sides = np.where(equations[:, 1] > worn.SHOE_DOWN, heights[mine], -np.inf)
+            face = sides.argmax(axis=1)
+            through = clear - sides[np.arange(len(face)), face]
+            moves[mine] = np.where(((through < lift) & shorter)[:, None], equations[face, :3] * through[:, None],
+                                   np.c_[np.zeros(len(lift)), lift, np.zeros(len(lift))])
             short |= mine
         return moves, short
 
@@ -770,10 +797,11 @@ def sheets_made(body, given, closing=CLOSING_M):
         if under:
             (start, faces), laid = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing, neck)
         else:
-            start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing)
+            start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing, shoes)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
-        start = out_of_shoes(start, faces, shoes)
-        rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes)
+        start = out_of_shoes(start, faces, shoes, shorter=not under)
+        rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes,
+                            shorter=not under)
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),

@@ -807,8 +807,11 @@ her raised shoulders under the tee, its sheet cut across both shoulders). Break 
 2026-12-04): `outer_kept` giving `over_model` the covered skin only for trousers ([0, False]).
 Run 25 (#223, a's jeans' hems drawn into her shoes' openings, 64 start points up to 33 mm inside the hulls the run
 collides with: the first settle tore one edge through its neighbour). Breaks (each applied once, seen red, reverted,
-2026-12-04): `out_of_shoes` returning the points as given ([30, False, True, 1.0, 0]); pushed out through each point's
-nearest hull face (the hem's sides went out sideways and stretched: [30, True, False, 1.63, 0]).
+2026-12-04): `out_of_shoes` returning the points as given ([30, False, True, 1.0, 0, ...]); pushed out through each
+point's nearest hull face (the hem's sides went out sideways and stretched: [30, True, False, 1.63, 0, ...]).
+c's trousers (#223 route, 2026-12-10: worn over boots, the hems drawn up the hulls' upright sides 6 to 18 cm, 180
+crossings). Breaks (each applied once, seen red, reverted): the shorter way taken for every garment ([30, True, False,
+1.64, ...]); never ([..., [33.0, 33.0], ...]); `clear_of_shoes` keeping every face ([..., [392, 392]]).
 Run 25's puffer (#223, a's puffer placed on her earlier body slid off her new body's higher, steeper shoulders in
 the walk, its top 39 mm down). Breaks (each applied once, seen red, reverted, 2026-12-04): `seat_lift` returning 0
 ([0.0, 0.0, 0.0, ...]); read on every shoulder point, the collar front drawn into the throat too (SEAT_PAST_M 0:
@@ -6202,7 +6205,9 @@ def layered_rest_not_through_body():
 def layered_out_of_shoes():
     """[a hem patch standing in a box shoe's top: how many of its points start inside the shoe's hull, every point
     then at least the cloth's thickness out of it, each lifted straight up (never sideways or down), its longest edge
-    over its start, the hulls of a body with no shoes]."""
+    over its start, the hulls of a body with no shoes; a small patch 4 mm inside the shoe's upright side, 3 cm under its
+    top: its most moved (mm) lifted as an outer garment's and the shorter way (an innermost garment's); of the hem
+    patch's faces, how many `clear_of_shoes` keeps and how many it has]."""
     from tools.characters import garments
     shoe = trimesh.creation.box(extents=[0.1, 0.06, 0.24])
     shoe.apply_translation([0.0, 0.03, 0.0])
@@ -6215,12 +6220,17 @@ def layered_out_of_shoes():
     grid, faces = flat_grid(count=15, step=0.01)
     hem = np.c_[grid[:, 0] - 0.07, grid[:, 1] + 0.03, np.full(len(grid), 0.05)]
     out = layered.out_of_shoes(hem, faces, planes)
+    side = np.array([[0.046, 0.03, 0.0], [0.046, 0.03, 0.01], [0.046, 0.035, 0.0]])
+    side_faces = np.array([[0, 1, 2]])
     edges = faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
     longest = np.max(np.linalg.norm(np.diff(out[edges], axis=1), axis=2)
                      / np.linalg.norm(np.diff(hem[edges], axis=1), axis=2))
     heights = [(points @ planes[0][:, :3].T + planes[0][:, 3]).max(axis=1) for points in (hem, out)]
     return [int((heights[0] < 0.0).sum()), bool(heights[1].min() >= garments.THICKNESS_M - 1e-9),
-            bool(np.allclose(out[:, [0, 2]], hem[:, [0, 2]])), round(float(longest), 2), len(layered.shoe_planes(body))]
+            bool(np.allclose(out[:, [0, 2]], hem[:, [0, 2]])), round(float(longest), 2), len(layered.shoe_planes(body)),
+            [round(float(np.linalg.norm(layered.out_of_shoes(side, side_faces, planes, shorter=shorter) - side,
+                                        axis=1).max()) * 1000, 1) for shorter in (False, True)],
+            [int(layered.clear_of_shoes(hem, faces, planes).sum()), len(faces)]]
 
 
 def layered_topped_up_off_closest():
@@ -8814,7 +8824,7 @@ def sheet_bound_skirt_hem():
     ("a closed skin says inside or out itself: a point outside its fold is never topped up through it",
      layered_topped_up_off_folded_skin, [0.0, True]),
     ("a sheet standing in a drawn shoe's hull is lifted straight up out of it, its edges kept", layered_out_of_shoes,
-     [30, True, True, 1.07, 0]),
+     [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
