@@ -34,6 +34,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   man's tops row turns red;
 - render_input.paths_of asking the denim's fabrics and tones of every render (b and c wear none): the no-denim row
   turns red;
+- a garment's record `sleeves_laid` left off its carry's command, or asked of every garment (c's rollneck carried
+  with its sleeves hanging beside her trunk, its coat's sheet crossing itself): a sleeves laid row turns red;
 - a garment's record `rules` left off its bind's command (the man's hood and skirt bound as a's tops): the rules row
   turns red;
 - a garment's record `paint` left out of the render input (the man's plaid jacket drawn as a plain flannel tile): the
@@ -236,6 +238,10 @@ MEASURES = {
     "rules": lambda rules: (lambda steps: next(step for step in steps if step.name == "bind_puffer").spec["args"][-2:])(
         route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] == "puffer" else {})}
                                           for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]),
+    "sleeves laid": lambda laid: (lambda steps: next(step for step in steps if step.name == "carry_tee").spec["args"][-1])(
+        route.steps_of({**A, "garments": [{**garment, **({"sleeves_laid": True} if laid and garment["name"] == "tee"
+                                                          else {})} for garment in A["garments"]]}, SOURCES, A_HOME,
+                       ["film"])[0]) == "--sleeves-laid",
 }
 ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("tee's own holes pass", "sheets", {"garments": {"tee": sheet(holes=3, own=True)}}, []),
@@ -279,6 +285,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment's own paint reaches the render from her tops", "paint", "puffer_paint.png",
          [None, None, str(A_HOME / "tops/puffer_paint.png")]),
         ("a garment's region rules reach its bind", "rules", ["skirt", "hood"], ["--rules", "skirt,hood"]),
+        ("a garment whose record lays its sleeves has them laid before its carry", "sleeves laid", True, True),
+        ("a garment whose record does not keeps its own pose in its carry", "sleeves laid", False, False),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]

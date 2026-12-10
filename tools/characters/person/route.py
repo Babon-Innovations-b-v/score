@@ -9,7 +9,8 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
 2. frames: the walk's frame timeline, the arms turned out to the record's clearance (`frames.py`; frames/).
 3. shoes: her shoes fitted and drawn into the body the cloth meets (shoes.py; shoes/shod.npz).
 4. carry, per garment: its model, placed on the library body it was fitted on (the record's `library_body`) by its
-   `placed_by`, carried onto her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb). From
+   `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
+   her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb). From
    here on a garment is in her body's frame, placed by the record's `identity` (CARRIED).
 5. per garment, as its record asks: seat (an outer garment lifted onto her shoulders), neck (a top's neckline
    rounded on her neck), open (a front cut open at the photo's scale), quilt (its stitch lines off the photo);
@@ -241,8 +242,9 @@ def carry_steps(person, sources, home):
     for garment in person["garments"]:
         model, out = sources / garment["model"], carried_model(home, garment["name"])
         placement = records.source(person, garment["placed_by"], sources)
+        laid = ["--sleeves-laid"] if garment.get("sleeves_laid") else []  # surface_carry.sleeves_laid
         steps.append(python_step(f"carry_{garment['name']}", "tools.characters.generated.surface_carry",
-                                 [model, placement, library_body, shod, out], [model, placement, library_body, shod],
+                                 [model, placement, library_body, shod, out, *laid], [model, placement, library_body, shod],
                                  [out, out.with_suffix(".json")], 20, "24Gi", beside=names))
     return steps
 

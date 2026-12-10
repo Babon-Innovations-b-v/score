@@ -948,6 +948,10 @@ taking a sleeve's points in its band ([["hood", "hood"], ...]); the skirt's rule
 skirt's legs still joined, its middle point bound to the left half only: [..., {"left_leg + right_leg": 76}, False,
 False]); the scarf's two ends one region, or beside each other (the left end moved with the right: [False, False,
 ...]); a top's hem read without its skirt (inf).
+c's roll-neck (#223 rollneck): a model fitted with its sleeves hanging has them laid onto the pictured pose's arms
+before the carry. Breaks (each applied once, seen red, reverted, 2026-12-10): the pose left at the bind
+(`sleeves_held` reading nothing: [[0.0, 0.0], ..., 18.5, 0]); the model moved to the pose it holds, not the pictured
+one (`worn.pose_carried` to `posed`: [..., 25.0, 0]).
 """
 import ast
 import concurrent.futures
@@ -6912,6 +6916,57 @@ def layered_hung_walls_kept():
             surface_carry.folded(model, hung, model_faces), bool(change.max() <= layered.HANG_SLOPE + 1e-6)]
 
 
+def surface_carry_sleeves_laid():
+    """[a top's sleeves hanging 10 degrees from straight down beside its trunk on a body whose arms are bound 30 degrees out: the
+    pose each holds as read (out, forward degrees), and laid onto the pictured pose's arms its forearm half's mean
+    distance to the arm's bones (its 4.5 cm radius, cm) and the faces turned over]."""
+    from tools.characters.generated import mannequin, surface_carry
+    names = ["Hips", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand"]
+
+    def arm_line(sign, degrees, lengths=(0.0, 0.3, 0.55, 0.75)):
+        way = np.array([sign * np.sin(np.radians(degrees)), -np.cos(np.radians(degrees)), 0.0])
+        return [np.array([sign * 0.2, 1.4, 0.0]) + length * way for length in lengths]
+
+    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
+    joints[0, :3, 3] = [0.0, 1.0, 0.0]
+    for sign, first in ((1.0, 1), (-1.0, 4)):
+        joints[first:first + 3, :3, 3] = arm_line(sign, 30.0)[:3]
+    trunk, trunk_faces = tube(0.12, 0.9, 1.4, count=32, rows=20)
+    parts, faces, bones = [trunk], [trunk_faces], [np.zeros(len(trunk), int)]
+    for sign, first in ((1.0, 1), (-1.0, 4)):
+        shoulder, elbow, wrist, end = arm_line(sign, 30.0)
+        path = np.array([shoulder + share * (end - shoulder) for share in np.linspace(0.0, 1.0, 40)])
+        points, arm_faces = tube_along(path, radius=0.035)
+        reach = np.repeat(np.linspace(0.0, 0.75, 40), 16)
+        faces.append(arm_faces + sum(len(part) for part in parts))
+        parts.append(points)
+        bones.append(first + (reach > 0.3) + (reach > 0.55))
+    bind, bone = np.concatenate(parts), np.concatenate(bones)
+    weights = np.eye(len(names))[bone]
+    body = {"names": np.array(names), "bind": bind, "weights": weights, "joints": joints,
+            "faces": np.concatenate(faces)}
+    body_shell, body_faces = tube(0.13, 0.95, 1.4, count=32, rows=20)
+    sleeves, sleeve_faces = [body_shell], [body_faces]
+    for sign in (1.0, -1.0):
+        shoulder, _, wrist, _ = arm_line(sign, 10.0)
+        points, tube_faces = tube_along(np.array([shoulder + share * (wrist - shoulder)
+                                                  for share in np.linspace(0.1, 1.0, 30)]), radius=0.045)
+        sleeve_faces.append(tube_faces + sum(len(part) for part in sleeves))
+        sleeves.append(points)
+    model, model_faces = np.concatenate(sleeves), np.concatenate(sleeve_faces)
+    laid, read = surface_carry.sleeves_laid(model, model_faces, body)
+    posed = mannequin.posed_joints(joints, names)
+    distances = []
+    for side, first in (("Left", 1), ("Right", 4)):
+        sleeve = sleeves[1 if side == "Left" else 2]
+        start = len(body_shell) + (0 if side == "Left" else len(sleeves[1]))
+        half = np.arange(start + len(sleeve) // 2, start + len(sleeve))
+        elbow, wrist = posed[first + 1][:3, 3], posed[first + 2][:3, 3]
+        distances.append(worn.to_bone(laid[half], elbow, wrist).mean())
+    return [read["Left"][:2], read["Right"][:2], round(float(np.mean(distances)) * 100, 1),
+            surface_carry.folded(model, laid, model_faces)]
+
+
 def sheet_bound_cuffs_drawn_in():
     """[a sleeve (a tube down its forearm, elbow 1.0 m, wrist 0.75 m) ending 5 cm past the wrist: its end past the
     wrist before and after (cm), the most a point 12 cm before the wrist moved (cm), the end of one ending 0.5 cm past
@@ -8933,6 +8988,8 @@ def sheet_bound_skirt_hem():
      "neighbours", layered_hung_walls_kept, [True, 0, True]),
     ("an outer garment's sleeve ending past the wrist is drawn in to end just past it, its upper sleeve unmoved",
      sheet_bound_cuffs_drawn_in, [5.0, 1.0, 0.0, 0.5]),
+    ("a model's sleeves hanging by its trunk are read at the pose they hold and laid onto the pictured pose's arms",
+     surface_carry_sleeves_laid, [[-20.0, 0.0], [-20.0, 0.0], 4.5, 0]),
     ("a model part its sheet cannot carry (far under it, or past its rim inside the body) is laid on the sheet",
      sheet_bound_uncarried_laid, [[True, False, True, False, False], [0.0, 0.25], [0.0, 0.25]]),
     ("an outer garment's model is lifted onto its wearer's shoulders, never into them, read past the neck",

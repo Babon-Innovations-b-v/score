@@ -64,7 +64,9 @@
    "rules": [
     "skirt"
    ],
-   "hair_clear_m": 0.006
+   "hair_clear_m": 0.006,
+   "sleeves_laid": true,
+   "sleeves_laid_why": "its model is the worn fit's (hem/c2), whose sleeves hang down her sides (the fit turned only its sim's sleeves onto her arms): carried hanging, the empty sleeves stood 4 to 6 cm past her coat's sides and its sheet crossed itself behind the left one (#223)"
   },
   {
    "name": "coat",

@@ -21,12 +21,18 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    smooth across them). The head's skin carries nothing (the tee's throat took the neck's refined points' turn).
 
     python -m tools.characters.generated.surface_carry <glb> <matrix npz> <from body npz> <to body npz> <out glb>
+        [--sleeves-laid]
 
 <glb> placed on the <from body> by <matrix npz> (`-`: placed already); both body npz are shod.npz-like (bind, faces,
 weights, names, joints), read in the pictured pose (layered.pictured_pose) the garment models were made on. Writes
 <out glb> in the second body's frame (its paint and UV kept; identity places it) and <out>.json: the registration's
 closeness (mm p50, p95), the moves' median and 95th centile, the folded triangles (`folded`) and the points inside
-the skin (`inside_skin`), on the first body as placed and on the second as carried.
+the skin (`inside_skin`), on the first body as placed and on the second as carried. A model fitted with its sleeves
+hanging otherwise than the pictured pose's arms (c's roll-neck: the worn fit carried only its sim's sleeves onto the
+arms, `worn.unposed`, never the model) has them laid onto those arms on the first body before it is carried
+(`--sleeves-laid`, the record's garment `sleeves_laid`; `sleeves_laid`, the pose read and the faces it turned over
+in the record's `sleeves_laid`): carried hanging, her coat's sheet wrapped the empty sleeves 4 to 6 cm past its sides
+and crossed itself behind the left one (#223).
 """
 import json
 import pathlib
@@ -56,6 +62,11 @@ FAR_SHARES = (0.5, 0.25)  # ... or over this share of its way to the nearest whe
 # together and stretched 1.4 times at the hems)
 NEAR = 400  # ... read among this many nearest skin points (the share cut short by it is reported, `cut_short`)
 CHUNK = 5000  # garment points carried at a time (memory: NEAR x 12 numbers each)
+SLEEVE_BONES = 2  # a sleeve's pose is read by the arm's first this many bones (upper arm, forearm), never its hand
+SLEEVE_SMOOTH_M = 0.08  # a laid model's weights are smoothed over about this far of its surface (`sleeves_laid`; on c's
+# roll-neck at 4 cm the inside of her left cuff, touching her hip, kept the hip's weights and stood out of her coat's
+# sheet as a tab; at 12 cm the trunk's weights reached the sleeves, which fell short of her wrists and the sheet opened
+# along one; at 8 cm no tab, 705 of 476,116 faces stretched past twice, and the four sheets clean)
 
 
 def skin_of(body):
@@ -192,9 +203,42 @@ def inside_skin(points, skin, faces):
     return int(trimesh.Trimesh(skin, faces, process=False).contains(points).sum())
 
 
-def body_carried(glb, matrix, from_path, to_path, out):
-    """`surface_carry` (module docstring): the model placed on the `from_path` body carried onto the `to_path` body,
-    written in that body's frame as a glb (its paint and UV kept) beside its record."""
+def sleeves_held(points, body):
+    """The arm pose a model's sleeves hold on `body` (its bind): each arm turned (`worn.arm_pose_of`) to lie nearest
+    the model by its upper arm and forearm alone (SLEEVE_BONES: a hand stands out of its cuff, and scored with it c's
+    roll-neck turned her arms down into her trunk to the search's end): (posed joints, {side: [out, forward, mean
+    miss m]})."""
+    names, joints = [str(bone) for bone in body["names"]], body["joints"]
+    held, read = joints.copy(), {}
+    for side, bones in worn.ARM_BONES.items():
+        miss, out, forward = worn.arm_pose_of(points, np.asarray(body["bind"], float), np.asarray(body["weights"], float),
+                                              joints, names, side, bones=bones[:SLEEVE_BONES])
+        read[side] = [float(out), float(forward), round(miss, 4)]
+        held = worn.arm_posed(held, names, side, out, forward)
+    return held, read
+
+
+def sleeves_laid(points, faces, body):
+    """A model whose sleeves hang otherwise than the pictured pose's arms (c's roll-neck, fitted with its sleeves down
+    her sides) with them laid onto those arms: moved from the pose they hold (`sleeves_held`) to the pictured one by
+    the posed skin's weights (`worn.pose_carried`), smoothed over its surface welded at its seams for some
+    SLEEVE_SMOOTH_M (a smoothing round reaches about an edge, so the rounds are its square over the median edge's):
+    (points, {side: [out, forward, mean miss m]})."""
+    weights, joints = np.asarray(body["weights"], float), body["joints"]
+    held, read = sleeves_held(points, body)
+    _, first, index = np.unique(np.round(points, 6), axis=0, return_index=True, return_inverse=True)
+    welded = index.ravel()[faces]
+    edges = np.linalg.norm(points[first][welded] - points[first][np.roll(welded, 1, axis=1)], axis=2)
+    rounds = int(np.ceil((SLEEVE_SMOOTH_M / max(float(np.median(edges)), 1e-6)) ** 2))
+    moved = worn.pose_carried(points[first], welded, worn.skinned(body["bind"], weights, joints, held), weights, held,
+                              layered.pictured_pose(body)[1], rounds)
+    return moved[index.ravel()], read
+
+
+def body_carried(glb, matrix, from_path, to_path, out, sleeves=False):
+    """`surface_carry` (module docstring): the model placed on the `from_path` body carried onto the `to_path` body
+    (with `sleeves`, its sleeves first laid onto the pictured pose's arms, `sleeves_laid`), written in that body's frame
+    as a glb (its paint and UV kept) beside its record."""
     from_skin, from_faces, from_posed, names, _ = skin_of(np.load(from_path))
     to_body = np.load(to_path)
     to_skin, to_faces, to_posed, to_names, to_weights = skin_of(to_body)
@@ -208,7 +252,11 @@ def body_carried(glb, matrix, from_path, to_path, out):
     mesh = trimesh.load(glb, force="mesh", process=False)
     if matrix != "-":
         mesh.apply_transform(np.load(matrix)["matrix"])
-    points = np.asarray(mesh.vertices, float)
+    points, held = np.asarray(mesh.vertices, float), None
+    if sleeves:
+        hung = points
+        points, held = sleeves_laid(points, np.asarray(mesh.faces), np.load(from_path))
+        held["folded"] = folded(hung, points, np.asarray(mesh.faces))
     moved, short = carried(points, laid[kept], point_normals(laid, to_faces)[kept], to_skin[kept], turns,
                            point_areas(to_skin, to_faces)[kept], parts_of(to_weights, to_names)[kept])
     faces = np.asarray(mesh.faces)
@@ -218,7 +266,8 @@ def body_carried(glb, matrix, from_path, to_path, out):
              "cut_short": round(short, 4), "points": len(points), "faces": len(faces),
              "folded": folded(points, moved, faces),
              "inside_skin": {"placed": inside_skin(points, from_skin, from_faces),
-                             "carried": inside_skin(moved, to_skin, to_faces)}}
+                             "carried": inside_skin(moved, to_skin, to_faces)},
+             **({"sleeves_laid": held} if sleeves else {})}
     mesh.vertices = moved
     out = pathlib.Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -230,9 +279,11 @@ def body_carried(glb, matrix, from_path, to_path, out):
 
 def main():
     given = sys.argv[1:]
+    sleeves = "--sleeves-laid" in given
+    given = [item for item in given if item != "--sleeves-laid"]
     if len(given) != 5:
         raise SystemExit(__doc__)
-    body_carried(*given)
+    body_carried(*given, sleeves=sleeves)
 
 
 if __name__ == "__main__":

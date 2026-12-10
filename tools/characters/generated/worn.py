@@ -650,11 +650,13 @@ def skinned(skin, weights, joints, posed):
     return np.einsum("pj,pja->pa", weights, placed)
 
 
-def arm_pose_of(points, skin, weights, joints, names, side, outs=POSE_OUT_DEG, forwards=POSE_FORWARD_DEG):
+def arm_pose_of(points, skin, weights, joints, names, side, outs=POSE_OUT_DEG, forwards=POSE_FORWARD_DEG,
+                bones=None):
     """The turn of the arm on `side` (out, forward degrees) that sets the body's arm inside the garment's sleeve: the
-    one whose arm skin (past the shoulder's fold) lies nearest the garment's points on the mean."""
+    one whose arm skin (past the shoulder's fold; on `bones`, the whole arm's by default) lies nearest the garment's
+    points on the mean."""
     tree = cKDTree(points)
-    bones = [names.index(bone) for bone in ARM_BONES[side]]
+    bones = [names.index(bone) for bone in (ARM_BONES[side] if bones is None else bones)]
     shoulder = joints[bones[0]][:3, 3]
     arm = (weights[:, bones].sum(axis=1) > 0.9) & (np.linalg.norm(skin - shoulder, axis=1) > ARMPIT_M)
     found = []
@@ -1020,13 +1022,7 @@ def unposed(points, faces, skin, weights, joints, names, most=None, by_sleeve=Fa
     if all(pose[side][:2] == [0.0, 0.0] for side in ARM_BONES):
         pose["cut_faces"] = 0
         return points, points, faces, pose
-    carried_weights = weights[cKDTree(posed_skin).query(points)[1]]
-    neighbours = adjacency(faces, len(points))
-    for _ in range(WEIGHT_ROUNDS):  # a garment point's weights smoothed over its cloth, so neighbours move alike
-        carried_weights = neighbours @ carried_weights
-    back = joints @ np.linalg.inv(posed)
-    moved = np.einsum("jab,pb->pja", back[:, :3, :3], points) + back[None, :, :3, 3]
-    moved = np.einsum("pj,pja->pa", carried_weights, moved)
+    moved = pose_carried(points, faces, posed_skin, weights, posed, joints)
     before, after = cloth_mesh.edge_lengths(points, faces), cloth_mesh.edge_lengths(moved, faces)
     kept = (after / np.maximum(before, 1e-9)).max(axis=1) < STRETCH_MOST
     pose["cut_faces"] = int((~kept).sum())
@@ -1038,6 +1034,18 @@ def unposed(points, faces, skin, weights, joints, names, most=None, by_sleeve=Fa
     number = np.full(len(points), -1)
     number[used] = np.arange(len(used))
     return points[used], moved[used], number[kept_faces], pose
+
+
+def pose_carried(points, faces, posed_skin, weights, posed, target, rounds=WEIGHT_ROUNDS):
+    """The garment's points (on the body posed at `posed`, its skin `posed_skin`) moved to the pose `target` (joints x
+    4 x 4): each given the weights of the posed skin's nearest point, smoothed over the cloth `rounds` times."""
+    carried_weights = weights[cKDTree(posed_skin).query(points)[1]]
+    neighbours = adjacency(faces, len(points))
+    for _ in range(rounds):  # a garment point's weights smoothed over its cloth, so neighbours move alike
+        carried_weights = neighbours @ carried_weights
+    back = target @ np.linalg.inv(posed)
+    moved = np.einsum("jab,pb->pja", back[:, :3, :3], points) + back[None, :, :3, 3]
+    return np.einsum("pj,pja->pa", carried_weights, moved)
 
 
 def first_hits(origins, directions, points, faces, reach=LAYER_REACH_M):
