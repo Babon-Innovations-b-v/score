@@ -547,7 +547,8 @@ def collision_shapes(body):
     made the whole body unclosed, so Newton read its contacts' sides off pseudo-normals, which the flaps cancel: 690 of
     the man's trousers' points outside the shoes read inside them, pulled in, and the legs slid 10 to 20 cm down into
     them, stretching the cloth (#223 fixcontact). A closed shape is read by its crossings instead; the skin is closed,
-    a hull is, and a hem breaks over the shoe."""
+    a hull is, and a hem breaks over the shoe. A shoe's piece with no volume (its points on one plane: b's right shoe
+    carries a loose two-sided sliver of three points, 9 mm wide) has no hull and holds no contact, so it is no shape."""
     faces = np.asarray(body["faces"])
     if "skin_count" not in body:
         return [faces]
@@ -558,6 +559,8 @@ def collision_shapes(body):
     shapes = [faces[(faces < count).all(axis=1)]]
     for label in np.unique(labels[shoe_faces[:, 0]]):
         own = np.flatnonzero(labels == label)
+        if np.linalg.matrix_rank(shoe_points[own] - shoe_points[own].mean(axis=0)) < 3:
+            continue
         hull = own[ConvexHull(shoe_points[own]).simplices]
         corners = shoe_points[hull]
         normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])

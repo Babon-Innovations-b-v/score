@@ -97,7 +97,8 @@ read's set paths taken out for keys it does not hold (seen red 2026-12-06). In i
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
-fixcontact), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
+fixcontact) or a shoe's piece with no volume taken for a hull (qhull refuses it: b's 3-point sliver stopped his
+sheets, #223), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
 outside it: c's calf swung back past it through her trousers and coat, seen red 2026-12-03, #223 fixcoat). In
 inside/quilting.py (#223 garm51): a channel's loft drawn as a parabola rather than its circular arc, the shell laid in
 toward the body rather than out, its lining's normals turned toward the body, or a hinge's second normal wound the other way from Newton's (each seen red
@@ -1084,13 +1085,15 @@ def worn_run_shod():
 
 def worn_run_colliders():
     """A closed box skin wearing two drawn shoes, each a closed box with a two-sided flap (one triangle wound both
-    ways, as the man's drawn shoes carry 141): each of `laying.collision_shapes`' shapes as (closed, every edge shared
-    by two faces; its volume outward), and a bare body's one shape its own faces."""
+    ways, as the man's drawn shoes carry 141), and a loose two-sided sliver of three points (b's right shoe carries one,
+    9 mm wide): each of `laying.collision_shapes`' shapes as (closed, every edge shared by two faces; its volume
+    outward), and a bare body's one shape its own faces."""
     corners = np.array([[x, y, z] for x in (0.0, 1.0) for y in (0.0, 1.0) for z in (0.0, 1.0)])
     box = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
                     [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
-    shoe = np.concatenate([corners * 0.2, corners * 0.2 + [0.5, 0.0, 0.0], [[0.1, 0.3, 0.1], [0.6, 0.3, 0.1]]])
-    flaps = np.array([[0, 1, 16], [1, 0, 16], [8, 9, 17], [9, 8, 17]])
+    shoe = np.concatenate([corners * 0.2, corners * 0.2 + [0.5, 0.0, 0.0], [[0.1, 0.3, 0.1], [0.6, 0.3, 0.1]],
+                           [[0.3, 0.4, 0.0], [0.309, 0.4, 0.0], [0.3, 0.403, 0.0015]]])
+    flaps = np.array([[0, 1, 16], [1, 0, 16], [8, 9, 17], [9, 8, 17], [18, 19, 20], [19, 18, 20]])
     shoe_faces = np.concatenate([box, box + 8, flaps])
     body = laying.shoes_joined({"bind": corners * 3.0, "faces": box, "frames": (corners * 3.0)[None],
                                 "shoe/bind": shoe, "shoe/faces": shoe_faces, "shoe/frames": shoe[None]})
