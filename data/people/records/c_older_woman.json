@@ -4,7 +4,8 @@
  "height_m": 1.64,
  "head_m": 0.42,
  "sex": "female",
- "dressed": "character/dress_woman_stair_made/1/body.glb",
+ "dressed": "character/dress_woman_stair_made/2/body.glb",
+ "dressed_why": "a's dressed body: its walking clip 240 keys of walk_b, played once (fb117b700); /1's 36-key cycle tiled jerked at every seam (2026-12-10)",
  "tether": {
   "jacket": 0.1
  },
