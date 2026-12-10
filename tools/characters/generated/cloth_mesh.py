@@ -348,7 +348,9 @@ def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * E
     faces). A point takes one collapse a round, as either end: a point that had taken one as the kept end was free to
     take another, moved again or merged away into a third, and the faces of the points merged into it were left on a
     point that had gone (the man's hoodie's thinned back, #223: one point kept three collapses in a round, its faces
-    crossed themselves twice round a 5 cm hole)."""
+    crossed themselves twice round a 5 cm hole). An edge whose collapse would fold the surface (`link_holds`) is left:
+    collapsed, two faces came down on each other and were dropped as a pair (c's coat's thinned collar, #223: a 6.6
+    cm hole, 4.3 cm after the remesh)."""
     points = points.copy()
     for _ in range(rounds):
         thin = np.flatnonzero((corner_angles(points, faces).min(1) < least)
@@ -357,10 +359,14 @@ def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * E
             break
         into = np.arange(len(points))
         used = np.zeros(len(points), bool)
+        shortest_edges = []
         for face in faces[thin]:
             lengths = [np.linalg.norm(points[face[(corner + 1) % 3]] - points[face[corner]]) for corner in range(3)]
-            start, end = face[int(np.argmin(lengths))], face[(int(np.argmin(lengths)) + 1) % 3]
-            if used[start] or used[end]:
+            shortest_edges.append((face[int(np.argmin(lengths))], face[(int(np.argmin(lengths)) + 1) % 3]))
+        shortest_edges = np.asarray(shortest_edges, int).reshape(-1, 2)
+        holds = link_holds(faces, len(points), shortest_edges)
+        for (start, end), hold in zip(shortest_edges, holds):
+            if not hold or used[start] or used[end]:
                 continue
             used[[start, end]] = True
             points[start] = (points[start] + points[end]) / 2.0
@@ -369,6 +375,24 @@ def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * E
         faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
         points, faces = tidy(points, manifold_edges(points, faces))
     return points, faces
+
+
+def link_holds(faces, count, edges):
+    """Whether collapsing each inner edge (`edges`, pairs of point numbers) keeps the mesh a surface (the link
+    condition): its two ends share no neighbour but the far corners of its two faces, and it joins no two rim points.
+    A third shared neighbour folds two faces onto each other; an inner edge between two rim points pinches the sheet.
+    A rim edge always may: its ends' other shared neighbour is a hole's third point, and the collapse closes it (the
+    thinned wall's 0.1 mm holes)."""
+    pairs = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    on_edge = coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(count, count)).tocsr()
+    on_edge = on_edge + on_edge.T
+    near = (on_edge > 0).astype(np.int64).tocsr()
+    shared = np.asarray(near[edges[:, 0]].multiply(near[edges[:, 1]]).sum(axis=1)).ravel()
+    faces_on = np.asarray(on_edge[edges[:, 0], edges[:, 1]]).ravel()
+    on_rim = np.zeros(count, bool)
+    single = (on_edge == 1).tocoo()
+    on_rim[single.row] = True
+    return (faces_on != 2) | ((shared == 2) & ~(on_rim[edges[:, 0]] & on_rim[edges[:, 1]]))
 
 
 def memory_capped():

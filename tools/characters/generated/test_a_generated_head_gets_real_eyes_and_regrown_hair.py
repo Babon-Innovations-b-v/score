@@ -187,7 +187,8 @@ exactly at rest and are carried rigidly when it turns and moves, and a piece of 
 whole. Breaks that turn their rows red (each applied once, seen red, reverted, 2026-11-26): the last hit taken for
 the first (`laid_over`'s `first`: the outer wall); no collapse rounds (`slivers_collapsed` rounds 0); no extra fan
 (`fans_split`'s `extra` empty); a point that kept one collapse free to take another in the same round
-(`slivers_collapsed` marking only the merged-away end used: [1], #223 hoodie sheet, seen red 2026-12-04); the offset
+(`slivers_collapsed` marking only the merged-away end used: [1], #223 hoodie sheet, seen red 2026-12-04); an inner
+edge collapsed whatever its ends share (`link_holds` all true: [[8, 4], False], #223 coat hole, seen red 2026-12-10); the offset
 added unturned (`carried` without its frame); `anchored` returning `riding` alone.
 Round 4 (2026-11-27), each applied once, seen red, reverted: the normals unturned (`skinned_normals`
 returning its normals: the cloth shaded as it stood); the drawn surface not moved off its skinned place (`displaced`
@@ -2246,6 +2247,25 @@ def cloth_mesh_collapsed_once():
     edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
     allowed = np.concatenate([points, 0.5 * (points[edges[:, 0]] + points[edges[:, 1]])])
     return [int((cKDTree(allowed).query(made)[0] > 1e-9).sum())]
+
+
+def cloth_mesh_never_folded():
+    """[the rims' point counts, whether the area is kept] after one collapse round on a disc whose 1 mm edge's ends
+    share a third neighbour (a triangle round one point): collapsed, two faces came down on each other, the smaller face
+    beside them was dropped with them and the sheet had a hole (c's coat's collar, #223)."""
+    ring = [[np.cos(angle) * 0.04, np.sin(angle) * 0.04, 0.0] for angle in np.arange(8) * np.pi / 4]
+    points = np.array(ring + [[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, 0.02, 0.0], [0.006, 0.008, 0.0],
+                              [-0.002, 0.01, 0.0]])
+    start, end, top, middle, side = 8, 9, 10, 11, 12
+    faces = np.array([[end, 6, 7], [end, 7, 0], [end, 0, 1], [end, 1, top], [top, 1, 2], [top, 2, 3], [top, 3, side],
+                      [side, 3, 4], [side, 4, start], [start, 4, 5], [start, 5, 6], [start, 6, end],
+                      [start, end, middle], [end, top, middle], [top, start, middle], [top, side, start]])
+    mesh = trimesh.Trimesh(points, faces, process=False)
+    trimesh.repair.fix_winding(mesh)
+    made, made_faces = cloth.cloth_mesh.slivers_collapsed(points, np.asarray(mesh.faces), rounds=1)
+    area = cloth.cloth_mesh.areas(points, np.asarray(mesh.faces)).sum()
+    return [sorted(len(loop) for loop in cloth.cloth_mesh.rims(made_faces))[::-1],
+            bool(abs(cloth.cloth_mesh.areas(made, made_faces).sum() - area) < 1e-9)]
 
 
 def cloth_drawn_rides():
@@ -8513,6 +8533,8 @@ def sheet_bound_skirt_hem():
     ("a remeshed needle is collapsed and a bow tie split into two fans", cloth_mesh_mended,
      [True, True, 6, [0, 1, 2, 3, 4, 5]]),
     ("a point takes one sliver collapse a round, as either end", cloth_mesh_collapsed_once, [0]),
+    ("a sliver collapse never folds two faces onto each other and opens a hole", cloth_mesh_never_folded,
+     [[8], True]),
     ("the drawn surface rides its sim mesh exactly at rest and rigidly when it moves; a piece hung by nothing rides "
      "whole; its own normals turn with its skinning", cloth_drawn_rides, [True, True, 1, True, True, True]),
     ("a face hanging from a leg is jacket only above a long coat's hem, never a hand's under its wrist",
