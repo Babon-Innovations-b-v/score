@@ -826,6 +826,13 @@ turn left out of `surface_carry.carried` ([[0.0, 11.0, 0.0], ...]: the offset ca
 carrying (no `apart`: -0.98); `registered` with no pull (the ball's skin left 5 mm off); `drawn_inside.inside_body`
 reading the feet's hidden faces (642 inside); no contact (CONTACT_M 0: 7 under the inner garment); the open cut's middle read
 with the head (`headless` keeping all: 4.0, the chin's).
+Hems (#223, 2026-12-10: two see-through holes 4 to 5 cm over a's jeans' hems, a slit TRELLIS.2's inner-hem fold left
+and a pit where worn.legs_rounded pushed the fold's walls through each other, mended before the carry). Breaks (each
+applied once, seen red, reverted, 2026-12-10): `open_through` never open ([[31, 31], ...]: the slit left); always open
+([..., [3.52, ...], ...]: a crease's valley closed); `crossed_faces` finding none ([..., [121, 121]]: the pit left);
+the skin met first counted as open ([..., [0.0, 3.97, 0.0], ...]: a crease whose floor lies inside the skin
+closed, a's tee's chest crease laid over itself, 2026-12-11); no `inside_out` ([..., [0.0, 0.0, 1.48], ...]: an
+inside-out piece's outside taken for crossed walls, c's roll-neck's 51,741 faces moved, 2026-12-11).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7049,6 +7056,67 @@ def sheet_bound_seated_on_tops():
                                         up=up) * 100, 1) for up in (sheet_bound.SEAT_UP, -1.0)]
 
 
+def surface_carry_mended():
+    """[a garment model over a skin slab: two 1 mm cloth slabs 2 mm apart over the skin (a slit), the same pair over a
+    floor slab 3 mm under them (a crease's valley), the same valley with its floor inside a bump of the skin (a's tee
+    inside her skin), a slab wound inside out (c's roll-neck's pieces), and one slab whose inner wall is pushed up
+    1 mm through its outer wall (a pit): the rays down through the slit's middle reaching the skin before and after
+    the mend; the most a valley point, a sunk valley point and an inside-out slab's point moved (mm); the rays down
+    over the pit meeting a face turned toward the body first, before and after]."""
+    from tools.characters.generated import surface_carry
+
+    def slab(centre, extents):
+        made = trimesh.creation.box(extents=extents)
+        for _ in range(4):
+            made = made.subdivide()
+        return np.asarray(made.vertices) + centre, np.asarray(made.faces)
+
+    def joined(pieces):
+        points, faces, count = [], [], 0
+        for piece_points, piece_faces in pieces:
+            points.append(piece_points)
+            faces.append(piece_faces + count)
+            count += len(piece_points)
+        return np.concatenate(points), np.concatenate(faces)
+
+    skin, skin_faces = joined([slab([0.0, 0.0, -0.03], [0.4, 0.2, 0.04]),
+                               slab([0.15, 0.07, -0.0055], [0.024, 0.05, 0.008])])
+    side = [0.05, 0.05, 0.001]
+    slit = [slab([-0.026, 0.0, 0.0], side), slab([0.026, 0.0, 0.0], side)]
+    valley = [slab([-0.026 + 0.15, 0.0, 0.0], side), slab([0.026 + 0.15, 0.0, 0.0], side),
+              slab([0.15, 0.0, -0.003], [0.02, 0.05, 0.001])]
+    sunk = [slab([-0.026 + 0.15, 0.07, 0.0], side), slab([0.026 + 0.15, 0.07, 0.0], side),
+            slab([0.15, 0.07, -0.003], [0.02, 0.05, 0.001])]
+    turned_points, turned_faces = slab([0.0, 0.07, 0.0], side)
+    turned = [(turned_points, turned_faces[:, ::-1])]
+    pit_points, pit_faces = slab([-0.15, 0.0, 0.0], [0.05, 0.05, 0.001])
+    pushed = (pit_points[:, 2] < -0.0004) & (np.linalg.norm(pit_points[:, :2] - [-0.15, 0.0], axis=1) < 0.008)
+    pit_points[pushed, 2] = 0.0015
+    model, model_faces = joined(slit + valley + sunk + turned + [(pit_points, pit_faces)])
+    mended, _ = surface_carry.mended(model, model_faces, skin, skin_faces)
+    along = np.linspace(-0.015, 0.015, 31)
+    slit_rays = np.array([[0.0, y, 0.05] for y in along])
+    pit_rays = np.array([[-0.15 + x, y, 0.05] for x in along[10:21] / 3 for y in along[10:21] / 3])
+    down = np.array([0.0, 0.0, -1.0])
+
+    def through(points):
+        mesh = trimesh.Trimesh(points, model_faces, process=False)
+        return int((mesh.ray.intersects_first(slit_rays, np.tile(down, (len(slit_rays), 1))) < 0).sum())
+
+    def inward_first(points):
+        mesh = trimesh.Trimesh(points, model_faces, process=False)
+        hit = mesh.ray.intersects_first(pit_rays, np.tile(down, (len(pit_rays), 1)))
+        return int((mesh.face_normals[hit[hit >= 0], 2] < 0.0).sum())
+
+    starts = np.cumsum([0] + [len(points) for points, _ in slit + valley + sunk + turned])
+    moved = np.linalg.norm(mended - model, axis=1)
+    return [[through(model), through(mended)],
+            [round(float(moved[starts[2]:starts[5]].max()) * 1000, 2),
+             round(float(moved[starts[5]:starts[8]].max()) * 1000, 2),
+             round(float(moved[starts[8]:starts[9]].max()) * 1000, 2)],
+            [inward_first(model), inward_first(mended)]]
+
+
 def surface_carried():
     """[a point 1 cm over a skin patch, and one 1 cm inside it, carried onto the patch turned a quarter about z and
     moved 10 cm up (cm); a point 1 cm over the left leg's patch 1 cm from the gap to the right leg's (the legs moved
@@ -8999,6 +9067,9 @@ def sheet_bound_skirt_hem():
     ("a garment is carried from one body onto another by their surfaces: a rigid move kept, the other leg never "
      "carrying, a skin registered onto another's surface", surface_carried,
      [[[-1.0, 10.0, 0.0], [1.0, 11.0, 0.0]], -1.0, [0.0, 0.0, 1.0], 200, True]),
+    ("a garment model's slit that lets the eye through to the skin is closed and a wall pushed through the one over it "
+     "laid back under, a crease's valley left as it is, its floor inside the skin or not", surface_carry_mended,
+     [[31, 0], [0.0, 0.0, 0.0], [121, 0]]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
      drawn_inside_counted, [{"inner": {"skin": 0}, "outer": {"skin": 2, "under inner": 5}}, {"inner": {"skin": 0}}]),
     ("a garment beside on another body part counts as passed through only where a point lies within its cloth",

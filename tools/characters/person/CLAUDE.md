@@ -29,6 +29,10 @@ repo). Experimental, like `../generated/` whose steps it runs.
   library body. Every step from the carry on reads a model in the pictured pose (each upper arm at
   `mannequin.POSE_DEG`); a model whose sleeves hang otherwise (c's roll-neck, the worn fit's model) says
   `sleeves_laid` in its record, and the carry lays its sleeves on those arms first (`surface_carry.sleeves_laid`).
+  The carry mends the model before it moves it (`surface_carry.mended`): a slit that lets the eye through to the skin
+  is closed and a wall pushed out through the one over it laid back (a piece wound inside out is left as it is). A
+  model's fault the library body's pose hid is turned toward the eye by her own body (a's jeans' inner-hem slit, 13
+  degrees, #223 hems): judge a carried garment from several turns, never the front alone.
 - **With `--cluster` nothing that computes runs on this PC** (owner, garm74: "why u using my card"): every such step is a
   `people_cloud.py` spec, waiting for its pod however long; only the Newton job's settings, the fabrics' and tops'
   copies and the gates' reads run here. A pod is sent everything it reads: its module's imports and module-level paths
