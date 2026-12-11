@@ -117,6 +117,10 @@ LEGS_PARTED_M = 0.006  # a pair of trousers' closed shell is left open this far 
 # front to back: the walk's stretch p99 1.15, its edges over 1.15 between the legs; parted, they part at 0.71, where
 # his thighs begin to touch (#223 rise)
 HEM_BAND_M = 0.05  # a garment's hems are its model's points this far over its lowest (`legs_parted`)
+HEM_FLOOR_M = 0.04  # the innermost sheet keeps no face within this of the floor (`clear_of_floor`): c's trousers,
+# cut round her boots' hulls, lay down the boots' sides to 5 mm over the floor; their front rim's edges, resting 2.4
+# to 2.7 cm up, were held on the floor under the rolling boot, stretched to twice their length and crossed 29 frames
+# of her walk (#223)
 CROTCH_SLOT_M = 0.04  # a pair of trousers' rim whose every point lies within this of the middle between the legs is
 # the slot its outer side leaves under the crotch (`crotch_closed`): the man's, 3 cm across and 17 cm front to back
 # under his crotch (0.75 to 0.80 m), its two lips the legs' inner walls; open, the stride dragged one lip 9 cm down
@@ -159,8 +163,8 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M, sho
     (`outermost`: a wall inside the garment's own, c's coat's back lining 1.5 to 5 cm under its back, faces out too
     and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
     worn.side_cloth), its outer side opened at the cloth's scale (`kept_opened`) before the cut against the skin, its
-    faces in a drawn shoe's hull (`shoes`, `shoe_planes`) left out (`clear_of_shoes`), a pair of trousers' slot under the
-    crotch closed (`crotch_closed`): (points, faces)."""
+    faces in a drawn shoe's hull (`shoes`, `shoe_planes`) or near the floor (`clear_of_floor`) left out, a pair of
+    trousers' slot under the crotch closed (`crotch_closed`): (points, faces)."""
     covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
     parted = legs_parted(model, skin, skin_faces, limbs)
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing, parted=parted)
@@ -170,7 +174,9 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M, sho
                               shell)
     kept = kept_opened(kept, shell, shell_faces, closing) & outside(shell, shell_faces, skin, skin_faces, covered[0])
     middle = None if parted is None else legs_middle(skin, skin_faces, limbs)
-    return worn.side_cloth(shell, shell_faces[kept & clear_of_shoes(shell, shell_faces, shoes, closing)],
+    clear = clear_of_shoes(shell, shell_faces, shoes, closing) & clear_of_floor(shell, shell_faces,
+                                                                                 float(skin[:, 1].min()), closing=closing)
+    return worn.side_cloth(shell, shell_faces[kept & clear],
                            closed=None if middle is None else lambda points, faces: crotch_closed(points, faces, middle))
 
 
@@ -188,6 +194,13 @@ def clear_of_shoes(points, faces, planes, closing=CLOSING_M, clear=None):
     for equations in planes:
         short |= (points @ equations[:, :3].T + equations[:, 3]).max(axis=1) < clear
     return kept_opened(~short[faces].any(axis=1), points, faces, closing)
+
+
+def clear_of_floor(points, faces, floor, *, height=HEM_FLOOR_M, closing=CLOSING_M):
+    """Which faces lie wholly `height` or more over the `floor` (the skin's lowest, the shoes' soles), opened at the
+    cloth's scale (`kept_opened`), as `clear_of_shoes`: a hem the run lays on the floor is held there by the floor's
+    friction and the shoe rolling over it while the leg walks on, and folds through itself."""
+    return kept_opened((points[faces, 1] >= floor + height).all(axis=1), points, faces, closing)
 
 
 def legs_parted(model, skin, skin_faces, limbs, half=LEGS_PARTED_M, edge=worn.SHELL_VOXEL_M):

@@ -817,6 +817,9 @@ point's nearest hull face (the hem's sides went out sideways and stretched: [30,
 c's trousers (#223 route, 2026-12-10: worn over boots, the hems drawn up the hulls' upright sides 6 to 18 cm, 180
 crossings). Breaks (each applied once, seen red, reverted): the shorter way taken for every garment ([30, True, False,
 1.64, ...]); never ([..., [33.0, 33.0], ...]); `clear_of_shoes` keeping every face ([..., [392, 392]]).
+c's trouser hems on the floor (#223 hem, 2026-12-11: cut round her boots' hulls, the rims lay 5 to 9 mm over the floor
+and the walk held their front edges there under the rolling boot, stretched twice their length, 29 frames crossed).
+Break (applied once, seen red, reverted): `clear_of_floor` keeping every face ([[5.0, 40.0], 152, 722]).
 Run 25's puffer (#223, a's puffer placed on her earlier body slid off her new body's higher, steeper shoulders in
 the walk, its top 39 mm down). Breaks (each applied once, seen red, reverted, 2026-12-04): `seat_lift` returning 0
 ([0.0, 0.0, 0.0, ...]); read on every shoulder point, the collar front drawn into the throat too (SEAT_PAST_M 0:
@@ -6335,6 +6338,17 @@ def layered_out_of_shoes():
             [int(layered.clear_of_shoes(hem, faces, planes).sum()), len(faces)]]
 
 
+def layered_clear_of_floor():
+    """[an upright hem patch hanging to 5 mm over the floor: the lowest kept point's height over the floor and the
+    floor's clearance (mm), how many kept faces reach under it, how many faces it keeps]."""
+    grid, faces = flat_grid(count=20, step=0.01)
+    hem = np.c_[grid[:, 0], grid[:, 1] + 0.105, np.zeros(len(grid))]
+    kept = layered.clear_of_floor(hem, faces, 0.1)
+    lowest = hem[faces[kept]][..., 1].min() - 0.1
+    return [[round(float(lowest) * 1000, 1), round(layered.HEM_FLOOR_M * 1000, 1)],
+            int((hem[faces[kept]][..., 1] < 0.1 + layered.HEM_FLOOR_M).any(axis=1).sum()), int(kept.sum())]
+
+
 def layered_topped_up_off_closest():
     """[points 2 mm inside a coarse box's top (its corners' normals slanting 55 degrees off it) and one 1 mm out past
     its top edge, topped up: those inside each at the cloth's thickness off it, all moved alike (straight up); the one
@@ -9081,6 +9095,8 @@ def sheet_bound_skirt_hem():
      layered_topped_up_off_folded_skin, [0.0, True]),
     ("a pair of trousers' slot under the crotch is closed between its lips, no other rim", layered_crotch_closed,
      [2, 1, True, True, True]),
+    ("an innermost sheet keeps no face near the floor, so a hem never drags under a shoe", layered_clear_of_floor,
+     [[45.0, 40.0], 0, 551]),
     ("a sheet standing in a drawn shoe's hull is lifted straight up out of it, its edges kept", layered_out_of_shoes,
      [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
