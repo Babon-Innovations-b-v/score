@@ -429,6 +429,7 @@ NECK_ROUNDS = 3  # ... read and moved again this many times (moved once, a's tee
 # point the fade had moved only part way: 6.7 mm between turns where the rounded rim holds none)
 RAISED_LEAST_M = 1e-4  # a point `raised_deep` moved more than this is held to its sheet's side (`drawn_held`)
 SKIN_READ_M = 0.01  # a drawn point this near a skin point is read for lying in the skin (`kept_out_of_skin`)
+SKIN_ROUNDS = 3  # ... read again at most this many times (`kept_out_of_skin`: a neighbour carried out can meet the skin past it)
 UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it is read for lying in it (`kept_off_under`)
 DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
 DRAWN_ROUNDS = 3  # ... read again at most this many times
@@ -767,7 +768,7 @@ def kept_over_sheet(placed, binding, sheet, faces):
     return moved_together(placed, need, ways)
 
 
-def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
+def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M, rounds=SKIN_ROUNDS):
     """`placed` with no point in the `skin` where it is drawn (its closest place on none of the `hidden` faces): one
     under it (read within `read` and the skin's longest edge of a skin point: between her thighs a jeans point 2.1 mm
     in her lay 10.9 mm from the nearest, garm72 walk frame 86; inside the closed skin by ray parity: read by the
@@ -779,23 +780,33 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M):
     and two neighbours carried with the jeans' hem at frame 63 went in). A point over its sheet still lies in her where the
     sheet's rim curls in at a cuff or a hem and its triangles turn across her: garm70's puffer cuffs drew 24 points 2
     to 3.6 mm in her right hand at walk frame 49 off a sheet 4.5 mm over it, turned 75 degrees from her skin, and her
-    jeans' 7 at frame 78."""
+    jeans' 7 at frame 78. Read again at most `rounds` times: a neighbour carried out along its own line can meet the
+    skin past it (#223 route80: at walk frame 68, 288 of her jeans' hem points turned with their ring into her left
+    ankle were moved out, and 11 beside them, 1.6 mm off her skin behind the ankle, carried 6.6 mm out into her heel,
+    8 mm in)."""
     longest = np.linalg.norm(skin[skin_faces] - skin[np.roll(skin_faces, 1, axis=1)], axis=2).max()
-    near = np.flatnonzero(cKDTree(skin).query(placed, distance_upper_bound=read + longest)[0] < np.inf)
-    if not len(near):
-        return placed
-    places, triangles, shares, _ = generated_body.Surface(skin, skin_faces).closest(placed[near])
-    normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(skin, skin_faces)[skin_faces[triangles]])
-    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-    inside = trimesh.Trimesh(skin, skin_faces, process=False).contains(placed[near])
-    under = inside & ~hidden[triangles]
-    away = placed[near] - places  # every point moves on the line from its closest place: out of the skin
-    distance = np.linalg.norm(away, axis=1)
-    out = np.where(inside, -1.0, 1.0)[:, None] * away / np.maximum(distance, 1e-12)[:, None]
-    ways = np.where((distance > 1e-9)[:, None], out, normals)
-    kept = placed.copy()
-    kept[near] = moved_together(placed[near], np.where(under, distance, 0.0), ways)
-    return kept
+    whole = trimesh.Trimesh(skin, skin_faces, process=False)
+    surface = generated_body.Surface(skin, skin_faces)
+    vertex_normals = cloth_tether.vertex_normals(skin, skin_faces)
+    for _ in range(rounds):
+        near = np.flatnonzero(cKDTree(skin).query(placed, distance_upper_bound=read + longest)[0] < np.inf)
+        if not len(near):
+            return placed
+        places, triangles, shares, _ = surface.closest(placed[near])
+        normals = np.einsum("pk,pka->pa", shares, vertex_normals[skin_faces[triangles]])
+        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+        inside = whole.contains(placed[near])
+        under = inside & ~hidden[triangles]
+        if not under.any():
+            break
+        away = placed[near] - places  # every point moves on the line from its closest place: out of the skin
+        distance = np.linalg.norm(away, axis=1)
+        out = np.where(inside, -1.0, 1.0)[:, None] * away / np.maximum(distance, 1e-12)[:, None]
+        ways = np.where((distance > 1e-9)[:, None], out, normals)
+        kept = placed.copy()
+        kept[near] = moved_together(placed[near], np.where(under, distance, 0.0), ways)
+        placed = kept
+    return placed
 
 
 def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):

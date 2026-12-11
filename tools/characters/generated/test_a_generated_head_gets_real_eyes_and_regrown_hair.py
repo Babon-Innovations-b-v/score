@@ -871,6 +871,9 @@ Garm72's last 26 (#223): the skin read only within SKIN_READ_M of a skin point (
 no ray parity on the points read under the skin ([..., 0.0, 0.0]); the open edges' finish points left as `finished`
 drew them (`finish_kept` returning its frames: [..., [-1.0, 1.0, 20.0]]: garm72's puffer's hem finish, 22 points under
 the jeans' sheet).
+Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
+once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
+moved out of the skin carried out along its own line into the skin past it).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
@@ -7404,6 +7407,23 @@ def sheet_bound_kept_over_and_out():
                 [[far, past, laid] for far in (False, True) for past in (False, True) for laid in (False, True)]).T))]]
 
 
+def sheet_bound_kept_out_in_rounds():
+    """[two closed boxes of skin with a 4 mm slot between them (the lower's top at 0, the upper's bottom 4 mm over it),
+    a point 12 mm deep in the lower and its neighbour in the slot 1.5 mm over the lower: the heights of both after
+    `kept_out_of_skin` (mm), and how many of them the inside gate counts in the skin (`drawn_inside.inside_body`)]."""
+    lower = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.01)
+    lower.apply_translation([0.0, -0.05, 0.0])
+    upper = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.01)
+    upper.apply_translation([0.0, 0.054, 0.0])
+    skin = np.concatenate([lower.vertices, upper.vertices])
+    skin_faces = np.concatenate([lower.faces, upper.faces + len(lower.vertices)])
+    hidden = np.zeros(len(skin_faces), bool)
+    points = np.array([[0.0, -0.012, 0.0], [0.002, 0.0015, 0.0]])
+    kept = sheet_bound.kept_out_of_skin(points, skin, skin_faces, hidden)
+    inside = drawn_inside.inside_body(kept, skin, skin_faces, hidden)
+    return [np.round(kept[:, 1] * 1000, 1).tolist(), int(inside.sum())]
+
+
 def sheet_bound_frames_shared():
     """[the run frames of 10 pod 1 of 4 draws and its part; every frame unshared; two parts' frames (numbers 0, 2 and
     1, 3, each frame's points its number) joined: the frames' numbers in order, the worst drawn stretch and its frame,
@@ -9226,6 +9246,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0, 10.0],
      [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],
       [True, False]]]),
+    ("a point carried out of the skin beside one moved out never ends in the skin past it",
+     sheet_bound_kept_out_in_rounds, [[0.0, 4.0], 0]),
     ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",
      sheet_bound_frames_shared, [[[1, 5, 9], 1], [[0, 1, 2, 3], None], [0.0, 1.0, 2.0, 3.0], 2.5, 3,
                                  ["tee_bound.json", "tee_bound.npz"]]),
