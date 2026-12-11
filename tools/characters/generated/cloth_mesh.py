@@ -58,6 +58,10 @@ PIECE_LEAST_M2 = 0.002  # a piece under 20 cm^2 is a speck, not cloth
 HOLE_M = 0.12  # a rim shorter than this is a hole a missed ray left, never an opening (a cuff's is about 25 cm)
 REMESH = ["uv", "run", "--no-project", "-p", "3.12", "--with", "gpytoolbox==0.3.8", "python"]
 REMESH_ROUNDS = 10  # remesh_botsch's rounds of split, collapse, flip and smooth
+TURNED_DEG = 150.0  # a remeshed face bent this far or more from a neighbour across their edge is turned over onto it
+# (`turned_over`): remesh_botsch turned faces over on c's smooth scarf (its input's sharpest bend 21 degrees, its
+# output's 179.9), 2 crossings; a real crease at EDGE_M bends far less
+UNFOLD_ROUNDS = 20  # at most this many rounds of `unfolded` (c's scarf: one)
 REMESH_SECONDS = 300  # a garment remeshes in seconds; past this it has gone wrong
 REMESH_BYTES = 4 << 30  # and never takes more memory than this (a bad mesh grew it until the kernel killed it)
 REMESH_THREADS = 4  # and its maths library this many threads (`memory_capped`)
@@ -323,6 +327,40 @@ def remeshed(points, faces, edge=EDGE_M):
                        timeout=REMESH_SECONDS, preexec_fn=memory_capped)
         found = np.load(made)
         return slivers_collapsed(found["points"].astype(float), found["faces"].astype(int))
+
+
+def turned_over(points, faces, bent=TURNED_DEG):
+    """Which faces are turned over onto a neighbour: bent `bent` degrees or more from it across their shared edge."""
+    normals = np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-15)[:, None]
+    edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    owners = np.repeat(np.arange(len(faces)), 3)
+    order = np.lexsort(edges.T[::-1])
+    edges, owners = edges[order], owners[order]
+    shared = (edges[1:] == edges[:-1]).all(axis=1)
+    first, second = owners[:-1][shared], owners[1:][shared]
+    turned = np.einsum("ij,ij->i", normals[first], normals[second]) <= np.cos(np.radians(bent))
+    found = np.zeros(len(faces), bool)
+    found[first[turned]] = True
+    found[second[turned]] = True
+    return found
+
+
+def unfolded(points, faces, rounds=UNFOLD_ROUNDS):
+    """The cloth with its turned-over faces (`turned_over`) laid back: each round the corners of every such face moved
+    to their neighbours' mean, every other point kept, until none is turned over or `rounds` have passed."""
+    points = np.array(points, float)
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    neighbours = coo_matrix((np.ones(2 * len(edges)), (np.r_[edges[:, 0], edges[:, 1]], np.r_[edges[:, 1], edges[:, 0]])),
+                            shape=(len(points),) * 2).tocsr()
+    counts = np.maximum(np.asarray(neighbours.sum(axis=1)).ravel(), 1.0)
+    for _ in range(rounds):
+        turned = turned_over(points, faces)
+        if not turned.any():
+            break
+        moved = np.unique(faces[turned])
+        points[moved] = (neighbours @ points)[moved] / counts[moved, None]
+    return points
 
 
 def corner_angles(points, faces):

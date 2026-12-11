@@ -190,7 +190,8 @@ the first (`laid_over`'s `first`: the outer wall); no collapse rounds (`slivers_
 (`slivers_collapsed` marking only the merged-away end used: [1], #223 hoodie sheet, seen red 2026-12-04); an inner
 edge collapsed whatever its ends share (`link_holds` all true: [[8, 4], False], #223 coat hole, seen red 2026-12-10); an
 edge collapsed to its middle whatever it turns over (`stays_upright` always true: [3], #223 c's rollneck, seen red
-2026-12-11); the offset
+2026-12-11); a remeshed face left turned over (`unfolded` returning its points unmoved: [6, 6, True, 0], #223 c's
+scarf, 2 crossings, seen red 2026-12-11); the offset
 added unturned (`carried` without its frame); `anchored` returning `riding` alone.
 Round 4 (2026-11-27), each applied once, seen red, reverted: the normals unturned (`skinned_normals`
 returning its normals: the cloth shaded as it stood); the drawn surface not moved off its skinned place (`displaced`
@@ -2296,6 +2297,24 @@ def cloth_mesh_never_folded():
     area = cloth.cloth_mesh.areas(points, np.asarray(mesh.faces)).sum()
     return [sorted(len(loop) for loop in cloth.cloth_mesh.rims(made_faces))[::-1],
             bool(abs(cloth.cloth_mesh.areas(made, made_faces).sum() - area) < 1e-9)]
+
+
+def cloth_mesh_unfolded():
+    """[a flat 5 x 5 grid, 1 cm apart, its middle point pushed 1.5 cm across past its neighbour: its faces turned over
+    onto their neighbours (`cloth_mesh.turned_over`), none after `cloth_mesh.unfolded`, every point it moved a corner
+    of a turned face, and the flat grid itself none]."""
+    xs, ys = np.meshgrid(np.arange(5) * 0.01, np.arange(5) * 0.01, indexing="ij")
+    points = np.stack([xs.ravel(), ys.ravel(), np.zeros(25)], axis=1)
+    faces = np.array([face for row in range(4) for column in range(4) for face in (
+        (row * 5 + column, row * 5 + 5 + column, row * 5 + 6 + column),
+        (row * 5 + column, row * 5 + 6 + column, row * 5 + column + 1))])
+    bent = points.copy()
+    bent[12] = [0.035, 0.02, 0.0]
+    turned = cloth_mesh.turned_over(bent, faces)
+    laid = cloth_mesh.unfolded(bent, faces)
+    moved = np.flatnonzero(np.linalg.norm(laid - bent, axis=1) > 0)
+    return [int(turned.sum()), int(cloth_mesh.turned_over(laid, faces).sum()),
+            bool(set(moved.tolist()) <= set(faces[turned].ravel().tolist())), int(cloth_mesh.turned_over(points, faces).sum())]
 
 
 def cloth_mesh_kept_upright():
@@ -8781,6 +8800,7 @@ def sheet_bound_skirt_hem():
     ("a sliver collapse never folds two faces onto each other and opens a hole", cloth_mesh_never_folded,
      [[8], True]),
     ("a sliver collapse never turns a face over onto its neighbours", cloth_mesh_kept_upright, [0]),
+    ("a face the remesher turned over is laid back, nothing else moved", cloth_mesh_unfolded, [6, 0, True, 0]),
     ("the drawn surface rides its sim mesh exactly at rest and rigidly when it moves; a piece hung by nothing rides "
      "whole; its own normals turn with its skinning", cloth_drawn_rides, [True, True, 1, True, True, True]),
     ("a face hanging from a leg is jacket only above a long coat's hem, never a hand's under its wrist",
