@@ -968,6 +968,9 @@ The man's trousers over the walk (#223 legs): a pair of trousers' slot under the
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
 False, True]).
+c's scarf over the walk (#223 scarf): a wrapped garment is held at its wrap round the neck, its hanging ends free.
+Breaks (each applied once, seen red, reverted, 2026-12-11): `wrap_of` without its height test, the ends under the
+neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]).
 """
 import ast
 import concurrent.futures
@@ -6380,6 +6383,25 @@ def layered_waist_held():
             bool(np.allclose(weights.sum(axis=1), 1.0))]
 
 
+def layered_neck_held():
+    """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
+    hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
+    alone held, each within its start's distance from its rest and the slack, the ends free; its weights its nearest
+    skin points' (rows summing to 1)]."""
+    turns = np.linspace(0.0, 2.0 * np.pi, 16, endpoint=False)
+    ring = np.stack([0.10 * np.cos(turns), np.full(16, 1.45), 0.10 * np.sin(turns)], axis=1)
+    rest = np.vstack([ring, [[0.0, 1.20, 0.05], [0.0, 1.30, 0.05]]])
+    start = rest + [0.0, 0.002, 0.0]
+    skin = np.array([[0.0, 1.45, 0.05], [0.0, 1.25, 0.10], [0.0, 1.0, 0.0]])
+    skin_weights = np.array([[1.0, 0.0], [0.5, 0.5], [0.0, 1.0]])
+    neck = (np.array([0.0, 1.40, 0.0]), np.array([0.0, 1.50, 0.0]))
+    weights, tether = layered.neck_held(start, rest, np.zeros((0, 3), int), skin, skin_weights, neck)
+    held = np.isfinite(tether)
+    return [int(held[:16].sum()), int(held[16:].sum()),
+            bool(np.allclose(tether[held], 0.002 + layered.BAND_SLACK_M, atol=1e-6)),
+            bool(np.allclose(weights.sum(axis=1), 1.0))]
+
+
 def layered_led_in():
     """[the run's body led in from the pictured pose: its first frame the arms at mannequin.POSE_DEG, its last lead
     frame within a lead step of the bind, the clip's own frames and start kept after it]."""
@@ -9063,6 +9085,8 @@ def sheet_bound_skirt_hem():
      [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
+    ("a scarf is held at its wrap round the neck alone, its hanging ends free", layered_neck_held,
+     [16, 0, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
     ("a garment's model is rebuilt at rest on its sheet and turns and moves with it", sheet_bound_carried,

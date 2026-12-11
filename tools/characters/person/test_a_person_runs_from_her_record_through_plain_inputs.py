@@ -38,6 +38,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   turns red;
 - a garment's `hood` rule left off the sheets step's command, or asked of every garment (the man's hood standing
   under his jacket's shoulders, a's tee laid under her puffer): a hooded row turns red;
+- a garment's `scarf` rule left off the sheets step's command, or asked of every garment (c's scarf sliding 7 cm down
+  her neck unheld; every top held at its neck): a wrapped row turns red;
 - a garment's record `sleeves_laid` left off its carry's command, or asked of every garment (c's rollneck carried
   with its sleeves hanging beside her trunk, its coat's sheet crossing itself): a sleeves laid row turns red;
 - a garment's record `rules` left off its bind's command (the man's hood and skirt bound as a's tops): the rules row
@@ -248,6 +250,12 @@ MEASURES = {
                                                                                "puffer" else {})}
                                                                 for garment in A["garments"]]}, SOURCES, A_HOME,
                                              ["film"])[0] if step.name == "sheets").spec["args"]),
+    "wrapped": lambda rules: (lambda args: args[args.index("--wrapped"):args.index("--wrapped") + 2]
+                              if "--wrapped" in args else False)(
+        next(step for step in route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] ==
+                                                                               "puffer" else {})}
+                                                                for garment in A["garments"]]}, SOURCES, A_HOME,
+                                             ["film"])[0] if step.name == "sheets").spec["args"]),
     "sleeves laid": lambda laid: (lambda steps: next(step for step in steps if step.name == "carry_tee").spec["args"][-1])(
         route.steps_of({**A, "garments": [{**garment, **({"sleeves_laid": True} if laid and garment["name"] == "tee"
                                                           else {})} for garment in A["garments"]]}, SOURCES, A_HOME,
@@ -300,6 +308,9 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment whose rules name a hood has it laid inside the garments over it", "hooded", ["skirt", "hood"],
          ["--hooded", "puffer"]),
         ("a garment with no hood asks no hood laid", "hooded", ["skirt"], False),
+        ("a garment whose rules name a scarf is held at its wrap round the neck", "wrapped", ["scarf"],
+         ["--wrapped", "puffer"]),
+        ("a garment with no scarf rule asks no wrap held", "wrapped", ["skirt"], False),
         ("a garment whose record lays its sleeves has them laid before its carry", "sleeves laid", True, True),
         ("a garment whose record does not keeps its own pose in its carry", "sleeves laid", False, False),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),

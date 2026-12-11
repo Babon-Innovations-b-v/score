@@ -315,7 +315,9 @@ def cloth_steps(person, sources, home):
     sheet_files = [sheets / "sheets.json", sheets / "led_in.npz", *(sheets / f"{name}_sim.npz" for name in names)]
     hooded = [garment["name"] for garment in person["garments"] if "hood" in garment.get("rules", [])]
     hooded = ["--hooded", ",".join(hooded)] if hooded else []  # layered.laid_inside: a hood laid inside what is over it
-    sheeted = python_step("sheets", "tools.characters.generated.layered", ["sheets", shod, sheets, *given, *hooded],
+    wrapped = [garment["name"] for garment in person["garments"] if "scarf" in garment.get("rules", [])]
+    wrapped = ["--wrapped", ",".join(wrapped)] if wrapped else []  # layered.neck_held: a scarf held at its wrap
+    sheeted = python_step("sheets", "tools.characters.generated.layered", ["sheets", shod, sheets, *given, *hooded, *wrapped],
                           inputs, sheet_files, 40, "40Gi", brought=[sheets],
                           after=lambda log: sheets_gated(home, person))
     sheeted.spec["cpu"] = "6"

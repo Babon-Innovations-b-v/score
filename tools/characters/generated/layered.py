@@ -44,10 +44,11 @@ was made alone on the bare mannequin, so the two take the same room. So:
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
 
     python -m tools.characters.generated.layered sheets <body.npz> <out> <name>=<placed glb>=<matrix npz | ->[=<cloth>]
-        ... [--closing m] [--hooded <name>,...] (innermost first; CLOSING_M by default; a `sheet_bound.FABRIC`
-        cloth lays its rest that cloth's drawn build under its model, step 3; a hooded garment's hood is laid inside
-        the models over it, `laid_inside`): <out>/<name>_sim.npz (points: its rest, start, faces;
-        the innermost lower garment's also weights and tether, its waist's hold), <out>/led_in.npz (the body
+        ... [--closing m] [--hooded <name>,...] [--wrapped <name>,...] (innermost first; CLOSING_M by default; a
+        `sheet_bound.FABRIC` cloth lays its rest that cloth's drawn build under its model, step 3; a hooded garment's
+        hood is laid inside the models over it, `laid_inside`; a wrapped one is held at its wrap round the neck,
+        `neck_held`): <out>/<name>_sim.npz (points: its rest, start, faces; the innermost lower garment's and a
+        wrapped one's also weights and tether, its waist's or its wrap's hold), <out>/led_in.npz (the body
         for the run), <out>/sheets.json (each start's self-crossings, its crossings with every start under it, its rims,
         pieces and edge lengths; its rest's distance to its model both ways and girths against the model's; and the
         garments refused: a start crossing itself or one under it).
@@ -86,6 +87,8 @@ COVER_ALONG = 0.5  # ... where the model's face met lies along the skin (|cos| o
 # met end-on from the sole under it is not over the foot
 BAND_SLACK_M = 0.005  # a lower garment's waist rim may leave its skinned rest place by its start's own distance from
 # it and this much (`waist_held`: never drawn in at once, so its first substep makes no jump)
+WRAP_REACH_M = 0.18  # a wrapped garment's wrap: its points over the neck's foot and this near the neck's line (c's
+# scarf: 666 points, at most 0.165 m from it; `neck_held`)
 LOWER_ARM_SHARE = 0.02  # a garment whose sheet has less than this share of its points nearest an arm's skin is a lower
 # garment (trousers, a skirt), held at its waist (`waist_held`)
 REST_STIFFNESS = 1000.0  # a sheet's rest laid on its model with its moves spread this stiffly (`rest_of`, worn.spread):
@@ -548,6 +551,28 @@ def waist_held(start, rest, faces, skin, skin_weights):
     return weights, tether
 
 
+def wrap_of(points, neck):
+    """A wrapped garment's wrap round the neck: its points over the neck's foot (`neck`: the Neck1 and Head joints'
+    places) and within WRAP_REACH_M of the neck's line across, at their own height."""
+    low, high = (np.asarray(place, float) for place in neck)
+    along = np.clip((points[:, 1] - low[1]) / (high[1] - low[1]), 0.0, 1.0)
+    axis = low + along[:, None] * (high - low)
+    return np.flatnonzero((points[:, 1] >= low[1]) &
+                          (np.hypot(points[:, 0] - axis[:, 0], points[:, 2] - axis[:, 2]) <= WRAP_REACH_M))
+
+
+def neck_held(start, rest, faces, skin, skin_weights, neck):
+    """A wrapped garment's hold (a scarf wound round the neck), as its wrap's own grip holds it in life: as
+    `waist_held`, its wrap's points (`wrap_of`) each kept within its start's distance from its rest place and
+    BAND_SLACK_M of that place as the body moves, every other point (its hanging ends) free. Unheld, c's scarf slid
+    7 cm down her neck over the 299-frame walk, its hanging ends pulling the wrap down (#223): (weights, tether)."""
+    weights = np.asarray(skin_weights, np.float32)[cKDTree(skin).query(rest, workers=-1)[1]]
+    tether = np.full(len(rest), np.inf, np.float32)
+    band = wrap_of(rest, neck)
+    tether[band] = np.linalg.norm(start[band] - rest[band], axis=1) + BAND_SLACK_M
+    return weights, tether
+
+
 def torso_hull(skin, weights, names, joints, bones=TORSO_BONES):
     """The convex hull of the torso's skin (its points `bones` carry most, `TORSO_BONES`): its face planes (faces x 4:
     unit outward normal, offset; positive outside), which skin points are the torso's, and its axis (the spine's
@@ -870,7 +895,7 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
     return points
 
 
-def sheets_made(body, given, closing=CLOSING_M, hooded=()):
+def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
     """Every garment's sheet (`given`: [(name, points, faces, depth)] of the placed models, innermost first), each
     outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
     model, worn.onto_model, and `depth` under it: the size the solver brings it to), and its record (the start's
@@ -878,7 +903,8 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=()):
     start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), the innermost lower
     garment held at its waist (`lower`, `waist_held`; none else); a top's model (no `lower` one's) laid out of the
     torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a `hooded`
-    garment's hood laid inside the models worn over it (`laid_inside`, `model_laid_inside_points`):
+    garment's hood laid inside the models worn over it (`laid_inside`, `model_laid_inside_points`), a `wrapped` one
+    held at its wrap round the neck (`neck_held`):
     ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
@@ -918,6 +944,11 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=()):
             band = np.isfinite(held[1])
             records[name]["waist_held"] = {"points": int(band.sum()), "tether_m": [
                 round(float(held[1][band].min()), 4), round(float(held[1][band].max()), 4)] if band.any() else []}
+        elif name in wrapped:
+            held = neck_held(start, rest, faces, skin, body["weights"], neck)
+            band = np.isfinite(held[1])
+            records[name]["neck_held"] = {"points": int(band.sum()), "tether_m": [
+                round(float(held[1][band].min()), 4), round(float(held[1][band].max()), 4)] if band.any() else []}
         print(name, json.dumps(records[name]), flush=True)
         made.append((name, start, rest, faces, held))
     return made, records
@@ -938,14 +969,14 @@ def under_model(cloth=None):
     return sheet_bound.drawn_build(cloth)
 
 
-def sheets(body_path, out, rows, closing=CLOSING_M, hooded=()):
+def sheets(body_path, out, rows, closing=CLOSING_M, hooded=(), wrapped=()):
     """`sheets` (module docstring): writes each sheet, the led-in body and sheets.json; exits refused on a crossing."""
     body = np.load(body_path)
     given = []
     for row in rows:
         name, glb, matrix, *cloth = row.split("=")
         given.append((name, *placed_model(glb, matrix), under_model(*cloth)))
-    made, records = sheets_made(body, given, closing, hooded)
+    made, records = sheets_made(body, given, closing, hooded, wrapped)
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
         hold = {} if held is None else {"weights": held[0], "tether": held[1]}
@@ -1060,14 +1091,17 @@ def walk(run_path, out_path, names, body_path=None):
 def main():
     given = sys.argv[1:]
     if len(given) >= 4 and given[0] == "sheets":
-        closing, hooded = CLOSING_M, ()
+        closing, hooded, wrapped = CLOSING_M, (), ()
+        if "--wrapped" in given:
+            at = given.index("--wrapped")
+            wrapped, given = tuple(given[at + 1].split(",")), given[:at] + given[at + 2:]
         if "--closing" in given:
             at = given.index("--closing")
             closing, given = float(given[at + 1]), given[:at] + given[at + 2:]
         if "--hooded" in given:
             at = given.index("--hooded")
             hooded, given = tuple(given[at + 1].split(",")), given[:at] + given[at + 2:]
-        return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], closing, hooded)
+        return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], closing, hooded, wrapped)
     if len(given) >= 4 and given[0] == "job":
         frames = None
         if "--frames" in given:
