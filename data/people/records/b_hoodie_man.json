@@ -75,6 +75,7 @@
    "placed_by": "jacket_matrix",
    "sim": "flannel",
    "drawn": "flannel",
+   "seat": true,
    "rules": [
     "skirt"
    ],
