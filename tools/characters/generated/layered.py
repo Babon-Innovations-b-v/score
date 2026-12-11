@@ -44,8 +44,9 @@ was made alone on the bare mannequin, so the two take the same room. So:
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
 
     python -m tools.characters.generated.layered sheets <body.npz> <out> <name>=<placed glb>=<matrix npz | ->[=<cloth>]
-        ... [--closing m] (innermost first; CLOSING_M by default; a `sheet_bound.FABRIC` cloth lays its rest that
-        cloth's drawn build under its model, step 3): <out>/<name>_sim.npz (points: its rest, start, faces;
+        ... [--closing m] [--hooded <name>,...] (innermost first; CLOSING_M by default; a `sheet_bound.FABRIC`
+        cloth lays its rest that cloth's drawn build under its model, step 3; a hooded garment's hood is laid inside
+        the models over it, `laid_inside`): <out>/<name>_sim.npz (points: its rest, start, faces;
         the innermost lower garment's also weights and tether, its waist's hold), <out>/led_in.npz (the body
         for the run), <out>/sheets.json (each start's self-crossings, its crossings with every start under it, its rims,
         pieces and edge lengths; its rest's distance to its model both ways and girths against the model's; and the
@@ -92,6 +93,8 @@ REST_STIFFNESS = 1000.0  # a sheet's rest laid on its model with its moves sprea
 # at its median, 15 mm at its 95th centile (#223 fixcloth2)
 LIFT_ROUNDS = 4  # a rest under the skin is lifted out in so many spread rounds (`rest_of`; the man's trousers: 4886
 # points short after one, 1444 after four, the rest topped up along their own normals)
+INSIDE_REACH_M = 0.015  # a model point is laid inside the outer models whose points stand over skin within this of its
+# own skin point (`laid_inside`; the skin's points lie some 5 mm apart)
 SHOE_LIFT_ROUNDS = 32  # a sheet inside a shoe's hull is lifted out in so many spread rounds (`out_of_shoes`; a's
 # jeans: 2 of 64 points still short after 32, by under a millimetre)
 SHOE_LIFT_STIFFNESS = 100.0  # ... spread this stiffly: at 1000 13 points were still 8 mm short after 32 rounds, at 10
@@ -654,6 +657,40 @@ def laid_under(rest, faces, model, model_faces, depth, rounds=UNDER_ROUNDS):
     return rest
 
 
+def laid_inside(model, over, skin, skin_faces, band, clear=None, reach=INSIDE_REACH_M):
+    """A garment's hood laid inside the models worn over it (`over`: their points), before its sheet is made: each
+    point of the hood's `band` (worn.hood_band) standing out of the skin past where an outer model's inner side
+    stands over the same skin (the least height off the skin, along its normal, of the outer models' points whose
+    skin point lies within `reach` of its own), less the cloth's `clear` (garments.THICKNESS_M by default; never
+    nearer the skin than it), is moved in along its skin point's normal to that height. Each model is made alone on
+    the mannequin, so they take the same room: the man's hood stood 4 to 11 cm off his shoulders where his jacket's
+    model lies 1 to 2 cm off them, the jacket's sheet was made over it, and the hood, one sheet of jersey round a
+    hollow, fell in the settle: the jacket's shoulders 5 to 10 cm too big, it slid off them over the walk (#223
+    bwalk2). Only the hood: laid inside the jacket made alone on a bare mannequin, 88% of the hoodie moved, up to
+    14 cm; elsewhere the cloth under holds the outer sheet made over it (c's coat over her roll-neck): (points, how
+    many moved)."""
+    if clear is None:
+        from tools.characters import garments
+        clear = garments.THICKNESS_M
+    tree, normals = worn.skin_lookup(skin, skin_faces)
+    wall = np.full(len(skin), np.inf)
+    for points in over:
+        heights, feet = worn.signed_off(np.asarray(points, float), skin, skin_faces)[0], tree.query(points)[1]
+        outside = heights > 0.0
+        np.minimum.at(wall, feet[outside], heights[outside])
+    points = np.array(model, float)
+    feet = tree.query(points)[1]
+    heights = np.einsum("ij,ij->i", points - skin[feet], normals[feet])
+    spots = np.unique(feet)
+    ceiling = np.array([wall[found].min() for found in tree.query_ball_point(skin[spots], reach)])
+    ceiling = np.maximum(ceiling - clear, clear)
+    target = np.full(len(skin), np.inf)
+    target[spots] = ceiling
+    moved = band & (heights > target[feet])
+    points[moved] += normals[feet[moved]] * (target[feet[moved]] - heights[moved])[:, None]
+    return points, int(moved.sum())
+
+
 def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None, depth=0.0):
     """A sheet's rest: its start laid onto its own model (worn.onto_model: the garment's ease where the model stands off
     the skin), the moves spread at REST_STIFFNESS so its edges keep the start's lengths over the model's drawn folds,
@@ -774,14 +811,15 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
     return points
 
 
-def sheets_made(body, given, closing=CLOSING_M):
+def sheets_made(body, given, closing=CLOSING_M, hooded=()):
     """Every garment's sheet (`given`: [(name, points, faces, depth)] of the placed models, innermost first), each
     outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
     model, worn.onto_model, and `depth` under it: the size the solver brings it to), and its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
     start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), the innermost lower
     garment held at its waist (`lower`, `waist_held`; none else); a top's model (no `lower` one's) laid out of the
-    torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`):
+    torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a `hooded`
+    garment's hood laid inside the models worn over it (`laid_inside`, `model_laid_inside_points`):
     ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
@@ -790,9 +828,12 @@ def sheets_made(body, given, closing=CLOSING_M):
     neck = tuple(posed[names.index(bone)][:3, 3] for bone in ("Neck1", "Head"))
     shoes = shoe_planes(body)
     made, records = [], {}
-    for name, model, model_faces, depth in given:
+    hung_models = [top_hung(model, skin, body["weights"], names, posed) for _, model, _, _ in given]
+    for index, (name, _, model_faces, depth) in enumerate(given):
         under = [(start, faces) for _, start, _, faces, _ in made]
-        model, hung_count = top_hung(model, skin, body["weights"], names, posed)
+        (model, hung_count), over = hung_models[index], [hung for hung, _ in hung_models[index + 1:]]
+        model, inside_count = (laid_inside(model, over, skin, skin_faces, worn.hood_band(model, posed, names))
+                                if over and name in hooded else (model, 0))
         laid = (model, model_faces)
         if under:
             (start, faces), laid = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing, neck)
@@ -810,6 +851,7 @@ def sheets_made(body, given, closing=CLOSING_M):
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
                          "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
+                         "model_laid_inside_points": inside_count,
                          "faces": int(len(faces))}
         held = None
         if not any(hold is not None for *_, hold in made) and lower(start, skin, limbs):
@@ -837,14 +879,14 @@ def under_model(cloth=None):
     return sheet_bound.drawn_build(cloth)
 
 
-def sheets(body_path, out, rows, closing=CLOSING_M):
+def sheets(body_path, out, rows, closing=CLOSING_M, hooded=()):
     """`sheets` (module docstring): writes each sheet, the led-in body and sheets.json; exits refused on a crossing."""
     body = np.load(body_path)
     given = []
     for row in rows:
         name, glb, matrix, *cloth = row.split("=")
         given.append((name, *placed_model(glb, matrix), under_model(*cloth)))
-    made, records = sheets_made(body, given, closing)
+    made, records = sheets_made(body, given, closing, hooded)
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
         hold = {} if held is None else {"weights": held[0], "tether": held[1]}
@@ -959,11 +1001,14 @@ def walk(run_path, out_path, names, body_path=None):
 def main():
     given = sys.argv[1:]
     if len(given) >= 4 and given[0] == "sheets":
-        closing = CLOSING_M
+        closing, hooded = CLOSING_M, ()
         if "--closing" in given:
             at = given.index("--closing")
             closing, given = float(given[at + 1]), given[:at] + given[at + 2:]
-        return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], closing)
+        if "--hooded" in given:
+            at = given.index("--hooded")
+            hooded, given = tuple(given[at + 1].split(",")), given[:at] + given[at + 2:]
+        return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], closing, hooded)
     if len(given) >= 4 and given[0] == "job":
         frames = None
         if "--frames" in given:

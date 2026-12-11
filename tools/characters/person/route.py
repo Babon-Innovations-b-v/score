@@ -304,8 +304,11 @@ def cloth_steps(person, sources, home):
              + (f"={garment['sheet_rest']}" if garment.get("sheet_rest") else "") for garment in person["garments"]]
     inputs = [shod, *(models[name][1] for name in names), placement]
     sheet_files = [sheets / "sheets.json", sheets / "led_in.npz", *(sheets / f"{name}_sim.npz" for name in names)]
-    sheeted = python_step("sheets", "tools.characters.generated.layered", ["sheets", shod, sheets, *given], inputs,
-                          sheet_files, 40, "40Gi", brought=[sheets], after=lambda log: sheets_gated(home, person))
+    hooded = [garment["name"] for garment in person["garments"] if "hood" in garment.get("rules", [])]
+    hooded = ["--hooded", ",".join(hooded)] if hooded else []  # layered.laid_inside: a hood laid inside what is over it
+    sheeted = python_step("sheets", "tools.characters.generated.layered", ["sheets", shod, sheets, *given, *hooded],
+                          inputs, sheet_files, 40, "40Gi", brought=[sheets],
+                          after=lambda log: sheets_gated(home, person))
     sheeted.spec["cpu"] = "6"
     steps = [sheeted]
     cloths = [f"{garment['name']}={garment['sim']}" for garment in person["garments"]]

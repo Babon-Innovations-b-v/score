@@ -959,6 +959,9 @@ c's roll-neck (#223 rollneck): a model fitted with its sleeves hanging has them 
 before the carry. Breaks (each applied once, seen red, reverted, 2026-12-10): the pose left at the bind
 (`sleeves_held` reading nothing: [[0.0, 0.0], ..., 18.5, 0]); the model moved to the pose it holds, not the pictured
 one (`worn.pose_carried` to `posed`: [..., 25.0, 0]).
+The man's jacket over the walk (#223 bwalk2): a hooded garment's hood is laid inside the models over it before its
+sheet is made. Breaks (each applied once, seen red, reverted, 2026-12-11): `laid_inside` moving nothing ([0, False,
+True]); its band ignored, the whole model laid ([1440, True, False]).
 """
 import ast
 import concurrent.futures
@@ -6118,6 +6121,23 @@ def layered_rest_outside_skin():
             bool((areas(rest.astype(np.float32)) > 0.0).all())]
 
 
+def layered_hood_laid_inside():
+    """[a hood, a tube 15 cm round from 5 to 35 cm whose top half is its band, over skin 10 cm round under an outer
+    model 11.5 cm round (the man's hood stood 4 to 11 cm off his shoulders where his jacket's model lies 1 to 2 cm off
+    them, and the jacket slid off his shoulders over the walk, #223 bwalk2), laid inside it (`layered.laid_inside`):
+    how many points moved; the band's radii the outer model's less the cloth's thickness, to 0.1 mm; the rest of the
+    model where it was]."""
+    from tools.characters import garments
+    skin, skin_faces = tube(0.10, 0.0, 0.4, count=48, rows=40)
+    outer = tube(0.115, 0.0, 0.4, count=48, rows=40)[0]
+    model = tube(0.15, 0.05, 0.35, count=48, rows=30)[0]
+    band = model[:, 1] > 0.2
+    laid, count = layered.laid_inside(model, [outer], skin, skin_faces, band)
+    radii = np.linalg.norm(laid[band][:, [0, 2]], axis=1)
+    return [count, bool(np.abs(radii - (0.115 - garments.THICKNESS_M)).max() < 1e-4),
+            bool(np.array_equal(laid[~band], model[~band]))]
+
+
 def layered_hung_over_torso():
     """[a top's model, a tube 11 cm round drawn 1 cm inside a torso's skin (a tube 12 cm round) and 5 to 7 cm inside
     its bust (a bump 6 cm out in front between 30 and 36 cm up), hung over the torso's hull (`layered.hung`): every
@@ -8976,6 +8996,8 @@ def sheet_bound_skirt_hem():
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
+    ("a hood is laid inside the model worn over it before its sheet is made, the rest of its garment kept",
+     layered_hood_laid_inside, [720, True, True]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
