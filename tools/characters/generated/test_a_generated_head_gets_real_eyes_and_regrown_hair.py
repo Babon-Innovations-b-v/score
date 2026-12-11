@@ -964,6 +964,10 @@ one (`worn.pose_carried` to `posed`: [..., 25.0, 0]).
 The man's jacket over the walk (#223 bwalk2): a hooded garment's hood is laid inside the models over it before its
 sheet is made. Breaks (each applied once, seen red, reverted, 2026-12-11): `laid_inside` moving nothing ([0, False,
 True]); its band ignored, the whole model laid ([1440, True, False]).
+The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
+its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
+no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
+False, True]).
 """
 import ast
 import concurrent.futures
@@ -6276,6 +6280,27 @@ def layered_rest_not_through_body():
     return found
 
 
+def layered_crotch_closed():
+    """[a flat sheet with a slot 1 cm across and 6 cm long down the legs' middle: its rims before and after
+    `layered.crotch_closed`, the slot's added faces all within it, every directed edge used once (wound one way), the
+    sheet's outer rim kept open]."""
+    points, faces = flat_grid(count=21, step=0.005)
+    centres = points[faces].mean(axis=1)
+    slot = (np.abs(centres[:, 0] - 0.05) < 0.005) & (centres[:, 1] > 0.02) & (centres[:, 1] < 0.08)
+    faces = faces[~slot]
+
+    def apart(at):
+        return 2.0 * np.abs(at[:, 0] - 0.05), np.zeros(len(at))
+    closed_points, closed = layered.crotch_closed(points, faces, (apart, None, None))
+    added = closed[len(faces):]
+    middles = closed_points[added].mean(axis=1)
+    directed = closed[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+    outer = [loop for loop in cloth_mesh.rims(closed) if np.abs(closed_points[loop, 0] - 0.05).max() > 0.04]
+    return [len(cloth_mesh.rims(faces)), len(cloth_mesh.rims(closed)),
+            bool(len(added) and (np.abs(middles[:, 0] - 0.05) < 0.005).all()),
+            bool(len(np.unique(directed, axis=0)) == len(directed)), len(outer) == 1]
+
+
 def layered_out_of_shoes():
     """[a hem patch standing in a box shoe's top: how many of its points start inside the shoe's hull, every point
     then at least the cloth's thickness out of it, each lifted straight up (never sideways or down), its longest edge
@@ -9032,6 +9057,8 @@ def sheet_bound_skirt_hem():
      [True, True, True]),
     ("a closed skin says inside or out itself: a point outside its fold is never topped up through it",
      layered_topped_up_off_folded_skin, [0.0, True]),
+    ("a pair of trousers' slot under the crotch is closed between its lips, no other rim", layered_crotch_closed,
+     [2, 1, True, True, True]),
     ("a sheet standing in a drawn shoe's hull is lifted straight up out of it, its edges kept", layered_out_of_shoes,
      [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,

@@ -459,13 +459,17 @@ def outer_side(points, faces, skins, skin_faces):
     return min(found, key=lambda item: item[0])[1], {"openings_m": [round(length, 2) for length, _ in found]}
 
 
-def side_cloth(shell, side_faces, edge=EDGE_M):
+def side_cloth(shell, side_faces, edge=EDGE_M, closed=None):
     """One side of a closed shell (its faces `side_faces`) made into even cloth: small holes closed, its main pieces,
-    thinned, slivers collapsed and remeshed at `edge`: (points, faces)."""
+    thinned, slivers collapsed, any rims `closed` asks for closed there (a callable (points, faces) -> (points,
+    faces), on the thinned cloth: closed at the shell's scale, its strip's slivers tore open in the thinning) and
+    remeshed at `edge`: (points, faces)."""
     points, faces = main_cloth(*cloth_mesh.holes_closed(*cloth_mesh.tidy(shell, side_faces)))
     points, faces = orientable(*thinned(points, faces))
-    points, faces = cloth_mesh.slivers_collapsed(points, faces, shortest=SLIVER_EDGE_M, rounds=10)
-    return remeshed(*orientable(points, faces), edge)
+    points, faces = orientable(*cloth_mesh.slivers_collapsed(points, faces, shortest=SLIVER_EDGE_M, rounds=10))
+    if closed is not None:
+        points, faces = orientable(*closed(points, faces))
+    return remeshed(points, faces, edge)
 
 
 def sim_mesh(points, faces, skins, skin_faces, edge=EDGE_M):

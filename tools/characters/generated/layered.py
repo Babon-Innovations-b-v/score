@@ -114,6 +114,10 @@ LEGS_PARTED_M = 0.006  # a pair of trousers' closed shell is left open this far 
 # front to back: the walk's stretch p99 1.15, its edges over 1.15 between the legs; parted, they part at 0.71, where
 # his thighs begin to touch (#223 rise)
 HEM_BAND_M = 0.05  # a garment's hems are its model's points this far over its lowest (`legs_parted`)
+CROTCH_SLOT_M = 0.04  # a pair of trousers' rim whose every point lies within this of the middle between the legs is
+# the slot its outer side leaves under the crotch (`crotch_closed`): the man's, 3 cm across and 17 cm front to back
+# under his crotch (0.75 to 0.80 m), its two lips the legs' inner walls; open, the stride dragged one lip 9 cm down
+# onto the other thigh, through the cloth, at frames 171 to 178 and 239 of his walk (#223 legs)
 HEMS_APART_M = 0.008  # ... a pair of trousers' hems lie this far or more off the middle between the legs (a skirt's
 # hem crosses it, 0.5 mm off; a's jeans' hems lie 1.2 cm off it over her shoes, so at 2 cm her jeans were read as no
 # pair of trousers and never parted, #223 legs)
@@ -152,7 +156,8 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M, sho
     (`outermost`: a wall inside the garment's own, c's coat's back lining 1.5 to 5 cm under its back, faces out too
     and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
     worn.side_cloth), its outer side opened at the cloth's scale (`kept_opened`) before the cut against the skin, its
-    faces in a drawn shoe's hull (`shoes`, `shoe_planes`) left out (`clear_of_shoes`): (points, faces)."""
+    faces in a drawn shoe's hull (`shoes`, `shoe_planes`) left out (`clear_of_shoes`), a pair of trousers' slot under the
+    crotch closed (`crotch_closed`): (points, faces)."""
     covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
     parted = legs_parted(model, skin, skin_faces, limbs)
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing, parted=parted)
@@ -161,7 +166,9 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M, sho
     kept = worn.sides_settled(outer & outermost(shell, shell_faces, skin, skin_faces, limbs, layer), shell_faces,
                               shell)
     kept = kept_opened(kept, shell, shell_faces, closing) & outside(shell, shell_faces, skin, skin_faces, covered[0])
-    return worn.side_cloth(shell, shell_faces[kept & clear_of_shoes(shell, shell_faces, shoes, closing)])
+    middle = None if parted is None else legs_middle(skin, skin_faces, limbs)
+    return worn.side_cloth(shell, shell_faces[kept & clear_of_shoes(shell, shell_faces, shoes, closing)],
+                           closed=None if middle is None else lambda points, faces: crotch_closed(points, faces, middle))
 
 
 def clear_of_shoes(points, faces, planes, closing=CLOSING_M, clear=None):
@@ -190,29 +197,81 @@ def legs_parted(model, skin, skin_faces, limbs, half=LEGS_PARTED_M, edge=worn.SH
     skin is read split to `edge` (the thighs' faces are some 1.5 cm across, the gap between them 2.7 cm). A pair of
     trousers' legs lie side by side between the thighs, each round its own leg; the shell's closing joins any two
     walls nearer than twice its reach and closing, and so joined them."""
-    places, _ = trimesh.remesh.subdivide_to_size(skin, skin_faces, edge)
-    kinds = limbs[cKDTree(skin).query(places, workers=-1)[1]]
-    legs = [places[kinds == f"{side}leg"] for side in ("Left", "Right")]
-    if not all(len(leg) for leg in legs):
+    read = legs_middle(skin, skin_faces, limbs, edge)
+    if read is None:
         return None
-    trees, whole = [cKDTree(leg) for leg in legs], cKDTree(places)
-
-    def apart(at):
-        """Each place's distance to the middle between the legs, twice over (its two legs' distances' difference),
-        and its nearer leg's distance."""
-        to_left, to_right = (tree.query(at, workers=-1)[0] for tree in trees)
-        return np.abs(to_left - to_right), np.minimum(to_left, to_right)
-
+    apart, legs, places = read
+    whole = cKDTree(places)
     hems = model[model[:, 1] < model[:, 1].min() + HEM_BAND_M]
     if apart(hems)[0].min() < 2 * HEMS_APART_M:
         return None
-    touching = trees[1].query(legs[0], distance_upper_bound=2 * (half + edge), workers=-1)[0] < np.inf
+    touching = cKDTree(legs[1]).query(legs[0], distance_upper_bound=2 * (half + edge), workers=-1)[0] < np.inf
     crotch = legs[0][touching, 1].min() if touching.any() else np.inf
 
     def parted(at):
         off, leg = apart(at)
         return (off < 2 * half) & (at[:, 1] < crotch) & (leg <= whole.query(at, workers=-1)[0] + 1e-9)
     return parted
+
+
+def legs_middle(skin, skin_faces, limbs, edge=worn.SHELL_VOXEL_M):
+    """The middle between the body's two legs, read on its skin split to `edge`: (apart, legs, places), `apart`
+    giving each place's distance to that middle twice over (its two legs' distances' difference) and its nearer leg's
+    distance, `legs` the two legs' skin places, `places` all of them; None on a body without two legs."""
+    places, _ = trimesh.remesh.subdivide_to_size(skin, skin_faces, edge)
+    kinds = limbs[cKDTree(skin).query(places, workers=-1)[1]]
+    legs = [places[kinds == f"{side}leg"] for side in ("Left", "Right")]
+    if not all(len(leg) for leg in legs):
+        return None
+    trees = [cKDTree(leg) for leg in legs]
+
+    def apart(at):
+        """Each place's distance to the middle between the legs, twice over, and its nearer leg's distance."""
+        to_left, to_right = (tree.query(at, workers=-1)[0] for tree in trees)
+        return np.abs(to_left - to_right), np.minimum(to_left, to_right)
+    return apart, legs, places
+
+
+def crotch_closed(points, faces, middle, reach=CROTCH_SLOT_M):
+    """A pair of trousers' outer side (thinned cloth wound one way, worn.side_cloth's `closed`) with each rim lying wholly within `reach` of
+    the middle between the legs (`middle`, legs_middle's read) closed by a strip zipped between its two lips
+    (`zipped`): the slot the outer side leaves under the crotch, where the shell's wall over the crotch faces the
+    thighs' inner sides and is read as its inner side. Trousers are closed there (their crotch seam); a waist rim
+    runs round the body and the hems lie off the middle, so neither is touched: (points, faces)."""
+    if middle is None:
+        return points, faces
+    apart = middle[0]
+    added = [zipped(points, loop) for loop in cloth_mesh.rims(faces)
+             if len(loop) >= 4 and (apart(points[loop])[0] / 2.0 < reach).all()]
+    added = [strip for strip in added if len(strip)]
+    if not added:
+        return points, faces
+    return points, np.concatenate([faces, *added])
+
+
+def zipped(points, loop):
+    """Faces closing a long, narrow rim (`loop`, walked as its faces wind) by a strip between its two lips: the loop
+    split at its two ends along its longest spread, each step taking the shorter of the two next diagonals, each face
+    wound against the rim's own faces (as cloth_mesh.holes_closed's fan): (faces x 3)."""
+    ring = points[loop]
+    axis = np.linalg.svd(ring - ring.mean(axis=0), full_matrices=False)[2][0]
+    along = (ring - ring.mean(axis=0)) @ axis
+    first, last = int(np.argmin(along)), int(np.argmax(along))
+    order = np.roll(np.asarray(loop), -first)
+    split = (last - first) % len(loop)
+    one, other = order[:split + 1], np.concatenate([order[split:], order[:1]])[::-1]
+    made, here, there = [], 0, 0
+    while here < len(one) - 1 or there < len(other) - 1:
+        ahead = here < len(one) - 1 and (there == len(other) - 1 or np.linalg.norm(
+            points[one[here + 1]] - points[other[there]]) <= np.linalg.norm(points[one[here]] - points[other[there + 1]]))
+        if ahead:
+            made.append([one[here + 1], one[here], other[there]])
+            here += 1
+        else:
+            made.append([other[there], other[there + 1], one[here]])
+            there += 1
+    made = np.asarray(made, int).reshape(-1, 3)
+    return made[(made[:, 0] != made[:, 1]) & (made[:, 1] != made[:, 2]) & (made[:, 0] != made[:, 2])]
 
 
 def skin_near(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, edge=worn.SHELL_VOXEL_M):
