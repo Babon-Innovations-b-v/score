@@ -959,6 +959,9 @@ c's roll-neck (#223 rollneck): a model fitted with its sleeves hanging has them 
 before the carry. Breaks (each applied once, seen red, reverted, 2026-12-10): the pose left at the bind
 (`sleeves_held` reading nothing: [[0.0, 0.0], ..., 18.5, 0]); the model moved to the pose it holds, not the pictured
 one (`worn.pose_carried` to `posed`: [..., 25.0, 0]).
+The man's jacket over the walk (#223 bwalk): an outer sheet's rest is kept over the rests of the sheets under it.
+Breaks (each applied once, seen red, reverted, 2026-12-11): `kept_over` returning the rest unmoved ([False, True]);
+its rim rule off ([True, False]).
 """
 import ast
 import concurrent.futures
@@ -6118,6 +6121,20 @@ def layered_rest_outside_skin():
             bool((areas(rest.astype(np.float32)) > 0.0).all())]
 
 
+def layered_rest_over_under():
+    """[an outer sheet's rest, a tube 11 cm round from 0 to 30 cm, laid 1 cm inside the sheet under it (a tube 12 cm
+    round from 10 to 30 cm; the man's jacket rested inside his hoodie and slid off his shoulders over the walk, #223
+    bwalk), kept over it (`layered.kept_over`): between its rims every point at least the cloth's thickness (less a
+    millimetre) out of it; past its rim, under 3 cm, every point within 5 mm of where it lay]."""
+    from tools.characters import garments
+    under = tube(0.12, 0.1, 0.3, count=48, rows=20)
+    rest, faces = tube(0.11, 0.0, 0.3, count=48, rows=30)
+    radii = np.linalg.norm(layered.kept_over(rest, faces, [under])[:, [0, 2]], axis=1)
+    between = (rest[:, 1] > 0.12) & (rest[:, 1] < 0.28)
+    return [bool(radii[between].min() >= 0.12 + garments.THICKNESS_M - 0.001),
+            bool(np.abs(radii[rest[:, 1] < 0.03] - 0.11).max() <= 0.005)]
+
+
 def layered_hung_over_torso():
     """[a top's model, a tube 11 cm round drawn 1 cm inside a torso's skin (a tube 12 cm round) and 5 to 7 cm inside
     its bust (a bump 6 cm out in front between 30 and 36 cm up), hung over the torso's hull (`layered.hung`): every
@@ -8976,6 +8993,8 @@ def sheet_bound_skirt_hem():
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
+    ("an outer sheet's rest never lies inside the sheet under it, nor moves past that sheet's rim",
+     layered_rest_over_under, [True, True]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",

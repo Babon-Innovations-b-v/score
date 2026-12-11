@@ -92,6 +92,10 @@ REST_STIFFNESS = 1000.0  # a sheet's rest laid on its model with its moves sprea
 # at its median, 15 mm at its 95th centile (#223 fixcloth2)
 LIFT_ROUNDS = 4  # a rest under the skin is lifted out in so many spread rounds (`rest_of`; the man's trousers: 4886
 # points short after one, 1444 after four, the rest topped up along their own normals)
+OVER_REACH_M = 0.05  # an outer rest point this near a sheet under it is kept outside it (`kept_over`; the man's jacket
+# lay up to 3 cm and more inside his hoodie at rest)
+OVER_ROUNDS = 8  # ... in so many spread rounds before the rest is topped up point by point (a rest 1 cm inside a tube
+# under it: 6.8 mm short after 4 rounds, 3.9 after 8)
 SHOE_LIFT_ROUNDS = 32  # a sheet inside a shoe's hull is lifted out in so many spread rounds (`out_of_shoes`; a's
 # jeans: 2 of 64 points still short after 32, by under a millimetre)
 SHOE_LIFT_STIFFNESS = 100.0  # ... spread this stiffly: at 1000 13 points were still 8 mm short after 32 rounds, at 10
@@ -686,6 +690,41 @@ def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None, 
     return topped_up(rest, skin, skin_faces, thickness)
 
 
+def kept_over(rest, faces, under, thickness=None, rounds=OVER_ROUNDS, reach=OVER_REACH_M):
+    """An outer sheet's rest kept the cloth's `thickness` (garments.THICKNESS_M by default) outside the rests of the
+    sheets under it (`under`: [(rest, faces)], wound out), as `rest_of` keeps a rest out of the body: each point
+    within `reach` of an under rest's inside point (never its rim's: past the under sheet's hem, cuff or neck
+    nothing lies under it) and short of its thickness over it is lifted out along that point's normal, the lifts
+    spread over the cloth (worn.spread at REST_STIFFNESS) `rounds` times and what is still short then lifted point
+    by point. Rested inside the hoodie (17,717 of 29,121 points, 9 mm deep at their median), the man's jacket
+    squeezed it as his trousers once squeezed his waist and slid off his shoulders over the walk, its collar 18.5 cm
+    down by its end (#223 bwalk): points."""
+    if thickness is None:
+        from tools.characters import garments
+        thickness = garments.THICKNESS_M
+    points = np.concatenate([np.asarray(low, float) for low, _ in under])
+    offsets = np.cumsum([0] + [len(low) for low, _ in under[:-1]])
+    joined_faces = np.concatenate([np.asarray(low_faces) + offset for (_, low_faces), offset in zip(under, offsets)])
+    normals = np.asarray(trimesh.Trimesh(points, joined_faces, process=False).vertex_normals)
+    edges = np.sort(joined_faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    keys, counts = np.unique(edges, axis=0, return_counts=True)
+    rim = np.zeros(len(points), bool)
+    rim[keys[counts == 1].ravel()] = True
+    tree = cKDTree(points)
+    rest = np.array(rest, float)
+    for round_index in range(rounds + 1):
+        distance, nearest = tree.query(rest, workers=-1)
+        height = np.einsum("ij,ij->i", rest - points[nearest], normals[nearest])
+        short = (height < thickness) & (distance < reach) & ~rim[nearest]
+        if not short.any():
+            break
+        moves = np.where(short[:, None], normals[nearest] * (thickness - height)[:, None], 0.0)
+        if round_index == rounds:  # what the spread left short is topped up point by point, as `rest_of` tops up
+            return rest + moves
+        rest = rest + worn.spread(moves, short, faces, stiffness=REST_STIFFNESS)
+    return rest
+
+
 def shoe_planes(body):
     """Each drawn shoe's outward hull as the run's contact meets it (`laying.collision_shapes` on
     `laying.shoes_joined`, the shoes standing still at their bind): a list of its face planes (faces x 4: unit outward
@@ -800,8 +839,10 @@ def sheets_made(body, given, closing=CLOSING_M):
             start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing, shoes)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
         start = out_of_shoes(start, faces, shoes, shorter=not under)
-        rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes,
-                            shorter=not under)
+        rest = rest_of(start, faces, *laid, skin, skin_faces, depth=depth)
+        if under:
+            rest = kept_over(rest, faces, [(low_rest, low_faces) for _, _, low_rest, low_faces, _ in made])
+        rest = out_of_shoes(rest, faces, shoes, shorter=not under)
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),
