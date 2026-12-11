@@ -976,6 +976,11 @@ The man's trousers over the walk (#223 legs): a pair of trousers' slot under the
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
 False, True]).
+a's puffer cuffs (#223 cuffs): a seated garment whose record says `cuffs_gathered` has its cuffs gathered round the
+wrists. Breaks (each applied once, seen red, reverted, 2026-12-11): `cuffs_gathered` drawing nothing in (its share 1:
+[7.0, 7.0, 3.2, 0.0, 0.0]); its band ignored, the whole sleeve drawn in ([7.0, 4.2, 3.1, 2.8, 0.0]); every point's way
+across shortened, not only its way beyond the skin (the inner wall drawn under the skin: [7.0, 2.1, 1.0, 0.0, 0.0]; on
+a's puffer 584 and 1,185 more points inside her wrists).
 c's scarf over the walk (#223 scarf): a wrapped garment is held at its wrap round the neck, its hanging ends free.
 Breaks (each applied once, seen red, reverted, 2026-12-11): `wrap_of` without its height test, the ends under the
 neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]).
@@ -7132,6 +7137,33 @@ def sheet_bound_cuffs_drawn_in():
             round(float(0.75 - short[1][:, 1].min()) * 100, 1)]
 
 
+def sheet_bound_cuffs_gathered():
+    """[a sleeve 7 cm round its forearm (elbow 1.0 m, wrist 0.75 m, a tube ending 5 cm past the wrist) with an inner
+    wall 3.2 cm round, over a forearm's skin 3 cm round: its cuff's outer edge before and after (cm, its points from 1
+    cm before the wrist on, 90th percentile), its inner wall's least way across after (cm), the most a point 12 cm
+    before the wrist moved (cm), the most a sleeve 3.5 cm round moved (cm)]."""
+    names = ["LeftForeArm", "LeftHand"]
+    joints = np.tile(np.eye(4), (2, 1, 1))
+    joints[0, :3, 3], joints[1, :3, 3] = [0.0, 1.0, 0.0], [0.0, 0.75, 0.0]
+    sleeve = sheet_bound.REGIONS.index("left_sleeve")
+    skin = tube(0.03, 0.70, 1.0, count=16, rows=60)[0]
+
+    def gathered(*radii):
+        points = np.vstack([tube(radius, 0.70, 1.0, count=16, rows=60)[0] for radius in radii])
+        return points, sheet_bound.cuffs_gathered(points, np.full(len(points), sleeve), joints, names, skin,
+                                                  np.full(len(skin), sleeve))[0]
+
+    def across(points):
+        return np.hypot(points[:, 0], points[:, 2])
+    points, moved = gathered(0.07, 0.032)
+    outer, cuff, before = across(points) > 0.05, points[:, 1] < 0.76, np.abs(points[:, 1] - 0.87) < 0.003
+    narrow, kept = gathered(0.035)
+    return [round(float(np.percentile(across(points[cuff & outer]), 90)) * 100, 1),
+            round(float(np.percentile(across(moved[cuff & outer]), 90)) * 100, 1),
+            round(float(across(moved[~outer]).min()) * 100, 1),
+            round(float(np.abs(moved[before] - points[before]).max()) * 100, 1),
+            round(float(np.abs(kept - narrow).max()) * 100, 1)]
+
 def sheet_bound_uncarried_laid():
     """[a flat sheet 10 cm square (its normal +z) and model points bound to it: one 3 cm past its rim inside the body
     (a box under the sheet's far side), one 3 cm past it outside the body, one 3 cm under the sheet's middle and far,
@@ -9222,6 +9254,8 @@ def sheet_bound_skirt_hem():
      "neighbours", layered_hung_walls_kept, [True, 0, True]),
     ("an outer garment's sleeve ending past the wrist is drawn in to end just past it, its upper sleeve unmoved",
      sheet_bound_cuffs_drawn_in, [5.0, 1.0, 0.0, 0.5]),
+    ("an outer garment's cuff marked gathered is drawn round the wrist, its upper sleeve and a cuff already close "
+     "unmoved, none drawn under the skin", sheet_bound_cuffs_gathered, [7.0, 4.2, 3.1, 0.0, 0.0]),
     ("a model's sleeves hanging by its trunk are read at the pose they hold and laid onto the pictured pose's arms",
      surface_carry_sleeves_laid, [[-20.0, 0.0], [-20.0, 0.0], 4.5, 0]),
     ("a model part its sheet cannot carry (far under it, or past its rim inside the body) is laid on the sheet",

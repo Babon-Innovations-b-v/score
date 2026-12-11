@@ -12,7 +12,8 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
    her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb). From
    here on a garment is in her body's frame, placed by the record's `identity` (CARRIED).
-5. per garment, as its record asks: seat (an outer garment lifted onto her shoulders), neck (a top's neckline
+5. per garment, as its record asks: seat (an outer garment lifted onto her shoulders, its cuffs gathered round her
+   wrists when it says `cuffs_gathered`), neck (a top's neckline
    rounded on her neck), open (a front cut open at the photo's scale), quilt (its stitch lines off the photo);
    sheet_bound.py's.
 6. sheets: one clean sheet a garment, under to over (layered.py), and the sheets' gate (`sheet_faults`).
@@ -266,7 +267,8 @@ def cut_steps(person, sources, home):
         name, carried = garment["name"], carried_model(home, garment["name"])
         seated, _ = models[name]
         if garment.get("seat"):
-            steps.append(python_step(f"seat_{name}", bound, ["seat", carried, placement, shod, seated],
+            gathered = ["gathered"] if garment.get("cuffs_gathered") else []  # sheet_bound.cuffs_gathered
+            steps.append(python_step(f"seat_{name}", bound, ["seat", carried, placement, shod, seated, *gathered],
                                      [carried, placement, shod], [seated], 15))
         if garment.get("neck"):
             out = home / "neck" / f"{name}_neck.glb"

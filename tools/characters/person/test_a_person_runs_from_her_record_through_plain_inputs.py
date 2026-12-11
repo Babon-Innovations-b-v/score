@@ -42,6 +42,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   her neck unheld; every top held at its neck): a wrapped row turns red;
 - a garment's record `sleeves_laid` left off its carry's command, or asked of every garment (c's rollneck carried
   with its sleeves hanging beside her trunk, its coat's sheet crossing itself): a sleeves laid row turns red;
+- a garment's record `cuffs_gathered` left off its seat's command, or asked of every seated garment (a's puffer cuffs
+  hanging off her wrists and flaring in the walk; the man's tailored jacket's cuffs drawn in): a cuffs row turns red;
 - a garment's record `rules` left off its bind's command (the man's hood and skirt bound as a's tops): the rules row
   turns red;
 - a garment's record `paint` left out of the render input (the man's plaid jacket drawn as a plain flannel tile): the
@@ -260,6 +262,10 @@ MEASURES = {
         route.steps_of({**A, "garments": [{**garment, **({"sleeves_laid": True} if laid and garment["name"] == "tee"
                                                           else {})} for garment in A["garments"]]}, SOURCES, A_HOME,
                        ["film"])[0]) == "--sleeves-laid",
+    "cuffs": lambda gathered: next(step for step in route.steps_of(
+        {**A, "garments": [{key: value for key, value in garment.items() if key != "cuffs_gathered" or gathered}
+                           for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
+        if step.name == "seat_puffer").spec["args"][5:],
 }
 ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("tee's own holes pass", "sheets", {"garments": {"tee": sheet(holes=3, own=True)}}, []),
@@ -313,6 +319,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment with no scarf rule asks no wrap held", "wrapped", ["skirt"], False),
         ("a garment whose record lays its sleeves has them laid before its carry", "sleeves laid", True, True),
         ("a garment whose record does not keeps its own pose in its carry", "sleeves laid", False, False),
+        ("a garment whose record gathers its cuffs has them gathered in its seat", "cuffs", True, ["gathered"]),
+        ("a seated garment whose record does not keeps its cuffs open", "cuffs", False, []),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]

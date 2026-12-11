@@ -98,6 +98,7 @@
    "drawn": "nylon",
    "mask": "foundation/wdress/a/puffer/masks/photo_mask.png",
    "seat": true,
+   "cuffs_gathered": true,
    "open": true,
    "quilt": true,
    "hair_clear_m": 0.015,

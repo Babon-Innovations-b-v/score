@@ -201,13 +201,13 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
     python -m tools.characters.generated.sheet_bound neck <glb> <body npz> <out glb>: the top's neckline made round
         and seated on the neck (module docstring 11), its frame, paint and UV kept, and <out>.json (its jumps and
         reach inside the neck before and after).
-    python -m tools.characters.generated.sheet_bound seat <glb> <matrix npz> <body npz> <out glb>: an outer garment's
-        model lifted straight up the least way that leaves none of its shoulders' tops (over skin facing up,
-        SEAT_UP) inside the wearer's skin
-        (`seat_lift`), eased out down its sleeves (`seat_moved`), so a model placed on another body rests on this
-        one's shoulders, each sleeve's end drawn in to CUFF_PAST_M past the wrist (`cuffs_drawn_in`); written in its
-        own frame (the same matrix places it), and <out>.json (the lift, the sleeves' ends before). The open
-        cut and the quilt lines then take <out glb> as the model.
+    python -m tools.characters.generated.sheet_bound seat <glb> <matrix npz> <body npz> <out glb> [gathered]: an
+        outer garment's model lifted straight up the least way that leaves none of its shoulders' tops (over skin
+        facing up, SEAT_UP) inside the wearer's skin (`seat_lift`), eased out down its sleeves (`seat_moved`), so a
+        model placed on another body rests on this one's shoulders, each sleeve's end drawn in to CUFF_PAST_M past the
+        wrist (`cuffs_drawn_in`) and, given `gathered`, its cuff gathered round the wrist (`cuffs_gathered`); written
+        in its own frame (the same matrix places it), and <out>.json (the lift, the sleeves' ends before, the cuffs'
+        edges before). The open cut and the quilt lines then take <out glb> as the model.
 """
 import json
 import os
@@ -420,6 +420,10 @@ SEAT_MOST_M = 0.10  # ... never more than this (past it the model is refused: it
 CUFF_PAST_M = 0.01  # an outer garment's sleeve ends this far past the wrist joint (`cuffs_drawn_in`; her photo's cuffs
 # end at the wrist)
 CUFF_EASE_M = 0.08  # ... its last this much before that end pressed evenly to take up the rest
+CUFF_GATHER_M = 0.06  # a gathered cuff (`cuffs_gathered`) is drawn in toward the forearm over this much up from the
+# wrist, fading to nothing above it (her photo's puffer cuffs gather round her wrists, their sleeves puffed over them)
+CUFF_ROOM_M = 0.012  # ... its outer edge (radius's 90th percentile) at most this much beyond the wrist's skin: the
+# puffer's wall round the wrist
 NECK_BINS = 36  # a neckline read in this many turns round the neck (`neckline_of`)
 NECK_WAVES = 2  # ... and kept to this many waves round it (`low_passed`: a crew neck's oval, lower in front than behind)
 NECK_FADE_M = 0.05  # the neckline's move eased out over this way off it (`neck_rounded`)
@@ -2438,10 +2442,60 @@ def cuffs_drawn_in(points, regions, joints, names, past=CUFF_PAST_M, ease=CUFF_E
     return moved, ends
 
 
-def seated(glb, matrix, body_path, out):
+def cuffs_gathered(points, regions, joints, names, skin, skin_regions, band=CUFF_GATHER_M, room=CUFF_ROOM_M):
+    """The placed model's `points` with each sleeve's cuff gathered round the wrist: the way across the forearm line
+    (`joints`: the pictured pose's, the forearm's and hand's by `names`) each sleeve point lies beyond its arm's skin
+    (`skin` points of that sleeve's region in `skin_regions`: their farthest across within 5 mm along of it)
+    shortened by one share, so the cuff's outer edge (its points from 1 cm before the wrist on: their way across's
+    90th percentile) lies `room` beyond the wrist's skin, the share fading smoothly to none `band` up the forearm; a
+    cuff already that close, and a point no farther across than its skin, are unmoved, and none is drawn under its
+    skin: (points, each sleeve's cuff edge before, m). A loose cuff hangs off the wrist and flares in the walk (#223
+    cuffs: a's puffer carried onto her own body, its forearm 2.4 cm shorter than a28's, ended at her wrist, its
+    cuff's edge 7.3 cm across the forearm line round a 2.7 cm wrist, its rim's middle 2 cm off it; a28's sleeve ended
+    3 cm on, over the larger hand, which held it). Only a garment whose record says `cuffs_gathered` is gathered: a
+    tailored jacket's cuff stands open."""
+    moved, edges = points.copy(), {}
+    for side in ("left", "right"):
+        region = REGIONS.index(f"{side}_sleeve")
+        mine = np.flatnonzero(regions == region)
+        if not len(mine):
+            continue
+        title = side.capitalize()
+        wrist, elbow = joints[names.index(f"{title}Hand")][:3, 3], joints[names.index(f"{title}ForeArm")][:3, 3]
+        way = (wrist - elbow) / np.linalg.norm(wrist - elbow)
+        arm = skin[skin_regions == region] - wrist
+        arm_along = arm @ way
+        arm_reach = np.linalg.norm(arm - np.outer(arm_along, way), axis=1)
+        along = (points[mine] - wrist) @ way
+        across = (points[mine] - wrist) - np.outer(along, way)
+        reach = np.linalg.norm(across, axis=1)
+        cuff = along > -0.01
+        stations = np.arange(-band - 0.01, along.max() + 0.005, 0.005)
+        floors = [arm_reach[np.abs(arm_along - station) < 0.005] for station in stations]
+        floors = np.array([ring.max() if len(ring) else np.nan for ring in floors])
+        known = np.isfinite(floors)
+        if not cuff.any() or not known.any():
+            continue
+        floor = np.interp(along, stations[known], floors[known])
+        wrist_floor = float(np.interp(0.0, stations[known], floors[known]))
+        edge = float(np.percentile(reach[cuff], 90))
+        edges[side] = round(edge, 4)
+        if edge <= wrist_floor + room:
+            continue
+        fade = np.clip((along + band) / band, 0.0, 1.0)
+        keep = 1.0 - fade * fade * (3.0 - 2.0 * fade) * (1.0 - room / (edge - wrist_floor))
+        gathered = np.where(reach > floor, floor + (reach - floor) * keep, reach)
+        moved[mine] -= across * (1.0 - gathered / np.maximum(reach, 1e-9))[:, None]
+    return moved, edges
+
+
+def seated(glb, matrix, body_path, out, gathered=None):
     """`seat` (module docstring): the model lifted to rest on the wearer's shoulders (`seat_lift`, `seat_moved`), the
     body's skin as the sheets are made on it (`layered.pictured_pose`), written as a glb in its own frame (its paint
-    and UV kept) beside its record."""
+    and UV kept) beside its record; `gathered` ("gathered") gathers its cuffs round the wrists too
+    (`cuffs_gathered`)."""
+    if gathered not in (None, "gathered"):
+        raise SystemExit(f"seat: the sixth word is 'gathered' or nothing, not {gathered!r}")
     body = np.load(body_path)
     skin = layered.pictured_pose(body)[0]
     names = [str(bone) for bone in body["names"]]
@@ -2449,7 +2503,12 @@ def seated(glb, matrix, body_path, out):
     middle_x = body_middle_x(skin, labelled(skin, skin, body["weights"], names))
     regions = labelled(points, skin, body["weights"], names)
     lift = seat_lift(points, skin, body["faces"], regions, middle_x)
-    drawn_in, ends = cuffs_drawn_in(points, regions, layered.pictured_pose(body)[1], names)
+    joints = layered.pictured_pose(body)[1]
+    drawn_in, ends = cuffs_drawn_in(points, regions, joints, names)
+    edges = {}
+    if gathered:
+        skin_regions = labelled(skin, skin, body["weights"], names)
+        drawn_in, edges = cuffs_gathered(drawn_in, regions, joints, names, skin, skin_regions)
     mesh = trimesh.load(glb, force="mesh", process=False)
     placing = np.load(matrix)["matrix"]
     mesh.vertices = trimesh.transform_points(seat_moved(drawn_in, regions, lift), np.linalg.inv(placing))
@@ -2457,7 +2516,8 @@ def seated(glb, matrix, body_path, out):
     out.parent.mkdir(parents=True, exist_ok=True)
     mesh.export(out)
     found = {"lift_m": round(lift, 4), "sleeve_fade_m": SEAT_SLEEVE_FADE_M, "cuff_end_past_wrist_m": ends,
-             "cuff_past_m": CUFF_PAST_M}
+             "cuff_past_m": CUFF_PAST_M, "cuff_edge_before_m": edges,
+             "cuff_room_m": CUFF_ROOM_M if gathered else None}
     out.with_suffix(".json").write_text(json.dumps(found, indent=1))
     print(json.dumps(found), flush=True)
     return found
@@ -2860,7 +2920,7 @@ def main():
         return quilted(*given[1:])
     if len(given) == 4 and given[0] == "neck":
         return necked(*given[1:])
-    if len(given) == 5 and given[0] == "seat":
+    if len(given) in (5, 6) and given[0] == "seat":
         return seated(*given[1:])
     raise SystemExit(__doc__)
 
