@@ -191,7 +191,8 @@ the first (`laid_over`'s `first`: the outer wall); no collapse rounds (`slivers_
 edge collapsed whatever its ends share (`link_holds` all true: [[8, 4], False], #223 coat hole, seen red 2026-12-10); an
 edge collapsed to its middle whatever it turns over (`stays_upright` always true: [3], #223 c's rollneck, seen red
 2026-12-11); a remeshed face left turned over (`unfolded` returning its points unmoved: [6, 6, True, 0], #223 c's
-scarf, 2 crossings, seen red 2026-12-11); the offset
+scarf, 2 crossings, seen red 2026-12-11); a capped pair left unflipped (`caps_flipped` returning its faces:
+[1.7, False, True, 3], #223 c's trouser hem, seen red 2026-12-11); the offset
 added unturned (`carried` without its frame); `anchored` returning `riding` alone.
 Round 4 (2026-11-27), each applied once, seen red, reverted: the normals unturned (`skinned_normals`
 returning its normals: the cloth shaded as it stood); the drawn surface not moved off its skinned place (`displaced`
@@ -2315,6 +2316,20 @@ def cloth_mesh_unfolded():
     moved = np.flatnonzero(np.linalg.norm(laid - bent, axis=1) > 0)
     return [int(turned.sum()), int(cloth_mesh.turned_over(laid, faces).sum()),
             bool(set(moved.tolist()) <= set(faces[turned].ravel().tolist())), int(cloth_mesh.turned_over(points, faces).sum())]
+
+
+def cloth_mesh_caps_flipped():
+    """[the least corner height over its edge before, in mm; after `cloth_mesh.caps_flipped`, above `CAP_M`; the face
+    not on the capped edge kept; faces as many]: a corner 1.7 mm over an 11 mm inner edge (c's trouser hem, whose rim
+    edge folded through the face beyond it in two walk frames, #223), its pair flipped to the other diagonal."""
+    points = np.array([[0.0, 0.0, 0.0], [0.011, 0.0, 0.0], [0.0055, 0.0017, 0.0], [0.0055, -0.008, 0.0],
+                       [0.016, 0.006, 0.0]])
+    first, second, cap, low, beyond = range(5)
+    faces = np.array([[first, second, cap], [second, first, low], [second, beyond, cap]])
+    _, made_faces = cloth_mesh.caps_flipped(points, faces)
+    return [round(float(cloth_mesh.heights(points, faces).min()) * 1000, 1),
+            bool(cloth_mesh.heights(points, made_faces).min() > cloth_mesh.CAP_M),
+            sorted(faces[2].tolist()) in [sorted(face) for face in made_faces.tolist()], len(made_faces)]
 
 
 def cloth_mesh_kept_upright():
@@ -8801,6 +8816,8 @@ def sheet_bound_skirt_hem():
      [[8], True]),
     ("a sliver collapse never turns a face over onto its neighbours", cloth_mesh_kept_upright, [0]),
     ("a face the remesher turned over is laid back, nothing else moved", cloth_mesh_unfolded, [6, 0, True, 0]),
+    ("a corner within the self contact margin of its edge is flipped off it, nothing else changed", cloth_mesh_caps_flipped,
+     [1.7, True, True, 3]),
     ("the drawn surface rides its sim mesh exactly at rest and rigidly when it moves; a piece hung by nothing rides "
      "whole; its own normals turn with its skinning", cloth_drawn_rides, [True, True, 1, True, True, True]),
     ("a face hanging from a leg is jacket only above a long coat's hem, never a hand's under its wrist",

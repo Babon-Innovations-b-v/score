@@ -22,7 +22,8 @@ rims metres long. So the cloth is laid over the body instead, and the shell's su
    remesh_botsch, MIT; kept out of the repo's environment as MediaPipe is) makes an even mesh of EDGE_M edges over the
    surface, reprojected onto it; a triangle left with a corner under ANGLE_LEAST or an edge under SHORT_LEAST of
    EDGE_M has its shortest edge collapsed (`slivers_collapsed`: the remesher left a 1e-19 m^2 needle, 2026-11-26, and
-   a 1 mm edge by the jeans' rim, 2026-11-27).
+   a 1 mm edge by the jeans' rim, 2026-11-27); an inner edge with a corner nearer it than CAP_M is flipped to the
+   other diagonal (`caps_flipped`).
 4. `bound` and `displaced`: each point of the detailed render surface (the garment as the shell has it, both walls and
    its specks) bound to its sim mesh's nearest triangle at its barycentric place, and moved off its own skinned place
    by as much as the cloth there stands off its target, so its folds and paint ride along, the rest shape comes back
@@ -62,6 +63,11 @@ TURNED_DEG = 150.0  # a remeshed face bent this far or more from a neighbour acr
 # (`turned_over`): remesh_botsch turned faces over on c's smooth scarf (its input's sharpest bend 21 degrees, its
 # output's 179.9), 2 crossings; a real crease at EDGE_M bends far less
 UNFOLD_ROUNDS = 20  # at most this many rounds of `unfolded` (c's scarf: one)
+CAP_M = 0.003  # a corner nearer its face's edge across than this (garments.THICKNESS_M, the worn run's self contact
+# margin) puts it within that margin of the face beyond the edge at rest, so laying.rest_near_filters leaves that pair
+# out of self contact: every pair it left out in a's, b's and c's ten sheets was one (#223: c's trouser hem's corner 1.7
+# mm over an 11 mm edge folded through the face beyond it in two walk frames)
+CAP_ROUNDS = 10  # at most this many rounds of `caps_flipped`
 REMESH_SECONDS = 300  # a garment remeshes in seconds; past this it has gone wrong
 REMESH_BYTES = 4 << 30  # and never takes more memory than this (a bad mesh grew it until the kernel killed it)
 REMESH_THREADS = 4  # and its maths library this many threads (`memory_capped`)
@@ -421,6 +427,57 @@ def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * E
         faces = into[faces]
         faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
         points, faces = tidy(points, manifold_edges(points, faces))
+    return points, faces
+
+
+def heights(points, faces):
+    """Each face's least height: twice its area over its longest edge (faces)."""
+    return 2.0 * areas(points, faces) / np.maximum(edge_lengths(points, faces).max(axis=1), 1e-30)
+
+
+def caps_flipped(points, faces, near=CAP_M, rounds=CAP_ROUNDS):
+    """Each inner edge with a corner of its two faces nearer it than `near` flipped to the other diagonal, where the
+    two new faces keep the old ones' side (`stays_upright`'s test), their edge is not one already and their least
+    height is greater, worst first, a face one flip a round, up to `rounds` rounds: (points, faces). A corner that near
+    its edge lies within the worn run's self contact margin of the face beyond it at rest, and that pair is left out of
+    self contact (`laying.rest_near_filters`), so nothing keeps it from folding through there."""
+    faces = np.asarray(faces).copy()
+    for _ in range(rounds):
+        directed = faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+        across = faces[:, [2, 0, 1]].reshape(-1)
+        keys = np.unique(np.sort(directed, axis=1), axis=0)
+        existing = set(map(tuple, keys.tolist()))
+        found = {}
+        for half, key in enumerate(map(tuple, np.sort(directed, axis=1).tolist())):
+            found.setdefault(key, []).append(half)
+        start, end = points[directed[:, 0]], points[directed[:, 1]]
+        height = np.linalg.norm(np.cross(end - start, points[across] - start), axis=1) / np.maximum(
+            np.linalg.norm(end - start, axis=1), 1e-30)
+        inner = [halves for halves in found.values() if len(halves) == 2 and min(height[halves]) < near]
+        inner.sort(key=lambda halves: min(height[halves]))
+        used = np.zeros(len(faces), bool)
+        flipped = 0
+        for one, other in inner:
+            face_one, face_other = one // 3, other // 3
+            if used[face_one] or used[face_other]:
+                continue
+            first_point, second_point = directed[one]
+            corner_one, corner_other = across[one], across[other]
+            if tuple(sorted((corner_one, corner_other))) in existing:
+                continue
+            made = np.array([[first_point, corner_other, corner_one], [corner_other, second_point, corner_one]])
+            before = np.cross(points[faces[[face_one, face_other], 1]] - points[faces[[face_one, face_other], 0]],
+                              points[faces[[face_one, face_other], 2]] - points[faces[[face_one, face_other], 0]]).sum(0)
+            after = np.cross(points[made[:, 1]] - points[made[:, 0]], points[made[:, 2]] - points[made[:, 0]])
+            if (after @ before <= 0.0).any() or heights(points, made).min() <= heights(
+                    points, faces[[face_one, face_other]]).min():
+                continue
+            faces[[face_one, face_other]] = made
+            existing.add(tuple(sorted((corner_one, corner_other))))
+            used[[face_one, face_other]] = True
+            flipped += 1
+        if not flipped:
+            break
     return points, faces
 
 
