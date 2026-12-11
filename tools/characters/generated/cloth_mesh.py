@@ -350,7 +350,10 @@ def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * E
     point that had gone (the man's hoodie's thinned back, #223: one point kept three collapses in a round, its faces
     crossed themselves twice round a 5 cm hole). An edge whose collapse would fold the surface (`link_holds`) is left:
     collapsed, two faces came down on each other and were dropped as a pair (c's coat's thinned collar, #223: a 6.6
-    cm hole, 4.3 cm after the remesh)."""
+    cm hole, 4.3 cm after the remesh). An edge whose collapse to its middle would turn a face round it over is left
+    (`stays_upright`), and a collapse marks every point of the faces round its ends used, so no face takes two
+    collapses in a round and that check holds: c's mended rollneck's thinned wall, clean, came out of one round with 70
+    faces folded onto their neighbours, 9 crossings and a 2.5 cm hole at the right shoulder (#223)."""
     points = points.copy()
     for _ in range(rounds):
         thin = np.flatnonzero((corner_angles(points, faces).min(1) < least)
@@ -365,17 +368,34 @@ def slivers_collapsed(points, faces, least=ANGLE_LEAST, shortest=SHORT_LEAST * E
             shortest_edges.append((face[int(np.argmin(lengths))], face[(int(np.argmin(lengths)) + 1) % 3]))
         shortest_edges = np.asarray(shortest_edges, int).reshape(-1, 2)
         holds = link_holds(faces, len(points), shortest_edges)
+        around = coo_matrix((np.ones(faces.size), (faces.reshape(-1), np.repeat(np.arange(len(faces)), 3))),
+                            shape=(len(points), len(faces))).tocsr()
         for (start, end), hold in zip(shortest_edges, holds):
             if not hold or used[start] or used[end]:
                 continue
-            used[[start, end]] = True
-            points[start] = (points[start] + points[end]) / 2.0
+            ring = faces[np.union1d(around[start].indices, around[end].indices)]
+            middle = (points[start] + points[end]) / 2.0
+            if not stays_upright(points, ring, start, end, middle):
+                continue
+            used[ring.reshape(-1)] = True
+            points[start] = middle
             into[end] = start
         faces = into[faces]
         faces = faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])]
         points, faces = tidy(points, manifold_edges(points, faces))
     return points, faces
 
+
+def stays_upright(points, ring, start, end, middle):
+    """Whether moving `start` and `end` to `middle` keeps every face of `ring` (the faces round them) facing as it
+    did: the faces holding both close up and go, every other one's normal kept on its side (a face turned over lies
+    folded onto its neighbours)."""
+    left = ring[~(np.isin(ring, start).any(axis=1) & np.isin(ring, end).any(axis=1))]
+    moved = points[left].copy()
+    moved[(left == start) | (left == end)] = middle
+    before = np.cross(points[left[:, 1]] - points[left[:, 0]], points[left[:, 2]] - points[left[:, 0]])
+    after = np.cross(moved[:, 1] - moved[:, 0], moved[:, 2] - moved[:, 0])
+    return bool((np.einsum("ij,ij->i", before, after) > 0.0).all())
 
 def link_holds(faces, count, edges):
     """Whether collapsing each inner edge (`edges`, pairs of point numbers) keeps the mesh a surface (the link

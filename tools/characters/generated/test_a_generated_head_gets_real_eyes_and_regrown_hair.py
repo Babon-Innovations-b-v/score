@@ -188,7 +188,9 @@ whole. Breaks that turn their rows red (each applied once, seen red, reverted, 2
 the first (`laid_over`'s `first`: the outer wall); no collapse rounds (`slivers_collapsed` rounds 0); no extra fan
 (`fans_split`'s `extra` empty); a point that kept one collapse free to take another in the same round
 (`slivers_collapsed` marking only the merged-away end used: [1], #223 hoodie sheet, seen red 2026-12-04); an inner
-edge collapsed whatever its ends share (`link_holds` all true: [[8, 4], False], #223 coat hole, seen red 2026-12-10); the offset
+edge collapsed whatever its ends share (`link_holds` all true: [[8, 4], False], #223 coat hole, seen red 2026-12-10); an
+edge collapsed to its middle whatever it turns over (`stays_upright` always true: [3], #223 c's rollneck, seen red
+2026-12-11); the offset
 added unturned (`carried` without its frame); `anchored` returning `riding` alone.
 Round 4 (2026-11-27), each applied once, seen red, reverted: the normals unturned (`skinned_normals`
 returning its normals: the cloth shaded as it stood); the drawn surface not moved off its skinned place (`displaced`
@@ -2285,6 +2287,23 @@ def cloth_mesh_never_folded():
     return [sorted(len(loop) for loop in cloth.cloth_mesh.rims(made_faces))[::-1],
             bool(abs(cloth.cloth_mesh.areas(made, made_faces).sum() - area) < 1e-9)]
 
+
+def cloth_mesh_kept_upright():
+    """[how many pairs of neighbouring faces face against each other] after one collapse round on a fan whose 2 mm
+    edge's middle lies past the far side of a face round its end: collapsed there, that face turned over onto its
+    neighbours (c's mended rollneck's thinned wall: 70 folded pairs, 9 crossings and a 2.5 cm hole at the shoulder,
+    #223)."""
+    points = np.array([[0.0, 0.0, 0.0], [0.002, 0.0, 0.0], [0.0036, 0.005, 0.0], [0.0111, 0.02, 0.0], [0.009, 0.0, 0.0],
+                       [0.001, -0.006, 0.0], [-0.006, 0.0, 0.0], [-0.002, 0.006, 0.0]])
+    start, end, near, far, right, low, left, top = range(8)
+    faces = np.array([[start, end, near], [start, near, top], [start, top, left], [start, left, low], [start, low, end],
+                      [end, low, right], [end, right, far], [end, far, near], [near, far, top]])
+    mesh = trimesh.Trimesh(points, faces, process=False)
+    trimesh.repair.fix_winding(mesh)
+    made, made_faces = cloth.cloth_mesh.slivers_collapsed(points, np.asarray(mesh.faces), rounds=1)
+    normals = np.cross(made[made_faces[:, 1]] - made[made_faces[:, 0]], made[made_faces[:, 2]] - made[made_faces[:, 0]])
+    pairs = worn.face_adjacency_pairs(made_faces)
+    return [int((np.einsum("ij,ij->i", normals[pairs[:, 0]], normals[pairs[:, 1]]) < 0.0).sum())]
 
 def cloth_drawn_rides():
     """Points over and under a bent sheet bound to it move by none of the sheet's own move off its targets at rest and
@@ -8700,6 +8719,7 @@ def sheet_bound_skirt_hem():
     ("a point takes one sliver collapse a round, as either end", cloth_mesh_collapsed_once, [0]),
     ("a sliver collapse never folds two faces onto each other and opens a hole", cloth_mesh_never_folded,
      [[8], True]),
+    ("a sliver collapse never turns a face over onto its neighbours", cloth_mesh_kept_upright, [0]),
     ("the drawn surface rides its sim mesh exactly at rest and rigidly when it moves; a piece hung by nothing rides "
      "whole; its own normals turn with its skinning", cloth_drawn_rides, [True, True, 1, True, True, True]),
     ("a face hanging from a leg is jacket only above a long coat's hem, never a hand's under its wrist",
