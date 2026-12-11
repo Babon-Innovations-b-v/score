@@ -13,6 +13,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - `blender_body.one_skin = ...` (render_27's patch) added to blender_render.py: the argv row turns red;
 - sheet_faults' `own_holes` test dropped: the tee row turns red (its own holes refused);
 - walk_faults' "with " test dropped: the crossing row turns red;
+- the walk step back on `timed` (c's four-garment walk gate stopped at 63 minutes): the four garments' walk
+  minutes row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
 - newton_set's `bending_times` multiply or its `contact_mu` dropped: the Newton row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red;
@@ -224,6 +226,7 @@ MEASURES = {
                                              sorted(pathlib.Path(path).name for path in step.spec["expect"])])(
         next(step for step in A_STEPS if step.name == name)),
     "chosen": chosen_after,
+    "walk minutes": lambda garments: route.compared(20, {"newton": {"frames": 96}, "garments": [{}] * garments}),
     "drawn under": lambda name: (lambda step, names: [sorted(step.beside) if step.beside else None,
                                                       names[names.index(name) + 1],
                                                       [pathlib.Path(str(word)[len("drawn="):]).name for word in step.spec["args"]
@@ -259,6 +262,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          ["puffer with tee: 1 frames, most 4"]),
         ("slipping off fails", "walk", {"jeans": walked(stays_on=False)}, ["jeans does not stay on"]),
         ("clean walk passes", "walk", {"jeans": walked()}, []),
+        ("a walk gate of three garments keeps its measured minutes", "walk minutes", 3, 20),
+        ("four garments' walk gate gets the time of their ten counts", "walk minutes", 4, 34),
         ("a garment inside the skin in one walk frame fails", "inside",
          {"tee": {"skin": [0, 0, 3]}, "jeans": {"skin": [0, 0, 0], "under tee": [0, 0, 0]}},
          ["tee inside the skin: 1 frames, standing 0, most 3"]),

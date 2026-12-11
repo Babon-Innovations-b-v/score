@@ -67,6 +67,8 @@ INSIDE_MEMORY = "8Gi"  # the inside count's pod: a's 299-frame walk measured 3.4
 BIND_MEMORY = "8Gi"  # a bind pod of 75 frames: 2 to 4.4 GB measured, and the drawn garments under it read whole (#223 garm85)
 BIND_CPU = "1.5"  # and 1.4 cores of it (one numpy process): asked 4, two filled an L4 node's 7.8
 TIMED_FRAMES = 96  # the run frames the steps' minutes below were measured at (a's run, garm80)
+TIMED_GARMENTS = 3  # and the garments (a's tee, jeans, puffer): the walk's gate counts each garment's crossings and
+# each pair's, so c's four garments (10 counts to a's 6) passed the 63 minutes a's three fit in (#223)
 FILM_FPS = 30  # the run's rate: the film draws every run frame (render_input.FILM_STEP)
 # a python step's repo paths on the cluster: the modules and what they import (tools/props: colour.py's glb_file; the
 # made props' grade, which still_rig loads by its file) and read (the records, the cloth table, the library's
@@ -180,6 +182,13 @@ def timed(minutes, person):
     """A step's pod minutes, measured at TIMED_FRAMES run frames, for her run's frames (a step over the frames takes
     as much longer: garm80's 299-frame walk)."""
     return math.ceil(minutes * max(1.0, person["newton"]["frames"] / TIMED_FRAMES))
+
+
+def compared(minutes, person):
+    """A step counting every garment's crossings and each pair's: its timed minutes for TIMED_GARMENTS garments, for
+    her garments' counts (a garment's own and one per pair)."""
+    counts = lambda garments: garments * (garments + 1) // 2  # noqa: E731
+    return math.ceil(timed(minutes, person) * max(1.0, counts(len(person["garments"])) / counts(TIMED_GARMENTS)))
 
 
 def sized(gigabytes, person):
@@ -326,7 +335,7 @@ def cloth_steps(person, sources, home):
                                            "memory": "40Gi"}))
     steps.append(python_step("walk", "tools.characters.generated.layered",
                              ["walk", run / "run.npz", home / "walk.json", *names, "--body", sheets / "led_in.npz"],
-                             [run / "run.npz", sheets / "led_in.npz"], [home / "walk.json"], timed(20, person), "24Gi",
+                             [run / "run.npz", sheets / "led_in.npz"], [home / "walk.json"], compared(20, person), "24Gi",
                              after=lambda log: walk_gated(home, person)))
     return steps
 
