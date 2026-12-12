@@ -498,7 +498,9 @@ straight strays). **Stray locks** (#223 hair26, 2026-12-05; the full run's lock 
 groom, 48.9 cm the worst): a lock combed up off the scalp is held as hard as one laid sideways (`held_bending` adds
 the weight's rise over each joint: its moment alone is nothing when the weight acts along the lock, and it fell over
 in the settle); the groom is laid on the skin and garments before the settle (`swing.laid_on`: locks in the puffer's
-clearance or through it, and front locks groomed 2 to 13 mm into the cheek, were pushed out and turned whole); a
+clearance or through it, and front locks groomed 2 to 13 mm into the cheek, were pushed out and turned whole; a laid
+step never turns back past HOOK_DEG, `swing.turned_at_most`: c's locks groomed through her scarf were laid as
+hairpins, 1401 of 3457 guides over 120 degrees, and the rods round them settled to NaN, #223 2026-12-12); a
 lock settled to NaN keeps its rest that round (`sag_freed`); a short guide rides the head (`swing.head_carried`; held
 at the first frame's place it drifted 6.3 cm off the walking head). Every 8th guide, 40 frames, two subsets: every
 lock within 3 cm of its laid start at frame 0 and through the walk (6.4 cm p95 and 31 cm most before), shell share

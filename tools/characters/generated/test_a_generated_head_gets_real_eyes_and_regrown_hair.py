@@ -892,7 +892,10 @@ turning back over 120 degrees, where Newton's rod goes chaotic; #223 hair10). Th
 2026-12-05; each break applied once, seen red, reverted): a standing lock's rise left out of `swing.held_bending`
 (held by its own stiffness, 0.064 of a sideways lock's: a's locks combed up at the temple fell over, 17 to 27 cm);
 `swing.laid_on` setting nothing out (the lock 100 mm under the sheet: the settle pushed a's puffer locks out and
-turned them 12 cm); a step straight into the surface folded to nothing (links not kept); `swing.head_carried` held at
+turned them 12 cm); a step straight into the surface folded to nothing (links not kept); `swing.laid_on` laying a
+step without `swing.turned_at_most` (a lock groomed through a sheet whose way along it turns round past it laid as a
+hairpin, 180 degrees: c's rods round such hairpins settled to NaN and her hair blew up at frame 0, #223 hair
+2026-12-12; applied once, seen red, reverted); `swing.head_carried` held at
 the first frame (the short guides stayed behind the walking head, 6.3 cm). The rods' contact room (#223 hairfit29,
 2026-12-05; each break applied once, seen red, reverted): `swing.contact_room` counting a contact under its first
 shape's body alone ((21, 24, 6): a capsule's contacts as the second shape were left out of its list's room).
@@ -7929,6 +7932,23 @@ def swing_laid_on():
             bool(moved[0, :swing.CLAMPED].max() == 0.0), float(moved[1].max()))
 
 
+def swing_laid_unfolded():
+    """A lock groomed down through a sheet (flat, 10 mm clearance) heading +x as it reaches it and -x past it (its
+    groom turns 60 degrees) is laid without turning back: (its laid steps' sharpest turn in whole degrees, at most
+    swing.HOOK_DEG, every link its own length)."""
+    grid = np.stack(np.meshgrid(np.linspace(-0.2, 0.2, 41), np.linspace(-0.2, 0.2, 41)), axis=-1).reshape(-1, 2)
+    places = np.concatenate([grid, np.zeros((len(grid), 1))], axis=1)
+    normals = np.tile([0.0, 0.0, 1.0], (len(places), 1))
+    steps = np.array([[0.01, 0.0, -0.01 * np.sqrt(3.0)]] * 6 + [[-0.01, 0.0, -0.01 * np.sqrt(3.0)]] * 9)
+    groomed = (np.array([0.0, 0.0, 0.06]) + np.concatenate([np.zeros((1, 3)), np.cumsum(steps, axis=0)]))[None]
+    laid, _ = swing.laid_on(groomed, [(places, normals, 0.01)])
+    ways = np.diff(laid[0], axis=0)
+    links = np.linalg.norm(ways, axis=1)
+    turns = np.degrees(np.arccos(np.clip(np.sum(ways[1:] * ways[:-1], axis=1) / (links[1:] * links[:-1]), -1, 1)))
+    kept = np.abs(links - np.linalg.norm(steps, axis=1)).max() < 1e-9
+    return bool(turns.max() <= swing.HOOK_DEG + 1e-6), bool(kept)
+
+
 def swing_contact_room():
     """The rods' contact room from one measured collision: 7 candidate pairs and 8 contacts among a static skin (shape
     0), a kinematic root (shape 1, body 0, in 5 contacts) and three moving segments (the busiest, body 1, in 4): (pairs,
@@ -9350,6 +9370,8 @@ def sheet_bound_skirt_hem():
      swing_held_standing, (1.0, True)),
     ("a lock groomed through a garment is laid on it from the start, its links and root kept, a clear lock untouched",
      swing_laid_on, (10.0, True, True, 0.0)),
+    ("a lock groomed through a sheet whose way along it turns round past it is laid without a hairpin, its links kept",
+     swing_laid_unfolded, (True, True)),
     ("the rods' contact room is three times what one collision counts, a moving body's contacts on either side, a "
      "root's and the skin's never", swing_contact_room, (21, 24, 12)),
     ("a short guide rides the head whole, frame by frame", swing_short_carried, [[5.0, 0.0, 0.0], [0.0, 5.0, 10.0]]),

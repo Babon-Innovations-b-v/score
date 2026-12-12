@@ -509,8 +509,13 @@ def laid_on(chains, sheets, reach=REACH_M, tries=LAY_TRIES):
     it (a lock the groom laid through the puffer or the skin), it is set the clearance out along that point's normal
     and the step given its length back, `tries` times. Left in, the solver pushed those locks out during the settle
     and the push turned the whole lock (#223 hair26: a's locks in the puffer's 15 mm clearance and her front locks
-    groomed 2 to 13 mm into her cheek and neck, up to 12 cm off their groom at the walk's first frame). (the laid
-    chains, each node's move G x K)."""
+    groomed 2 to 13 mm into her cheek and neck, up to 12 cm off their groom at the walk's first frame). A laid step
+    never turns back from the step before it by more than HOOK_DEG (`turned_at_most`), as `unhooked` keeps the groom:
+    a lock groomed through a garment had each step set out to the clearance from the one before, and where the
+    groom's way along the sheet turned round past it (a lock heading straight through c's scarf) the laid lock went
+    along the sheet and back, a hairpin; 1401 of her 3457 guides turned over 120 degrees (201 over 170) against 3 as
+    groomed, and the rods round a hairpin settled to NaN (#223 hair, 2026-12-12: every NaN rod of a subset turned 170
+    degrees or more, none under 120). (the laid chains, each node's move G x K)."""
     from scipy.spatial import cKDTree
     found = [(cKDTree(places), places, normals, clear) for places, normals, clear in sheets]
     steps = np.diff(chains, axis=1)
@@ -518,6 +523,7 @@ def laid_on(chains, sheets, reach=REACH_M, tries=LAY_TRIES):
     laid = chains.copy()
     for node in range(CLAMPED, laid.shape[1]):
         before = laid[:, node - 1]
+        coming = before - laid[:, node - 2]
         landed = before + steps[:, node - 1]
         for _ in range(tries):
             for tree, places, normals, clear in found:
@@ -528,10 +534,27 @@ def laid_on(chains, sheets, reach=REACH_M, tries=LAY_TRIES):
             way = landed - before
             across = np.linalg.norm(way, axis=1) < LAY_LEAST_M  # a step straight into the surface has no way along
             way[across] = steps[across, node - 1]  # it: it is left as groomed, for the solver
+            way = turned_at_most(way, coming, HOOK_DEG)
             landed = before + links[:, node - 1, None] * way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True),
                                                                           1e-12)
         laid[:, node] = landed
     return laid, np.linalg.norm(laid - chains, axis=2)
+
+
+def turned_at_most(ways, coming, most):
+    """The steps `ways` (N x 3) each turned toward the step before it, `coming` (N x 3), until it turns from it by at
+    most `most` degrees, its length kept; a step turning straight back is turned about any axis across `coming`."""
+    unit = coming / np.maximum(np.linalg.norm(coming, axis=1, keepdims=True), 1e-12)
+    lengths = np.linalg.norm(ways, axis=1, keepdims=True)
+    cosines = np.sum(ways * unit, axis=1) / np.maximum(lengths[:, 0], 1e-12)
+    side = ways / np.maximum(lengths, 1e-12) - cosines[:, None] * unit
+    spare = np.cross(unit, np.where(np.abs(unit[:, :1]) < 0.9, [[1.0, 0.0, 0.0]], [[0.0, 1.0, 0.0]]))
+    side = np.where(np.linalg.norm(side, axis=1, keepdims=True) > 1e-9, side, spare)
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    angle = np.radians(most)
+    over = cosines < np.cos(angle)
+    turned = (np.cos(angle) * unit + np.sin(angle) * side) * lengths
+    return np.where(over[:, None], turned, ways)
 
 
 def contact_room(pairs, shape0, shape1, shape_body, moving, room=CONTACT_ROOM):
