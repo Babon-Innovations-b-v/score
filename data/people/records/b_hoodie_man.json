@@ -67,7 +67,9 @@
     "hood",
     "skirt"
    ],
-   "hair_clear_m": 0.006
+   "hair_clear_m": 0.006,
+   "bind_memory": "40Gi",
+   "bind_memory_why": "the hoodie's bind pods measured 30.9 GB at their peak and were killed out of memory four times at 8 GB asked, taking an L4 node down (2026-12-12); the jacket's bind reads the hoodie's drawn bind besides"
   },
   {
    "name": "jacket",
@@ -87,7 +89,9 @@
    "hair_clear_m": 0.015,
    "paint": "jacket_paint_toned.png",
    "neck_held": true,
-   "neck_held_why": "its top band crept down his shoulders over the walk, never off the skin or the hoodie (1.5 cm and 6 to 7 mm from them at every frame) but sliding along the shoulder slope: 3.4 cm at frame 223 against the 3 cm gate, five Newton settings tried (#223); a jacket's collar round the back of the neck holds it in life"
+   "neck_held_why": "its top band crept down his shoulders over the walk, never off the skin or the hoodie (1.5 cm and 6 to 7 mm from them at every frame) but sliding along the shoulder slope: 3.4 cm at frame 223 against the 3 cm gate, five Newton settings tried (#223); a jacket's collar round the back of the neck holds it in life",
+   "bind_memory": "40Gi",
+   "bind_memory_why": "the hoodie's bind pods measured 30.9 GB at their peak and were killed out of memory four times at 8 GB asked, taking an L4 node down (2026-12-12); the jacket's bind reads the hoodie's drawn bind besides"
   }
  ]
 }
