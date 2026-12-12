@@ -268,6 +268,7 @@ RAISE_ROUNDS = 10  # ... bound again and raised again at most this many times (a
 # depth changes fast: a's tee's bust, 63 mm under its sheet, still lay 10 mm under it after 4 rounds and drew 17 mm out
 # over it, p90; after 10, 4.4 mm under and drawn 2.4 mm out, p90; #223 puffer fit)
 CLEAR_M = 0.0005  # the least a drawn point lies outward of its sheet
+BALL_CHUNK = 512  # `moved_together` reads its needing points' balls this many at a time (b's hoodie: 3.8 GB at 512, 15.8 at 4096)
 RIM_SIDEWAYS, RIM_SIDEWAYS_M = 0.25, 0.0001  # a point over a sheet's rim triangle whose nearest place on it lies
 # sideways of it more than this share of its height and these metres is past the rim, not over it (`off_rim`)
 PAST_M = 0.005  # a model point bound farther than this past its sheet's rim follows its own mesh's neighbours
@@ -755,8 +756,14 @@ def moved_together(placed, need, ways, slope=layered.HANG_SLOPE):
     if not needing.any():
         return placed
     tree = cKDTree(placed)
-    reach = need[needing] / slope  # each its own: one reach of the most need held every point's ball (a's jeans, 37 GB)
-    near = np.unique(np.concatenate(tree.query_ball_point(placed[needing], reach, workers=-1)).astype(np.int64))
+    index = np.flatnonzero(needing)
+    reach = need[index] / slope  # each its own: one reach of the most need held every point's ball (a's jeans, 37 GB)
+    within = np.zeros(len(placed), bool)
+    for start in range(0, len(index), BALL_CHUNK):  # every ball at once held 31 GB and more (b's hoodie, 151 203 needing)
+        chunk = slice(start, start + BALL_CHUNK)
+        balls = tree.query_ball_point(placed[index[chunk]], reach[chunk], workers=-1)
+        within[np.concatenate([np.asarray(ball, np.int64) for ball in balls])] = True
+    near = np.flatnonzero(within)
     spread = layered.envelope(placed[near], need[near], slope) if len(near) > 1 else need[near]
     moved = placed.copy()
     moved[near] += spread[:, None] * ways[near]

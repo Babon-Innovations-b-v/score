@@ -849,7 +849,8 @@ puffer's side panel read from her arm's inner side counted); `kept_over_sheet` m
 ([[2.0, 8.0, 0.0], ...]: #223's torn jeans hem); `kept_within_build` pulling a point past its sheet's rim onto it ([..., [2.0, 6.0, 6.0], ...]) and
 `far_split` laying a far point past the rim on the sheet ([..., [False, True]]: a's jeans' hem pulled up onto the rim's
 curled edge, ragged; each seen red 2026-12-10); `kept_out_of_skin` reading the hidden faces ([..., [0.0, 0.0, 3.0], ...]); each point moved alone
-(`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `kept_off_under` past the
+(`moved_together` without the envelope: [..., 0.0], the walls laid on each other); `moved_together` reading only its
+first chunk of needing points ([False, ...]: b's hoodie's balls read all at once held 31 GB and took a node down); `kept_off_under` past the
 under sheet's rim ([[4.0, 4.0, 20.0, 4.0, 4.0], ...]); `kept_off_under` leaving every point over a rim triangle (garm80:
 [[..., 1.0, 1.0], ...], the jeans' waistband through the tee's hem); `unders_of` giving the run's sheets unbanded
 (garm81: [..., 3.0], the jeans kept off a sheet the tee is not drawn on, inside the tee at 13 walk frames);
@@ -1359,6 +1360,24 @@ def neck_closes_jaw():
     starts = np.stack([np.zeros(angle.size), height.ravel(), np.zeros(angle.size)], axis=1)
     met = scalp.met_along(tube, triangles, starts, ways)
     return round(float(np.mean(np.abs(met - 0.05) < 0.003)), 2)
+
+
+def moved_in_chunks():
+    """[whether `moved_together` read a chunk of needing points at a time moves the points it moves read all at once,
+    the largest move]: 600 points in a 10 cm box, a third needing up to 4 mm, read 7 at a time against all 600."""
+    rng = np.random.default_rng(5)
+    placed = rng.uniform(0.0, 0.1, (600, 3))
+    need = np.where(rng.random(600) < 1 / 3, rng.uniform(0.0, 0.004, 600), 0.0)
+    ways = np.tile([0.0, 0.0, 1.0], (600, 1))
+    kept = sheet_bound.BALL_CHUNK
+    try:
+        sheet_bound.BALL_CHUNK = 600
+        whole = sheet_bound.moved_together(placed, need, ways)
+        sheet_bound.BALL_CHUNK = 7
+        chunked = sheet_bound.moved_together(placed, need, ways)
+    finally:
+        sheet_bound.BALL_CHUNK = kept
+    return [bool(np.array_equal(whole, chunked)), round(float((chunked - placed)[:, 2].max()), 4)]
 
 
 def neck_under_jaw():
@@ -8795,6 +8814,8 @@ def sheet_bound_skirt_hem():
 
 @pytest.mark.parametrize("case, made_value, wanted", [
     ("each painted pupil is found on the face", pupils_found, [True, True]),
+    ("a drawn garment's points moved together read their neighbours a chunk at a time as all at once",
+     moved_in_chunks, [True, 0.004]),
     ("the eyeball sits behind its lid margins, its cornea just behind their rim", behind_lids, [True, True]),
     ("the painted floor inside the ball is removed, nothing outside the opening is", floor_removed, [True, True]),
     ("the floor beside the ball is pushed straight back into the socket's shade, the lids stay", floor_pushed_lids_kept,
