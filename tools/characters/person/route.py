@@ -366,7 +366,7 @@ def bind_steps(person, sources, home):
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders,
                      *(f"drawn={path}" for path in drawn), *rules]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
-        pods = bind_pods(person)
+        pods = garment.get("bind_pods", bind_pods(person))  # a garment's own when its frames draw slower (record)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
                            [run, models[name][1], led_in, *extra, *drawn], files, 60,
                            garment.get("bind_memory", BIND_MEMORY), brought=[out],

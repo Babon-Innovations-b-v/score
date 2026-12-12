@@ -69,7 +69,9 @@
    ],
    "hair_clear_m": 0.006,
    "bind_memory": "12Gi",
-   "bind_memory_why": "the hoodie's bind peaked at 3.8 GB on 4 frames on this PC once moved_together read its balls a chunk at a time (sheet_bound.BALL_CHUNK); read all at once its pods reached 31 GB and more on the cluster and took an L4 node down (2026-12-12); 12 GB gives its 75-frame share room, the jacket's bind reading the hoodie's drawn bind besides"
+   "bind_memory_why": "the hoodie's bind peaked at 3.8 GB on 4 frames on this PC once moved_together read its balls a chunk at a time (sheet_bound.BALL_CHUNK); read all at once its pods reached 31 GB and more on the cluster and took an L4 node down (2026-12-12); 12 GB gives its 75-frame share room, the jacket's bind reading the hoodie's drawn bind besides",
+   "bind_pods": 24,
+   "bind_pods_why": "its frames draw in about 140 s each on this PC (its hood's 53 000 points stand up to 10 cm over its sheet and are pulled within its build, each carrying its neighbours up to 20 cm round), 2.9 hours a 75-frame pod against the bind's 60 minutes; on 24 pods each draws 12 or 13 frames (2026-12-12)"
   },
   {
    "name": "jacket",

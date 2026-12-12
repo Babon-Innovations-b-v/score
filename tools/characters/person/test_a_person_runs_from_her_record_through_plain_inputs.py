@@ -27,6 +27,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - render_given's shoes back to the drawn source's own (garm80: a28's shoes at a28's feet): the shoes row turns red;
 - bind_steps asking BIND_MEMORY whatever the garment's `bind_memory` (b's hoodie's pods at 31 GB on 8 GB asked, a node
   taken down with c's hair on it): the bind memory row turns red;
+- bind_steps drawing on bind_pods(person) whatever the garment's `bind_pods` (b's hoodie: 140 s a frame, the hood's
+  53 000 points pulled up to 10 cm within its build, 2.9 hours a 75-frame pod against its 60 minutes): the bind pods
+  given row turns red;
 - bind_pods returning 1 (garm84: the 299-frame walk drawn on one core, 1 to 3.7 hours a garment): the bind row
   turns red;
 - every bind `beside` the others again (garm85: the puffer drew beside the jeans, kept off their sheet, not out of
@@ -286,6 +289,11 @@ MEASURES = {
         {**A, "garments": [{**garment, **({"bind_memory": memory} if memory and garment["name"] == "puffer" else {})}
                            for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
         if step.name == "bind_puffer").spec["memory"],
+    "bind pods given": lambda pods: (lambda step: [step.spec["pods"], len(step.spec["expect"])])(next(
+        step for step in route.steps_of(
+            {**A, "garments": [{**garment, **({"bind_pods": pods} if pods and garment["name"] == "puffer" else {})}
+                               for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
+        if step.name == "bind_puffer")),
     "chosen": chosen_after,
     "walk minutes": lambda garments: route.compared(20, {"newton": {"frames": 96}, "garments": [{}] * garments}),
     "drawn under": lambda name: (lambda step, names: [sorted(step.beside) if step.beside else None,
@@ -363,6 +371,9 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          [4, "8Gi", "1.5", 60, [f"jeans_bound_part{part}.{kind}" for part in range(4) for kind in ("json", "npz")]]),
         ("a garment whose record names its bind memory has its bind pods ask it", "bind memory", "40Gi", "40Gi"),
         ("a garment without one asks the bind's own", "bind memory", None, "8Gi"),
+        ("a garment whose record names its bind's pods is drawn on that many, each its part expected", "bind pods given",
+         24, [24, 48]),
+        ("a garment without one is drawn on one pod a 96 frames", "bind pods given", None, [4, 8]),
         ("a step reading what a step run again makes runs again", "chosen", True, ["a", "b"]),
         ("steps up to date run not", "chosen", False, []),
         ("her tee binds beside the hair, kept out of nothing drawn", "drawn under", "bind_tee",
