@@ -93,7 +93,9 @@
    "neck_held": true,
    "neck_held_why": "its top band crept down his shoulders over the walk, never off the skin or the hoodie (1.5 cm and 6 to 7 mm from them at every frame) but sliding along the shoulder slope: 3.4 cm at frame 223 against the 3 cm gate, five Newton settings tried (#223); a jacket's collar round the back of the neck holds it in life",
    "bind_memory": "12Gi",
-   "bind_memory_why": "the hoodie's bind peaked at 3.8 GB on 4 frames on this PC once moved_together read its balls a chunk at a time (sheet_bound.BALL_CHUNK); read all at once its pods reached 31 GB and more on the cluster and took an L4 node down (2026-12-12); 12 GB gives its 75-frame share room, the jacket's bind reading the hoodie's drawn bind besides"
+   "bind_memory_why": "the hoodie's bind peaked at 3.8 GB on 4 frames on this PC once moved_together read its balls a chunk at a time (sheet_bound.BALL_CHUNK); read all at once its pods reached 31 GB and more on the cluster and took an L4 node down (2026-12-12); 12 GB gives its 75-frame share room, the jacket's bind reading the hoodie's drawn bind besides",
+   "bind_pods": 8,
+   "bind_pods_why": "on 4 pods its bind drew in 59 of the step's 60 minutes (2026-12-12), its keep-out of the hoodie read up to 32 times since (sheet_bound.DRAWN_ROUNDS); on 8 each draws 37 or 38 frames"
   }
  ]
 }
