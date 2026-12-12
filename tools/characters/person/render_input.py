@@ -89,6 +89,16 @@ def read(path):
     return checked(json.loads(pathlib.Path(path).read_text()))
 
 
+def drawn_marks(keys, drawn, denim):
+    """The construction marks a bound garment draws: its bind's `mark/<surface>` keys the denim fabrics folder `denim`
+    holds a surface for, and none unless the garment is `drawn` as denim (a plain trouser's bind carries the jeans'
+    marks too, and its wearer has no denim fabrics to read them from: c's render, #223)."""
+    if drawn != "denim":
+        return []
+    surfaces = [key.split("/", 1)[1] for key in keys if key.startswith("mark/")]
+    return [surface for surface in surfaces if (pathlib.Path(denim) / surface).is_dir()]
+
+
 def expected(given, film_frames):
     """Every picture the render of `given` writes (all shares), its run `film_frames` long: the paths."""
     out = pathlib.Path(given["out"])

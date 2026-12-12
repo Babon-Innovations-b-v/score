@@ -49,7 +49,10 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - a garment's record `paint` left out of the render input (the man's plaid jacket drawn as a plain flannel tile): the
   paint row turns red;
 - fibre.stale_fits comparing nothing (a's hair fitted on the Standard swatch table drawn redder and darker in PBR
-  Neutral, 2026-12-11): the stale fit row turns red.
+  Neutral, 2026-12-11): the stale fit row turns red;
+- render_input.drawn_marks drawing a bind's marks whatever the garment is drawn as (c's plain trousers carry the jeans'
+  marks; her render read a denim folder she has none of and every pod failed, 2026-12-12): the plain trousers' marks
+  row turns red.
 """
 import ast
 import pathlib
@@ -214,6 +217,16 @@ def chosen_after(made_again):
         return [step.name for step in route.chosen(steps, home)]
 
 
+def marks_drawn(drawn):
+    """render_input.drawn_marks of a bind carrying a fly and a whiskers mark, the denim folder holding the fly's
+    surface, for a garment drawn as `drawn` (the denim folder None unless denim)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        (pathlib.Path(folder) / "fly_jeans_gold").mkdir()
+        keys = ["rest", "faces", "mark/fly_jeans_gold", "mark/whiskers_denim_fade"]
+        return render_input.drawn_marks(keys, drawn, folder if drawn == "denim" else None)
+
+
 def fits_stale(stamped):
     """route.stale_fibres of a render input whose hair and lids each hold a fibre.json, the hair's finish fitted on the
     repo's swatch table when `stamped`, else on an older one (no stamp), the lids' on the repo's: the faults' finishes."""
@@ -282,6 +295,7 @@ MEASURES = {
                                                           else {})} for garment in A["garments"]]}, SOURCES, A_HOME,
                        ["film"])[0]) == "--sleeves-laid",
     "stale fit": fits_stale,
+    "marks": marks_drawn,
     "cuffs": lambda gathered: next(step for step in route.steps_of(
         {**A, "garments": [{key: value for key, value in garment.items() if key != "cuffs_gathered" or gathered}
                            for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
@@ -343,6 +357,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a seated garment whose record does not keeps its cuffs open", "cuffs", False, []),
         ("a hair finish fitted on an older swatch table refuses the render", "stale fit", False, ["fibre.json hair"]),
         ("finishes fitted on the repo's swatch table pass", "stale fit", True, []),
+        ("a denim garment draws the marks its fabrics hold", "marks", "denim", ["fly_jeans_gold"]),
+        ("plain trousers draw none of the jeans' marks their bind carries", "marks", "wool", []),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
