@@ -477,11 +477,15 @@ def fabrics_made(denim, out, name):
 
 
 def tops_made(tops, out, name):
-    """The tops' fabrics copied to `out` and, when the person wears a garment drawn in nylon, the zip's marks drawn
-    under it (sheet_bound.trims): the marks' sizes."""
+    """The tops' fabrics copied to `out`, each toned tile's far tile written where it has none (blender_render reads
+    it; c's tops came without), and, when the person wears a garment drawn in nylon, the zip's marks drawn under it
+    (sheet_bound.trims): the marks' sizes."""
     from tools.characters.generated import sheet_bound
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(tops, out)
+    for toned in out.glob("*_toned"):
+        if not (toned / "colour_far.png").exists():
+            sheet_bound.far_written(toned)
     zipped = any(garment["drawn"] == "nylon" for garment in records.read(name)["garments"])
     return sheet_bound.trims(out) if zipped else {}
 

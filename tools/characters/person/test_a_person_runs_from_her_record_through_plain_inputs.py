@@ -52,7 +52,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   Neutral, 2026-12-11): the stale fit row turns red;
 - render_input.drawn_marks drawing a bind's marks whatever the garment is drawn as (c's plain trousers carry the jeans'
   marks; her render read a denim folder she has none of and every pod failed, 2026-12-12): the plain trousers' marks
-  row turns red.
+  row turns red;
+- route.tops_made copying the tops without writing a toned tile's missing far tile (c's tops: all 8 render pods failed
+  reading wool_twill_toned/colour_far.png, 2026-12-12): the far tile row turns red.
 """
 import ast
 import pathlib
@@ -227,6 +229,21 @@ def marks_drawn(drawn):
         return render_input.drawn_marks(keys, drawn, folder if drawn == "denim" else None)
 
 
+def far_tiles(name):
+    """route.tops_made of a tops folder holding one toned tile without its far tile, for person `name`: whether the
+    copy has the far tile."""
+    import json
+    import tempfile
+    from PIL import Image
+    with tempfile.TemporaryDirectory() as folder:
+        tops, out = pathlib.Path(folder) / "tops", pathlib.Path(folder) / "out"
+        (tops / "wool_twill_toned").mkdir(parents=True)
+        Image.fromarray(np.full((8, 8, 3), 120, np.uint8), "RGB").save(tops / "wool_twill_toned" / "colour.png")
+        (tops / "wool_twill_toned" / "surface.json").write_text(json.dumps({"tile_m": 0.05}))
+        route.tops_made(tops, out, name)
+        return (out / "wool_twill_toned" / "colour_far.png").exists()
+
+
 def fits_stale(stamped):
     """route.stale_fibres of a render input whose hair and lids each hold a fibre.json, the hair's finish fitted on the
     repo's swatch table when `stamped`, else on an older one (no stamp), the lids' on the repo's: the faults' finishes."""
@@ -296,6 +313,7 @@ MEASURES = {
                        ["film"])[0]) == "--sleeves-laid",
     "stale fit": fits_stale,
     "marks": marks_drawn,
+    "far tile": far_tiles,
     "cuffs": lambda gathered: next(step for step in route.steps_of(
         {**A, "garments": [{key: value for key, value in garment.items() if key != "cuffs_gathered" or gathered}
                            for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
@@ -359,6 +377,7 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("finishes fitted on the repo's swatch table pass", "stale fit", True, []),
         ("a denim garment draws the marks its fabrics hold", "marks", "denim", ["fly_jeans_gold"]),
         ("plain trousers draw none of the jeans' marks their bind carries", "marks", "wool", []),
+        ("a toned top without its far tile gets one in the tops step", "far tile", "c_older_woman", True),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
