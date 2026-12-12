@@ -874,6 +874,12 @@ the jeans' sheet).
 Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
 once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
 moved out of the skin carried out along its own line into the skin past it).
+C's inside gate (#223, c's scarf, coat and trousers 395 drawn points over the walk). Breaks (each applied once, seen
+red, reverted, 2026-12-12): `finished_edges` finishing a scarf's ends as an open front ([2, 2, 2]: her scarf's turned
+edge, zip tape and pull drawn through its ends, 158 points in her coat at walk frame 262); DRAWN_ROUNDS 3 ([[3, 3],
+[-5.5, -5.5, -5.5]]: each read passes one wall, her coat's underlap left in her trousers' leg at walk frame 231);
+`wholly_hidden` its triangle's hidden alone ([True, True, True, False]: her trousers' hem points on the edge between her
+foot inside the boot and her drawn ankle, left by the keep-out and counted by the gate).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
@@ -7502,6 +7508,42 @@ def sheet_bound_kept_out_of_drawn():
             int((np.linalg.norm(kept - outer, axis=1) > 1e-7).sum()), list(words)]
 
 
+def sheet_bound_kept_out_of_walls():
+    """[a ball of skin under a garment of five walls 3 mm apart (103 to 115 mm out, each its outer wall) and an outer
+    garment 118 mm out but 3 points laid 100.5 mm out, under them all: those 3 the inside gate counts inside the walls
+    before and after `kept_out_of_drawn`, their height over the outermost wall after (mm)]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
+    skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    walls = np.concatenate([skin * scale for scale in (1.03, 1.06, 1.09, 1.12, 1.15)])
+    wall_faces = np.concatenate([faces + number * len(skin) for number in range(5)])
+    outer = skin * 1.18
+    outer[:3] = skin[:3] * 1.005
+    bone, one = np.zeros(len(skin), np.int64), np.array([0])
+    under = [(walls, wall_faces, np.zeros(len(walls), np.int64), np.ones(len(wall_faces), bool))]
+    gate = {"walls": np.zeros(len(walls), np.int64), "outer": bone, "parents": one, "limbs": one, "skin": bone}
+    kept = sheet_bound.kept_out_of_drawn(outer, skin, faces, (bone, one, one, bone), under)
+    counted = [drawn_inside.frame_counts({"walls": walls, "outer": points}, {"walls": wall_faces, "outer": faces}, skin,
+                                         faces, np.zeros(len(faces), bool), ["walls", "outer"], gate,
+                                         {"walls": under[0][3], "outer": np.ones(len(faces), bool)})[0]["outer"]["under walls"]
+               for points in (outer, kept)]
+    return [counted, np.round((np.linalg.norm(kept[:3], axis=1) - 0.115) * 1000, 2).tolist()]
+
+
+def sheet_bound_wholly_hidden():
+    """[two skin triangles on one edge, the first hidden (inside a shoe), the second drawn: places inside the first, on
+    the shared edge (named by the first), on the first's own corner, inside the second, each on hidden skin alone]."""
+    faces = np.array([[0, 1, 2], [1, 3, 2]])
+    hidden = np.array([True, False])
+    shares = np.array([[0.4, 0.3, 0.3], [0.0, 0.5, 0.5], [1.0, 0.0, 0.0], [0.3, 0.3, 0.4]])
+    return sheet_bound.wholly_hidden(np.array([0, 0, 0, 1]), shares, faces, hidden).tolist()
+
+
+def sheet_bound_scarf_unfinished():
+    """[an open tube's (two end loops) edges finished as an open front's: given no rules, a skirt's, a scarf's]."""
+    model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
+    return [len(sheet_bound.finished_edges(model, faces, rules)) for rules in ((), ("skirt",), ("scarf",))]
+
+
 def sheet_bound_kept_off_under():
     """[the heights (mm) over a flat sheet of a garment worn under (its room 4 mm) of points 1 mm over it, 2 mm under
     it, 2 cm over it, 1 mm over it 3 mm past its rim and 1 mm over its rim's triangle, after `kept_off_under`; a puffer's draw words as the route writes
@@ -9308,6 +9350,11 @@ def sheet_bound_skirt_hem():
     ("a drawn point the inside gate counts inside a garment drawn under it is moved out past it, none else",
      sheet_bound_kept_out_of_drawn, [[3, 0], [0.5, 0.5, 0.5], 3,
                                      [["draw", "run.npz", "under=tee:jersey"], ["/a/tee_bound.npz", "/b/x.npz"]]]),
+    ("a drawn point through a garment under of several walls is moved out past them all",
+     sheet_bound_kept_out_of_walls, [[3, 0], [0.5, 0.5, 0.5]]),
+    ("a scarf's ends are no open front: never turned, taped or zipped", sheet_bound_scarf_unfinished, [2, 2, 0]),
+    ("a place on the edge between hidden and drawn skin is drawn skin, whichever face the read names",
+     sheet_bound_wholly_hidden, [True, False, True, False]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
      sheet_bound_kept_off_under, [[4.0, 4.0, 20.0, 1.0, 4.0], 9, [("tee", "jersey"), ("jeans", "denim")], [10.1, 6.0],
                                  [-1.0, 4.0, 20.0], 0.3]),

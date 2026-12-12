@@ -433,10 +433,14 @@ NECK_ROUNDS = 3  # ... read and moved again this many times (moved once, a's tee
 # point the fade had moved only part way: 6.7 mm between turns where the rounded rim holds none)
 RAISED_LEAST_M = 1e-4  # a point `raised_deep` moved more than this is held to its sheet's side (`drawn_held`)
 SKIN_READ_M = 0.01  # a drawn point this near a skin point is read for lying in the skin (`kept_out_of_skin`)
-SKIN_ROUNDS = 3  # ... read again at most this many times (`kept_out_of_skin`: a neighbour carried out can meet the skin past it)
+SKIN_ROUNDS = 8  # ... read again at most this many times (`kept_out_of_skin`: a neighbour carried out can meet the skin past it;
+# c's trousers' hem points, filled past the sheet's rim 19 to 55 mm off it, lay 2 to 14 mm in her shins and feet after 3
+# reads at 36 walk frames and cleared in 4 to 6, #223)
 UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it is read for lying in it (`kept_off_under`)
 DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
-DRAWN_ROUNDS = 3  # ... read again at most this many times
+DRAWN_ROUNDS = 8  # ... read again at most this many times (each read moves a point just past the first wall met, and a
+# garment under is two walls or more: c's coat's underlap, filled past its sheet's front rim 3 to 4 cm under it, lay 12 to
+# 29 mm in her trousers' leg in stride, 6 points left after 3 reads at walk frame 231, cleared in 4 to 5 at 14 frames, #223)
 FABRIC = {  # each cloth's drawn build (module docstring 7)
     "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "seen",
               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None,
@@ -772,6 +776,30 @@ def kept_over_sheet(placed, binding, sheet, faces):
     return moved_together(placed, need, ways)
 
 
+def wholly_hidden(triangles, shares, faces, hidden, least=1e-6):
+    """Whether each closest place (on `triangles` of the skin's `faces`, at barycentric `shares`) lies on hidden skin
+    alone (`hidden` faces: inside the shoes): its triangle hidden and no drawn face holding its corner or edge (the
+    corners its shares over `least` name). A place on the edge between a hidden and a drawn face is as near both, and
+    which one the closest read names flips with the point's last bits: c's trousers' hem points 2 to 4 mm in her foot
+    on that edge were left by the keep-out on the hidden face and counted by the inside gate on the drawn one, its
+    float32 frame 3e-8 m off (5 points at walk frames 29, 118, 157 and 190; #223)."""
+    held = shares > least
+    drawn = faces[~hidden]
+    on_drawn_point = np.zeros(faces.max() + 1, bool)
+    on_drawn_point[drawn.ravel()] = True
+    count = len(on_drawn_point)
+    edges = np.sort(drawn[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    drawn_edges = np.unique(edges[:, 0] * count + edges[:, 1])
+    corners = faces[triangles]
+    alone = hidden[triangles].copy()
+    single = held.sum(axis=1) == 1
+    alone[single] &= ~on_drawn_point[corners[single][held[single]]]
+    double = held.sum(axis=1) == 2
+    pairs = np.sort(corners[double][held[double]].reshape(-1, 2), axis=1)
+    alone[double] &= ~np.isin(pairs[:, 0] * count + pairs[:, 1], drawn_edges)
+    return alone
+
+
 def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M, rounds=SKIN_ROUNDS):
     """`placed` with no point in the `skin` where it is drawn (its closest place on none of the `hidden` faces): one
     under it (read within `read` and the skin's longest edge of a skin point: between her thighs a jeans point 2.1 mm
@@ -800,7 +828,7 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M, rounds=
         normals = np.einsum("pk,pka->pa", shares, vertex_normals[skin_faces[triangles]])
         normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
         inside = whole.contains(placed[near])
-        under = inside & ~hidden[triangles]
+        under = inside & ~wholly_hidden(triangles, shares, skin_faces, hidden)
         if not under.any():
             break
         away = placed[near] - places  # every point moves on the line from its closest place: out of the skin
@@ -1509,6 +1537,16 @@ def open_edges(points, faces, least=OPEN_EDGE_M):
     return [np.unique(rims[pieces[rims[:, 0]] == piece]) for piece in np.flatnonzero(lengths > least)]
 
 
+def finished_edges(points, faces, rules=()):
+    """The open edges a garment's open front is turned and finished on (`open_edges`, `finished`): none on a scarf
+    (`rules` holding "scarf"). A scarf has no front: its two boundary loops are its knit ends, cut out of her
+    full-person model, wandering across its width, and read as a front by height slices (`edge_line`) their centre
+    line ran through the scarf's middle (the rims 60 mm off it at the median, 101 at p90, against a's puffer's 3 and 7):
+    c's scarf drew a turned edge, a zip tape and a pull through its ends, 158 of their points inside her coat at walk
+    frame 262 (6.7 mm in at the median, 29 most), 315 over 20 walk frames failing the inside gate (#223)."""
+    return [] if "scarf" in rules else open_edges(points, faces)
+
+
 def edge_line(points, loop, step=EDGE_BIN_M, smooth=EDGE_SMOOTH):
     """An open edge's centre line: its loop's points (both walls' rims) in slices `step` tall, each slice's middle,
     smoothed over `smooth` slices, bottom to top (an open front runs up the body): (line points, the loop points'
@@ -2032,7 +2070,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     far, uncarried = far_split(far, past, uncarried_of(binding, rest, far & ~past, sheet_faces, skin, body["faces"],
                                                        fabric["stack"]))
     over, waist, seams, arc = edges_of(rest, rest_regions, skin, skin_regions, fabric)
-    loops = open_edges(rest, faces)
+    loops = finished_edges(rest, faces, rules)
     over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]))  # turned as a hem is
     marks = {}
     if trousers(rest_regions):  # the fly, waistband, loops, pockets and rivets (#223 jeans round 8)
