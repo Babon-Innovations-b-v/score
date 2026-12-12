@@ -29,7 +29,8 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
 10. inside: every drawn garment's points inside the skin or the garment under it, standing and at every walk frame
    (drawn_inside.py), and its gate (`inside_faults`: none past the contact depth, or the render is refused).
 11. render: the render input (`render_input.py`) and the renderer (`blender_render.py`) on a card; the film's frames
-   made one mp4 (renders/walk.mp4; with --twin, renders_twin/).
+   made one mp4 (renders/walk.mp4; with --twin, renders_twin/). Refused while a strand finish of her hair or lids
+   was fitted on another swatch table than the one in the repo (`stale_fibres`).
 
 A step is skipped when it is up to date: every output there, newer than every input, and its stamp
 (<home>/stamps/<step>.json: its command) the same; `--only` runs one step whatever its stamp, `--from` that step and
@@ -523,6 +524,14 @@ def render_given(person, sources, home, shots, twin=None):
             "out": str(home / ("renders_twin" if twin else "renders")), **({"twin": str(twin)} if twin else {})}
 
 
+def stale_fibres(given):
+    """The render input `given`'s strand finishes (its hair step's and its head's lids') not fitted on the swatch table
+    the people are drawn by (`fibre.stale_fits`): the faults. The renderer draws a fibre.json as it is, so a fit read
+    off a table drawn since in another view draws off its photo (#223: a's hair redder and darker after 2026-12-06)."""
+    from tools.characters.generated import fibre
+    return fibre.stale_fits([given["hair"], pathlib.Path(given["head"]) / "lids"])
+
+
 def render_step(person, sources, home, shots, twin=None):
     """The render: its input written, Blender on a card, its pictures checked, the film made one mp4."""
     given = render_given(person, sources, home, shots, twin)
@@ -763,6 +772,9 @@ def main():
         made = [step for step in todo if step.name != "render"]
         run_steps(made, home, given.cluster)
         if len(made) < len(todo):
+            stale = stale_fibres(render)
+            if stale:
+                raise Failed("render: " + "; ".join(stale))
             home.mkdir(parents=True, exist_ok=True)
             render_input.written(home / "render_input.json", render)
             run_steps([step for step in todo if step.name == "render"], home, given.cluster)

@@ -47,7 +47,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - a garment's record `rules` left off its bind's command (the man's hood and skirt bound as a's tops): the rules row
   turns red;
 - a garment's record `paint` left out of the render input (the man's plaid jacket drawn as a plain flannel tile): the
-  paint row turns red.
+  paint row turns red;
+- fibre.stale_fits comparing nothing (a's hair fitted on the Standard swatch table drawn redder and darker in PBR
+  Neutral, 2026-12-11): the stale fit row turns red.
 """
 import ast
 import pathlib
@@ -212,6 +214,23 @@ def chosen_after(made_again):
         return [step.name for step in route.chosen(steps, home)]
 
 
+def fits_stale(stamped):
+    """route.stale_fibres of a render input whose hair and lids each hold a fibre.json, the hair's finish fitted on the
+    repo's swatch table when `stamped`, else on an older one (no stamp), the lids' on the repo's: the faults' finishes."""
+    import json
+    import tempfile
+    from tools.characters.generated import fibre
+    with tempfile.TemporaryDirectory() as folder:
+        hair, head = pathlib.Path(folder) / "hair", pathlib.Path(folder) / "head"
+        (head / "lids").mkdir(parents=True)
+        hair.mkdir()
+        current = {"melanin": 0.66, "redness": 0.0, "table": fibre.table_stamp()}
+        (hair / "fibre.json").write_text(json.dumps({"hair": current if stamped else {"melanin": 0.85,
+                                                                                        "redness": 1.0}}))
+        (head / "lids" / "fibre.json").write_text(json.dumps({"lashes": current, "brows": current}))
+        return [fault.split(" fitted")[0].split("/")[-1] for fault in route.stale_fibres({"hair": hair, "head": head})]
+
+
 MEASURES = {
     "argv": lambda path: [] if path.name in GENERATION_ONE else read_at_import(path),
     "sheets": route.sheet_faults,
@@ -262,6 +281,7 @@ MEASURES = {
         route.steps_of({**A, "garments": [{**garment, **({"sleeves_laid": True} if laid and garment["name"] == "tee"
                                                           else {})} for garment in A["garments"]]}, SOURCES, A_HOME,
                        ["film"])[0]) == "--sleeves-laid",
+    "stale fit": fits_stale,
     "cuffs": lambda gathered: next(step for step in route.steps_of(
         {**A, "garments": [{key: value for key, value in garment.items() if key != "cuffs_gathered" or gathered}
                            for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
@@ -321,6 +341,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment whose record does not keeps its own pose in its carry", "sleeves laid", False, False),
         ("a garment whose record gathers its cuffs has them gathered in its seat", "cuffs", True, ["gathered"]),
         ("a seated garment whose record does not keeps its cuffs open", "cuffs", False, []),
+        ("a hair finish fitted on an older swatch table refuses the render", "stale fit", False, ["fibre.json hair"]),
+        ("finishes fitted on the repo's swatch table pass", "stale fit", True, []),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]

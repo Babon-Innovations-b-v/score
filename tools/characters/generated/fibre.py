@@ -25,6 +25,7 @@ hangs in its own shade), by (-5.65, 0.04, 1.48), (-4.35, 0.84, 1.98) and (-5.0, 
 
 reads `blender_swatch.py`'s pictures into the table.
 """
+import hashlib
 import json
 import math
 import pathlib
@@ -92,6 +93,27 @@ def swatch_table(folder):
 
 def loaded_table(path=TABLE):
     return json.loads(pathlib.Path(path).read_text())["rows"]
+
+
+def table_stamp(path=TABLE):
+    """The swatch table's stamp (its bytes' sha256, 12 hex): a fit names the table it was read off, so a fit read off
+    a table drawn since in another view is known (#223: a's hair fitted on the Standard table drew redder and darker
+    once the people and the table were developed in PBR Neutral, 2026-12-06)."""
+    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()[:12]
+
+
+def stale_fits(folders, path=TABLE):
+    """Each strand finish in the `folders`' fibre.json (the hair step's hair and beard, the lids step's lashes and
+    brows; a folder without one is passed) not fitted on the table at `path` (`table_stamp`; a finish naming none was
+    fitted before the stamp): the faults, naming the folder and the finish."""
+    stamp = table_stamp(path)
+    faults = []
+    for folder in (folder for folder in map(pathlib.Path, folders) if (folder / "fibre.json").exists()):
+        for name, block in json.loads((folder / "fibre.json").read_text()).items():
+            if block.get("table") != stamp:
+                faults.append(f"{folder / 'fibre.json'} {name} fitted on swatch table {block.get('table')}, not "
+                              f"{stamp} ({pathlib.Path(path).name}): fit it again")
+    return faults
 
 
 def pure_rows(rows, redness):
@@ -204,10 +226,12 @@ def pigment_of(lab, spread, rows):
 
 def fibre_of(srgb, lab, spread=None, rows=None):
     """The strand finish: the library's `hair` block with melanin and redness fitted to the hair's colour (`srgb`,
-    0..1, its CIELAB `lab` and its lightness's `spread`), and `white_share` (the strands carrying no melanin)."""
+    0..1, its CIELAB `lab` and its lightness's `spread`), and `white_share` (the strands carrying no melanin); fitted
+    on TABLE (`rows` None), it names the table's stamp (`table`)."""
     melanin, redness, white = pigment_of(lab, spread, loaded_table() if rows is None else rows)
     block = library_block()
     block.update({"melanin": round(melanin, 4), "redness": round(redness, 4), "white_share": round(white, 3),
+                  **({"table": table_stamp()} if rows is None else {}),
                   "from": f"{LIBRARY} (tools/characters/hair/finish.py), melanin, redness and white share fitted on "
                           f"the strand swatch (data/people/hair/melanin_swatch.json) to the hair's colour sRGB "
                           f"{np.round(srgb, 3).tolist()}, CIELAB {np.round(lab, 1).tolist()}, lightness spread "
