@@ -10,8 +10,8 @@ A record holds:
 - `walk`, `garments` (under to over: each its `name`, `model` source path, `placed_by` source key (placing the model
   on the library body, for the carry), the cloth it is simulated as `sim` and drawn as `drawn`, `sleeves_laid` when
   its model's sleeves hang otherwise than the pictured pose's arms (the carry lays them on first), `cuffs_gathered`
-  when its seated sleeves gather round the wrists (a puffer's; a tailored jacket's cuff stands open), and its own read
-  values), `newton` and `render`: the route's steps' values.
+  when its seated sleeves gather round the wrists (a puffer's; a tailored jacket's cuff stands open), `neck_held` when
+  its collar is held round the neck in the walk as a scarf's wrap is (layered.neck_held), and its own read values), `newton` and `render`: the route's steps' values.
 A person whose route is not a28's yet holds only the first group.
 """
 import json

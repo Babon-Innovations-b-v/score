@@ -85,7 +85,9 @@
     "skirt"
    ],
    "hair_clear_m": 0.015,
-   "paint": "jacket_paint_toned.png"
+   "paint": "jacket_paint_toned.png",
+   "neck_held": true,
+   "neck_held_why": "its top band crept down his shoulders over the walk, never off the skin or the hoodie (1.5 cm and 6 to 7 mm from them at every frame) but sliding along the shoulder slope: 3.4 cm at frame 223 against the 3 cm gate, five Newton settings tried (#223); a jacket's collar round the back of the neck holds it in life"
   }
  ]
 }
