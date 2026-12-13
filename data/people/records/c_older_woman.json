@@ -37,7 +37,7 @@
   "shoes_drawn": "foundation/wdress2/c/r3/garment",
   "top_fabrics": "foundation/tops_c/fabrics",
   "identity": "foundation/gf/clean/c/identity.npz",
-  "coat_matrix": "foundation/gf/clean/c_coat/coat_matrix_photo_length.npz",
+  "coat_matrix": "foundation/gf/clean/c_coat/coat_matrix.npz",
   "own_body": "own_body/c_older_woman.npz",
   "library_body": "foundation/gf/runclean/c/shod.npz"
  },
@@ -46,7 +46,7 @@
   "marks": "her close-up read again with face_oval (12-09; the 11-26 marks had none)",
   "top_fabrics": "sheet_bound tone on her photo's garment masks (wdress/c, 12-09): trousers twill_cotton_grey, roll-neck jersey_heather_grey (cloth.json's rib_knit tile), coat melton_wool_grey, scarf knit_chunky_grey",
   "library_body": "the shod library body her garments' models were placed and fitted on (runclean, 12-01)",
-  "coat_matrix": "the coat's length scaled to her photo (collar at 0.86, hem at 0.32 of her height: 1.0 up, 1.53 m collar on the library body) and its girth by 1.1, 3 cm over her shoulders; the 12-02 matrix scaled it by 1.205 every way and its hem fell to mid-calf, baggy (2026-12-12)"
+  "coat_matrix": "the coat's plain placing on the library body (12-02), only the fit's starting place: its girths, sleeves and hem are fitted to her photo after the carry (photo_fit; the photo-length matrix of 12-12 scaled it by hand and is dropped)"
  },
  "garments": [
   {
@@ -60,6 +60,12 @@
    "name": "rollneck",
    "model": "foundation/gf/hem/c2/c/fit/rollneck_render.glb",
    "placed_by": "identity",
+   "photo_fit": {
+    "neck": [
+     "roll-neck"
+    ],
+    "under": "coat"
+   },
    "sim": "rib_knit",
    "drawn": "rib",
    "rules": [
@@ -73,6 +79,19 @@
    "name": "coat",
    "model": "foundation/gf/mannequin2/c/coat/glb/coat.glb",
    "placed_by": "coat_matrix",
+   "photo_fit": {
+    "trunk": [
+     "coat body",
+     "coat collar and lapels"
+    ],
+    "sleeves": [
+     "left sleeve",
+     "right sleeve"
+    ],
+    "neck": [
+     "coat collar and lapels"
+    ]
+   },
    "sim": "melton",
    "drawn": "melton",
    "rules": [
@@ -84,6 +103,11 @@
    "name": "scarf",
    "model": "foundation/gf/hem/c2/c/fit/scarf_render.glb",
    "placed_by": "identity",
+   "photo_fit": {
+    "neck": [
+     "scarf"
+    ]
+   },
    "sim": "cable_knit",
    "drawn": "chunky_knit",
    "rules": [

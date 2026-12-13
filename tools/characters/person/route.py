@@ -10,8 +10,10 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
 3. shoes: her shoes fitted and drawn into the body the cloth meets (shoes.py; shoes/shod.npz).
 4. carry, per garment: its model, placed on the library body it was fitted on (the record's `library_body`) by its
    `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
-   her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb). From
-   here on a garment is in her body's frame, placed by the record's `identity` (CARRIED).
+   her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb), and fitted to her photo's
+   measures of it (its `photo_fit`; every garment kept out of her skin). From here on a garment is in her body's
+   frame, placed by the record's `identity` (CARRIED).
+   fit: the carried garments' measures gathered (fit.json) and the fit's gate (`fit_faults`).
 5. per garment, as its record asks: seat (an outer garment lifted onto her shoulders, its cuffs gathered round her
    wrists when it says `cuffs_gathered`), neck (a top's neckline
    rounded on her neck), open (a front cut open at the photo's scale), quilt (its stitch lines off the photo);
@@ -136,6 +138,48 @@ def walk_faults(walk):
     return faults
 
 
+FIT_TOLERANCES_M = {"girth_m": 0.03, "sleeve_past_m": 0.02, "hem_m": 0.02, "gap_m": 0.01}  # a fitted garment's
+# seen measure within this of the photo's (#223 fit)
+LAYER_GIRTH_M = 0.025  # an outer garment's girth at least this over the one under it at every level both cover
+
+
+def fit_faults(fits):
+    """The fit's gate (#223 fit) on each garment's carry `fit` (by name, under to over): every seen target met
+    within its kind's FIT_TOLERANCES_M (an unseen one is not gated), no point inside the skin, and at every level each
+    garment's girth LAYER_GIRTH_M over the girth of the one under it nearest there: the faults."""
+    faults = []
+    for name, fit in fits.items():
+        if fit["inside_skin"]:
+            faults.append(f"{name} {fit['inside_skin']} points inside the skin")
+        for key, target in fit["targets"].items():
+            if key in fit["unseen"]:
+                continue
+            after = fit["after"].get(key)
+            if after is None or abs(after - target) > FIT_TOLERANCES_M[key.split(".")[0]]:
+                faults.append(f"{name} {key} {after} against the photo's {target}")
+    levels = {key for fit in fits.values() for key in fit["after"] if key.startswith("girth_m.")}
+    for key in sorted(levels):
+        worn = [(name, fit["after"][key]) for name, fit in fits.items() if key in fit["after"]]
+        for (inner, under), (outer, over) in zip(worn, worn[1:]):
+            if over - under < LAYER_GIRTH_M:
+                faults.append(f"{outer} {key} {over} not {LAYER_GIRTH_M} over {inner}'s {under}")
+    return faults
+
+
+def fits_gathered(home, names):
+    """Each garment's carry `fit` (carry/<name>.json), under to over, written to <home>/fit.json."""
+    fits = {name: json.loads(carried_model(home, name).with_suffix(".json").read_text())["fit"] for name in names}
+    (home / "fit.json").write_text(json.dumps(fits, indent=1))
+    return fits
+
+
+def fit_gated(home):
+    """The fit's gate (`fit_faults`) on <home>/fit.json."""
+    faults = fit_faults(json.loads((home / "fit.json").read_text()))
+    if faults:
+        raise Failed("fit gate: " + "; ".join(faults))
+
+
 def inside_faults(inside):
     """The drawn garments' gate (#223 garm70): no drawn point inside the skin or the garment under it past
     drawn_inside.CONTACT_M, standing or at any walk frame (its `garments`: per garment, each count a frame): the
@@ -246,18 +290,26 @@ def after_body(person, sources, home):
 
 
 def carry_steps(person, sources, home):
-    """Each garment carried from the library body it was placed on onto her own shod body (surface_carry.py), side by
-    side on the cluster."""
+    """Each garment carried from the library body it was placed on onto her own shod body and fitted to her photo
+    (surface_carry.py), side by side on the cluster, then the fit's gate."""
+    from tools.characters.generated import body as body_module
     shod, library_body = home / "shoes/shod.npz", records.source(person, "library_body", sources)
+    photo = [records.source(person, key, sources) for key in ("person_model", "labels", "own_body")]
     names = {f"carry_{garment['name']}" for garment in person["garments"]}
     steps = []
     for garment in person["garments"]:
         model, out = sources / garment["model"], carried_model(home, garment["name"])
         placement = records.source(person, garment["placed_by"], sources)
         laid = ["--sleeves-laid"] if garment.get("sleeves_laid") else []  # surface_carry.sleeves_laid
+        fit = ["--fit", *photo, body_module.SOMA, person["name"], garment["name"]]  # surface_carry.fitted
         steps.append(python_step(f"carry_{garment['name']}", "tools.characters.generated.surface_carry",
-                                 [model, placement, library_body, shod, out, *laid], [model, placement, library_body, shod],
+                                 [model, placement, library_body, shod, out, *laid, *fit],
+                                 [model, placement, library_body, shod, *photo, body_module.SOMA],
                                  [out, out.with_suffix(".json")], 20, "24Gi", beside=names))
+    gathered = [garment["name"] for garment in person["garments"]]
+    steps.append(Step("fit", [carried_model(home, name).with_suffix(".json") for name in gathered], [home / "fit.json"],
+                      module("tools.characters.person.route", person["name"], "--fit-gathered", home, *gathered),
+                      after=lambda log: fit_gated(home)))
     return steps
 
 
@@ -756,7 +808,12 @@ def main():
     parser.add_argument("--fabrics", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the fabrics step's own
     parser.add_argument("--tops", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the tops step's own
     parser.add_argument("--worn-shoes", nargs=3, type=pathlib.Path, help=argparse.SUPPRESS)  # the worn_shoes step's
+    parser.add_argument("--fit-gathered", nargs="+", help=argparse.SUPPRESS)  # the fit step's own: <home> <names>
     given = parser.parse_args()
+    if given.fit_gathered:
+        home, *names = given.fit_gathered
+        print(json.dumps({name: fit["after"] for name, fit in fits_gathered(pathlib.Path(home), names).items()}))
+        return
     if given.fabrics:
         print(json.dumps(fabrics_made(*given.fabrics, given.name)))
         return

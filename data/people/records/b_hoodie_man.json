@@ -61,6 +61,12 @@
    "name": "hoodie",
    "model": "foundation/gf/mannequin2/man/hoodie/glb/hoodie.glb",
    "placed_by": "hoodie_matrix",
+   "photo_fit": {
+    "neck": [
+     "hood"
+    ],
+    "under": "jacket"
+   },
    "sim": "jersey",
    "drawn": "fleece",
    "rules": [
@@ -77,6 +83,15 @@
    "name": "jacket",
    "model": "foundation/gf/bind/man14/open/jacket_open.glb",
    "placed_by": "jacket_matrix",
+   "photo_fit": {
+    "trunk": [
+     "jacket body"
+    ],
+    "sleeves": [
+     "left sleeve",
+     "right sleeve"
+    ]
+   },
    "sim": "flannel",
    "drawn": "flannel",
    "seat": true,

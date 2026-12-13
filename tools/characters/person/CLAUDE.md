@@ -33,6 +33,11 @@ repo). Experimental, like `../generated/` whose steps it runs.
   is closed and a wall pushed out through the one over it laid back (a piece wound inside out is left as it is). A
   model's fault the library body's pose hid is turned toward the eye by her own body (a's jeans' inner-hem slit, 13
   degrees, #223 hems): judge a carried garment from several turns, never the front alone.
+- **Garments are fitted to the photo after the carry** (#223 fit, `surface_carry.fitted`): each garment with a
+  `photo_fit` is brought to the girths, sleeve ends, hem and neck-band gap her labelled whole model shows (a garment the
+  photo hides kept a layer's room inside the one over it), every garment kept out of her skin, and the `fit` step's gate
+  (`fit_faults`: girths within 3 cm, sleeve ends and hems 2 cm, neck gaps 1 cm, each layer 2.5 cm round the one under
+  it, nothing inside the skin) stops the route before the cuts.
 - **With `--cluster` nothing that computes runs on this PC** (owner, garm74: "why u using my card"): every such step is a
   `people_cloud.py` spec, waiting for its pod however long; only the Newton job's settings, the fabrics' and tops'
   copies and the gates' reads run here. A pod is sent everything it reads: its module's imports and module-level paths

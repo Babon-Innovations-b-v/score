@@ -61,7 +61,13 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   marks; her render read a denim folder she has none of and every pod failed, 2026-12-12): the plain trousers' marks
   row turns red;
 - route.tops_made copying the tops without writing a toned tile's missing far tile (c's tops: all 8 render pods failed
-  reading wool_twill_toned/colour_far.png, 2026-12-12): the far tile row turns red.
+  reading wool_twill_toned/colour_far.png, 2026-12-12): the far tile row turns red;
+- fit_faults gating an unseen measure too (b's hoodie's hem under his jacket held to a guess): the missed target row
+  turns red;
+- fit_faults' layer test reading an outer garment as over the one under it whenever it is no smaller (a hoodie 1 cm
+  under the jacket over it, where the bind keeps 4 to 6 mm a layer): the layers row turns red;
+- a carry step without its `--fit` (the garment left at the library body's size, b's jacket 10 cm short): the fit
+  arguments row turns red (each seen red 2026-12-13, #223 fit).
 """
 import ast
 import pathlib
@@ -171,6 +177,12 @@ def unsent(step):
     return missing + [f"{head}/../hair" for head in inputs if head.name == "head" and head.parent / "hair" not in inputs]
 
 
+def fit(targets, after, unseen=(), inside=0):
+    """A garment's carry `fit` for the fit's gate: its targets, the unseen ones, its measures after and the points
+    left inside the skin."""
+    return {"targets": targets, "unseen": list(unseen), "after": after, "inside_skin": inside}
+
+
 def sheet(holes=0, pieces=1, own=False):
     """One garment's sheet measures."""
     return {"self_crossings": 0, "crossings_with_under": {"tee": 0}, "holes": holes, "pieces": pieces,
@@ -273,6 +285,10 @@ MEASURES = {
     "sheets": route.sheet_faults,
     "walk": lambda walk: route.walk_faults({"blown_at": -1, "garments": walk}),
     "inside": lambda garments: route.inside_faults({"garments": garments}),
+    "fit": route.fit_faults,
+    "fit arguments": lambda name: (lambda args: [pathlib.Path(str(word)).name for word in args[args.index("--fit"):]]
+                                   if "--fit" in args else False)(
+        next(step for step in A_STEPS if step.name == name).spec["args"]),
     "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
                              + [job["substeps"], job["contact"]["mu"]])(route.newton_set(given, A)),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
@@ -329,10 +345,11 @@ MEASURES = {
                                                                                garment["name"] == "puffer" else {})}
                                                                 for garment in A["garments"]]}, SOURCES, A_HOME,
                                              ["film"])[0] if step.name == "sheets").spec["args"]),
-    "sleeves laid": lambda laid: (lambda steps: next(step for step in steps if step.name == "carry_tee").spec["args"][-1])(
+    "sleeves laid": lambda laid: "--sleeves-laid" in (lambda steps: next(step for step in steps
+                                                                          if step.name == "carry_tee").spec["args"])(
         route.steps_of({**A, "garments": [{**garment, **({"sleeves_laid": True} if laid and garment["name"] == "tee"
                                                           else {})} for garment in A["garments"]]}, SOURCES, A_HOME,
-                       ["film"])[0]) == "--sleeves-laid",
+                       ["film"])[0]),
     "stale fit": fits_stale,
     "marks": marks_drawn,
     "far tile": far_tiles,
@@ -358,12 +375,27 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a tucked tee over the waistband fails", "inside", {"jeans": {"skin": [0], "under tee": [505]}},
          ["jeans inside the tee: 1 frames, standing 505, most 505"]),
         ("nothing inside passes", "inside", {"puffer": {"skin": [0, 0], "under tee": [0, 0]}}, []),
+        ("a fitted garment's seen target missed fails, an unseen one is not gated", "fit",
+         {"hoodie": fit({"hem_m": 0.85, "gap_m": 0.05}, {"hem_m": 0.80, "gap_m": 0.055}, unseen=["hem_m"]),
+          "jacket": fit({"girth_m.chest": 1.32, "sleeve_past_m.Left": 0.08}, {"girth_m.chest": 1.25,
+                                                                               "sleeve_past_m.Left": 0.095})},
+         ["jacket girth_m.chest 1.25 against the photo's 1.32"]),
+        ("a garment not a layer's room over the one under it at a level, or left inside the skin, fails", "fit",
+         {"trousers": fit({}, {}, inside=3), "hoodie": fit({}, {"girth_m.chest": 1.30, "girth_m.hip": 1.20}),
+          "jacket": fit({}, {"girth_m.chest": 1.31, "girth_m.hip": 1.30})},
+         ["trousers 3 points inside the skin", "jacket girth_m.chest 1.31 not 0.025 over hoodie's 1.3"]),
+        ("a fitted pair a layer's room apart passes", "fit",
+         {"hoodie": fit({"girth_m.chest": 1.29}, {"girth_m.chest": 1.29}),
+          "jacket": fit({"girth_m.chest": 1.32}, {"girth_m.chest": 1.32})}, []),
+        ("a carry fits its garment to her photo by her labelled model and own body", "fit arguments", "carry_puffer",
+         ["--fit", "a_stairwell_woman.glb", "labels.npz", "a_stairwell_woman.npz", "SOMA_neutral.npz",
+          "a_stairwell_woman", "puffer"]),
         ("a's Newton settings", "newton", job(),
          [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.4]),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
         ("a's garments carried onto her body after her shoes, before the cuts", "order", "sheets",
-         ["body", "frames", "shoes", "carry_tee", "carry_jeans", "carry_puffer", "neck_tee", "seat_puffer",
+         ["body", "frames", "shoes", "carry_tee", "carry_jeans", "carry_puffer", "fit", "neck_tee", "seat_puffer",
           "open_puffer", "quilt_puffer", "sheets"]),
         ("after the carry no step reads a garment as placed on the library body", "carried", PLACED_ON_LIBRARY, []),
         ("the render's shoes are the ones fitted to her feet", "shoes", A_GIVEN["shoes"], ["worn_shoes"]),
