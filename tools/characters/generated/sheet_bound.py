@@ -1913,6 +1913,11 @@ def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_
     (each point's kind, 0 the cloth, 1 the turned edge, 2 the tape, 3 the pull; its way along the edge, m, or the
     pull's u share; its share across the tape, or the pull's v share): (saved, record: loops, their lengths, the rims'
     way across from their centre lines, mm, p50 and p90, the finish's points, the loop carrying the pull)."""
+    flat = len(loops)
+    loops = running_up(laid, loops)
+    flat -= len(loops)
+    if not loops:
+        return saved, {"loops": 0, "flat_loops": flat}
     pieces, ragged = [], []
     left = int(np.argmax([laid[loop, 0].mean() for loop in loops]))  # her left front (+x) carries the zip's pull
     for index, loop in enumerate(loops):
@@ -1949,7 +1954,15 @@ def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_
     ragged = np.concatenate(ragged)
     return out, {"loops": len(loops), "length_m": [round(float(np.ptp(laid[loop, 1])), 3) for loop in loops],
                  "rim_across_mm_p50_p90": [round(float(value) * 1000, 2) for value in np.quantile(ragged, [0.5, 0.9])],
-                 "finish_points": int(added), "pull_loop": left}
+                 "finish_points": int(added), "pull_loop": left, "flat_loops": flat}
+
+
+def running_up(points, loops, step=EDGE_BIN_M):
+    """Of the open edges' `loops`, those running up the body: their centre line (`edge_line`, read in height slices
+    `step` tall) at least two slices long. A loop lying within one slice has no line to finish along: the fitted
+    coat's (#223 fit) left c's coat bind one, and its finish's tangent could not be read (numpy's gradient of one
+    point)."""
+    return [loop for loop in loops if len(np.unique(np.floor((points[loop, 1] - points[loop, 1].min()) / step))) > 1]
 
 
 def worn_under_of(words):

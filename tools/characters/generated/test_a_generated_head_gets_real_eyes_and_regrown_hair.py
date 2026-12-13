@@ -874,6 +874,8 @@ the jeans' sheet).
 Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
 once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
 moved out of the skin carried out along its own line into the skin past it).
+The fitted coat's level loop (#223 fit, c's coat bind stopped on numpy's gradient of a one-point line): break
+`running_up` keeping every loop ([2, 1]: a level ring finished as a front, its tangent unreadable).
 C's inside gate (#223, c's scarf, coat and trousers 395 drawn points over the walk). Breaks (each applied once, seen
 red, reverted, 2026-12-12): `finished_edges` finishing a scarf's ends as an open front ([2, 2, 2]: her scarf's turned
 edge, zip tape and pull drawn through its ends, 158 points in her coat at walk frame 262); DRAWN_ROUNDS 3 ([[3, 3],
@@ -7567,6 +7569,14 @@ def sheet_bound_wholly_hidden():
     return sheet_bound.wholly_hidden(np.array([0, 0, 0, 1]), shares, faces, hidden).tolist()
 
 
+def sheet_bound_fronts_run_up():
+    """[how many of an open tube's loops run up the body: its two level end rings, then a slit's loop 20 cm tall]."""
+    model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
+    rings = sheet_bound.open_edges(model, faces)
+    slit = np.flatnonzero((np.abs(model[:, 0] - 0.15) < 1e-6) & (model[:, 1] > 1.1) & (model[:, 1] < 1.3))
+    return [len(sheet_bound.running_up(model, rings)), len(sheet_bound.running_up(model, [slit]))]
+
+
 def sheet_bound_scarf_unfinished():
     """[an open tube's (two end loops) edges finished as an open front's: given no rules, a skirt's, a scarf's]."""
     model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
@@ -9383,6 +9393,7 @@ def sheet_bound_skirt_hem():
     ("a drawn point through a garment under of several walls is moved out past them all",
      sheet_bound_kept_out_of_walls, [[3, 0], [0.5, 0.5, 0.5]]),
     ("a scarf's ends are no open front: never turned, taped or zipped", sheet_bound_scarf_unfinished, [2, 2, 0]),
+    ("an open edge lying level is no front to finish along", sheet_bound_fronts_run_up, [0, 1]),
     ("a place on the edge between hidden and drawn skin is drawn skin, whichever face the read names",
      sheet_bound_wholly_hidden, [True, False, True, False]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
