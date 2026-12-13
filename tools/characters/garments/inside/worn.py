@@ -201,14 +201,14 @@ class Worn:
                 worlds = self.worlds[frame] * (1.0 - share) + self.worlds[after] * share
                 moves = wp.array((worlds @ self.unbound).astype(np.float32), dtype=wp.mat44)
             self.now.clear_forces()
+            for tether in self.tethers:  # before the step, so its contact keeps the tether's move off other cloth
+                tether.held(moves, self.rate * self.substeps, self.now.particle_q, self.now.particle_qd)
             self.pipeline.collide(self.now, self.contacts)
             self.solver.step(self.now, self.next, self.control, self.contacts, 1.0 / (self.rate * self.substeps))
             self.now, self.next = self.next, self.now
             if capped:
                 wp.launch(drape.capped, dim=self.model.particle_count, inputs=[self.now.particle_qd, drape.SEW_SPEED])
-            for tether in self.tethers:
-                tether.held(moves, self.rate * self.substeps, self.now.particle_q, self.now.particle_qd)
-            for layer in self.layers:  # last, so the order holds whatever the tether drew back
+            for layer in self.layers:  # last, so the order holds whatever the step drew back
                 layer.kept(self.rate * self.substeps, self.now.particle_q, self.now.particle_qd)
 
     def points(self, garment):
@@ -341,8 +341,13 @@ def surface(garment, faces, owner, kept, side, face_room, particle_room, gap, re
 def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest: wp.array[wp.vec3],
              moves: wp.array[wp.mat44], first: int, rate: float, positions: wp.array[wp.vec3],
              velocities: wp.array[wp.vec3]):
-    """Each point drawn back within its tether of its skinned place (its rest point moved by its joints' moves), its
-    velocity carrying the move (`drape.projected`)."""
+    """Each point's velocity aimed, before the solver's step, so its inertia target (its position plus its velocity's
+    step, `rate` the substeps a second) lies within its tether of its skinned place at the step's end (its rest point
+    moved by its joints' `moves`): the step moves it there under VBD's contact and truncation. Its position is never
+    set: drawn back after the step, past the solver's contact, the hoodie man's held jacket collar was put into the
+    hood lying over it and through it at walk frame 130 (the collar 14.5 mm across, the hood 3.4 mm, #223): of the
+    hoodie points near a jacket triangle with a corner at its tether, 5% stood under 2.9 mm of it (the self contact
+    gap 3 mm, the nearest 0.6 mm); near every other, 20 in 327,000 (the nearest 2.0 mm)."""
     index = wp.tid()
     place = wp.vec3(0.0, 0.0, 0.0)
     for joint in range(moves.shape[0]):
@@ -350,15 +355,16 @@ def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest
         if weight > 0.0:
             place = place + weight * wp.transform_point(moves[joint], rest[index])
     particle = first + index
-    off = positions[particle] - place
+    off = positions[particle] + velocities[particle] / rate - place
     length = wp.length(off)
     if length > tether[index]:
-        drape.projected(positions, velocities, particle, place + off * (tether[index] / length), rate)
+        velocities[particle] = (place + off * (tether[index] / length) - positions[particle]) * rate
 
 
 class Tether:
     """A garment's hold, as the cloth code's tether (tools/characters/generated/cloth_tether.py, game cloth's max
-    distance): each point kept within its tether of its skinned place; nothing pinned."""
+    distance): each point aimed within its tether of its skinned place before each step (`tethered`); nothing
+    pinned."""
 
     def __init__(self, weights, tether, rest, first):
         self.weights = wp.array(np.asarray(weights, np.float32), dtype=wp.float32)

@@ -96,7 +96,9 @@ lowest or longest piece of rows standing apart whatever its side (c's coat's fro
 sleeve, or a front read for a sleeve that never stands apart), its width off the whole half rather than its outermost run, a sleeve against the body read at all, or a
 read's set paths taken out for keys it does not hold (seen red 2026-12-06). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
-four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
+four of them, seen red 2026-12-02, #223 fixturn); the tether moving a point's position after the step, past VBD's
+contact, rather than aiming its velocity before it (the hoodie man's held jacket collar put through the hood lying over
+it at walk frame 130: seen red 2026-12-13, #223); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
 fixcontact) or a shoe's piece with no volume taken for a hull (qhull refuses it: b's 3-point sliver stopped his
 sheets, #223), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
@@ -1084,6 +1086,22 @@ def projections_unmoved():
     return sorted(found)
 
 
+def tether_aimed(source=None):
+    """Whether worn.py's tether moves no position (`tethered` stores its velocity only) and is aimed before the
+    solver's step in `Worn.frame`, so VBD's contact and truncation keep its move off other cloth: (stores positions,
+    stores velocities, aimed before the step). Read off the source (Newton and Warp are not in the test's venv)."""
+    import ast
+    tree = ast.parse(source or (pathlib.Path(__file__).parent / "inside" / "worn.py").read_text())
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    stores = {target.value.id for node in ast.walk(functions["tethered"]) if isinstance(node, ast.Assign)
+              for target in node.targets if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)}
+    calls = {}
+    for node in ast.walk(functions["frame"]):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            calls.setdefault(node.func.attr, node.lineno)
+    return "positions" in stores, "velocities" in stores, calls["held"] < calls["step"]
+
+
 def worn_run_floor():
     """A walking body's lowest point 1 cm under the floor at every frame but one, where the foot dips 3 cm through it:
     the floor `laying.floor_of` reads (m)."""
@@ -1304,6 +1322,8 @@ def worn_run_fastest():
     (1.0, "woven rows' membranes within a real woven swatch's measured range",
      {"twill": True, "flannel": True, "melton": True, "puffer_shell": True}),
     (1.0, "projections after the solver's step carry their move into the velocity", []),
+    (1.0, "a worn run's tether aims a point's velocity before the solver's step, never moves it past its contact",
+     (False, True, True)),
     (1.0, "a worn run's floor where its planted foot stands", -0.01),
     (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
     (1.0, "a worn run's colliders each closed, the shoes as their hulls", ([(True, True)] * 3, True)),
@@ -1445,6 +1465,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("woven rows"):
         # every woven row's young within the measured wovens' range (Wang 2011's origin values read 20 times softer)
         assert woven_membranes() == failed
+        return
+    if wear.startswith("a worn run's tether"):
+        # drawn back after the step, the jacket collar went past VBD's contact through the hood lying over it (#223)
+        assert tether_aimed() == failed
         return
     if wear.startswith("projections after"):
         # the tether, the layers' order, the holds and the belt each set the velocity with the position they move
