@@ -622,23 +622,9 @@ Round 5 (#223 t6, 2026-12-02): a top's seen hem is gated against the photo's own
 cut-out laid on the photo (`person_in_photo`, `photo_hem_m`): c's roll-neck's old model was placed to a span set by
 eye, 14 cm under its photo's hem. Break (applied once, seen red, reverted): the cut-out read where it lies in its own
 crop, not laid on the photo (both rows red).
-The face's proportions (#223 face, 2026-12-01: TRELLIS.2's close-up heads some 10% too wide for their height): a toy
-head whose face is 10% too wide comes back within 3% of the photo's width across the cheeks, its crown, the back of
-its head and its neck unmoved (`proportion.face_weight`, `proportion.narrowed`), and a head whose x over y stays
-outside 0.97 to 1.03 is refused (`proportion.refused`, `proportion.settled`). Breaks (each applied once, seen red,
-reverted, 2026-12-01): the depth's ease dropped (the back of the head moved); the oval's ease dropped (the neck moved);
-the limits read as 0.9 to 1.1 (a 0.95 head kept). Round 2 (#223 face2, 2026-12-01: the stairwell woman's head
-swung 1.033, 0.952, 1.041, 0.961 and was refused; narrowed about the pupils' middle, the older woman's eyes moved
-from 58 to 52 mm apart): the narrowing holds the pupils and what lies between them (`proportion.narrowed`,
-`proportion.held`) and the whole scale is searched with damped steps along the fitted response, a head inside the
-limits untouched (`proportion.searched`, `proportion.next_scale`). Breaks (each applied once, seen red, reverted,
-2026-12-01): narrowed about the middle again (the points between the pupils moved); each step the measure's whole ask
-on a slope of one (the steep response swung on, never settled); a head inside the limits searched anyway. Round 3
-(#223 face2, 2026-12-01: the older woman's 0.920 rose only to 0.961 at the 0.8 floor, refused): the narrowing outward
-of the pupils is stretched so the scale is the face's whole width at the oval's edge (`proportion.reach`). A head
-the stretch leaves short is searched again with the part outward of the pupils alone, a settled one never
-(`proportion.laws_searched`; break, applied once, seen red, reverted: the first law's search alone kept). Break
-(applied once, seen red, reverted, 2026-12-01): the stretch dropped (her response stops on the floor, refused).
+The face's proportions step (proportion.py, #223 face, 2026-12-01 to 12-13) was deleted: it narrowed the hoodie man's
+and the older woman's faces to its 0.8 floor and their ArcFace likeness to their photos fell from 0.48 (11-29, no
+such step) to 0.15 and 0.30 (#223 foundation review, 2026-12-13).
 The ears (#223 ears, 2026-12-01: black specks and a flat dark-brown lobe in the hoodie man's ears, read off his body's
 paint): a query none of its nearest triangles agrees with reads the agreeing one among more, or the closest of any
 way, never the first triangle with no share of its corners (`body.Surface.closest`); the ears' folds the skin step
@@ -1013,7 +999,7 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, beard_read, body, cloth, cloth_mesh, cloth_tether, colour, curl, denim_fit, eyes,
                                         fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, neck, over_cloth, painted, person, scalp,
-                                        own_body, own_refine, patterned, projected, proportion, sheet_bound, shoes, skin, strands,
+                                        own_body, own_refine, patterned, projected, sheet_bound, shoes, skin, strands,
                                         soma_marks, surface_carry, drawn_inside, swing, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.garments import fabrics
@@ -5613,66 +5599,6 @@ def mannequin_worded():
             any("NOT shown" in text for text in texts)]
 
 
-def toy_wide_head():
-    """A toy head (metres, facing +z, the eyes' line at y 0): an ellipsoid 10% too wide across with a neck under it,
-    the photo's face oval round its front, and its nose tip's depth."""
-    turns, heights = np.meshgrid(np.linspace(0.0, 2.0 * np.pi, 120, endpoint=False), np.linspace(-0.99, 0.99, 80))
-    across = np.sqrt(1.0 - heights ** 2)
-    skull = np.column_stack([(0.075 * 1.1 * across * np.sin(turns)).ravel(), (0.15 * heights).ravel() - 0.02,
-                             (0.10 * across * np.cos(turns)).ravel()])
-    neck_turns, neck_heights = np.meshgrid(np.linspace(0.0, 2.0 * np.pi, 60, endpoint=False),
-                                           np.linspace(-0.22, -0.16, 7))
-    neck = np.column_stack([(0.06 * np.sin(neck_turns)).ravel(), neck_heights.ravel(),
-                            (0.06 * np.cos(neck_turns)).ravel()])
-    angle = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
-    oval = np.column_stack([0.075 * np.sin(angle), -0.02 + 0.09 * np.cos(angle)])
-    return np.vstack([skull, neck]), len(skull), oval, 0.10
-
-
-TOY_PUPILS_X = (-0.031, 0.031)
-OVAL_EDGE_RISE = 0.394  # the older woman's x over y for each share of her oval's edge moved in: 0.041 over 0.104
-
-
-def face_narrowed():
-    """The toy head narrowed outward of its pupils to 0.91 of its width at the oval's edge: whether its width across the cheeks lies within 3% of the
-    photo's, and how far (mm) its crown, the back of its head, its neck and its points between the pupils moved."""
-    points, skull, oval, tip_z = toy_wide_head()
-    moved = proportion.narrowed(points, TOY_PUPILS_X, 0.91, proportion.face_weight(points, oval, tip_z),
-                                proportion.reach(TOY_PUPILS_X, oval[:, 0]))
-    on_skull = np.arange(len(points)) < skull
-    cheeks = (np.abs(points[:, 1] + 0.02) < 0.01) & (points[:, 2] > 0.0) & on_skull
-    width = np.ptp(moved[cheeks, 0]) / (2.0 * 0.075)
-    shift = np.abs(moved - points).max(1) * 1000.0
-    parts = (points[:, 1] > 0.12, (points[:, 2] < -0.05) & on_skull, ~on_skull,
-             np.abs(points[:, 0]) <= TOY_PUPILS_X[1])
-    return [bool(abs(width - 1.0) < 0.03)] + [round(float(shift[part].max()), 2) for part in parts]
-
-
-def face_searched():
-    """The scale search on a straight response from the head's own x over y: whether a head inside the limits is taken
-    untouched (1.02), and whether the stairwell woman's steep one (1.033, falling 2.45 a unit of scale: laid whole it
-    swung 0.952, 1.041, 0.961) and the older woman's shallow one (0.92, rising 0.46) end settled within ROUNDS."""
-    def search(first, slope):
-        return proportion.searched(first, lambda scale: first - slope * (scale - 1.0))
-    return [len(search(1.02, 2.45)) == 1] + [proportion.settled(proportion.best(search(first, slope))[1])
-                                              for first, slope in ((1.033, 2.45), (0.92, 0.46))]
-
-
-def face_reached():
-    """Whether the older woman's measured response settles within ROUNDS, laid through `narrowed` on the toy's oval:
-    0.920 rising OVAL_EDGE_RISE for each share of the oval's edge moved in (on the cluster, the outer part alone scaled
-    by 0.8 moved 0.104 of it and reached only 0.961, refused), and whether it settles above the scale's floor."""
-    _, _, oval, _ = toy_wide_head()
-    edge = np.array([[oval[:, 0].max(), 0.0, 0.0]])
-    stretch = proportion.reach(TOY_PUPILS_X, oval[:, 0])
-
-    def shallow(scale):
-        moved = proportion.narrowed(edge, TOY_PUPILS_X, scale, np.ones(1), stretch)
-        return 0.92 + OVAL_EDGE_RISE * (1.0 - moved[0, 0] / edge[0, 0])
-    scale, measure = proportion.best(proportion.searched(0.92, shallow))
-    return [proportion.settled(measure), bool(scale > proportion.SCALE_RANGE[0])]
-
-
 def delit_face(light_from, albedo):
     """A toy face's front grid (a dome with a nose ridge, 12 cm), lit by a key `light_from` (unit, x y forward) with
     the shadow the nose casts marched toward it, and as much again as fill, over `albedo` (H x W x 3, linear); its light
@@ -5818,25 +5744,6 @@ def paint_delit_even():
     return [bool(before[away].mean() / before[toward].mean() < 0.5),
             bool(brightness[away].mean() / brightness[toward].mean() > 0.9), bool(np.array_equal(delit[hair],
                                                                                                     texture[hair]))]
-
-
-def face_laws_searched():
-    """Whether a head whose stretched narrowing peaks short of the limits (the hoodie man's: 0.892, 0.936 by 0.82,
-    0.903 at 0.8) settles under the next law that answers, and whether one settled under the first law is never
-    measured under the next."""
-    def peaked(law, scale):
-        if law == 2.0:
-            return 0.892 + 0.044 * np.sin(np.pi * min(1.0, (1.0 - scale) / 0.36))
-        return 0.892 + 0.54 * (1.0 - scale)
-    tried = proportion.laws_searched(0.892, (2.0, 1.0), peaked)
-    settled_first = proportion.laws_searched(0.92, (2.0, 1.0), lambda law, scale: 0.92 + 0.46 * (1.0 - scale) * law)
-    return [proportion.settled(min(tried, key=lambda row: abs(row[2] - 1.0))[2]),
-            all(law == 2.0 for law, scale, _ in settled_first if scale != 1.0)]
-
-
-def face_refused():
-    """Whether heads of x over y 0.95, 1.0 and 1.04 are refused, and whether 1.005 needs no more change."""
-    return [proportion.refused(0.95), proportion.refused(1.0), proportion.refused(1.04), proportion.settled(1.005)]
 
 
 def sewn_record():
@@ -9208,14 +9115,6 @@ def sheet_bound_skirt_hem():
      [True, True, True, True]),
     ("a scarf drawn off its mannequin's framing is laid back by the whole dressed figure", aside(mannequin_scarf_laid),
      [True, False]),
-    ("a face 10% too wide comes back within 3% of the photo's, its crown, back, neck and eyes' distance unmoved",
-     face_narrowed, [True, 0.0, 0.0, 0.0, 0.0]),
-    ("a head inside the limits is untouched, a steep and a shallow response both settle", face_searched,
-     [True, True, True]),
-    ("the older woman's shallow response reaches the limits above the scale's floor", face_reached, [True, True]),
-    ("a head whose stretched narrowing peaks short settles under the next law, a settled one is not measured again",
-     face_laws_searched, [True, True]),
-    ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
     ("the close-up's side key and its nose's shadow come off the face, a mole, freckles and a red cheek kept",
      aside(face_delit), [True, True, True, True, True, True]),
     ("the light from above stays on the face, the light from one side comes off", delit_keeps_even, [True, True]),
