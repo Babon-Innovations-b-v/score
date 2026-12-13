@@ -531,7 +531,9 @@ def worn_measures(points, faces, arm, joint, floor, levels, gaps, kinds):
     """A worn garment's measures of the `kinds` asked (the targets' keys), flat: each `girth_m.<level>` of its trunk
     (the points under half an arm's share, `arm`) it covers, its trunk's `hem_m` over the `floor`, each
     `sleeve_past_m.<side>` (its points over half that arm's share) past the wrist and its neck band's median way off
-    the skin (`gap_m`: the points' `gaps` over the band's floor)."""
+    the skin (`gap_m`: the points' `gaps` over the band's floor, of the points outside the skin: the photo's way is its
+    outer surface's, and a point inside the skin the fit keeps where it is, `scaled_off`; counted, the welded roll-neck's
+    inner wall drew c's collar's median to -3 mm and the fit could not scale it toward the photo's 20.5, #223 fit)."""
     trunk, found = arm.sum(axis=1) < 0.5, {}
     if any(kind.startswith("girth_m.") for kind in kinds):
         girths = measure.covered_girths(points, faces[trunk[faces].all(axis=1)], levels)
@@ -543,7 +545,7 @@ def worn_measures(points, faces, arm, joint, floor, levels, gaps, kinds):
         if f"sleeve_past_m.{side}" in kinds and sleeve.any():
             found[f"sleeve_past_m.{side}"] = measure.sleeve_past(points[sleeve], joint[side + "Arm"],
                                                                  joint[side + "Hand"])
-    band = points[:, 1] >= levels["neck"]
+    band = (points[:, 1] >= levels["neck"]) & (gaps > 0.0)
     if "gap_m" in kinds and band.any():
         found["gap_m"] = float(np.median(gaps[band]))
     return found

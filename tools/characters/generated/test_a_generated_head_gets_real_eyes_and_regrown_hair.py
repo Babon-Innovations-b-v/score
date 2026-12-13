@@ -877,6 +877,9 @@ moved out of the skin carried out along its own line into the skin past it).
 The fit's torn seams (#223 fit, b's hoodie's 824 open edges, 271,142 finish points, its bind past its pods' 60
 minutes): break `seam_welded` running the fit on the split model ([7.45, 7.45]: a seam's copies smoothed over their own
 side's neighbours, the seam opened).
+The roll-neck's unscaled collar (#223 fit, c's fit gate: gap -3 mm against the photo's 20.5, its scale left at 1): break
+`worn_measures` reading the neck band's gap over every point ([-3.0]: the inner wall inside the skin, which the fit keeps
+where it is, outvotes the outer wall).
 The fitted coat's level loop (#223 fit, c's coat bind stopped on numpy's gradient of a one-point line): break
 `running_up` keeping every loop ([2, 1]: a level ring finished as a front, its tangent unreadable).
 C's inside gate (#223, c's scarf, coat and trousers 395 drawn points over the walk). Breaks (each applied once, seen
@@ -7309,6 +7312,16 @@ def surface_carry_fitted():
              surface_carry.folded(strip, spread, strip_faces)]]
 
 
+def surface_carry_neck_outer():
+    """[a two-walled toy neck band (TRELLIS.2's: 30 outer points 20 mm off the skin, 70 inner ones 3 mm inside it),
+    over the neck level: its measured `gap_m` (mm)]."""
+    points = np.column_stack([np.zeros(100), np.full(100, 1.5), np.zeros(100)])
+    gaps = np.r_[np.full(30, 0.02), np.full(70, -0.003)]
+    found = surface_carry.worn_measures(points, np.zeros((0, 3), int), np.zeros((100, 2)), {}, 0.0, {"neck": 1.4},
+                                        gaps, {"gap_m"})
+    return [round(found["gap_m"] * 1000, 2)]
+
+
 def surface_carry_seam_welded():
     """[the most two copies of a seam's points lie apart (mm) after one step of averaging with their neighbours, run on
     a strip split down its middle as glTF splits a UV seam: on the split strip, then through `seam_welded`]."""
@@ -9405,6 +9418,7 @@ def sheet_bound_skirt_hem():
      [175.0, 0.0, 106.8, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0],
       [True, 0, 0.0, 0]]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
+    ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
