@@ -861,7 +861,9 @@ jeans 11 mm in her ankle at walk frame 62, their height over the blended normal 
 along the blended normals ([..., [3.0, 0.0, -0.23], ...]: garm83, two of the jeans' hem points carried into her
 ankle at frame 63). Garm84: `joined` keeping the parts' order ([..., [0.0, 2.0, 1.0, 3.0], ...]: the shared
 frames drawn out of run order). Garm85: `kept_out_of_drawn` moving by its room alone, not past the way out's meeting
-([[3, 0], [-1.5, -1.5, -1.5], ...]: points left in the garment under, a's puffer in her jeans at her hip).
+([[3, 0], [-1.5, -1.5, -1.5], ...]: points left in the garment under, a's puffer in her jeans at her hip). People 12-13:
+`kept_out_of_drawn` reading its points in float64 ([..., False]: c's coat's point by her collarbone passed its read and,
+saved as float32, lay 2.1 mm in her roll-neck at walk frame 287).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
@@ -7509,7 +7511,7 @@ def sheet_bound_kept_out_of_drawn():
     """[a ball of skin under a garment drawn 5 mm out (its faces its outer wall) and an outer garment's points 10 mm out
     but 3 laid 3 mm under the inner garment: the outer's points the inside gate counts inside the inner garment before
     and after `kept_out_of_drawn`, those 3's heights over the inner garment after (mm), and how many points moved; a
-    jeans' draw words with two `drawn=` read apart (`drawn_words_of`)]."""
+    jeans' draw words with two `drawn=` read apart (`drawn_words_of`); whether its points are those it saves (float32)]."""
     ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
     skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
     inner, outer = skin * 1.05, skin * 1.10
@@ -7524,7 +7526,8 @@ def sheet_bound_kept_out_of_drawn():
     kept = sheet_bound.kept_out_of_drawn(outer, skin, faces, (bone, one, one, bone), [(inner, faces, bone, walls["inner"])])
     words = sheet_bound.drawn_words_of(["draw", "run.npz", "under=tee:jersey", "drawn=/a/tee_bound.npz", "drawn=/b/x.npz"])
     return [counted, np.round((np.linalg.norm(kept[:3], axis=1) - 0.105) * 1000, 2).tolist(),
-            int((np.linalg.norm(kept - outer, axis=1) > 1e-7).sum()), list(words)]
+            int((np.linalg.norm(kept - outer, axis=1) > 1e-7).sum()), list(words),
+            bool(np.array_equal(kept, kept.astype(np.float32).astype(float)))]
 
 
 def sheet_bound_kept_out_of_walls():
@@ -9370,7 +9373,7 @@ def sheet_bound_skirt_hem():
                                  ["tee_bound.json", "tee_bound.npz"]]),
     ("a drawn point the inside gate counts inside a garment drawn under it is moved out past it, none else",
      sheet_bound_kept_out_of_drawn, [[3, 0], [0.5, 0.5, 0.5], 3,
-                                     [["draw", "run.npz", "under=tee:jersey"], ["/a/tee_bound.npz", "/b/x.npz"]]]),
+                                     [["draw", "run.npz", "under=tee:jersey"], ["/a/tee_bound.npz", "/b/x.npz"]], True]),
     ("a drawn point through a garment under of several walls is moved out past them all",
      sheet_bound_kept_out_of_walls, [[3, 0], [0.5, 0.5, 0.5]]),
     ("a scarf's ends are no open front: never turned, taped or zipped", sheet_bound_scarf_unfinished, [2, 2, 0]),

@@ -1998,9 +1998,12 @@ def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M
     Kept off only the under garment's sheet, where her tee's sheet folded over the jeans' waistband the jeans' draw
     carried their cloth 10.5 to 13 mm over their own sheet and her puffer, kept 6 mm off it, drew 1 to 3 mm inside
     them at walk frames 171, 172 and 236; kept off the jeans' wall at its closest place, 1 or 2 points a frame stayed
-    in, the gate's way out being the skin's normal (#223 garm85)."""
+    in, the gate's way out being the skin's normal (#223 garm85). The points are read as they are saved (float32): read
+    in float64, c's coat's point by her collarbone passed at walk frame 287 and, saved, lay 2.1 mm in her roll-neck
+    (its way out met past the contact depth once rounded; 2026-12-13)."""
     point_bones, parents, limbs, skin_bones = bones
     for _ in range(rounds):
+        points = points.astype(np.float32).astype(float)
         places, normals, _ = drawn_inside.skin_places(points, skin, skin_faces)
         skin_parts = skin_bones[cKDTree(skin).query(places)[1]]
         need = np.zeros(len(points))
