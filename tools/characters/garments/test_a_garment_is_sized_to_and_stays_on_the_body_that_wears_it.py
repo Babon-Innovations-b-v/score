@@ -104,6 +104,10 @@ inside/quilting.py (#223 garm51): a channel's loft drawn as a parabola rather th
 toward the body rather than out, its lining's normals turned toward the body, or a hinge's second normal wound the other way from Newton's (each seen red
 2026-12-05); a panel's outside read off its box mesh as laid rather than where its pattern places it (garm51: a's collar
 fronts' shells held on the body's side of her lining). In measure.py: a photo's scale read off the head's top rather than the nose's tip (seen red 2026-12-05).
+A worn garment's measures (measure.py, #223 fit): a girth taken at a level the garment's cut does not reach past
+(`covered_girths` without its COVER_M test: a jacket ending at the hip read a hip girth off its hem's last ring), a
+sleeve's end read along the arm from the wrist rather than past it (`sleeve_past` without the arm's length taken off),
+or the chest level read at the shoulder joints (each seen red 2026-12-13).
 """
 import json
 import math
@@ -910,6 +914,22 @@ def photo_scale():
     return round(height, 6), round(measure.cm_per_pixel(height, 400, 2400), 6)
 
 
+def worn_measured():
+    """[the levels a toy skeleton sets (chest, waist, hip, neck; m), a toy jacket tube's girths (cm) at the levels it
+    covers, its hem over the floor (cm) and a toy sleeve's end past its wrist (cm)]."""
+    joint = {"LeftArm": (0.18, 1.40, 0.0), "RightArm": (-0.18, 1.40, 0.0), "Spine1": (0.0, 1.05, 0.0),
+             "Spine2": (0.0, 1.15, 0.0), "Hips": (0.0, 0.95, 0.0), "Neck1": (0.0, 1.45, 0.0)}
+    levels = measure.fit_levels({name: np.asarray(place) for name, place in joint.items()})
+    jacket, faces, _ = tube([[0.0, height, 0.0] for height in np.linspace(0.88, 1.40, 27)], [0.2] * 27, [0, 1, 0],
+                            lambda ring: 0)
+    girths = measure.covered_girths(jacket, faces, levels)
+    sleeve = np.array([[0.18 + way, 1.40 - way, 0.0] for way in np.linspace(0.0, 0.40, 41)])
+    past = measure.sleeve_past(sleeve, np.array(joint["LeftArm"]), np.array([0.18 + 0.25, 1.40 - 0.25, 0.0]))
+    return ([round(levels[level], 3) for level in ("chest", "waist", "hip", "neck")],
+            {level: round(value * 100, 1) for level, value in girths.items()},
+            round(measure.hem_height(jacket[:, 1], 0.0) * 100, 1), round(past * 100, 1))
+
+
 def band_lowered(top):
     """The toy waistband's box mesh (cm) laid by pattern.py at the level `top` its top is cut for: (its worn top's
     levels, each point's and each copy's move, cm), and a tee's record (no worn top) and the band with no cut level
@@ -1312,6 +1332,8 @@ def worn_run_fastest():
      (6, [0.12], [0.02], True, [1.0])),
     (1.0, "a quilted shell's side where its pattern places its panel, not off its box mesh as laid", ([-0.08], [1.0])),
     (1.0, "a photo's scale from the nose's tip, not the crown", (1.55, 0.0775)),
+    (1.0, "a worn garment measured at the levels it covers, its hem and its sleeve's end past the wrist",
+     ([1.3, 1.1, 0.87, 1.46], {"waist": 125.6, "chest": 125.6}, 88.0, 20.9)),
 ])
 def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, failed, tmp_path):
     points, faces, weights, bind, built = toy_body(scale)
@@ -1465,6 +1487,11 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # laid under the skin, the shell is still laid on the panel's own outside (+z, where its pattern places it
         # over the skin), 2 cm over the lining's -10 cm, not 2 cm under it
         assert quilt_shell(laid_under=True) == failed
+        return
+    if wear.startswith("a worn garment measured"):
+        # the tube (0.88 to 1.40 m, 20 cm round) covers the waist and the chest but not the hip (0.87), its hem at
+        # 0.88 (its lowest ring), the sleeve 0.40 * sqrt(2) along (its 99.5th centile) against an arm of 0.25 * sqrt(2)
+        assert worn_measured() == failed
         return
     if wear.startswith("a photo's scale"):
         # the nose's tip at 1.55 m (not the chin under the window, the cheek off the midline or the crown at 1.70)

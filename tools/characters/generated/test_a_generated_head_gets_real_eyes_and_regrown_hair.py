@@ -826,6 +826,12 @@ applied once, seen red, reverted, 2026-12-10): `open_through` never open ([[31, 
 the skin met first counted as open ([..., [0.0, 3.97, 0.0], ...]: a crease whose floor lies inside the skin
 closed, a's tee's chest crease laid over itself, 2026-12-11); no `inside_out` ([..., [0.0, 0.0, 1.48], ...]: an
 inside-out piece's outside taken for crossed walls, c's roll-neck's 51,741 faces moved, 2026-12-11).
+Fit (#223 fit, the carried garment fitted to the photo's girths, sleeve ends, hem and neck band). Breaks (each applied
+once, seen red, reverted, 2026-12-13): `eased_off` without its softplus (a point inside the skin kept inside: the
+inside point's False); `hidden_targets` laying a hidden garment out to the one over it whatever its own (c's roll-neck
+laid out to her coat's girth and hem); `level_scales` without the lone neck band's fade (c's roll-neck laid out whole
+by its collar's scale: [..., [1.5, 1.5, 1.5]]); a sleeve stretched from the shoulder rather than the elbow (its upper
+arm moved); a hem's stretch moving the arms' points too (the hanging cuff moved).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -1003,6 +1009,7 @@ from tools.characters.generated import (__main__, beard, beard_read, body, cloth
                                         soma_marks, surface_carry, drawn_inside, swing, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.garments import fabrics
+from tools.characters.garments import measure as garment_measure
 from tools.characters.whole import hair
 
 NOSE_Y = 0.06
@@ -7223,6 +7230,59 @@ def surface_carry_mended():
             [inward_first(model), inward_first(mended)]]
 
 
+def surface_carry_fitted():
+    """[a toy garment tube 5 cm round a toy trunk's skin (a closed cylinder 15 cm round) laid at half its way off the
+    skin: its radius (mm), and whether a point 1 cm inside the skin comes out of it; the tube fitted to a chest girth
+    of 2 pi 0.17 m: its girth then (cm); a hidden garment's targets kept a layer's room inside those over it, only where
+    its own are past them; a lone neck band's scale at the band, half way down its fade and under it]."""
+    skin = trimesh.creation.cylinder(radius=0.15, height=0.8, sections=96)  # along z: stood up along y, at 1 m
+    skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+    skin_points, skin_faces = trimesh.remesh.subdivide_to_size(skin.vertices + [0.0, 1.0, 0.0], skin.faces, 0.02)
+    skin = trimesh.Trimesh(skin_points, skin_faces)
+    surface = body.Surface(skin_points, skin_faces)
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+    heights = np.linspace(0.7, 1.3, 31)
+    tube = np.array([[0.2 * np.cos(angle), height, 0.2 * np.sin(angle)] for height in heights for angle in angles])
+    tube_faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col] for row in range(30)
+                           for col in range(96)] + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96,
+                                                     (row + 1) * 96 + col] for row in range(30) for col in range(96)])
+    places, triangles, shares, outward, signed = surface_carry.skin_offsets(
+        np.vstack([tube, [[0.14, 1.0, 0.0]]]), surface, skin)
+    halved = surface_carry.offsets_scaled(places, outward, signed, 0.5)
+    radius = np.hypot(halved[:, 0], halved[:, 2])
+    levels = {"hip": 0.9, "waist": 1.0, "chest": 1.1, "neck": 1.4}
+    read = (places[:-1], outward[:-1], signed[:-1], np.zeros((len(tube), 2)), np.zeros(len(tube), bool))
+    target = {"girth_m.chest": 2.0 * np.pi * 0.17}
+    skin_girths = garment_measure.covered_girths(skin_points, skin_faces, levels)
+    fitted_tube, _ = surface_carry.scales_fitted(read, tube_faces, skin_girths, {}, 0.0, levels, target)
+    girth = garment_measure.covered_girths(fitted_tube, tube_faces, levels)["chest"]
+    over = {"girth_m.chest": 1.30, "girth_m.hip": 1.30, "hem_m": 0.85, "sleeve_past_m.Left": 0.08}
+    own = {"girth_m.chest": 1.31, "girth_m.hip": 1.00, "hem_m": 0.78, "sleeve_past_m.Left": 0.02}
+    hidden, unseen = surface_carry.hidden_targets(over, own)
+    scales = surface_carry.level_scales(np.array([1.4, 1.37, 1.2]), levels, {"neck": 1.5})
+    return [round(float(np.median(radius[:-1])) * 1000, 1), bool(radius[-1] > 0.15), round(girth * 100, 1),
+            {key: round(value, 4) for key, value in hidden.items()}, unseen, np.round(scales, 3).tolist()]
+
+
+def surface_carry_stretched():
+    """[a toy sleeve hanging straight down an arm (shoulder 1.4 m, elbow 1.12, wrist 0.85) 10 cm past the wrist,
+    stretched to end 5 cm past it: its end past the wrist then (cm, its 99.5th centile, so 4.7) and the most its points over the elbow's ease moved
+    (mm); a toy trunk's hem at 0.6 m stretched up from the waist (1.0) to 0.75: its hem then (m), the most a point over
+    the waist's ease moved (mm), and how far a hanging cuff of no trunk share moved (mm)]."""
+    shoulder, elbow, wrist = np.array([0.0, 1.4, 0.0]), np.array([0.0, 1.12, 0.0]), np.array([0.0, 0.85, 0.0])
+    sleeve = np.array([[0.05, height, 0.0] for height in np.linspace(1.4, 0.75, 66)])
+    stretched = surface_carry.sleeve_stretched(sleeve, np.ones(len(sleeve)), shoulder, elbow, wrist, 0.10, 0.05)
+    over_elbow = sleeve[:, 1] > 1.12 + surface_carry.STRETCH_EASE_M
+    trunk = np.array([[0.1, height, 0.0] for height in np.linspace(1.3, 0.6, 71)] + [[0.3, 0.8, 0.0]])
+    share = np.r_[np.ones(71), 0.0]
+    hemmed = surface_carry.hem_stretched(trunk, share, 1.0, 0.6, 0.75)
+    over_waist = trunk[:, 1] > 1.0 + surface_carry.STRETCH_EASE_M
+    return [round(float(garment_measure.sleeve_past(stretched, shoulder, wrist)) * 100, 1),
+            round(float(np.abs(stretched - sleeve)[over_elbow].max()) * 1000, 3),
+            round(float(hemmed[:71, 1].min()), 3), round(float(np.abs(hemmed - trunk)[:71][over_waist[:71]].max()) * 1000, 3),
+            round(float(np.abs(hemmed[71] - trunk[71]).max()) * 1000, 3)]
+
+
 def surface_carried():
     """[a point 1 cm over a skin patch, and one 1 cm inside it, carried onto the patch turned a quarter about z and
     moved 10 cm up (cm); a point 1 cm over the left leg's patch 1 cm from the gap to the right leg's (the legs moved
@@ -9255,6 +9315,11 @@ def sheet_bound_skirt_hem():
     ("a garment model's slit that lets the eye through to the skin is closed and a wall pushed through the one over it "
      "laid back under, a crease's valley left as it is, its floor inside the skin or not", surface_carry_mended,
      [[31, 0], [0.0, 0.0, 0.0], [121, 0]]),
+    ("a carried garment's way off the skin scaled to its photo's girth, never into the skin, a hidden one kept inside "
+     "the one over it and a lone neck band's scale faded out under it", surface_carry_fitted,
+     [176.0, True, 106.8, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0]]),
+    ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
+     surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
      drawn_inside_counted, [{"inner": {"skin": 0}, "outer": {"skin": 2, "under inner": 5}}, {"inner": {"skin": 0}}]),
     ("a garment beside on another body part counts as passed through only where a point lies within its cloth",

@@ -10,6 +10,10 @@ points, back widths, slopes, the bust's vertical line, the neck's width) is Garm
 to this body: scaled by the girth it follows (FOLLOWS), or by the height, and its angles kept (ANGLES). The mean body's
 numbers are its measurement file (assets/bodies/mean_female.yaml or mean_male.yaml, MIT, from GarmentMeasurements' own
 body model); no SMPL body file is read.
+
+A worn garment is measured here too, the same way on the photo's model and on the garment carried onto the person
+(#223 fit): its trunk's girths at the levels her joints set (`fit_levels`, `covered_girths`), its hem's height
+(`hem_height`) and each sleeve's end past the wrist (`sleeve_past`).
 """
 import numpy as np
 from scipy.spatial import ConvexHull
@@ -169,6 +173,56 @@ def cm_per_pixel(height_m, row, sole_row):
     if sole_row <= row:
         raise ValueError(f"the point's row {row} is not over the sole's {sole_row}")
     return CENTIMETRES * float(height_m) / float(sole_row - row)
+
+
+GIRTH_LEVELS = ("hip", "waist", "chest")  # a worn garment's girths, low to high (#223 fit)
+CHEST_UNDER_ARMS_M = 0.10  # the chest level this far under the shoulder joints (the upper arms' heads)
+HIP_UNDER_HIPS_M = 0.08  # the hip level this far under the Hips joint
+NECK_OVER_M = 0.01  # a collar's, hood's or scarf's neck band from this far over the Neck1 joint up (the shoulders'
+# tops, a few cm under it, kept out)
+COVER_M = 0.02  # a garment is measured at a level only when its cut reaches this far past it either way
+HEM_CENTILE = 0.5  # a hem is the centile this low of its trunk's heights (a stray point never sets it)
+SLEEVE_CENTILE = 99.5  # a sleeve's end is the centile this far along its arm
+
+
+def arm_side(name):
+    """The side ("Left" or "Right") whose arm the joint `name` is (its upper arm, forearm or hand, never its
+    shoulder), else None."""
+    for side in ("Left", "Right"):
+        if name.startswith(side) and any(word in name for word in ("Arm", "Hand")):
+            return side
+    return None
+
+
+def fit_levels(joint):
+    """The heights (m) a worn garment is measured at, off the joints ({name: (x, y, z)}): its girths' (`chest`
+    CHEST_UNDER_ARMS_M under the shoulder joints, `waist` between Spine1 and Spine2, `hip` HIP_UNDER_HIPS_M under the
+    Hips) and the `neck` band's floor (NECK_OVER_M over Neck1)."""
+    return {"chest": (joint["LeftArm"][1] + joint["RightArm"][1]) / 2.0 - CHEST_UNDER_ARMS_M,
+            "waist": (joint["Spine1"][1] + joint["Spine2"][1]) / 2.0,
+            "hip": joint["Hips"][1] - HIP_UNDER_HIPS_M, "neck": joint["Neck1"][1] + NECK_OVER_M}
+
+
+def covered_girths(points, faces, levels):
+    """The girth (m) of the cloth (`points`, `faces`) at each of GIRTH_LEVELS among `levels` it covers, reaching
+    COVER_M under and over it: {level: girth}."""
+    heights = points[np.unique(faces), 1] if len(faces) else np.zeros(0)
+    return {level: girth(points, faces, [0.0, levels[level], 0.0], [0.0, 1.0, 0.0]) for level in GIRTH_LEVELS
+            if level in levels and len(heights) and heights.min() <= levels[level] - COVER_M
+            and heights.max() >= levels[level] + COVER_M}
+
+
+def hem_height(heights, floor):
+    """A garment's hem over the `floor` (m): the HEM_CENTILE of its trunk's `heights`."""
+    return float(np.percentile(heights, HEM_CENTILE) - floor)
+
+
+def sleeve_past(points, shoulder, wrist):
+    """How far a sleeve's end lies past the wrist (m, under 0 short of it): the SLEEVE_CENTILE of its `points` along
+    the arm from the `shoulder` joint toward the `wrist` joint, less the arm's length."""
+    length = float(np.linalg.norm(np.asarray(wrist) - np.asarray(shoulder)))
+    along = (np.asarray(points) - shoulder) @ ((np.asarray(wrist) - shoulder) / length)
+    return float(np.percentile(along, SLEEVE_CENTILE) - length)
 
 
 def sized(mean, ours):
