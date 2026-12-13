@@ -11,7 +11,7 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
 4. carry, per garment: its model, placed on the library body it was fitted on (the record's `library_body`) by its
    `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
    her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb), and fitted to her photo's
-   measures of it (its `photo_fit`; every garment kept out of her skin). From here on a garment is in her body's
+   measures of it (its `photo_fit`; no point crossing her skin). From here on a garment is in her body's
    frame, placed by the record's `identity` (CARRIED).
    fit: the carried garments' measures gathered (fit.json) and the fit's gate (`fit_faults`).
 5. per garment, as its record asks: seat (an outer garment lifted onto her shoulders, its cuffs gathered round her
@@ -145,12 +145,14 @@ LAYER_GIRTH_M = 0.025  # an outer garment's girth at least this over the one und
 
 def fit_faults(fits):
     """The fit's gate (#223 fit) on each garment's carry `fit` (by name, under to over): every seen target met
-    within its kind's FIT_TOLERANCES_M (an unseen one is not gated), no point inside the skin, and at every level each
-    garment's girth LAYER_GIRTH_M over the girth of the one under it nearest there: the faults."""
+    within its kind's FIT_TOLERANCES_M (an unseen one is not gated), no more faces turned over by the fit than the
+    carry turned (`folded` against `carry_folded`), and at every level each garment's girth LAYER_GIRTH_M over the girth
+    of the one under it nearest there: the faults. A point inside the skin is not gated here: a TRELLIS.2 model's inner
+    wall lies inside it, and the drawn garment is gated by the `inside` step."""
     faults = []
     for name, fit in fits.items():
-        if fit["inside_skin"]:
-            faults.append(f"{name} {fit['inside_skin']} points inside the skin")
+        if fit["folded"] > fit["carry_folded"]:
+            faults.append(f"{name} {fit['folded']} faces turned over by the fit, the carry's {fit['carry_folded']}")
         for key, target in fit["targets"].items():
             if key in fit["unseen"]:
                 continue

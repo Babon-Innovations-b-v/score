@@ -66,6 +66,10 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   turns red;
 - fit_faults' layer test reading an outer garment as over the one under it whenever it is no smaller (a hoodie 1 cm
   under the jacket over it, where the bind keeps 4 to 6 mm a layer): the layers row turns red;
+- fit_faults gating the faces the fit turned over only past the carry's by more than one (b's hoodie's walls squashed
+  through each other, 2994 faces, 2026-12-13): the layers row's trousers fault is missed and the row turns red;
+  gating at the carry's count with the carry's own turned faces counted again (`>=`): the hoodie's 102 against its
+  carry's 102 is refused and the row (and each with none turned) turns red;
 - a carry step without its `--fit` (the garment left at the library body's size, b's jacket 10 cm short): the fit
   arguments row turns red (each seen red 2026-12-13, #223 fit).
 """
@@ -177,10 +181,10 @@ def unsent(step):
     return missing + [f"{head}/../hair" for head in inputs if head.name == "head" and head.parent / "hair" not in inputs]
 
 
-def fit(targets, after, unseen=(), inside=0):
-    """A garment's carry `fit` for the fit's gate: its targets, the unseen ones, its measures after and the points
-    left inside the skin."""
-    return {"targets": targets, "unseen": list(unseen), "after": after, "inside_skin": inside}
+def fit(targets, after, unseen=(), folded=0, carry_folded=0):
+    """A garment's carry `fit` for the fit's gate: its targets, the unseen ones, its measures after and the faces the
+    fit and the carry turned over."""
+    return {"targets": targets, "unseen": list(unseen), "after": after, "folded": folded, "carry_folded": carry_folded}
 
 
 def sheet(holes=0, pieces=1, own=False):
@@ -380,10 +384,13 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
           "jacket": fit({"girth_m.chest": 1.32, "sleeve_past_m.Left": 0.08}, {"girth_m.chest": 1.25,
                                                                                "sleeve_past_m.Left": 0.095})},
          ["jacket girth_m.chest 1.25 against the photo's 1.32"]),
-        ("a garment not a layer's room over the one under it at a level, or left inside the skin, fails", "fit",
-         {"trousers": fit({}, {}, inside=3), "hoodie": fit({}, {"girth_m.chest": 1.30, "girth_m.hip": 1.20}),
+        ("a garment not a layer's room over the one under it at a level, or with more faces turned over by the fit "
+         "than by the carry, fails", "fit",
+         {"trousers": fit({}, {}, folded=35, carry_folded=34),
+          "hoodie": fit({}, {"girth_m.chest": 1.30, "girth_m.hip": 1.20}, folded=102, carry_folded=102),
           "jacket": fit({}, {"girth_m.chest": 1.31, "girth_m.hip": 1.30})},
-         ["trousers 3 points inside the skin", "jacket girth_m.chest 1.31 not 0.025 over hoodie's 1.3"]),
+         ["trousers 35 faces turned over by the fit, the carry's 34",
+          "jacket girth_m.chest 1.31 not 0.025 over hoodie's 1.3"]),
         ("a fitted pair a layer's room apart passes", "fit",
          {"hoodie": fit({"girth_m.chest": 1.29}, {"girth_m.chest": 1.29}),
           "jacket": fit({"girth_m.chest": 1.32}, {"girth_m.chest": 1.32})}, []),
