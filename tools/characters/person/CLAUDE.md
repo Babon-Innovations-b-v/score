@@ -36,7 +36,8 @@ repo). Experimental, like `../generated/` whose steps it runs.
 - **Garments are fitted to the photo after the carry** (#223 fit, `surface_carry.fitted`): each garment with a
   `photo_fit` is brought to the girths, sleeve ends, hem and neck-band gap her labelled whole model shows (a garment the
   photo hides kept a layer's room inside the one over it); only a point outside her skin has its way off it scaled
-  (along the ways out smoothed over the garment: its own ways turned b's jacket's collar over), a point inside keeps its
+  (along the ways out and with the arms' share smoothed over the garment: read at each point's own closest
+  place they jump, and turned b's jacket's collar and c's coat's side under her arm over), a point inside keeps its
   place (a TRELLIS.2 model's inner wall lies inside the skin: lifted out it squashed the walls through each other,
   2,500 to 5,300 faces turned over and the sheets in pieces), and the `fit` step's gate
   (`fit_faults`: girths within 3 cm, sleeve ends and hems 2 cm, neck gaps 1 cm, each layer 2.5 cm round the one under

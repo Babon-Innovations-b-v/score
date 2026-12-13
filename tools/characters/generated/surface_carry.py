@@ -30,12 +30,12 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    (`measure.fit_levels`, `covered_girths`, `hem_height`, `sleeve_past`). Each sleeve is stretched or shrunk along its
    arm from the elbow and the trunk down from the waist (eased in at each), so the sleeve's end and the hem land
    where the photo's do; then each point's way off the skin is scaled by its level's scale (chest, waist, hip and the
-   neck band of a collar, hood or scarf, interpolated over height, the arms' points kept), along the points' ways out
-   smoothed over the garment (`ways_smoothed`), met in FIT_ROUNDS; a point inside the skin keeps its place (a model's
-   inner wall lies inside it: lifted out, the walls were squashed through each other and some 2,500 to 5,300 faces
-   turned over), so the walls keep their order. A garment the photo hides under another (b's hoodie, c's roll-neck)
-   is kept a layer's room inside that one's targets, never blown out to them, marked unseen (`hidden_targets`); its
-   seen neck band takes its own.
+   neck band of a collar, hood or scarf, interpolated over each point's height, the arms' points kept), along the
+   points' ways out and with their arms' share smoothed over the garment (`ways_smoothed`), met in FIT_ROUNDS; a
+   point inside the skin keeps its place (a model's inner wall lies inside it: lifted out, the walls were squashed
+   through each other and some 2,500 to 5,300 faces turned over), so the walls keep their order. A garment the photo
+   hides under another (b's hoodie, c's roll-neck) is kept a layer's room inside that one's targets, never blown out
+   to them, marked unseen (`hidden_targets`); its seen neck band takes its own.
 
     python -m tools.characters.generated.surface_carry <glb> <matrix npz> <from body npz> <to body npz> <out glb>
         [--sleeves-laid] [--fit <person model glb> <labels npz> <own body npz> <SOMA npz> <person> <garment>]
@@ -421,7 +421,8 @@ def mended(points, faces, skin, skin_faces):
 SIDES = ("Left", "Right")
 LAYER_ROOM_M = 0.005  # a garment the photo hides is fitted this far inside the one over it, a layer's room (the
 # bind's 4 to 6 mm)
-WAY_SMOOTH_M = 0.04  # a point's way out of the skin smoothed over this of the garment before its way is scaled
+WAY_SMOOTH_M = 0.06  # a point's way out of the skin and its arms' share smoothed over this of the garment before
+# its way is scaled
 ARM_SMOOTH_M = 0.04  # a skin point's share of each arm, smoothed over this of the skin (the armpit's blend)
 STRETCH_EASE_M = 0.03  # a sleeve's stretch starts at the elbow, a hem's at the waist, eased in over this either side
 FIT_ROUNDS = 6  # the girths' and the neck band's scales are met again this many times (each level's scale moves the
@@ -466,13 +467,16 @@ def offsets_scaled(points, ways, signed, scale):
     return points + ways * (scaled_off(signed, scale) - signed)[:, None]
 
 
-def ways_smoothed(points, faces, outward, sigma=WAY_SMOOTH_M):
-    """The points' `outward` ways off the skin smoothed over `sigma` of the garment's surface (`sheet_bound.smoothed`),
-    left shorter where they disagree (between two limbs a point moves less, never across): a point's own way turns
-    sharply where its closest skin place jumps (a collar over the shoulder's ridge, 5 mm between neighbours 1.8 mm
-    apart), and scaled along its own way b's jacket turned 4,929 faces over at 1.7 times its chest's way (#223 fit,
-    2026-12-13); along these, 50."""
-    return sheet_bound.smoothed(outward, sheet_bound.surface_laplacian(points, faces), sigma)
+def ways_smoothed(points, faces, outward, on_arm, sigma=WAY_SMOOTH_M):
+    """The points' `outward` ways off the skin and their arms' share (`on_arm`) smoothed over `sigma` of the
+    garment's surface (`sheet_bound.smoothed`), the ways left shorter where they disagree (between two limbs a point
+    moves less, never across): both are read at a point's closest skin place, which jumps between neighbours (a
+    collar over the shoulder's ridge, 5 mm apart for faces of 1.8; a coat's side under the arm, 37 mm from the arm to
+    the trunk), and scaled by its own b's jacket turned 4,929 faces over at 1.7 times its chest's way, c's coat 348
+    (#223 fit, 2026-12-13); by these, 17 and 8: (ways, share)."""
+    smooth = sheet_bound.smoothed(np.column_stack([outward, on_arm]), sheet_bound.surface_laplacian(points, faces),
+                                  sigma)
+    return smooth[:, :3], np.clip(smooth[:, 3], 0.0, 1.0)
 
 
 def scaled_off(signed, scale):
@@ -622,16 +626,16 @@ def scales_met(scales, measured, targets, skin_girths):
 
 def scales_fitted(points, read, faces, skin_girths, joint, floor, levels, targets, rounds=FIT_ROUNDS):
     """Each fitted level's scale of the `points`' way off the skin (`read`: closest places, ways out, signed ways and
-    arm shares of the points; the arms' points keep their own way), along their ways smoothed (`ways_smoothed`), met
-    `rounds` times: (the points laid by them, the scales)."""
-    places, outward, signed, arm = read
-    ways = ways_smoothed(points, faces, outward)
+    arm shares of the points; the arms' points keep their own way; a level's scale read at a point's own height), along
+    their ways and with their arm shares smoothed (`ways_smoothed`), met `rounds` times: (the points laid by them, the
+    scales)."""
+    _, outward, signed, arm = read
+    ways, on_arm = ways_smoothed(points, faces, outward, arm.sum(axis=1))
     scales = {level: 1.0 for level in measure.GIRTH_LEVELS if f"girth_m.{level}" in targets}
     scales.update({"neck": 1.0} if "gap_m" in targets else {})
-    on_arm = arm.sum(axis=1)
 
     def laid(scales):
-        scale = level_scales(places[:, 1], levels, scales) * (1.0 - on_arm) + on_arm
+        scale = level_scales(points[:, 1], levels, scales) * (1.0 - on_arm) + on_arm
         return offsets_scaled(points, ways, signed, scale), scaled_off(signed, scale)
 
     for _ in range(rounds):

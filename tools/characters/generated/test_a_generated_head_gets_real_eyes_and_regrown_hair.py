@@ -830,8 +830,9 @@ Fit (#223 fit, the carried garment fitted to the photo's girths, sleeve ends, he
 once, seen red, reverted, 2026-12-13): `scaled_off` lifting a point inside the skin out onto 1 mm off it by the old
 softplus (the inside point moved 11 mm, the two-walled sheet's inner wall 11: b's hoodie's walls squashed through
 each other, 2994 faces turned over); `scaled_off` scaling an inside point's way too (moved 5 and 6 mm);
-`ways_smoothed` handing back each point's own way (the strip's halves crossed where its closest leg changes: 40
-faces turned over, b's jacket's 4,929 at its collar);
+`ways_smoothed` handing back each point's own way (the strip's halves crossed where its closest limb changes: 40
+faces turned over, b's jacket's 4,929 at its collar); `ways_smoothed` handing back each point's own arm share (50:
+c's coat's side under her arm, 348);
 `hidden_targets` laying a hidden garment out to the one over it whatever its own (c's roll-neck
 laid out to her coat's girth and hem); `level_scales` without the lone neck band's fade (c's roll-neck laid out whole
 by its collar's scale: [..., [1.5, 1.5, 1.5]]); a sleeve stretched from the shoulder rather than the elbow (its upper
@@ -7241,8 +7242,9 @@ def surface_carry_fitted():
     its own are past them; a lone neck band's scale at the band, half way down its fade and under it; a two-walled toy
     sheet (TRELLIS.2's: its outer wall 5 cm out of the skin, its inner wall 1 cm inside it, joined at its rims) fitted
     to that chest girth: whether every outer point still lies farther out than its inner one, the faces the fit turned
-    over and the inner wall's most move (mm); a strip 10 cm in front of two toy legs 4 cm apart, its way off them
-    scaled 1.7 times (b's jacket's chest) along its ways smoothed: the faces turned over]."""
+    over and the inner wall's most move (mm); a strip 10 cm in front of two toy limbs 4 cm apart, the right one an
+    arm, its way off them scaled 3 times off the arm (as `scales_fitted` lays it) along its ways and arm share
+    smoothed: the faces turned over]."""
     skin = trimesh.creation.cylinder(radius=0.15, height=0.8, sections=96)  # along z: stood up along y, at 1 m
     skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
     skin_points, skin_faces = trimesh.remesh.subdivide_to_size(skin.vertices + [0.0, 1.0, 0.0], skin.faces, 0.02)
@@ -7290,8 +7292,9 @@ def surface_carry_fitted():
                            + [[right, high, up] for _, right, up, high in corners])
     _, _, _, strip_outward, strip_signed = surface_carry.skin_offsets(
         strip, body.Surface(np.asarray(legs.vertices), np.asarray(legs.faces)), legs)
-    strip_ways = surface_carry.ways_smoothed(strip, strip_faces, strip_outward)
-    spread = surface_carry.offsets_scaled(strip, strip_ways, strip_signed, 1.7)
+    strip_ways, strip_arm = surface_carry.ways_smoothed(strip, strip_faces, strip_outward,
+                                                        (strip[:, 0] > 0.0).astype(float))
+    spread = surface_carry.offsets_scaled(strip, strip_ways, strip_signed, 3.0 * (1.0 - strip_arm) + strip_arm)
     kept = round(float(np.linalg.norm(halved[-1] - [0.14, 1.0, 0.0])) * 1000, 1)
     return [round(float(np.median(radius[:-1])) * 1000, 1), kept, round(girth * 100, 1),
             {key: round(value, 4) for key, value in hidden.items()}, unseen, np.round(scales, 3).tolist(),
