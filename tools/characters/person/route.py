@@ -11,7 +11,7 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
 4. carry, per garment: its model, placed on the library body it was fitted on (the record's `library_body`) by its
    `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
    her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb), and fitted to her photo's
-   measures of it (its `photo_fit`; no point crossing her skin). From here on a garment is in her body's
+   measures of it (its `photo_fit`; a point inside her skin kept where it is). From here on a garment is in her body's
    frame, placed by the record's `identity` (CARRIED).
    fit: the carried garments' measures gathered (fit.json) and the fit's gate (`fit_faults`).
 5. per garment, as its record asks: seat (an outer garment lifted onto her shoulders, its cuffs gathered round her
