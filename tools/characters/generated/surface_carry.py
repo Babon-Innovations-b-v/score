@@ -663,27 +663,51 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
         points = lengths_met(points, state[3], joint, floor, levels, measured(points, state, targets), targets)
         points, scales = scales_fitted(read(points), faces, skin_girths, joint, floor, levels, targets)
         state = read(points)
-    points, state = kept_out(points, state, read)
+    points, state = kept_out(points, state, read, skin_mesh)
     rounded = lambda measures: {key: round(float(value), 4) for key, value in measures.items()}  # noqa: E731
     return points, {"targets": rounded(targets), "unseen": unseen, "before": rounded(before),
                     "after": rounded(measured(points, state, kinds)), "scales": rounded(scales),
                     "inside_skin": int(((state[2] < 0.0) & ~state[4]).sum())}
 
 
-def kept_out(points, state, read, rounds=KEEP_ROUNDS):
+def kept_out(points, state, read, skin_mesh, rounds=KEEP_ROUNDS):
     """`points` with each one still inside the skin (`state`'s signed way under 0, by ray parity) laid out from its
-    own closest place again (`offsets_scaled` at scale 1), up to `rounds` times, never one whose closest place is on
-    the feet (inside the shoes, never drawn, as `drawn_inside` leaves them: c's trousers' hems over her toes stood in
-    the shod skin's toe, laid out round after round): (the points, their `read` state)."""
+    own closest place again (`offsets_scaled` at scale 1), up to `rounds` times, and one inside after that laid just
+    past the skin's last wall along the shortest of a few ways (`cast_out`); never one whose closest place is on the
+    feet (inside the shoes, never drawn, as `drawn_inside` leaves them: c's trousers' hems over her toes stood in the
+    shod skin's toe, laid out round after round): (the points, their `read` state)."""
     points = points.copy()
     for _ in range(rounds):
         inside = (state[2] < 0.0) & ~state[4]
         if not inside.any():
-            break
+            return points, state
         places, outward, signed = (value[inside] for value in state[:3])
         points[inside] = offsets_scaled(places, outward, signed, 1.0)
         state = read(points)
+    inside = (state[2] < 0.0) & ~state[4]
+    if inside.any():
+        points[inside] = cast_out(points[inside], state[1][inside], skin_mesh)
+        state = read(points)
     return points, state
+
+
+def cast_out(points, outward, skin_mesh):
+    """`points` inside the skin each laid FIT_FLOOR_M past the skin's last wall along the shortest of its `outward`
+    way and the six axes' (past every wall a ray meets it is outside, whatever the skin's folds: c's coat's cuff,
+    stretched over her hand, kept 31 points in it laid out of one finger's closest place into the next)."""
+    ways = np.concatenate([outward[:, None], np.tile(np.vstack([np.eye(3), -np.eye(3)]), (len(points), 1, 1))], axis=1)
+    count = ways.shape[1]
+    origins = np.repeat(points, count, axis=0)
+    flat = ways.reshape(-1, 3)
+    last = np.full(len(origins), np.inf)
+    places, rays, _ = skin_mesh.ray.intersects_location(origins, flat, multiple_hits=True)
+    if len(rays):
+        last[np.unique(rays)] = 0.0
+        np.maximum.at(last, rays, np.einsum("pd,pd->p", places - origins[rays], flat[rays]))
+    last = last.reshape(len(points), count)
+    best = last.argmin(axis=1)
+    rows = np.arange(len(points))
+    return points + ways[rows, best] * (last[rows, best] + FIT_FLOOR_M)[:, None]
 
 
 def garment_targets(person_model, labels, own_path, soma_path, person, name):

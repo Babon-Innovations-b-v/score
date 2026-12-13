@@ -831,7 +831,8 @@ once, seen red, reverted, 2026-12-13): `eased_off` without its softplus (a point
 inside point's False); `hidden_targets` laying a hidden garment out to the one over it whatever its own (c's roll-neck
 laid out to her coat's girth and hem); `level_scales` without the lone neck band's fade (c's roll-neck laid out whole
 by its collar's scale: [..., [1.5, 1.5, 1.5]]); a sleeve stretched from the shoulder rather than the elbow (its upper
-arm moved); a hem's stretch moving the arms' points too (the hanging cuff moved).
+arm moved); a hem's stretch moving the arms' points too (the hanging cuff moved); `cast_out` laying a point past the
+first wall it meets rather than the last (the point laid into the second body: [..., [141.0, 1000.0, 0.0]]).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7234,7 +7235,9 @@ def surface_carry_fitted():
     """[a toy garment tube 5 cm round a toy trunk's skin (a closed cylinder 15 cm round) laid at half its way off the
     skin: its radius (mm), and whether a point 1 cm inside the skin comes out of it; the tube fitted to a chest girth
     of 2 pi 0.17 m: its girth then (cm); a hidden garment's targets kept a layer's room inside those over it, only where
-    its own are past them; a lone neck band's scale at the band, half way down its fade and under it]."""
+    its own are past them; a lone neck band's scale at the band, half way down its fade and under it; a point inside
+    the skin by a second body crossing its wall along the way it was given, cast out past every wall the shortest way
+    (its place, mm)]."""
     skin = trimesh.creation.cylinder(radius=0.15, height=0.8, sections=96)  # along z: stood up along y, at 1 m
     skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
     skin_points, skin_faces = trimesh.remesh.subdivide_to_size(skin.vertices + [0.0, 1.0, 0.0], skin.faces, 0.02)
@@ -7260,8 +7263,13 @@ def surface_carry_fitted():
     own = {"girth_m.chest": 1.31, "girth_m.hip": 1.00, "hem_m": 0.78, "sleeve_past_m.Left": 0.02}
     hidden, unseen = surface_carry.hidden_targets(over, own)
     scales = surface_carry.level_scales(np.array([1.4, 1.37, 1.2]), levels, {"neck": 1.5})
+    finger = trimesh.creation.cylinder(radius=0.08, height=0.8, sections=96)
+    finger.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+    folded = trimesh.util.concatenate([skin, trimesh.Trimesh(finger.vertices + [0.22, 1.0, 0.0], finger.faces)])
+    cast = surface_carry.cast_out(np.array([[0.13, 1.0, 0.0]]), np.array([[1.0, 0.0, 0.0]]), folded)
     return [round(float(np.median(radius[:-1])) * 1000, 1), bool(radius[-1] > 0.15), round(girth * 100, 1),
-            {key: round(value, 4) for key, value in hidden.items()}, unseen, np.round(scales, 3).tolist()]
+            {key: round(value, 4) for key, value in hidden.items()}, unseen, np.round(scales, 3).tolist(),
+            np.round(np.abs(cast[0]) * 1000, 0).tolist()]
 
 
 def surface_carry_stretched():
@@ -9317,7 +9325,8 @@ def sheet_bound_skirt_hem():
      [[31, 0], [0.0, 0.0, 0.0], [121, 0]]),
     ("a carried garment's way off the skin scaled to its photo's girth, never into the skin, a hidden one kept inside "
      "the one over it and a lone neck band's scale faded out under it", surface_carry_fitted,
-     [176.0, True, 106.8, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0]]),
+     [176.0, True, 106.8, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0],
+      [130.0, 1000.0, 76.0]]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
