@@ -874,6 +874,9 @@ the jeans' sheet).
 Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
 once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
 moved out of the skin carried out along its own line into the skin past it).
+The fit's torn seams (#223 fit, b's hoodie's 824 open edges, 271,142 finish points, its bind past its pods' 60
+minutes): break `seam_welded` running the fit on the split model ([7.45, 7.45]: a seam's copies smoothed over their own
+side's neighbours, the seam opened).
 The fitted coat's level loop (#223 fit, c's coat bind stopped on numpy's gradient of a one-point line): break
 `running_up` keeping every loop ([2, 1]: a level ring finished as a front, its tangent unreadable).
 C's inside gate (#223, c's scarf, coat and trousers 395 drawn points over the walk). Breaks (each applied once, seen
@@ -7306,6 +7309,37 @@ def surface_carry_fitted():
              surface_carry.folded(strip, spread, strip_faces)]]
 
 
+def surface_carry_seam_welded():
+    """[the most two copies of a seam's points lie apart (mm) after one step of averaging with their neighbours, run on
+    a strip split down its middle as glTF splits a UV seam: on the split strip, then through `seam_welded`]."""
+    across = np.linspace(-0.1, 0.1, 21)
+    grid = np.array([[x, y, 0.0] for y in np.linspace(0.0, 0.1, 11) for x in across])
+    seam = np.flatnonzero(np.isclose(grid[:, 0], 0.0))
+    points = np.concatenate([grid, grid[seam]])  # the seam's right copies
+    copy = dict(zip(seam.tolist(), range(len(grid), len(grid) + len(seam))))
+    faces = []
+    for row in range(10):
+        for col in range(20):
+            low, right, up, high = row * 21 + col, row * 21 + col + 1, (row + 1) * 21 + col, (row + 1) * 21 + col + 1
+            if col >= 10:  # the right half takes the seam's own copies
+                low, up = copy.get(low, low), copy.get(up, up)
+            faces += [[low, right, up], [right, high, up]]
+    faces = np.array(faces)
+
+    def averaged(places, triangles):
+        sums, counts = np.zeros_like(places), np.zeros(len(places))
+        for corner in range(3):
+            for other in (1, 2):
+                np.add.at(sums, triangles[:, corner], places[triangles[:, (corner + other) % 3]])
+                np.add.at(counts, triangles[:, corner], 1.0)
+        return places + 0.5 * (sums / np.maximum(counts, 1.0)[:, None] - places), {}
+
+    split = averaged(points, faces)[0]
+    welded = surface_carry.seam_welded(points, faces, averaged)[0]
+    return [round(float(np.linalg.norm(found[seam] - found[len(grid):], axis=1).max()) * 1000, 2)
+            for found in (split, welded)]
+
+
 def surface_carry_stretched():
     """[a toy sleeve hanging straight down an arm (shoulder 1.4 m, elbow 1.12, wrist 0.85) 10 cm past the wrist,
     stretched to end 5 cm past it: its end past the wrist then (cm, its 99.5th centile, so 4.7) and the most its points over the elbow's ease moved
@@ -9370,6 +9404,7 @@ def sheet_bound_skirt_hem():
      "one kept inside the one over it and a lone neck band's scale faded out under it", surface_carry_fitted,
      [175.0, 0.0, 106.8, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0],
       [True, 0, 0.0, 0]]),
+    ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",

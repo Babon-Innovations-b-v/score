@@ -700,6 +700,18 @@ def garment_targets(person_model, labels, own_path, soma_path, person, name):
     return read(fit), None
 
 
+def seam_welded(points, faces, made):
+    """`made(points, faces)` run on the model welded where its points coincide (glTF splits them at UV seams), its
+    moved points given back to every copy: (points, made's record). Run on the split model, the fit smoothed each
+    copy over its own side's neighbours and opened the seams: of the hoodie man's hoodie's 347,965 points with a twin
+    48,854 kept it, the rest up to 6.1 mm apart, and his hoodie's bind read 824 open edges and finished each with a
+    turned edge and zip tape (271,142 points; past its pods' 60 minutes), c's coat's likewise (#223 fit)."""
+    _, first_of, index = np.unique(np.round(points, 6), axis=0, return_index=True, return_inverse=True)
+    index = index.ravel()
+    moved, record = made(points[first_of], index[faces])
+    return moved[index], record
+
+
 def body_carried(glb, matrix, from_path, to_path, out, sleeves=False, fit=None):
     """`surface_carry` (module docstring): the model placed on the `from_path` body carried onto the `to_path` body
     (with `sleeves`, its sleeves first laid onto the pictured pose's arms, `sleeves_laid`), written in that body's frame
@@ -739,7 +751,8 @@ def body_carried(glb, matrix, from_path, to_path, out, sleeves=False, fit=None):
     if fit:
         targets, over = garment_targets(*fit)
         carried_points = moved
-        moved, found["fit"] = fitted(moved, faces, to_skin, to_faces, to_weights, to_names, to_posed, targets, over)
+        moved, found["fit"] = seam_welded(moved, faces, lambda points, welded: fitted(
+            points, welded, to_skin, to_faces, to_weights, to_names, to_posed, targets, over))
         found["fit"].update(folded=folded(carried_points, moved, faces), carry_folded=found["folded"])
     mesh.vertices = moved
     out = pathlib.Path(out)
