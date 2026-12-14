@@ -880,14 +880,14 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
 
 def finish_kept(saved, count, skins, skin_faces, hidden, unders):
     """`saved`'s frames with the open edges' finish points (those past the model's `count`, drawn on the sheet alone by
-    `finished`) kept out of the skin (`kept_out_of_skin`) and off the garments under (`kept_off_unders`): garm72's
-    puffer's hem finish lay 0.5 to 2 mm under the jeans' sheet at walk frames 45 to 82, 22 points, the model's own
-    points all clear. `skins` and `unders`' sheets one per frame."""
+    `finished`) kept off the garments under (`kept_off_unders`) and, last, out of the skin (`kept_out_of_skin`, as
+    `drawn_kept`): garm72's puffer's hem finish lay 0.5 to 2 mm under the jeans' sheet at walk frames 45 to 82, 22
+    points, the model's own points all clear. `skins` and `unders`' sheets one per frame."""
     frames = np.array(saved["frames"])
     for number in range(len(frames)):
-        kept = kept_out_of_skin(frames[number, count:].astype(float), skins[number], skin_faces, hidden)
-        frames[number, count:] = kept_off_unders(kept, [(np.asarray(sheets[number], float), faces, room)
-                                                        for sheets, faces, room in unders])
+        kept = kept_off_unders(frames[number, count:].astype(float), [(np.asarray(sheets[number], float), faces, room)
+                                                                       for sheets, faces, room in unders])
+        frames[number, count:] = kept_out_of_skin(kept, skins[number], skin_faces, hidden)
     return {**saved, "frames": frames}
 
 
@@ -944,17 +944,18 @@ def off_rim(points, places, normals, heights, faces, triangles):
     return rim[faces[triangles]].any(axis=1) & (sideways > RIM_SIDEWAYS * np.abs(heights) + RIM_SIDEWAYS_M)
 
 
-def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden, top=None):
+def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden, unders, top=None):
     """One frame drawn: `drawn_held`, kept over its sheet (`kept_over_sheet`), with `top` kept within its build over the
     sheet (`kept_within_build`), its far points then `filled` from the `rest` (they follow where those steps left their
-    near neighbours: filled before the build, b's hoodie drew 1052 more edges over 3 times their rest at frame 0), and
-    all kept out of the skin (`kept_out_of_skin`)."""
+    near neighbours: filled before the build, b's hoodie drew 1052 more edges over 3 times their rest at frame 0), kept
+    off the garments `unders` (`kept_off_unders`) and, last, out of the skin (`kept_out_of_skin`): kept off the
+    roll-neck's collar after the skin, 28 points of c's scarf went back 7 mm into her throat at walk frame 245 (#223)."""
     far = np.zeros(len(rest), bool)
     far[fill["far"]] = True
     placed = kept_over_sheet(drawn_held(binding, sheet, faces, held), binding, sheet, faces, far)
     if top is not None:
         placed = kept_within_build(placed, sheet, faces, top, far)
-    return kept_out_of_skin(filled(placed, rest, fill), skin, skin_faces, hidden)
+    return kept_out_of_skin(kept_off_unders(filled(placed, rest, fill), unders), skin, skin_faces, hidden)
 
 
 def bound_raised(points, faces, regions, sheet, sheet_faces, sheet_regions, far_of_binding, deep,
@@ -2154,8 +2155,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     hidden = drawn_inside.hidden_faces(np.asarray(body["weights"], float), names, skin_faces)
     unders = unders_of(run, worn_under, numbers)
     top = None if fabric["channels"] else drawn_build(cloth) + fabric["stack"]  # a quilt's loft stands out: worn outermost
-    laid = kept_off_unders(drawn_kept(binding, sheet_rest, sheet_faces, held, fill, rest, skin, skin_faces, hidden, top),
-                           [(low_rest, low_faces, room) for low_rest, _, low_faces, room in unders])
+    laid = drawn_kept(binding, sheet_rest, sheet_faces, held, fill, rest, skin, skin_faces, hidden,
+                      [(low_rest, low_faces, room) for low_rest, _, low_faces, room in unders], top)
     outward = outward_of(binding, sheet_rest, sheet_faces)
     raised, rubbed = worn_of(laid, surface_laplacian(laid, faces), outward, worn.signed_off(laid, skin, body["faces"])[0],
                              seams)
@@ -2165,11 +2166,10 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     if marks:
         stitch = waistband_stitched(sides, laid[:, 1], depth, arcs[0], fly)
     start, skins = int(body["clip_start"]), body["frames"]
-    frames = np.stack([kept_off_unders(drawn_kept(binding, frame, sheet_faces, held, fill, rest,
-                                                  np.asarray(skins[min(start + number, len(skins) - 1)], float),
-                                                  skin_faces, hidden, top),
-                                       [(np.asarray(low_frames[position], float), low_faces, room)
-                                        for _, low_frames, low_faces, room in unders])
+    frames = np.stack([drawn_kept(binding, frame, sheet_faces, held, fill, rest,
+                                  np.asarray(skins[min(start + number, len(skins) - 1)], float), skin_faces, hidden,
+                                  [(np.asarray(low_frames[position], float), low_faces, room)
+                                   for _, low_frames, low_faces, room in unders], top)
                        for position, (number, frame) in enumerate(zip(numbers, sheet_frames))]).astype(np.float32)
     wall = outer & ~far
     curvature = {"before": {key: curvature_measure(points, faces, wall) for key, points in plain.items()},
