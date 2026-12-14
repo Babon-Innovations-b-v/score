@@ -85,6 +85,8 @@ COVER_DEPTH_M = 0.05  # skin with its garment's model this far under it, along t
 COVER_TIE_M = 1e-6  # a ray meeting the covered skin this little past the body met it where the body is (`over_model`)
 COVER_ALONG = 0.5  # ... where the model's face met lies along the skin (|cos| of the two normals over this): a hem
 # met end-on from the sole under it is not over the foot
+ENDS_SLACK_M = 0.04  # a wrapped garment's hanging ends may leave their skinned rest places by their start's own distance
+# and this (the 11-29 scarf's tether, its ends calm)
 BAND_SLACK_M = 0.005  # a lower garment's waist rim may leave its skinned rest place by its start's own distance from
 # it and this much (`waist_held`: never drawn in at once, so its first substep makes no jump)
 WRAP_REACH_M = 0.18  # a wrapped garment's wrap: its points over the neck's foot and this near the neck's line (c's
@@ -116,6 +118,8 @@ LEGS_PARTED_M = 0.006  # a pair of trousers' closed shell is left open this far 
 # tube from 0.63 m up, 16 cm under his crotch (0.79 m; the model's legs part at 0.77), a web the stride stretched
 # front to back: the walk's stretch p99 1.15, its edges over 1.15 between the legs; parted, they part at 0.71, where
 # his thighs begin to touch (#223 rise)
+SHOE_READ_STEP_M = 0.01  # a hull's plane distance is read this far apart up a point's upright line to tell which
+# shoe it lies nearest across (`under_hems`; c's boots' sides upright to 1 cm)
 HEM_BAND_M = 0.05  # a garment's hems are its model's points this far over its lowest (`legs_parted`)
 HEM_FLOOR_M = 0.04  # the innermost sheet keeps no face within this of the floor (`clear_of_floor`): c's trousers,
 # cut round her boots' hulls, lay down the boots' sides to 5 mm over the floor; their front rim's edges, resting 2.4
@@ -164,8 +168,10 @@ def sheet_of(model, model_faces, skin, skin_faces, limbs, closing=CLOSING_M, sho
     and was kept as a second piece, 2026-12-02), made into cloth (worn.closed_shell, worn.outer_side,
     worn.side_cloth), its outer side opened at the cloth's scale (`kept_opened`) before the cut against the skin, its
     faces in a drawn shoe's hull (`shoes`, `shoe_planes`) or near the floor (`clear_of_floor`) left out, a pair of
-    trousers' slot under the crotch closed (`crotch_closed`): (points, faces)."""
-    covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
+    trousers' slot under the crotch closed (`crotch_closed`), the skin patch ending at its legs' hems (`over_hems`):
+    (points, faces)."""
+    covered = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces), shoes=shoes)
+    covered = over_hems(covered, model, skin, limbs)
     parted = legs_parted(model, skin, skin_faces, limbs)
     shell, shell_faces = worn.closed_shell(*joined([(model, model_faces), covered]), closing=closing, parted=parted)
     outer, _ = worn.outer_side(shell, shell_faces, [skin], skin_faces)
@@ -201,6 +207,75 @@ def clear_of_floor(points, faces, floor, *, height=HEM_FLOOR_M, closing=CLOSING_
     cloth's scale (`kept_opened`), as `clear_of_shoes`: a hem the run lays on the floor is held there by the floor's
     friction and the shoe rolling over it while the leg walks on, and folds through itself."""
     return kept_opened((points[faces, 1] >= floor + height).all(axis=1), points, faces, closing)
+
+
+def hemmed_on_shoes(points, faces, planes, floor, clear=None, height=HEM_FLOOR_M):
+    """Which faces a lower garment's model keeps over the drawn shoes (`planes`, `shoe_planes`), the one model its
+    sheet is made from (`sheets_made`) and its detail drawn from (`sheet_bound.draw`): each leg ended level where it
+    first meets its shoe (`under_hems`), every corner `clear` or more over a hull (`in_shoes`) and `height` over the
+    `floor` (as `clear_of_shoes`, `clear_of_floor`), and of the pieces that leaves the largest and those the cut did
+    not touch (`untouched`). TRELLIS.2 drew c's trousers on the photo's boots: under 8 cm each leg steps some 6 cm
+    forward into a short tube round her forefoot, 0 to 7 cm up and wholly inside the boot (23,322 points inside a
+    hull or within 3 mm of it), and the leg's front wall over it lies inside the boot's shaft and the hull's instep up
+    to the boot's top (17.5 cm). Cut only from her sheet, the shell round the model and that tube lost an 80 to 110
+    degree notch in front of each leg from 4 to 16 cm while its sides hung beside the boot to 4 cm, the drawn tube and
+    front wall stayed inside the boots with no sheet to carry them, and the boots showed through ragged hems (#223).
+    Cut here the leg comes straight down over the shaft to a level hem resting on the boot's top, as her photo wears
+    it (her hems 17.0 to 18.1 cm over the floor all round, rims 0.40 and 0.42 m; 0.78 and 0.80 m notched): (bool per
+    face)."""
+    if not len(planes):
+        return np.ones(len(faces), bool)
+    inside = in_shoes(points, planes, clear)
+    short = inside.any(axis=1) | (points[:, 1] < floor + height) | under_hems(points, planes, inside, floor)
+    return untouched(~short[faces].any(axis=1), faces, len(points))
+
+
+def in_shoes(points, planes, clear=None):
+    """Which points lie inside each shoe hull or within `clear` of it (garments.THICKNESS_M by default): (points x
+    hulls bool)."""
+    if clear is None:
+        from tools.characters import garments
+        clear = garments.THICKNESS_M
+    return np.stack([(points @ equations[:, :3].T + equations[:, 3]).max(axis=1) < clear for equations in planes],
+                    axis=1).reshape(len(points), len(planes))
+
+
+def under_hems(points, planes, inside, floor, step=SHOE_READ_STEP_M):
+    """Which points lie under their leg's hem: each shoe's hem the highest point `inside` it (`in_shoes`), each point
+    under the highest hem going to the shoe it lies nearest across (each hull's plane distance read at its x and z
+    every `step` from the `floor` up to that hem, the least of them). A leg cut only where it lies in the hull kept
+    its sides and back hanging beside the boot (c's 4 to 10 cm under a front cut at 17)."""
+    hems = np.max(np.where(inside, points[:, 1:2], -np.inf), axis=0, initial=-np.inf)
+    low = np.flatnonzero(points[:, 1] < hems.max()) if np.isfinite(hems.max()) else np.zeros(0, int)
+    across = np.full((len(low), len(planes)), np.inf)
+    for height in np.arange(floor, hems.max(), step) if len(low) else ():
+        probes = np.c_[points[low, 0], np.full(len(low), height), points[low, 2]]
+        across = np.minimum(across, np.stack([(probes @ equations[:, :3].T + equations[:, 3]).max(axis=1)
+                                              for equations in planes], axis=1))
+    under = np.zeros(len(points), bool)
+    under[low] = points[low, 1] < hems[np.argmin(across, axis=1)]
+    return under
+
+
+def untouched(kept, faces, count):
+    """`kept` (per face) less the pieces it leaves (edge-joined, `cloth_mesh.pieces_of`) that met a dropped face, the
+    largest piece kept whatever: a strip cut off by a hull or a hem (c's forefoot tube's outer wall past the toe)
+    hangs on nothing."""
+    if kept.all():
+        return kept
+    pieces = np.full(len(faces), -1)
+    pieces[kept] = cloth_mesh.pieces_of(faces[kept], count)
+    cut = np.zeros(count, bool)
+    cut[faces[~kept]] = True
+    touched = np.unique(pieces[kept & cut[faces].any(axis=1)])
+    largest = np.argmax(np.bincount(pieces[kept]))
+    return kept & ~(np.isin(pieces, touched) & (pieces != largest))
+
+
+def kept_part(points, faces, kept):
+    """The mesh's `kept` faces on their own points: (points, faces, each kept point's index in `points`)."""
+    used, local = np.unique(faces[kept], return_inverse=True)
+    return points[used], local.reshape(-1, 3), used
 
 
 def legs_parted(model, skin, skin_faces, limbs, half=LEGS_PARTED_M, edge=worn.SHELL_VOXEL_M):
@@ -300,9 +375,12 @@ def skin_near(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, edge=wo
     return trimesh.remesh.subdivide_to_size(skin, skin_faces[near], edge)
 
 
-def covered_skin(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, along=COVER_ALONG):
+def covered_skin(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, along=COVER_ALONG, shoes=()):
     """The skin the garment's model lies under (each skin face whose inward ray meets the model within `depth`, the
-    model's face there lying along it, `along`), as its own (points, faces). TRELLIS.2 draws a garment on the photo's
+    model's face there lying along it, `along`), as its own (points, faces); none inside a drawn shoe's hull (`shoes`,
+    `shoe_planes`: each corner garments.THICKNESS_M over one), which the shoe covers, never the garment (c's shod feet
+    under her trousers: their closed shell was made round the boots' insides and cut off there, `clear_of_shoes`,
+    #223). TRELLIS.2 draws a garment on the photo's
     person, whose flesh it presses in: the man's trousers' waist lay 13 mm (median, to 35 mm) inside the rigid body's
     skin, out of reach of the run's contact (3 mm margin), so the waistband had nothing under it and fell through the
     pelvis past the hips to the floor (gf/clean c008, 2026-12-02)."""
@@ -312,8 +390,29 @@ def covered_skin(model, model_faces, skin, skin_faces, depth=COVER_DEPTH_M, alon
     places, rays, met = garment.ray.intersects_location(centres, -normals, multiple_hits=False)
     close = np.linalg.norm(places - centres[rays], axis=1) <= depth
     lying = np.abs(np.einsum("ij,ij->i", garment.face_normals[met], normals[rays])) > along
-    used, local = np.unique(skin_faces[rays[close & lying]], return_inverse=True)
+    shod = (in_shoes(skin, shoes).any(axis=1)[skin_faces[rays]].any(axis=1) if len(shoes)
+            else np.zeros(len(rays), bool))
+    used, local = np.unique(skin_faces[rays[close & lying & ~shod]], return_inverse=True)
     return skin[used], local.reshape(-1, 3)
+
+
+def over_hems(patch, model, skin, limbs):
+    """The covered skin (`patch`, `covered_skin`'s) less its faces with a point under its leg's hem (the lowest model
+    point whose nearest skin is that leg's; `limbs` each skin point's). b's trousers, hemmed level on his shoes at
+    14.2 cm (`hemmed_on_shoes`), lie inside his ankles, and their patch reached on to 13.7 cm: the shell round it
+    wrapped under the hem and up inside the leg, its sheet a 4 cm flap with its rim inside the left leg (0.73 m round
+    against the right's 0.43; under the hem cut off, 0.45)."""
+    points, faces = patch
+    if not len(points):
+        return patch
+    model_limbs = limbs[cKDTree(skin).query(model, workers=-1)[1]]
+    patch_limbs = limbs[cKDTree(skin).query(points, workers=-1)[1]]
+    under = np.zeros(len(points), bool)
+    for leg in ("Leftleg", "Rightleg"):
+        if (model_limbs == leg).any():
+            under |= (patch_limbs == leg) & (points[:, 1] < model[model_limbs == leg, 1].min())
+    used, local = np.unique(faces[~under[faces].any(axis=1)], return_inverse=True)
+    return points[used], local.reshape(-1, 3)
 
 
 def outside(points, faces, skin, skin_faces, patch, reach=COVER_DEPTH_M):
@@ -577,12 +676,14 @@ def wrap_of(points, neck):
 def neck_held(start, rest, faces, skin, skin_weights, neck):
     """A wrapped garment's hold (a scarf wound round the neck), as its wrap's own grip holds it in life: as
     `waist_held`, its wrap's points (`wrap_of`) each kept within its start's distance from its rest place and
-    BAND_SLACK_M of that place as the body moves, every other point (its hanging ends) free. Unheld, c's scarf slid
-    7 cm down her neck over the 299-frame walk, its hanging ends pulling the wrap down (#223): (weights, tether)."""
+    BAND_SLACK_M of that place as the body moves, every other point (its hanging ends) within ENDS_SLACK_M. Unheld, c's
+    scarf slid 7 cm down her neck over the 299-frame walk, its hanging ends pulling the wrap down (#223); its ends left
+    free under the held wrap were whipped from it, 1.8 m/s and up over her shoulder, where every calm run held all of
+    it or none (11-29 every point within 4 cm: 0.33 m/s, #223 12-14): (weights, tether)."""
     weights = np.asarray(skin_weights, np.float32)[cKDTree(skin).query(rest, workers=-1)[1]]
-    tether = np.full(len(rest), np.inf, np.float32)
-    band = wrap_of(rest, neck)
-    tether[band] = np.linalg.norm(start[band] - rest[band], axis=1) + BAND_SLACK_M
+    band = np.zeros(len(rest), bool)
+    band[wrap_of(rest, neck)] = True
+    tether = (np.linalg.norm(start - rest, axis=1) + np.where(band, BAND_SLACK_M, ENDS_SLACK_M)).astype(np.float32)
     return weights, tether
 
 
@@ -913,7 +1014,8 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
     outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
     model, worn.onto_model, and `depth` under it: the size the solver brings it to), and its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
-    start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), the innermost lower
+    start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), a lower garment's model
+    hemmed on them first (`hemmed_on_shoes`), the innermost lower
     garment held at its waist (`lower`, `waist_held`; none else); a top's model (no `lower` one's) laid out of the
     torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a `hooded`
     garment's hood laid inside the models worn over it (`laid_inside`, `model_laid_inside_points`), a `wrapped` one
@@ -930,6 +1032,9 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
     for index, (name, _, model_faces, depth) in enumerate(given):
         under = [(start, faces) for _, start, _, faces, _ in made]
         (model, hung_count), over = hung_models[index], [hung for hung, _ in hung_models[index + 1:]]
+        if lower(model, skin, limbs):  # its hems on the drawn shoes before its sheet is made (`hemmed_on_shoes`)
+            model, model_faces, _ = kept_part(model, model_faces, hemmed_on_shoes(model, model_faces, shoes,
+                                                                                   float(skin[:, 1].min())))
         model, inside_count = (laid_inside(model, over, skin, skin_faces, worn.hood_band(model, posed, names))
                                 if over and name in hooded else (model, 0))
         laid = (model, model_faces)

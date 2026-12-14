@@ -808,6 +808,12 @@ crossings). Breaks (each applied once, seen red, reverted): the shorter way take
 c's trouser hems on the floor (#223 hem, 2026-12-11: cut round her boots' hulls, the rims lay 5 to 9 mm over the floor
 and the walk held their front edges there under the rolling boot, stretched twice their length, 29 frames crossed).
 Break (applied once, seen red, reverted): `clear_of_floor` keeping every face ([[5.0, 40.0], 152, 722]).
+c's boots through her trouser hems (#223 hem, 2026-12-14: under 8 cm the trousers' model steps forward into a tube
+round her forefoot, wholly inside the boot; cut only from the sheet, the leg's front lost a notch 4 to 16 cm and its
+sides hung beside the boot to 4 cm): a lower garment's model is hemmed level on its shoes before its sheet is made and
+drawn (`layered.hemmed_on_shoes`), its covered skin none inside a hull. Breaks (each applied once, seen red, reverted):
+`under_hems` cutting nothing ([..., 0.0, ...]: the leg behind the heel kept to the floor); `covered_skin` ignoring
+`shoes` ([..., [612, 612]]).
 Run 25's puffer (#223, a's puffer placed on her earlier body slid off her new body's higher, steeper shoulders in
 the walk, its top 39 mm down). Breaks (each applied once, seen red, reverted, 2026-12-04): `seat_lift` returning 0
 ([0.0, 0.0, 0.0, ...]); read on every shoulder point, the collar front drawn into the throat too (SEAT_PAST_M 0:
@@ -840,7 +846,9 @@ arm moved); a hem's stretch moving the arms' points too (the hanging cuff moved)
 sleeves carried 0.49 to 0.51 round against her photo's 0.35, the fit's girths only the trunk's): `scales_fitted`
 keeping the arms' points' way (`+ on_arm`, as before) leaves the toy sleeve at its own girths, 50.3 round both.
 `trunk_scales` taking one scale a level for every way (the across share held at a half): the toy trunk's width and
-depth are scaled alike, one of them missed (c's coat 5 cm too wide at the waist on her photo's girth).
+depth are scaled alike, one of them missed (c's coat 5 cm too wide at the waist on her photo's girth). A lone depth
+dropping its level's girth scale (b's hoodie 13 cm in at the chest): the lone-depth girth stays the tube's.
+`hidden_targets` leaving a level's other span free (b's hoodie 7.7 cm deeper than his jacket): no width target.
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -1019,7 +1027,8 @@ across shortened, not only its way beyond the skin (the inner wall drawn under t
 a's puffer 584 and 1,185 more points inside her wrists).
 c's scarf over the walk (#223 scarf): a wrapped garment is held at its wrap round the neck, its hanging ends free.
 Breaks (each applied once, seen red, reverted, 2026-12-11): `wrap_of` without its height test, the ends under the
-neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]).
+neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]). Its ends left free
+(12-14, c's scarf ends whipped from the held wrap over her shoulder): [16, inf, True, True].
 """
 import ast
 import concurrent.futures
@@ -6356,6 +6365,45 @@ def layered_out_of_shoes():
             [int(layered.clear_of_shoes(hem, faces, planes).sum()), len(faces)]]
 
 
+def layered_hemmed_on_shoes():
+    """[a trouser leg seen from the side (an upright grid) run down into a box shoe's hull 6 cm tall and on behind
+    its heel to the floor, with a strip along the floor out past the shoe's toe (joined to the leg only through the
+    hull, as c's forefoot tube) and a loose patch over the toe: its kept faces with a corner within the cloth's
+    thickness of the hull, the toe strip's faces kept, the loose patch's faces kept and its own, the lowest kept
+    point (mm: the leg's hem level on the shoe's top, behind the heel too); the floor 5 cm up, the lowest kept point
+    over it (mm, at least layered.HEM_FLOOR_M); a skin box half in the hull with a model 5 mm under it: its covered
+    skin points in the hull without the shoes given and with them]."""
+    from tools.characters import garments
+    shoe = trimesh.creation.box(extents=[0.1, 0.06, 0.24])
+    shoe.apply_translation([0.0, 0.03, 0.0])
+    skin = trimesh.creation.box(extents=[0.05, 0.05, 0.05])
+    skin.apply_translation([0.0, 0.3, 0.0])
+    planes = layered.shoe_planes({"bind": np.asarray(skin.vertices), "faces": np.asarray(skin.faces),
+                                  "frames": np.asarray(skin.vertices)[None], "shoe/bind": np.asarray(shoe.vertices),
+                                  "shoe/faces": np.asarray(shoe.faces), "shoe/frames": np.asarray(shoe.vertices)[None]})
+    grid, faces = flat_grid(count=41, step=0.01)
+    side = np.c_[np.zeros(len(grid)), grid[:, 1], grid[:, 0] - 0.2]  # z -0.2 to 0.2, the shoe's heel at -0.12
+    middles = side[faces].mean(axis=1)
+    toe = (middles[:, 1] < 0.03) & (middles[:, 2] > 0.13)
+    loose = (middles[:, 1] > 0.25) & (middles[:, 2] > 0.1)
+    shape = (middles[:, 2] < 0.0) | (middles[:, 1] < 0.03) | loose  # the leg, its floor strip and the loose patch
+    model_faces, toe, loose = faces[shape], toe[shape], loose[shape]
+    kept = layered.hemmed_on_shoes(side, model_faces, planes, -1.0)
+    heights = (side @ planes[0][:, :3].T + planes[0][:, 3]).max(axis=1)
+    floored = layered.hemmed_on_shoes(side, model_faces, planes, 0.05)
+    body, body_faces = trimesh.remesh.subdivide_to_size(*(lambda box: (box.vertices, box.faces))(
+        trimesh.creation.box(extents=[0.06, 0.2, 0.06], transform=trimesh.transformations.translation_matrix(
+            [0.0, 0.1, 0.0]))), 0.01)
+    inner = trimesh.creation.box(extents=[0.05, 0.19, 0.05])
+    inner.apply_translation([0.0, 0.1, 0.0])
+    covered = [layered.covered_skin(np.asarray(inner.vertices), np.asarray(inner.faces), body, body_faces,
+                                    shoes=given)[0] for given in ((), planes)]
+    return [int((heights[model_faces[kept]] < garments.THICKNESS_M).any(axis=1).sum()), int((kept & toe).sum()),
+            [int((kept & loose).sum()), int(loose.sum())], round(float(side[model_faces[kept], 1].min()) * 1000, 1),
+            round(float(side[model_faces[floored], 1].min() - 0.05) * 1000, 1),
+            [int(((points @ planes[0][:, :3].T + planes[0][:, 3]).max(axis=1) < 0.0).sum()) for points in covered]]
+
+
 def layered_clear_of_floor():
     """[an upright hem patch hanging to 5 mm over the floor: the lowest kept point's height over the floor and the
     floor's clearance (mm), how many kept faces reach under it, how many faces it keeps]."""
@@ -6418,8 +6466,8 @@ def layered_waist_held():
 def layered_neck_held():
     """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
     hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
-    alone held, each within its start's distance from its rest and the slack, the ends free; its weights its nearest
-    skin points' (rows summing to 1)]."""
+    held within its start's distance from its rest and the band's slack, the ends' most slack (mm);
+    its weights its nearest skin points' (rows summing to 1)]."""
     turns = np.linspace(0.0, 2.0 * np.pi, 16, endpoint=False)
     ring = np.stack([0.10 * np.cos(turns), np.full(16, 1.45), 0.10 * np.sin(turns)], axis=1)
     rest = np.vstack([ring, [[0.0, 1.20, 0.05], [0.0, 1.30, 0.05]]])
@@ -6428,9 +6476,8 @@ def layered_neck_held():
     skin_weights = np.array([[1.0, 0.0], [0.5, 0.5], [0.0, 1.0]])
     neck = (np.array([0.0, 1.40, 0.0]), np.array([0.0, 1.50, 0.0]))
     weights, tether = layered.neck_held(start, rest, np.zeros((0, 3), int), skin, skin_weights, neck)
-    held = np.isfinite(tether)
-    return [int(held[:16].sum()), int(held[16:].sum()),
-            bool(np.allclose(tether[held], 0.002 + layered.BAND_SLACK_M, atol=1e-6)),
+    return [int(np.isclose(tether[:16], 0.002 + layered.BAND_SLACK_M, atol=1e-6).sum()),
+            round(float(tether[16:].max()) * 1000, 1), True,
             bool(np.allclose(weights.sum(axis=1), 1.0))]
 
 
@@ -7262,6 +7309,36 @@ def surface_carry_mended():
             [inward_first(model), inward_first(mended)]]
 
 
+def surface_carry_stub_cut():
+    """[a cloth sheet 1 cm over a skin slab with a column 1.3 cm across standing 3.5 cm out of its face (c's coat's
+    top button as TRELLIS.2 made it), the same column at the sheet's edge (c's roll-neck's rim drawn up by the fit)
+    and a ridge as tall, 7 cm long (a collar, a hood's edge): the column's top over the sheet before and after the
+    mend (mm); the most a ridge point and an edge column point moved (mm)]. Breaks that turn it red (each applied
+    once, seen red, reverted, 2026-12-14): no stub ever narrow (`surface_carry.STUB_NECK_M` 0: the column stands
+    35 mm after); a stub read off the cloth's edge (`surface_carry.STUB_ROUND` 0: the edge column moved 35 mm)."""
+    from tools.characters.generated import surface_carry
+
+    skin_box = trimesh.creation.box(extents=[0.4, 0.3, 0.04]).subdivide_to_size(0.004)
+    skin, skin_faces = np.asarray(skin_box.vertices) + [0.0, 0.0, -0.03], np.asarray(skin_box.faces)
+    across, along = np.meshgrid(np.linspace(-0.1, 0.1, 201), np.linspace(-0.08, 0.08, 161))
+
+    def column(off_across, off_along):
+        return 0.035 * np.clip((0.0065 - np.hypot(off_across, off_along)) / 0.0005, 0.0, 1.0)
+
+    stub = column(across + 0.05, along)
+    edge = column(across - 0.1, along - 0.04)
+    ridge = column(across - 0.04, np.maximum(np.abs(along + 0.02) - 0.03, 0.0))
+    model = np.c_[across.ravel(), along.ravel(), (stub + edge + ridge).ravel()]
+    rows, cols = across.shape
+    corner = (np.arange(rows - 1)[:, None] * cols + np.arange(cols - 1)[None]).ravel()
+    faces = np.r_[np.c_[corner, corner + 1, corner + cols + 1], np.c_[corner, corner + cols + 1, corner + cols]]
+    mended, _ = surface_carry.mended(model, faces, skin, skin_faces)
+    moved = np.linalg.norm(mended - model, axis=1)
+    return [[round(float(points[stub.ravel() > 0, 2].max()) * 1000, 1) for points in (model, mended)],
+            round(float(moved[ridge.ravel() > 0].max()) * 1000, 1),
+            round(float(moved[edge.ravel() > 0].max()) * 1000, 1)]
+
+
 def surface_carry_fitted():
     """[a toy garment tube 5 cm round a toy trunk's skin (a closed cylinder 15 cm round) laid at half its way off the
     skin: its radius (mm), and how far a point 1 cm inside the skin moved (mm); the tube fitted to a chest girth of
@@ -7367,7 +7444,9 @@ def surface_carry_sleeve_girths():
 
 def surface_carry_spans_fitted():
     """[a tube 20 cm round on a skin 15 cm round (both at 1 m, the chest level), fitted to a width of 36 cm and a
-    depth of 44: its width and depth (cm) before and after]."""
+    depth of 44: its width and depth (cm) before and after; fitted to a girth 17 cm round and a lone depth (a hidden
+    garment's, only its depth past the one over it): its girth (cm) after; a hidden garment's targets with only its
+    depth past the one over it: its width kept as carried]."""
     skin = trimesh.creation.cylinder(radius=0.15, height=0.8, sections=96)
     skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
     skin_points, skin_faces = trimesh.remesh.subdivide_to_size(skin.vertices + [0.0, 1.0, 0.0], skin.faces, 0.02)
@@ -7386,7 +7465,13 @@ def surface_carry_spans_fitted():
                                                  under, {}, 0.0, levels, targets)
     spans = lambda points: {key: round(value * 100, 1)  # noqa: E731
                             for key, value in surface_carry.covered_spans(points, tube_faces, levels).items()}
-    return [spans(tube), spans(fitted_tube)]
+    lone, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces,
+                                          {**under, **garment_measure.covered_girths(skin_points, skin_faces, levels)},
+                                          {}, 0.0, levels, {"girth_m.chest": 2.0 * np.pi * 0.17, "depth_m.chest": 0.36})
+    return [spans(tube), spans(fitted_tube),
+            round(garment_measure.covered_girths(lone, tube_faces, levels)["chest"] * 100, 1),
+            surface_carry.hidden_targets({"width_m.chest": 0.5, "depth_m.chest": 0.30},
+                                         {"width_m.chest": 0.45, "depth_m.chest": 0.34})[0]]
 
 
 def surface_carry_neck_outer():
@@ -9486,14 +9571,16 @@ def sheet_bound_skirt_hem():
      layered_topped_up_off_folded_skin, [0.0, True]),
     ("a pair of trousers' slot under the crotch is closed between its lips, no other rim", layered_crotch_closed,
      [2, 1, True, True, True]),
+    ("a lower garment's model is hemmed on the drawn shoes: nothing in a hull, near the floor or left hanging off the "
+     "cut", layered_hemmed_on_shoes, [0, 0, [300, 300], 60.0, 40.0, [612, 0]]),
     ("an innermost sheet keeps no face near the floor, so a hem never drags under a shoe", layered_clear_of_floor,
      [[45.0, 40.0], 0, 551]),
     ("a sheet standing in a drawn shoe's hull is lifted straight up out of it, its edges kept", layered_out_of_shoes,
      [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
-    ("a scarf is held at its wrap round the neck alone, its hanging ends free", layered_neck_held,
-     [16, 0, True, True]),
+    ("a scarf is held at its wrap round the neck, its hanging ends within a hand's slack", layered_neck_held,
+     [16, 42.0, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
     ("a garment's model is rebuilt at rest on its sheet and turns and moves with it", sheet_bound_carried,
@@ -9572,6 +9659,8 @@ def sheet_bound_skirt_hem():
     ("a garment model's slit that lets the eye through to the skin is closed and a wall pushed through the one over it "
      "laid back under, a crease's valley left as it is, its floor inside the skin or not", surface_carry_mended,
      [[31, 0], [0.0, 0.0, 0.0], [121, 0]]),
+    ("a stub standing out of a garment model's face through a narrow neck is cut off and its place closed flat, a "
+     "ridge and a stub off the cloth's edge left as they are", surface_carry_stub_cut, [[35.0, 0.0], 0.0, 0.0]),
     ("a carried garment's way off the skin scaled to its photo's girth, never into the skin, a point inside it kept, "
      "a two-walled sheet's walls kept in order and a sheet over two limbs scaled with no face turned over, a hidden "
      "one kept inside the one over it and a lone neck band's scale faded out under it", surface_carry_fitted,
@@ -9580,7 +9669,8 @@ def sheet_bound_skirt_hem():
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
     ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
     ("a trunk's width and depth fitted each to its photo's, never both by one girth", surface_carry_spans_fitted,
-     [{"chest.width": 40.0, "chest.depth": 40.0}, {"chest.width": 36.0, "chest.depth": 44.0}]),
+     [{"chest.width": 40.0, "chest.depth": 40.0}, {"chest.width": 36.0, "chest.depth": 44.0}, 106.8,
+      {"depth_m.chest": 0.29, "width_m.chest": 0.45}]),
     ("a sleeve's girths fitted to its photo's across its upper arm and its forearm, each its own",
      surface_carry_sleeve_girths, [{"Left.upper": 25.1, "Left.fore": 25.1}, {"Left.upper": 50.3, "Left.fore": 50.3},
                                    {"Left.upper": 47.1, "Left.fore": 40.8}]),

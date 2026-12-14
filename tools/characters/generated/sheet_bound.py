@@ -222,7 +222,7 @@ from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import body as generated_body
-from tools.characters.generated import cloth_tether, drawn_inside, layered, worn
+from tools.characters.generated import cloth_mesh, cloth_tether, drawn_inside, layered, worn
 from tools.characters.person import record
 
 # The wearer's garments' own values (her photo's and her models' reads: the jeans' construction and wash, the puffer's
@@ -2106,6 +2106,12 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     sheet, sheet_faces = np.asarray(run[f"{name}/rest"], float), run[f"{name}/faces"].astype(np.int64)
     skin, posed = layered.pictured_pose(body)
     names = [str(bone) for bone in body["names"]]
+    if layered.lower(points, skin, cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]):
+        # the model its sheet was made from: hemmed on the drawn shoes (`layered.hemmed_on_shoes`)
+        kept = layered.hemmed_on_shoes(*welded(points, model_faces)[:2], layered.shoe_planes(body),
+                                       float(skin[:, 1].min()))
+        points, model_faces, used = layered.kept_part(points, model_faces, kept)
+        uv = uv[used]
     rest, faces, hung_count = model_rest(points, model_faces, skin, body["weights"], names, posed)
     made = welded(points, model_faces)[0]
     made = smoothed(made, surface_laplacian(made, faces), MODEL_SMOOTH_M)  # the model as made, before its hang

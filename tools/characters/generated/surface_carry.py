@@ -16,7 +16,8 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    of neighbours, Kabsch).
 3. The model is mended (`mended`): a slit between two walls that lets the eye through to the skin is closed and a
    face pushed out through the wall under it laid back (#223 hems: a's jeans' inner hems, unseen from the front on the
-   library body, turned 13 degrees toward the eye by her own shins and showed her through).
+   library body, turned 13 degrees toward the eye by her own shins and showed her through), and a stub standing out
+   of the cloth through a narrow neck cut off, its place closed flat (`stubs`; c's coat's top button).
 4. Each garment point (`carried`) is placed again by the skin points round it: each skin point j near it puts it at
    its own place on the second body plus its offset from j's laid place, turned by j's turn; the places are blended
    by each skin point's area and a smooth fall off over SPREAD_M past the nearest (zero at three spreads), so a point
@@ -46,7 +47,7 @@ weights, names, joints), read in the pictured pose (layered.pictured_pose) the g
 <out glb> in the second body's frame (its paint and UV kept; identity places it) and <out>.json: the registration's
 closeness (mm p50, p95), the moves' median and 95th centile, the folded triangles (`folded`), the points inside
 the skin (`inside_skin`), on the first body as placed and on the second as carried, and the mend's (`mended`: lips,
-faces crossed, the most a point moved, the faces it turned over). A model fitted with its sleeves
+faces crossed, the stubs cut, the most a point moved, the faces it turned over). A model fitted with its sleeves
 hanging otherwise than the pictured pose's arms (c's roll-neck: the worn fit carried only its sim's sleeves onto the
 arms, `worn.unposed`, never the model) has them laid onto those arms on the first body before it is carried
 (`--sleeves-laid`, the record's garment `sleeves_laid`; `sleeves_laid`, the pose read and the faces it turned over
@@ -63,7 +64,7 @@ import sys
 import numpy as np
 import trimesh
 from scipy import sparse
-from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
@@ -112,6 +113,24 @@ MEND_SLOPE = 0.5  # a mend's move falls off by this a metre over the surface fro
 MEND_SMOOTH_M = 0.003  # ... and the moves are smoothed over this, so two points moved different ways by their nearest
 #   needing points turn no face over between them (a's puffer: 648 faces turned over unsmoothed, 75 at 3 mm, and
 #   34 pixels of its carried model showed a face turned from the eye from 24 turns, 0 at 3 mm)
+# A stub (`stubs`, #223 coat tab: TRELLIS.2 made c's coat's top button, a flat 2 cm disc in its picture, as a strip
+# 1.5 to 2 cm wide standing 4.3 cm straight out of the coat's front and curled up; spike.py's height against its
+# surroundings alone fired all over her coat, trousers and roll-neck): a point's height off the skin is read against
+STUB_AROUND_M = 0.04  # the median outermost cloth over this of the skin round its nearest skin point (the cloth's
+# surface round it), and a stub is a piece of the cloth
+STUB_FOOT_M = 0.01  # standing over this past that surface that
+STUB_NECK_M = 0.025  # ... meets the rest through a neck narrower than this across the skin's outward way (a hood, a
+# collar, a scarf's end or a puffer's collar meets it all along its edge; the coat's tab 0.9 to 1.3 cm)
+STUB_PAST_M = 0.02  # ... stands this far past the cloth's surface round it (the tab 2.9 cm on the library body)
+STUB_CLEAR_M = 0.01  # ... and stands this far off any other cloth (a hoodie's drawstrings, 1 to 1.5 cm across where
+# they leave the hood and 6 cm out, hang 5 mm off its front; on the library body the tab 1.5 cm, the next 0.7 cm)
+STUB_RING_M = 0.015  # ... and the cloth's surface round it, read over this round its neck (and within this of its
+# height there, `surface_round`),
+STUB_SECTORS = 12  # ... lies in at least STUB_ROUND of this many sectors round the neck: a stub stands out of the
+STUB_ROUND = 10  # cloth's face (the tab 12 of 12), never off its edge (c's roll-neck's rim, drawn up 3 cm by the fit
+# round her neck: 3 and 4 of 12). Its disc is laid on that surface (`stub_cut`)
+STUB_FOOT_LEFT_M = 0.003  # ... with its foot, the cloth joined to its neck standing over this past that surface (the
+# tab leaves the coat aslant: cut at its neck alone, its foot stood 15.7 mm out under the disc)
 
 
 def skin_of(body):
@@ -377,6 +396,104 @@ def spread_over(points, faces, need, ways, slope=MEND_SLOPE):
     return moves
 
 
+def standing_pieces(points, faces, skin):
+    """A welded model's cloth standing over STUB_FOOT_M past the cloth's surface round it (the median outermost cloth
+    over STUB_AROUND_M of the skin round each point's nearest skin point), in its pieces joined by the mesh's edges:
+    (each point's way past that surface m, its piece: -1 for none, each piece's neck points: those with an edge to the
+    cloth under STUB_FOOT_M)."""
+    height, nearest = cKDTree(skin).query(points, workers=-1)
+    outermost = np.full(len(skin), np.nan)
+    np.fmax.at(outermost, nearest, height)
+    worn_on = np.flatnonzero(np.isfinite(outermost))
+    round_it = cKDTree(skin[worn_on]).query_ball_point(skin[worn_on], STUB_AROUND_M, workers=-1)
+    surface = np.full(len(skin), np.nan)
+    surface[worn_on] = [np.median(outermost[worn_on][near]) for near in round_it]
+    past = height - surface[nearest]
+    standing = past > STUB_FOOT_M
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    inside = edges[standing[edges[:, 0]] & standing[edges[:, 1]]]
+    _, piece = connected_components(sparse.coo_matrix((np.ones(len(inside)), (inside[:, 0], inside[:, 1])),
+                                                      shape=(len(points),) * 2), directed=False)
+    piece = np.where(standing, piece, -1)
+    leaving = edges[standing[edges[:, 0]] != standing[edges[:, 1]]]
+    necks = np.unique(np.where(standing[leaving[:, 0]], leaving[:, 0], leaving[:, 1]))
+    return past, piece, {label: necks[piece[necks] == label] for label in np.unique(piece[necks])}
+
+
+def stubs(points, faces, skin, skin_normals):
+    """The stubs on a welded model (STUB_AROUND_M to STUB_ROUND; `standing_pieces`): (its points, its neck's points,
+    the skin's outward way at the neck) for each, with the loose pieces standing within STUB_CLEAR_M of it (the
+    tab's curled tip holds some). A loose piece is never a stub by itself. Neither opening (it wipes out every thin
+    wall) nor height against the surface round alone (c's coat, trousers and roll-neck stand that far out in many
+    places: their folds, hems and collars) tells it; the narrow neck, the clearance and the cloth all round the neck
+    do."""
+    past, piece, necks = standing_pieces(points, faces, skin)
+    loose = np.flatnonzero((piece >= 0) & ~np.isin(piece, list(necks)))
+    found = []
+    for label, neck in necks.items():
+        part = np.flatnonzero(piece == label)
+        if past[part].max() < STUB_PAST_M:
+            continue
+        outward = skin_normals[cKDTree(skin).query(points[neck].mean(axis=0))[1]]
+        offsets = points[neck] - points[neck].mean(axis=0)
+        if 2.0 * np.linalg.norm(offsets - np.outer(offsets @ outward, outward), axis=1).max() >= STUB_NECK_M:
+            continue
+        rest = np.ones(len(points), bool)
+        rest[part] = False
+        if cKDTree(points[rest]).query(points[part], workers=-1)[0].max() < STUB_CLEAR_M:
+            continue
+        if surface_round(points, part, neck, outward)[1] < STUB_ROUND:
+            continue
+        near = np.isfinite(cKDTree(points[part]).query(points[loose], distance_upper_bound=STUB_CLEAR_M)[0])
+        found.append((np.r_[part, np.flatnonzero(np.isin(piece, piece[loose[near]]))], neck, outward))
+    return found
+
+
+def surface_round(points, part, neck, outward):
+    """The cloth's surface round a stub's neck: its height along the skin's `outward` way over the neck's middle (the
+    median of the upper half of the cloth within STUB_RING_M round the neck) and in how many of STUB_SECTORS sectors
+    round the neck that surface lies (within STUB_RING_M of that height)."""
+    middle = points[neck].mean(axis=0)
+    along = (points - middle) @ outward
+    across = points - middle - along[:, None] * outward
+    wide = np.linalg.norm(across, axis=1)
+    reach = wide[neck].max()
+    ring = (wide > reach) & (wide < reach + STUB_RING_M) & (np.abs(along) < STUB_AROUND_M)
+    ring[part] = False
+    level = np.median(along[ring][along[ring] >= np.median(along[ring])])
+    first = np.cross(outward, np.eye(3)[np.argmin(np.abs(outward))])
+    first /= np.linalg.norm(first)
+    second = np.cross(outward, first)
+    on = ring & (np.abs(along - level) < STUB_RING_M)
+    turn = np.arctan2(across[on] @ second, across[on] @ first)
+    return level, len(np.unique(np.floor((turn + np.pi) / (2.0 * np.pi) * STUB_SECTORS).astype(int) % STUB_SECTORS))
+
+
+def stub_cut(points, faces, part, neck, outward):
+    """`points` with a stub (`stubs`: its `part`, its `neck` and the skin's `outward` way there) cut off and its place
+    closed flat: the stub and its foot (the cloth joined to the neck through points standing over STUB_FOOT_LEFT_M past
+    the cloth's surface round the neck, `surface_round`, within STUB_RING_M past the neck's reach of its middle) laid
+    on that surface, the stub's own points drawn in to the neck's reach: a disc where the neck was."""
+    level, _ = surface_round(points, part, neck, outward)
+    middle = points[neck].mean(axis=0)
+    along = (points - middle) @ outward
+    across = points - middle - along[:, None] * outward
+    wide = np.linalg.norm(across, axis=1)
+    reach = wide[neck].max()
+    stub = np.zeros(len(points), bool)
+    stub[part] = True
+    joined = stub | ((along > level + STUB_FOOT_LEFT_M) & (wide <= reach + STUB_RING_M))
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    edges = edges[joined[edges[:, 0]] & joined[edges[:, 1]]]
+    _, piece = connected_components(sparse.coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])),
+                                                      shape=(len(points),) * 2), directed=False)
+    laid_flat = (joined & (piece == piece[neck[0]])) | stub
+    held = np.where(stub, np.minimum(1.0, reach / np.maximum(wide, 1e-9)), 1.0)
+    laid = points.copy()
+    laid[laid_flat] = middle + across[laid_flat] * held[laid_flat, None] + level * outward
+    return laid
+
+
 def mended(points, faces, skin, skin_faces):
     """The model with its slits closed and its crossed walls undone before it is carried (#223 hems): two walls
     facing each other across a gap under SLIT_M that lets the eye through to the skin (`facing_lips`, `open_through`)
@@ -384,9 +501,10 @@ def mended(points, faces, skin, skin_faces):
     (`crossed_faces`) laid CROSSED_GAP_M back under it, each move spread over the surface (`spread_over`) and the
     moves smoothed over MEND_SMOOTH_M, the model welded where its points coincide (glTF splits them at UV seams).
     Only what lies outside the skin is read: a's tee, drawn 5 cm inside her bust, met the skin first everywhere and
-    8,625 of its points were taken for lips.
-    `skin` is the body it is placed on: (points, {how many points were lips, how many faces crossed, the most a point
-    moved mm})."""
+    8,625 of its points were taken for lips. Last, each stub (`stubs`) is cut off and its place closed flat
+    (`stub_cut`).
+    `skin` is the body it is placed on: (points, {how many points were lips, how many faces crossed, each stub's
+    points, the most a point moved mm})."""
     _, first_of, index = np.unique(np.round(points, 6), axis=0, return_index=True, return_inverse=True)
     index = index.ravel()
     welded, welded_faces = points[first_of], index[faces]
@@ -415,8 +533,13 @@ def mended(points, faces, skin, skin_faces):
     if need.any():
         moves = sheet_bound.smoothed(spread_over(welded, welded_faces, need, ways),
                                      sheet_bound.surface_laplacian(welded, welded_faces), MEND_SMOOTH_M)
-    return (welded + moves)[index], {"lips": len(lips), "crossed": len(crossed),
-                                     "moved_mm_most": round(float(np.linalg.norm(moves, axis=1).max()) * 1000, 2)}
+    laid = welded + moves
+    cut = stubs(welded, welded_faces, skin, skin_normals)
+    for part, neck, outward in cut:
+        laid = stub_cut(laid, welded_faces, part, neck, outward)
+    moves = laid - welded
+    return laid[index], {"lips": len(lips), "crossed": len(crossed), "stubs": [len(part) for part, _, _ in cut],
+                         "moved_mm_most": round(float(np.linalg.norm(moves, axis=1).max()) * 1000, 2)}
 
 
 SIDES = ("Left", "Right")
@@ -675,8 +798,9 @@ def hidden_targets(over, own, room=LAYER_ROOM_M):
     inside the targets of the one `over` it, brought back to there, never blown out to them (c's knit roll-neck under
     her coat would have been laid out to the coat's girths and hem): a girth over the over's less 2 pi room, a sleeve
     ending less than room short of the over's, a sleeve's girth as a girth, a span less than twice room, a hem less
-    than room over the over's; all
-    unseen: (targets, unseen)."""
+    than room over the over's; a level's other span kept as carried when only one is brought back (so both are
+    fitted: b's hoodie, its depth alone brought in, kept its girth by its sides and stood 7.7 cm deeper than his
+    jacket's photo, #223 12-14); all unseen: (targets, unseen)."""
     bounds = {"girth_m": lambda value, limit: min(value, limit - 2.0 * np.pi * room),
               "sleeve_girth_m": lambda value, limit: min(value, limit - 2.0 * np.pi * room),
               "width_m": lambda value, limit: min(value, limit - 2.0 * room),
@@ -688,6 +812,10 @@ def hidden_targets(over, own, room=LAYER_ROOM_M):
         kind = key.split(".")[0]
         if key in over and kind in bounds and bounds[kind](value, over[key]) != value:
             targets[key] = bounds[kind](value, over[key])
+    for key in [key for key in targets if key.split("_m.")[0] in SPANS]:
+        level = key.split(".", 1)[1]
+        targets.update({f"{span}_m.{level}": own[f"{span}_m.{level}"] for span in SPANS
+                        if f"{span}_m.{level}" not in targets and f"{span}_m.{level}" in own})
     return targets, sorted(targets)
 
 
@@ -722,17 +850,18 @@ def scales_met(scales, measured, targets, skin_girths):
 
 def scales_fitted(points, read, faces, skin_girths, joint, floor, levels, targets, rounds=FIT_ROUNDS):
     """Each fitted level's scale of the `points`' way off the skin (`read`: closest places, ways out, signed ways and
-    arm shares of the points; a level's scale read at a point's own height, an arm's points' by their sleeve's girths
+    arm shares of the points; a level's scale read at a point's own height, its width and depth each their own only
+    when both are targets (else its girth's: b's hoodie under his jacket, only its depth past the jacket's, lost its
+    girth's scale and came 13 cm in at the chest, #223 12-14), an arm's points' by their sleeve's girths
     along the arm, `sleeve_scales`), along
     their ways and with their arm shares smoothed (`ways_smoothed`), met `rounds` times: (the points laid by them, the
     scales)."""
     _, outward, signed, arm = read
     ways, shares = ways_smoothed(points, faces, outward, arm)
     on_arm = np.clip(shares.sum(axis=1), 0.0, 1.0)
-    scales = {level: 1.0 for level in measure.GIRTH_LEVELS if f"girth_m.{level}" in targets
-              and not any(f"{span}_m.{level}" in targets for span in SPANS)}
-    scales.update({f"{level}.{span}": 1.0 for level in measure.GIRTH_LEVELS for span in SPANS
-                   if f"{span}_m.{level}" in targets})
+    spanned = [level for level in measure.GIRTH_LEVELS if all(f"{span}_m.{level}" in targets for span in SPANS)]
+    scales = {level: 1.0 for level in measure.GIRTH_LEVELS if f"girth_m.{level}" in targets and level not in spanned}
+    scales.update({f"{level}.{span}": 1.0 for level in spanned for span in SPANS})
     scales.update({"neck": 1.0} if "gap_m" in targets else {})
     scales.update({f"{side}.{part}": 1.0 for side in SIDES for part, _, _ in ARM_PARTS
                    if f"sleeve_girth_m.{side}.{part}" in targets})
