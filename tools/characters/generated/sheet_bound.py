@@ -500,9 +500,11 @@ FABRIC = {  # each cloth's drawn build (module docstring 7)
     "cotton_twill": {"cloth": 0.0007, "stack": 0.0025, "relief": RELIEF_M, "wall_reach": WALL_REACH_M,
                      "walls": "height", "band": (0.008, 0.05), "sheet_band": SHEET_BAND_M, "hem_turn": 0.02,
                      "neck_band": None, "deep": None, "channels": False},
-    # a wool trousers' suiting twill some 0.5 mm, its hem turned once 4 cm and blind stitched (two layers)
+    # a wool trousers' suiting twill some 0.5 mm, its hem turned once 4 cm and blind stitched (two layers); its walls
+    # told by facing (by height, patches of c's outer wall were read as inner and both laid at one height: 2.9% of her
+    # trousers' front showed back faces in 575 specks at rest, by facing 0.01%, the drawn thickness kept, #223 12-14)
     "wool_twill": {"cloth": 0.0005, "stack": 0.0012, "relief": RELIEF_M, "wall_reach": WALL_REACH_M,
-                   "walls": "height", "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.04,
+                   "walls": "facing", "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.04,
                    "neck_band": None, "deep": None, "channels": False},
     # a coat's wool melton some 2.5 mm with its lining (a fulled felt: smooth, so its few-cm bumps are clay as the
     # jeans' were), its hem turned 4.5 cm over the lining (two layers and the lining), its cuffs the same
