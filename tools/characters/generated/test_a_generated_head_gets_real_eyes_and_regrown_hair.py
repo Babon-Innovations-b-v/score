@@ -849,6 +849,12 @@ keeping the arms' points' way (`+ on_arm`, as before) leaves the toy sleeve at i
 depth are scaled alike, one of them missed (c's coat 5 cm too wide at the waist on her photo's girth). A lone depth
 dropping its level's girth scale (b's hoodie 13 cm in at the chest): the lone-depth girth stays the tube's.
 `hidden_targets` leaving a level's other span free (b's hoodie 7.7 cm deeper than his jacket): no width target.
+`folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
+People 12-14 (a's puffer, 843 faces turned over and her upper sleeves 0.53 and 0.50 round against 0.40; b's jacket's
+girths 5.2 cm over at the hip and 3.3 under at the waist with both spans met). Breaks (each applied once, seen red,
+reverted, 2026-12-14): `trunk_scales` without the round scale's corner share (the toy's girth 127.0, not 129.9);
+`scales_fitted` laying a sleeve's points along their smoothed way off the skin, as before (the inner side, nearer the
+trunk, moved toward it: the toy's upper girth 40.2, not 37.7).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7367,8 +7373,7 @@ def surface_carry_fitted():
     levels = {"hip": 0.9, "waist": 1.0, "chest": 1.1, "neck": 1.4}
     read = (places[:-1], outward[:-1], signed[:-1], np.zeros((len(tube), 2)))
     target = {"girth_m.chest": 2.0 * np.pi * 0.17}
-    skin_girths = garment_measure.covered_girths(skin_points, skin_faces, levels)
-    fitted_tube, _ = surface_carry.scales_fitted(tube, read, tube_faces, skin_girths, {}, 0.0, levels, target)
+    fitted_tube, _ = surface_carry.scales_fitted(tube, read, tube_faces, {}, 0.0, levels, target)
     girth = garment_measure.covered_girths(fitted_tube, tube_faces, levels)["chest"]
     over = {"girth_m.chest": 1.30, "girth_m.hip": 1.30, "hem_m": 0.85, "sleeve_past_m.Left": 0.08}
     own = {"girth_m.chest": 1.31, "girth_m.hip": 1.00, "hem_m": 0.78, "sleeve_past_m.Left": 0.02}
@@ -7380,7 +7385,7 @@ def surface_carry_fitted():
     walls, wall_faces = np.vstack([tube, inner]), np.vstack([tube_faces, tube_faces[:, ::-1] + len(tube), rims])
     wall_places, _, _, wall_outward, wall_signed = surface_carry.skin_offsets(walls, surface, skin)
     wall_read = (wall_places, wall_outward, wall_signed, np.zeros((len(walls), 2)))
-    fitted_walls, _ = surface_carry.scales_fitted(walls, wall_read, wall_faces, skin_girths, {}, 0.0, levels, target)
+    fitted_walls, _ = surface_carry.scales_fitted(walls, wall_read, wall_faces, {}, 0.0, levels, target)
     wall_radius = np.hypot(fitted_walls[:, 0], fitted_walls[:, 2])
     legs = []
     for side in (-0.1, 0.1):
@@ -7435,8 +7440,8 @@ def surface_carry_sleeve_girths():
     skin = surface_carry.sleeve_girths(arm, arm_faces, joint, "Left")
     targets = {"sleeve_girth_m.Left.upper": np.pi * 0.15, "sleeve_girth_m.Left.fore": np.pi * 0.13}
     levels = {"neck": 2.0}
-    fitted_sleeve, _ = surface_carry.scales_fitted(sleeve, (places, outward, signed, shares), sleeve_faces, skin,
-                                                   joint, 0.0, levels, targets)
+    fitted_sleeve, _ = surface_carry.scales_fitted(sleeve, (places, outward, signed, shares), sleeve_faces, joint,
+                                                   0.0, levels, targets)
     girths = lambda points: surface_carry.sleeve_girths(points, sleeve_faces, joint, "Left")  # noqa: E731
     return [{key: round(value * 100, 1) for key, value in measures.items()}
             for measures in (skin, girths(sleeve), girths(fitted_sleeve))]
@@ -7460,18 +7465,70 @@ def surface_carry_spans_fitted():
     places, _, _, outward, signed = surface_carry.skin_offsets(tube, body.Surface(skin_points, skin_faces), skin)
     levels = {"chest": 1.0, "neck": 1.4}
     targets = {"width_m.chest": 0.36, "depth_m.chest": 0.44}
-    under = surface_carry.covered_spans(skin_points, skin_faces, levels)
     fitted_tube, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces,
-                                                 under, {}, 0.0, levels, targets)
+                                                 {}, 0.0, levels, targets)
     spans = lambda points: {key: round(value * 100, 1)  # noqa: E731
                             for key, value in surface_carry.covered_spans(points, tube_faces, levels).items()}
-    lone, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces,
-                                          {**under, **garment_measure.covered_girths(skin_points, skin_faces, levels)},
-                                          {}, 0.0, levels, {"girth_m.chest": 2.0 * np.pi * 0.17, "depth_m.chest": 0.36})
+    lone, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces, {},
+                                          0.0, levels, {"girth_m.chest": 2.0 * np.pi * 0.17, "depth_m.chest": 0.36})
     return [spans(tube), spans(fitted_tube),
             round(garment_measure.covered_girths(lone, tube_faces, levels)["chest"] * 100, 1),
             surface_carry.hidden_targets({"width_m.chest": 0.5, "depth_m.chest": 0.30},
                                          {"width_m.chest": 0.45, "depth_m.chest": 0.34})[0]]
+
+
+def surface_carry_armpit_fitted():
+    """[a tube 20 cm round on a skin 15 cm round (at 1 m, the chest level) fitted to a width and depth of 40 cm and a
+    girth of 130 (b's jacket's: its cut's shape not the photo's): its width, depth and girth (cm) after; a toy left
+    arm (a tube 4 cm round, its shoulder at 1.4 m, its wrist at 0.8) 6 cm off a toy trunk's side (a skin 15 cm round)
+    in a sleeve 8 cm round, all of it the arm's, whose inner side lies nearer the trunk's skin than the arm's (a's
+    puffer's under her arm), fitted to an upper girth of 2 pi 6 cm: its upper girth (cm) after]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+
+    def tube(radius, heights, middle=0.0):
+        points = np.array([[middle + radius * np.cos(angle), height, radius * np.sin(angle)] for height in heights
+                           for angle in angles])
+        faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                          for row in range(len(heights) - 1) for col in range(96)]
+                         + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                            for row in range(len(heights) - 1) for col in range(96)])
+        return points, faces
+
+    def skin_of(radius, middle):
+        cylinder = trimesh.creation.cylinder(radius=radius, height=0.8, sections=96)
+        cylinder.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+        return trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(cylinder.vertices + [middle, 1.0, 0.0],
+                                                                 cylinder.faces, 0.02))
+
+    trunk = skin_of(0.15, 0.0)
+    cloth, cloth_faces = tube(0.2, np.linspace(0.7, 1.3, 31))
+    levels = {"chest": 1.0, "neck": 1.4}
+    places, _, _, outward, signed = surface_carry.skin_offsets(
+        cloth, body.Surface(np.asarray(trunk.vertices), np.asarray(trunk.faces)), trunk)
+    targets = {"width_m.chest": 0.40, "depth_m.chest": 0.40, "girth_m.chest": 1.30}
+    rounded, _ = surface_carry.scales_fitted(cloth, (places, outward, signed, np.zeros((len(cloth), 2))), cloth_faces,
+                                             {}, 0.0, levels, targets)
+    spans = surface_carry.covered_spans(rounded, cloth_faces, levels)
+    girth = garment_measure.covered_girths(rounded, cloth_faces, levels)["chest"]
+    skin = trimesh.util.concatenate([skin_of(0.15, 0.0), skin_of(0.04, 0.25)])
+    sleeve, sleeve_faces = tube(0.08, np.linspace(1.38, 0.82, 57), 0.25)
+    joint = {"LeftArm": np.array([0.25, 1.4, 0.0]), "LeftForeArm": np.array([0.25, 1.1, 0.0]),
+             "LeftHand": np.array([0.25, 0.8, 0.0])}
+    places, _, _, outward, signed = surface_carry.skin_offsets(
+        sleeve, body.Surface(np.asarray(skin.vertices), np.asarray(skin.faces)), skin)
+    shares = np.column_stack([np.ones(len(sleeve)), np.zeros(len(sleeve))])
+    fitted_sleeve, _ = surface_carry.scales_fitted(sleeve, (places, outward, signed, shares), sleeve_faces, joint,
+                                                   0.0, {"chest": 1.0, "neck": 2.0},
+                                                   {"sleeve_girth_m.Left.upper": 2.0 * np.pi * 0.06})
+    upper = surface_carry.sleeve_girths(fitted_sleeve, sleeve_faces, joint, "Left")["Left.upper"]
+    return [{key: round(value * 100, 1) for key, value in spans.items()}, round(girth * 100, 1), round(upper * 100, 1)]
+
+
+def surface_carry_needles_not_folded():
+    """[two faces turned over, one 1 cm high and one a needle 0.1 mm high: the faces `folded` counts]."""
+    before = np.array([[0.0, 0.0, 0.0], [0.02, 0.0, 0.0], [0.0, 0.01, 0.0], [0.0, 0.0001, 0.0]])
+    after = before * [1.0, -1.0, 1.0]
+    return surface_carry.folded(before, after, np.array([[0, 1, 2], [0, 1, 3]]))
 
 
 def surface_carry_neck_outer():
@@ -9664,16 +9721,20 @@ def sheet_bound_skirt_hem():
     ("a carried garment's way off the skin scaled to its photo's girth, never into the skin, a point inside it kept, "
      "a two-walled sheet's walls kept in order and a sheet over two limbs scaled with no face turned over, a hidden "
      "one kept inside the one over it and a lone neck band's scale faded out under it", surface_carry_fitted,
-     [175.0, 0.0, 106.8, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0],
+     [175.0, 0.0, 107.2, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0],
       [True, 0, 0.0, 0]]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
     ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
     ("a trunk's width and depth fitted each to its photo's, never both by one girth", surface_carry_spans_fitted,
-     [{"chest.width": 40.0, "chest.depth": 40.0}, {"chest.width": 36.0, "chest.depth": 44.0}, 106.8,
+     [{"chest.width": 40.0, "chest.depth": 40.0}, {"chest.width": 36.0, "chest.depth": 44.0}, 107.2,
       {"depth_m.chest": 0.29, "width_m.chest": 0.45}]),
+    ("a trunk's girth fitted with its width and depth by its corners, and a sleeve's inner side between the arm and "
+     "the trunk brought in toward the arm", surface_carry_armpit_fitted,
+     [{"chest.width": 40.0, "chest.depth": 40.0}, 129.9, 37.7]),
+    ("a needle face turned over is not counted as folded, a real one is", surface_carry_needles_not_folded, 1),
     ("a sleeve's girths fitted to its photo's across its upper arm and its forearm, each its own",
      surface_carry_sleeve_girths, [{"Left.upper": 25.1, "Left.fore": 25.1}, {"Left.upper": 50.3, "Left.fore": 50.3},
-                                   {"Left.upper": 47.1, "Left.fore": 40.8}]),
+                                   {"Left.upper": 47.1, "Left.fore": 40.9}]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
