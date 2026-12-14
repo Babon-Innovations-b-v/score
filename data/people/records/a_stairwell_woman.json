@@ -104,9 +104,6 @@
     "sleeves": [
      "left sleeve",
      "right sleeve"
-    ],
-    "neck": [
-     "puffer collar"
     ]
    },
    "sim": "puffer_shell",
