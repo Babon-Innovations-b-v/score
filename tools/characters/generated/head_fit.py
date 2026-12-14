@@ -56,12 +56,15 @@ PULL_WEIGHTS = (0.02, 0.2, 2.0)
 PULL_REACH = 0.01  # m: a face skin point is pulled to its closest place on the head model's skin within this (the
 # registration's last reach is 4 mm; under the hair there is no skin to pull to, and the point is carried)
 PULL_AGREE = 0.3  # where its normal and the head's face there agree this much (either way round)
-PIN_PULL = 10.0  # the rims' pull to their places, over the skin's to the head (at the skin's own a's openings came out
-# 15 mm tall against the head's 12, 2026-12-01)
+PIN_PULL = 10.0  # the rims', nose tip's and menton's pull to their places, over the skin's to the head (at the skin's
+# own a's openings came out 15 mm tall against the head's 12, 2026-12-01; the nose tip left to the skin's pull slid onto
+# the nose's sides, c's tip a flat stretched cap 12.5 mm off, #223)
 PIN_WEIGHT = 1e5  # the points the pull never reaches (under the neck ring) stay where they are
 UNTANGLE_ROUNDS = 60  # rounds the pull's turned faces are relaxed over (the hollows' rims crossed the skin round them)
 RIM_WEIGHT = 50  # each lid rim and mouth rim point counts this many times in the landmark term
 POINT_WEIGHT = 10  # the nose's tip and the menton
+NOSE_MENTON_MISS_MM = 3.0  # mm: the refined head's nose tip or menton further off its place fails the body step (a's
+# 1.9 and 1.4, b's 0.7 and 3.31 before the pull held them; c's 12.5 and 11.83 was the nose's tip a flat cap, #223)
 JAW_WEIGHT = 1  # the jaw ring at its place (`neck.jaw_places`) (at 10 it pulled the skin under the chin over onto the chin's front)
 HEAD_MIDDLE_BEHIND = 0.08  # m behind the eyes' middle: the head's middle, the outer wall's rays start there
 HEAD_CORE_UNDER_EYES = 0.02  # m: the head moved whole by SOMA's Head joint alone lies over this under the eyes
@@ -298,17 +301,33 @@ def mid_laid(rest, faces, masks, record, target, face, balls, frame, reference):
 def fine_laid(rest, points, faces, masks, target, skin, ids, places, weights, balls, front, reference):
     """The refined head (`body.soma_head` of `mid_laid`'s) laid once more (FINE_STEPS, to the loose end), its join
     laid again (`neck.joined`), its face pulled onto the head model's own `skin` (`pulled_on`: the lid and mouth rims,
-    the first of `ids` weighted RIM_WEIGHT, exactly on their `places`), each bag carried by its rim
+    the nose's tip and the menton, `pull_pins`, exactly on their `places`), each bag carried by its rim
     (`body.rims_carried`), the eye bags laid on the balls (`body.bags_in_balls`) and the mouth bag drawn in
     (`body.mouth_drawn_in`)."""
     laid = region_laid(points, faces, region_of(faces, masks), target, ids, places, weights, FINE_STEPS)
     laid = neck_join.joined(reference, laid, faces, masks)
-    rims = int((np.asarray(weights) == RIM_WEIGHT).sum())
-    laid = pulled_on(laid, faces, masks, skin, ids[:rims], places[:rims], rim_points(faces, masks["mouth"]))
+    pinned, pins = pull_pins(ids, places, weights)
+    laid = pulled_on(laid, faces, masks, skin, pinned, pins, rim_points(faces, masks["mouth"]))
     laid = body.rims_carried(rest, laid, faces, np.c_[masks["eye"], masks["mouth"]])
     laid = body.bags_in_balls(laid, masks["eye"] & ~rim_points(faces, masks["eye"]), balls)
     mouth_rim = rim_points(faces, masks["mouth"])
     return body.mouth_drawn_in(laid, masks["mouth"] & ~mouth_rim, np.flatnonzero(mouth_rim), front)
+
+
+def pull_pins(ids, places, weights):
+    """The landmarks the last pull holds on their places: the lid and mouth rims (RIM_WEIGHT) and the nose's tip and
+    the menton (POINT_WEIGHT), never the jaw ring. (ids, places)."""
+    held = np.isin(np.asarray(weights), (RIM_WEIGHT, POINT_WEIGHT))
+    return np.asarray(ids)[held], np.asarray(places)[held]
+
+
+def nose_menton_checked(record):
+    """The body step's check of the head's `measures`: SystemExit when the nose's tip or the menton lies over
+    NOSE_MENTON_MISS_MM off its place."""
+    nose, menton = record["nose_menton_mm"]
+    if max(nose, menton) > NOSE_MENTON_MISS_MM:
+        raise SystemExit(f"the head's nose tip lies {nose} mm and its menton {menton} mm off their places, over "
+                         f"{NOSE_MENTON_MISS_MM} mm")
 
 
 def pulled_on(points, faces, masks, skin, rims, pins, lips):

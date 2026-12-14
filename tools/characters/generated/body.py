@@ -1880,6 +1880,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
                    "neck_lift_check_m": round(neck_lift(head, head_out, placement, points, masks["eye"]), 4),
                    "join_turns_deg_p50_p90": neck_join.join_turns(points, faces, masks),
                    "join_turns_rest_deg_p50_p90": neck_join.join_turns(rest, faces, masks)}
+    head_fit.nose_menton_checked(pull_record)
     head_share = neck_join.share(points, faces, masks)
     bearded = "beard" in {str(label) for label in labels["label_names"]}
     alpha = head_kept(points, faces, head_share, paint, placement, bare_jaw(points, eyes, frame[2], bearded))

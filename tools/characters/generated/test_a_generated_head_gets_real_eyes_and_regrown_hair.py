@@ -836,7 +836,9 @@ c's coat's side under her arm, 348);
 `hidden_targets` laying a hidden garment out to the one over it whatever its own (c's roll-neck
 laid out to her coat's girth and hem); `level_scales` without the lone neck band's fade (c's roll-neck laid out whole
 by its collar's scale: [..., [1.5, 1.5, 1.5]]); a sleeve stretched from the shoulder rather than the elbow (its upper
-arm moved); a hem's stretch moving the arms' points too (the hanging cuff moved).
+arm moved); a hem's stretch moving the arms' points too (the hanging cuff moved). People 12-14 (c's coat's upper
+sleeves carried 0.49 to 0.51 round against her photo's 0.35, the fit's girths only the trunk's): `scales_fitted`
+keeping the arms' points' way (`+ on_arm`, as before) leaves the toy sleeve at its own girths, 50.2 round both.
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -965,6 +967,11 @@ share eased across the band, the neck held, the turned faces relaxed with the li
 face68, a's ArcFace likeness 0.26 stopped at the stiff step). Breaks (each applied once, seen red, reverted): the
 share's easing dropped (the band point 0.5); the rims left where the pull put them; the lips not held (False); the
 untangling's move dropped (3 faces turned); the pull dropped (the face off the skin).
+The last pull holds the nose's tip and the menton on their places with the rims, never the jaw ring
+(`head_fit.pull_pins`), and the body step fails a nose tip or menton over NOSE_MENTON_MISS_MM off its place
+(`head_fit.nose_menton_checked`; #223: left to the skin's pull c's nose tip slid onto the nose's sides, a flat cap
+12.5 mm off). Breaks (each applied once, seen red, reverted): `pull_pins` keeping the rims alone (RIM_WEIGHT only);
+NOSE_MENTON_MISS_MM raised to 4 mm (a 3.5 mm miss passed).
 The photo is the face texture read at the head model's place the body point reads (`body.PhotoRead`, #223 face68:
 a28's face), by the texture's alpha and how far the photo saw that place (`HeadPaint.seen_on`, skin.npz's front: a
 fold's hidden side wore the photo of the place in front of it), over the head model's own paint lifted
@@ -7322,6 +7329,40 @@ def surface_carry_fitted():
              surface_carry.folded(strip, spread, strip_faces)]]
 
 
+def surface_carry_sleeve_girths():
+    """[a toy left arm (a tube 4 cm round, hanging from its shoulder joint at 1.4 m down to its wrist at 0.8) in a
+    sleeve 8 cm round over it, its upper part fitted to a girth 7.5 cm round and its forearm to 6.5 (cm, as pi times
+    diameter): the arm's girths (cm) at its bones' middles, the sleeve's before and after the fit]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+
+    def tube(radius, heights):
+        points = np.array([[0.3 + radius * np.cos(angle), height, radius * np.sin(angle)] for height in heights
+                           for angle in angles])
+        faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                          for row in range(len(heights) - 1) for col in range(96)]
+                         + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                            for row in range(len(heights) - 1) for col in range(96)])
+        return points, faces
+
+    arm, arm_faces = tube(0.04, np.linspace(1.45, 0.75, 71))
+    arm_mesh = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(arm, arm_faces, 0.01), process=False)
+    arm_mesh.fill_holes()
+    sleeve, sleeve_faces = tube(0.08, np.linspace(1.38, 0.82, 57))
+    joint = {"LeftArm": np.array([0.3, 1.4, 0.0]), "LeftForeArm": np.array([0.3, 1.1, 0.0]),
+             "LeftHand": np.array([0.3, 0.8, 0.0])}
+    places, _, _, outward, signed = surface_carry.skin_offsets(
+        sleeve, body.Surface(np.asarray(arm_mesh.vertices), np.asarray(arm_mesh.faces)), arm_mesh)
+    shares = np.column_stack([np.ones(len(sleeve)), np.zeros(len(sleeve))])
+    skin = surface_carry.sleeve_girths(arm, arm_faces, joint, "Left")
+    targets = {"sleeve_girth_m.Left.upper": np.pi * 0.15, "sleeve_girth_m.Left.fore": np.pi * 0.13}
+    levels = {"neck": 2.0}
+    fitted_sleeve, _ = surface_carry.scales_fitted(sleeve, (places, outward, signed, shares), sleeve_faces, skin,
+                                                   joint, 0.0, levels, targets)
+    girths = lambda points: surface_carry.sleeve_girths(points, sleeve_faces, joint, "Left")  # noqa: E731
+    return [{key: round(value * 100, 1) for key, value in measures.items()}
+            for measures in (skin, girths(sleeve), girths(fitted_sleeve))]
+
+
 def surface_carry_neck_outer():
     """[a two-walled toy neck band (TRELLIS.2's: 30 outer points 20 mm off the skin, 70 inner ones 3 mm inside it),
     over the neck level: its measured `gap_m` (mm)]."""
@@ -8841,6 +8882,21 @@ def head_marks_masked():
         refused = True
     return [masks["held"].tolist(), weights.tolist(), round(ratio, 3), refused]
 
+
+def nose_menton_held():
+    """[the ids the last pull holds of two rim points, a nose tip, a menton and two jaw ring points, whether a 2.9 mm
+    nose tip and menton pass, whether a 3.5 mm nose tip fails naming both values]: `head_fit.pull_pins` and
+    `head_fit.nose_menton_checked` (#223: c's nose tip slid onto the nose's sides, 12.5 mm off)."""
+    weights = np.r_[np.full(2, head_fit.RIM_WEIGHT), np.full(2, head_fit.POINT_WEIGHT), np.full(2, head_fit.JAW_WEIGHT)]
+    ids, _ = head_fit.pull_pins(np.arange(6), np.zeros((6, 3)), weights)
+    head_fit.nose_menton_checked({"nose_menton_mm": [2.9, 2.9]})
+    try:
+        head_fit.nose_menton_checked({"nose_menton_mm": [3.5, 1.2]})
+        message = ""
+    except SystemExit as refused:
+        message = str(refused)
+    return [ids.tolist(), True, "3.5" in message and "1.2" in message]
+
 WORKERS = 6  # the forked workers making the slow rows; more only fight the quick rows for the processor
 ASIDE = []  # the slow rows' made values (each 0.4 s or more alone), made in forked workers beside the other rows
 
@@ -9497,6 +9553,9 @@ def sheet_bound_skirt_hem():
       [True, 0, 0.0, 0]]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
     ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
+    ("a sleeve's girths fitted to its photo's across its upper arm and its forearm, each its own",
+     surface_carry_sleeve_girths, [{"Left.upper": 25.1, "Left.fore": 25.1}, {"Left.upper": 50.3, "Left.fore": 50.3},
+                                   {"Left.upper": 47.1, "Left.fore": 40.8}]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
@@ -9637,6 +9696,8 @@ def sheet_bound_skirt_hem():
      soma_head_marked, [True, True, True, True, True]),
     ("SOMA's marks become masks, the rims weigh most, the neck's ratio is read and a landmark off the head refused",
      head_marks_masked, [[False, False, False, True], [50, 50, 10, 10], 0.6, True]),
+    ("the face's last pull holds the nose tip and menton with the rims, and a miss over 3 mm fails the body step",
+     nose_menton_held, [[0, 1, 2, 3], True, True]),
     ("a hood, a skirt and a scarf's ends are read as their own regions", sheet_bound_ruled,
      [["hood", "left_sleeve"], ["skirt"], ["scarf_left", "scarf_right", "left_shoulder", "torso_front"],
       ["torso_back", "left_sleeve", "left_leg", "torso_front", "pelvis", "left_sleeve", "torso_front"]]),
