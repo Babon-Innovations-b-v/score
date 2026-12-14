@@ -952,10 +952,24 @@ def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden
     roll-neck's collar after the skin, 28 points of c's scarf went back 7 mm into her throat at walk frame 245 (#223)."""
     far = np.zeros(len(rest), bool)
     far[fill["far"]] = True
+    binding = facing_now(binding, sheet, faces)
     placed = kept_over_sheet(drawn_held(binding, sheet, faces, held), binding, sheet, faces, far)
     if top is not None:
         placed = kept_within_build(placed, sheet, faces, top, far)
     return kept_out_of_skin(kept_off_unders(filled(placed, rest, fill), unders), skin, skin_faces, hidden)
+
+
+def facing_now(binding, sheet, faces):
+    """The `binding` weighed as the `sheet` now lies: each bound triangle by how far its normal at its bound place
+    still faces its point's nearest one's (the first), whole to FACING_MOST as `bound_group` binds, eased to nothing
+    square to it, the nearest whole. A sheet folded over in the walk otherwise mixed triangles facing either way: b's
+    hood folded at his nape at walk frame 162 (the torn points' worst bound triangle at cosine -0.29, 0.88 at frame 0),
+    their heights and ways out averaged across the fold and `kept_over_sheet` moved them 11 to 14 cm (#223)."""
+    normals = cloth_tether.vertex_normals(sheet, faces)
+    normal = frames_at(sheet, faces, normals, binding["triangles"], binding["bary"])[3]
+    share = np.clip(np.sum(normal * normal[:, :1], axis=-1) / FACING_MOST, 0.0, 1.0)
+    weights = binding["weights"] * share * share * (3.0 - 2.0 * share)
+    return {**binding, "weights": weights / np.maximum(weights.sum(axis=1, keepdims=True), 1e-12)}
 
 
 def bound_raised(points, faces, regions, sheet, sheet_faces, sheet_regions, far_of_binding, deep,

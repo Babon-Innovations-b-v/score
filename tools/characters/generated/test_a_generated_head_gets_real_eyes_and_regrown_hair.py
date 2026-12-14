@@ -881,7 +881,9 @@ minutes): break `seam_welded` running the fit on the split model ([7.45, 7.45]: 
 side's neighbours, the seam opened).
 B's torn hood (#223, b's hoodie bind: frame 0 46,461 edges over 3 times their rest, its hood moved up to 18 cm): break
 `kept_over_sheet` or `kept_within_build` moving a far point ([[5.0, 5.0], ...] or [..., [6.0, 6.0]]: the hood lying
-out over the back moved onto the sheet, its neighbours torn with it).
+out over the back moved onto the sheet, its neighbours torn with it). Its walk (#223 b26, frames 36 to 270 torn, 162's
+p99 14.1): `facing_now` keeping the bound weights ([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]; seen red, reverted: a triangle folded
+over weighed as one facing, its point moved 11 to 14 cm by `kept_over_sheet`).
 C's scarf in her throat (#223, c's inside gate: 47 scarf points at walk frames 243 to 245 and 261, 7 mm deep): break
 `finish_kept` (or `drawn_kept`) keeping off the garments under after the skin ([-1.0]: kept off the roll-neck's collar,
 the point is pushed back into the throat).
@@ -7557,6 +7559,21 @@ def sheet_bound_kept_over_and_out():
                 [[far, past, laid] for far in (False, True) for past in (False, True) for laid in (False, True)]).T))]]
 
 
+def sheet_bound_facing_now():
+    """[a point bound evenly to two separate sheet triangles, its nearest first, the second lying flat beside it,
+    turned 75.5 degrees (cosine 0.25) and folded right over: each case's weights as the sheet now lies
+    (`sheet_bound.facing_now`), rounded to 3 places]."""
+    def weights(degrees):
+        turn = np.radians(degrees)
+        second = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, np.cos(turn), np.sin(turn)]]) + [2.0, 0.0, 0.0]
+        sheet = np.r_[[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], second]
+        binding = {"triangles": np.array([[0, 1]]), "bary": np.full((1, 2, 3), 1.0 / 3.0),
+                   "offsets": np.zeros((1, 2, 3)), "weights": np.array([[0.5, 0.5]])}
+        now = sheet_bound.facing_now(binding, sheet, np.array([[0, 1, 2], [3, 4, 5]]))
+        return np.round(now["weights"][0], 3).tolist()
+    return [weights(0.0), weights(float(np.degrees(np.arccos(0.25)))), weights(180.0)]
+
+
 def sheet_bound_far_left():
     """[on a flat sheet (normal +z), a point bound 5 mm over it drawn 3 mm low and a point 10 mm up, each once near and
     once far (`fill_of`'s far, which follow their near neighbours): their heights after `kept_over_sheet` and after
@@ -9495,6 +9512,8 @@ def sheet_bound_skirt_hem():
      [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],
       [True, False]]]),
     ("a drawn point is kept off the garments under it and then, last, out of the skin", sheet_bound_skin_last, [0.0]),
+    ("a bound triangle counts as it still faces its point's nearest one as the sheet now lies, none folded over",
+     sheet_bound_facing_now, [[0.5, 0.5], [0.667, 0.333], [1.0, 0.0]]),
     ("a far point follows its neighbours, never kept over its sheet or within its build", sheet_bound_far_left,
      [[5.0, 2.0], [6.0, 10.0]]),
     ("a point carried out of the skin beside one moved out never ends in the skin past it",
