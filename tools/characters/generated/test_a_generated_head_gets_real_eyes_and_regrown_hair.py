@@ -7357,6 +7357,36 @@ def surface_carry_stub_cut():
             round(float(moved[edge.ravel() > 0].max()) * 1000, 1)]
 
 
+def surface_carry_yoke_levelled():
+    """[a trunk's top as a box 44 cm across, a yoke sheet over it 6 mm over its left ridge and 15 mm over its right
+    (as a's puffer stood over the library body's lower right shoulder): how much lower the right ridge of the body it
+    was placed on lies (mm, its right top sheared 9 mm down), the yoke's air over the left and right ridges after it
+    is levelled (mm) and the faces it turned over; placed on a body with level shoulders (a scarf wrapped thicker on
+    one side), its right ridge's drop (mm)]. Break that turns it red (applied once, seen red, reverted, 2026-12-15):
+    the drop not held to how much lower the placed-on body's ridge lay (`yoke_levelled` taking the whole difference:
+    the level body's drop 9.0 mm)."""
+    from tools.characters.generated import surface_carry
+
+    box = trimesh.creation.box(extents=[0.44, 0.2, 0.2]).subdivide_to_size(0.01)
+    skin, skin_faces = np.asarray(box.vertices), np.asarray(box.faces)
+    names = ["Spine2", "LeftShoulder", "RightShoulder"]
+    weights = np.eye(3)[np.where(skin[:, 0] > 0.06, 1, np.where(skin[:, 0] < -0.06, 2, 0))]
+    sheared = skin.copy()
+    sheared[:, 1] -= 0.009 * np.clip((-skin[:, 0] - 0.06) / 0.04, 0.0, 1.0) * (skin[:, 1] + 0.1) / 0.2
+    across, deep = np.meshgrid(np.linspace(-0.2, 0.2, 101), np.linspace(-0.08, 0.08, 41))
+    air = 0.006 + 0.009 * np.clip(-across / 0.1, 0.0, 1.0)
+    yoke = np.c_[across.ravel(), (0.1 + air).ravel(), deep.ravel()]
+    rows, cols = across.shape
+    corner = (np.arange(rows - 1)[:, None] * cols + np.arange(cols - 1)[None]).ravel()
+    faces = np.r_[np.c_[corner, corner + cols + 1, corner + 1], np.c_[corner, corner + cols, corner + cols + 1]]
+    lower = surface_carry.ridges_lower(*surface_carry.ridges_of(sheared, skin_faces, weights, names))
+    levelled, found = surface_carry.yoke_levelled(yoke, skin, skin_faces, weights, names, lower)
+    level = surface_carry.ridges_lower(*surface_carry.ridges_of(skin, skin_faces, weights, names))
+    kept = surface_carry.yoke_levelled(yoke, skin, skin_faces, weights, names, level)[1]
+    return [round(lower["right"] * 1000, 1), [found["left"][1], found["right"][1]],
+            surface_carry.folded(yoke, levelled, faces), kept["right"][2]]
+
+
 def surface_carry_fitted():
     """[a toy garment tube 5 cm round a toy trunk's skin (a closed cylinder 15 cm round) laid at half its way off the
     skin: its radius (mm), and how far a point 1 cm inside the skin moved (mm); the tube fitted to a chest girth of
@@ -9788,6 +9818,9 @@ def sheet_bound_skirt_hem():
      "one kept inside the one over it and a lone neck band's scale faded out under it", surface_carry_fitted,
      [175.0, 0.0, 107.2, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0],
       [True, 0, 0.0, 0]]),
+    ("a carried top's yoke laid down on the shoulder it stands further off, by as much as that shoulder lay lower on "
+     "the body it was placed on, never on a body with level shoulders", surface_carry_yoke_levelled,
+     [9.0, [6.0, 6.0], 0, 0.0]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
     ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
     ("a trunk's width and depth fitted each to its photo's, never both by one girth", surface_carry_spans_fitted,

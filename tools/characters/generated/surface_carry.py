@@ -23,7 +23,9 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    by each skin point's area and a smooth fall off over SPREAD_M past the nearest (zero at three spreads), so a point
    keeps its height off the skin and its place along it, and nothing folds where two limbs' moves meet (the blend is
    smooth across them). The head's skin carries nothing (the tee's throat took the neck's refined points' turn), and
-   the neck carries at its joints' height (`joint_laid`).
+   the neck carries at its joints' height (`joint_laid`). A top's yoke standing further off one shoulder's ridge
+   than the other's, as it stood over the library body's lopsided shoulders, is laid down on it by as much as that
+   shoulder lay lower there (`yoke_levelled`).
 5. The carried model is fitted to the photo (`fitted`, #223 fit, 2026-12-13): the garment models were made on the
    library body and placed by one uniform matrix, and measured at rest they stood 4 to 16 cm off the photo's girths,
    sleeve ends and hems (b's jacket 10 cm short at the hem, c's coat 16 cm narrow at the chest), whatever the carry.
@@ -48,7 +50,8 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
 weights, names, joints), read in the pictured pose (layered.pictured_pose) the garment models were made on. Writes
 <out glb> in the second body's frame (its paint and UV kept; identity places it) and <out>.json: the registration's
 closeness (mm p50, p95), the moves' median and 95th centile, the folded triangles (`folded`), the points inside
-the skin (`inside_skin`), on the first body as placed and on the second as carried, and the mend's (`mended`: lips,
+the skin (`inside_skin`), on the first body as placed and on the second as carried, each shoulder ridge's air before
+and after the yoke is levelled and its drop (`yoke_levelled`, mm), and the mend's (`mended`: lips,
 faces crossed, the stubs cut, the most a point moved, the faces it turned over). A model fitted with its sleeves
 hanging otherwise than the pictured pose's arms (c's roll-neck: the worn fit carried only its sim's sleeves onto the
 arms, `worn.unposed`, never the model) has them laid onto those arms on the first body before it is carried
@@ -1087,12 +1090,96 @@ def joint_laid(laid, start, weights, names, axis, neck=NECK, upper=NECK_UPPER):
     return laid + whole[:, None] * back + along[:, None] * np.outer(back @ way, way)
 
 
+RIDGE_UP = 0.8  # a shoulder's ridge is its skin (sheet_bound's shoulder region, past sheet_bound.SEAT_PAST_M across
+# from the body's middle line) facing up this much (`ridges_of`) ...
+RIDGE_REACH_M = 0.008  # ... and the cloth over a ridge point is read within this across it, from this under it (an
+# inner wall lies a few millimetres inside the skin) up (`ridge_air`), and its mirror image within this (`ridges_lower`)
+RIDGE_FADE_M = 0.04  # a yoke's drop (`yoke_levelled`) eased out over this across off its ridge, and over this past
+# this far under it
+
+
+def ridges_of(skin, skin_faces, weights, names, up=RIDGE_UP):
+    """The skin's shoulder ridges (its shoulder regions' points past the neck facing `up` or more): ({side: points},
+    the body's middle line x)."""
+    regions = sheet_bound.labelled(skin, skin, weights, names)
+    middle = sheet_bound.body_middle_x(skin, regions)
+    top = (point_normals(skin, skin_faces)[:, 1] >= up) & (np.abs(skin[:, 0] - middle) > sheet_bound.SEAT_PAST_M)
+    sides = ("left", "right")
+    return {side: skin[top & (regions == sheet_bound.REGIONS.index(f"{side}_shoulder"))] for side in sides}, middle
+
+
+def ridges_lower(ridges, middle, reach=RIDGE_REACH_M):
+    """How much lower each shoulder's ridge lies than the other's mirrored across the `middle` line (m, the median over
+    its points with a mirrored point within `reach` across; negative when higher, 0 where none is): {side: m}."""
+    lower = {}
+    for side, other in (("left", "right"), ("right", "left")):
+        mirrored = ridges[other] * [-1.0, 1.0, 1.0] + [2.0 * middle, 0.0, 0.0]
+        if not len(ridges[side]) or not len(mirrored):
+            lower[side] = 0.0
+            continue
+        across, nearest = cKDTree(mirrored[:, [0, 2]]).query(ridges[side][:, [0, 2]])
+        paired = across < reach
+        lower[side] = float(np.median(mirrored[nearest[paired], 1] - ridges[side][paired, 1])) if paired.any() else 0.0
+    return lower
+
+
+def ridge_air(points, ridge, reach=RIDGE_REACH_M):
+    """How far the garment's `points` stand over a shoulder `ridge` (m, the median over its points of the lowest
+    garment point within `reach` across from `reach` under it up; nan where none lies over it)."""
+    tree, airs = cKDTree(points[:, [0, 2]]), []
+    for place, near in zip(ridge, tree.query_ball_point(ridge[:, [0, 2]], reach)):
+        heights = points[near, 1] - place[1]
+        heights = heights[heights > -reach]
+        if len(heights):
+            airs.append(heights.min())
+    return float(np.median(airs)) if airs else float("nan")
+
+
+def yoke_levelled(points, skin, skin_faces, weights, names, lower, fade=RIDGE_FADE_M):
+    """A carried top's yoke laid down on the shoulder it stands further off than the other (`ridge_air` over each of
+    `ridges_of`) by the difference, never by more than that shoulder lay `lower` than the other on the body the model
+    was placed on (`ridges_lower`: the air that body's lopsided shoulders gave it; a scarf wrapped thicker on one side
+    keeps it), eased out over `fade` across off that ridge and past `fade` under it, and never a point taken deeper
+    into the skin than the deepest of the shoulders' points `sheet_bound.seat_lift` reads already lies (so the seat
+    lifts it no more): (points, {side: [air before, after, drop] mm}). A model placed on the library body by one
+    matrix keeps the air its yoke had over that body's shoulders, and the carry keeps it as height off the skin: the
+    library body's right ridge lies 8.9 mm under its left (its arm joints level), so a's puffer, level, stood 20.8 mm
+    over that ridge (median) and 9.3 over the left; carried onto her own body, whose right ridge stands 13 mm over her
+    left, it stood 15.7 and 9.3, seated 25.7 and 19.3, and in the walk its right yoke dropped onto her shoulder and
+    the puffer slid off it (#223 walk gate, 12-14). The man's library body's right ridge lies 7.7 mm low too, c's
+    2.3 mm high."""
+    ridges, middle = ridges_of(skin, skin_faces, weights, names)
+    airs = {side: ridge_air(points, ridge) for side, ridge in ridges.items()}
+    if any(np.isnan(air) for air in airs.values()):
+        return points, {side: [None if np.isnan(air) else round(air * 1000, 1)] for side, air in airs.items()}
+    low, moved, found = min(airs.values()), points.copy(), {}
+    labels = sheet_bound.labelled(points, skin, weights, names)
+    seated = np.flatnonzero(np.isin(labels, [sheet_bound.REGIONS.index(f"{side}_shoulder") for side in ridges])
+                            & (np.abs(points[:, 0] - middle) > sheet_bound.SEAT_PAST_M))
+    signed, _, normals = worn.signed_off(points[seated], skin, skin_faces)
+    floor = signed[normals[:, 1] >= sheet_bound.SEAT_UP].min(initial=np.inf)
+    for side, ridge in ridges.items():
+        excess = min(airs[side] - low, lower[side])
+        if excess > 0.0:
+            across, nearest = cKDTree(ridge[:, [0, 2]]).query(points[:, [0, 2]], workers=-1)
+            under = np.clip((ridge[nearest, 1] - points[:, 1] - fade) / fade, 0.0, 1.0)
+            share = np.clip(1.0 - across / fade, 0.0, 1.0) * (1.0 - under)
+            share = share * share * (3.0 - 2.0 * share)
+            near = np.flatnonzero(share > 0.0)
+            off = worn.signed_off(points[near], skin, skin_faces)[0]
+            least = floor if np.isfinite(floor) else off.min()
+            moved[near, 1] -= np.minimum(excess * share[near], np.maximum(off - least, 0.0))
+        found[side] = [round(airs[side] * 1000, 1), round(ridge_air(moved, ridge) * 1000, 1),
+                       round(max(excess, 0.0) * 1000, 1)]
+    return moved, found
+
+
 def body_carried(glb, matrix, from_path, to_path, out, sleeves=False, fit=None):
     """`surface_carry` (module docstring): the model placed on the `from_path` body carried onto the `to_path` body
     (with `sleeves`, its sleeves first laid onto the pictured pose's arms, `sleeves_laid`), written in that body's frame
     as a glb (its paint and UV kept) beside its record; with `fit` (`garment_targets`' arguments) fitted to its
     photo's measures after (`fitted`)."""
-    from_skin, from_faces, from_posed, names, _ = skin_of(np.load(from_path))
+    from_skin, from_faces, from_posed, names, from_weights = skin_of(np.load(from_path))
     to_body = np.load(to_path)
     to_skin, to_faces, to_posed, to_names, to_weights = skin_of(to_body)
     order = [to_names.index(bone) for bone in names]
@@ -1116,11 +1203,13 @@ def body_carried(glb, matrix, from_path, to_path, out, sleeves=False, fit=None):
     points, mend = mended(points, np.asarray(mesh.faces), from_skin, from_faces)
     moved, short = carried(points, laid[kept], point_normals(laid, to_faces)[kept], to_skin[kept], turns,
                            point_areas(to_skin, to_faces)[kept], parts_of(to_weights, to_names)[kept])
+    lower = ridges_lower(*ridges_of(from_skin, from_faces, from_weights, names))
+    moved, levelled = yoke_levelled(moved, to_skin, to_faces, to_weights, to_names, lower)
     faces = np.asarray(mesh.faces)
     way = np.linalg.norm(moved - points, axis=1)
     found = {"registered_mm_p50_p95": [round(float(np.percentile(closeness, q)) * 1000, 2) for q in (50, 95)],
              "moved_mm_p50_p95": [round(float(np.percentile(way, q)) * 1000, 1) for q in (50, 95)],
-             "cut_short": round(short, 4), "points": len(points), "faces": len(faces),
+             "cut_short": round(short, 4), "points": len(points), "faces": len(faces), "yoke_levelled": levelled,
              "folded": folded(points, moved, faces), "mended": {**mend, "folded": folded(unmended, points, faces)},
              "inside_skin": {"placed": inside_skin(points, from_skin, from_faces),
                              "carried": inside_skin(moved, to_skin, to_faces)},
