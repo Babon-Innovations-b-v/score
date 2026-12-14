@@ -1984,11 +1984,17 @@ def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_
 
 
 def running_up(points, loops, step=EDGE_BIN_M):
-    """Of the open edges' `loops`, those running up the body: their centre line (`edge_line`, read in height slices
-    `step` tall) at least two slices long. A loop lying within one slice has no line to finish along: the fitted
-    coat's (#223 fit) left c's coat bind one, and its finish's tangent could not be read (numpy's gradient of one
-    point)."""
-    return [loop for loop in loops if len(np.unique(np.floor((points[loop, 1] - points[loop, 1].min()) / step))) > 1]
+    """Of the open edges' `loops`, those running up the body: taller than they are wide, their centre line
+    (`edge_line`, read in height slices `step` tall) at least two slices long. A loop lying within one slice has no
+    line to finish along: the fitted coat's (#223 fit) left c's coat bind one, and its finish's tangent could not be
+    read (numpy's gradient of one point). A hem cut level on a shoe (`layered.hemmed_on_shoes`) leaves a ring round
+    the leg 4 to 7 mm tall and 7 to 15 cm across, two slices or three: finished as a front, c's trousers' found no
+    cloth beside its line and every part of her bind failed (#223 12-14)."""
+    def runs_up(place):
+        span = place.max(axis=0) - place.min(axis=0)
+        slices = len(np.unique(np.floor((place[:, 1] - place[:, 1].min()) / step)))
+        return slices > 1 and span[1] > max(span[0], span[2])
+    return [loop for loop in loops if runs_up(points[loop])]
 
 
 def worn_under_of(words):
