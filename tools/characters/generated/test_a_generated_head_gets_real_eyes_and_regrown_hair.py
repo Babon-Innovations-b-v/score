@@ -825,6 +825,10 @@ turn left out of `surface_carry.carried` ([[0.0, 11.0, 0.0], ...]: the offset ca
 carrying (no `apart`: -0.98); `registered` with no pull (the ball's skin left 5 mm off); `drawn_inside.inside_body`
 reading the feet's hidden faces (642 inside); no contact (CONTACT_M 0: 7 under the inner garment); the open cut's middle read
 with the head (`headless` keeping all: 4.0, the chin's).
+The neck carried at its joints' height (#223 walk gate, 12-14: a's neck slid 4.1 cm down the library's in the
+registration and her puffer's collar stood 16.9 cm over her Neck1). Breaks (each applied once, seen red, reverted,
+2026-12-14): `joint_laid` returning the registration's laid skin ([[1.0, -4.0, 0.0], [2.0, -3.0, 0.0], ...]: the
+slide kept); the neck laid back wholly, never by height alone ([[0.0, 0.0, 0.0], ...]: its place across the neck lost).
 Hems (#223, 2026-12-10: two see-through holes 4 to 5 cm over a's jeans' hems, a slit TRELLIS.2's inner-hem fold left
 and a pit where worn.legs_rounded pushed the fold's walls through each other, mended before the carry). Breaks (each
 applied once, seen red, reverted, 2026-12-10): `open_through` never open ([[31, 31], ...]: the slit left); always open
@@ -7642,6 +7646,19 @@ def surface_carried():
             bool(off < 0.0005)]
 
 
+def joint_laid_kept():
+    """[a neck point, a head point and a chest point registered 1 to 2 cm across and 3 to 4 cm down off their
+    joints' place on a neck standing straight up, each one's laid place after `surface_carry.joint_laid` less its
+    joints' place (cm)]: the neck's height its joints', its place across the registration's; the head wholly its joints'
+    place; the chest the registration's."""
+    names = ["Chest", "Neck1", "Neck2", "Head", "HeadEnd"]
+    weights = np.eye(5)[[1, 3, 0]]
+    start = np.array([[0.0, 1.45, 0.05], [0.0, 1.6, 0.0], [0.0, 1.3, 0.08]])
+    laid = start + np.array([[0.01, -0.04, 0.0], [0.02, -0.03, 0.0], [0.01, -0.03, 0.0]])
+    kept = surface_carry.joint_laid(laid, start, weights, names, np.array([0.0, 0.14, 0.0]))
+    return np.round((kept - start) * 100, 2).tolist()
+
+
 def drawn_inside_counted():
     """[a ball of skin under a garment 5 mm out and one 10 mm out: the outer garment's points inside the skin and
     inside the garment under, with 3 of its points laid 3 mm under the inner garment, 2 4 mm inside the skin (under the
@@ -9729,6 +9746,8 @@ def sheet_bound_skirt_hem():
     ("a garment is carried from one body onto another by their surfaces: a rigid move kept, the other leg never "
      "carrying, a skin registered onto another's surface", surface_carried,
      [[[-1.0, 10.0, 0.0], [1.0, 11.0, 0.0]], -1.0, [0.0, 0.0, 1.0], 200, True]),
+    ("the neck is carried at its joints' height, its place across the neck kept, the head at its joints' place",
+     joint_laid_kept, [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, -3.0, 0.0]]),
     ("a garment model's slit that lets the eye through to the skin is closed and a wall pushed through the one over it "
      "laid back under, a crease's valley left as it is, its floor inside the skin or not", surface_carry_mended,
      [[31, 0], [0.0, 0.0, 0.0], [121, 0]]),

@@ -22,7 +22,8 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    its own place on the second body plus its offset from j's laid place, turned by j's turn; the places are blended
    by each skin point's area and a smooth fall off over SPREAD_M past the nearest (zero at three spreads), so a point
    keeps its height off the skin and its place along it, and nothing folds where two limbs' moves meet (the blend is
-   smooth across them). The head's skin carries nothing (the tee's throat took the neck's refined points' turn).
+   smooth across them). The head's skin carries nothing (the tee's throat took the neck's refined points' turn), and
+   the neck carries at its joints' height (`joint_laid`).
 5. The carried model is fitted to the photo (`fitted`, #223 fit, 2026-12-13): the garment models were made on the
    library body and placed by one uniform matrix, and measured at rest they stood 4 to 16 cm off the photo's girths,
    sleeve ends and hems (b's jacket 10 cm short at the hem, c's coat 16 cm narrow at the chest), whatever the carry.
@@ -142,6 +143,8 @@ def skin_of(body):
 
 
 HEAD = ("Head", "HeadEnd")  # the head's skin is never registered (the library's head is another, larger head)
+NECK = ("Neck1",)  # the neck's skin is laid back at its joints' height (`joint_laid`) ...
+NECK_UPPER = ("Neck2",) + HEAD  # ... and over Neck2 at its joints' place
 FEET = ("LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase", "LeftToeEnd", "RightToeEnd")
 ENDS = HEAD + FEET  # ... and with
 # the feet carries no garment: a hem over the shoe rides the shin, never the foot's own turn (a's jeans' hems turned 44
@@ -1060,6 +1063,30 @@ def seam_welded(points, faces, made):
     return moved[index], record
 
 
+def bone_share(weights, names, bones):
+    """Each point's weight on the `bones` together, at most 1."""
+    return np.clip(weights[:, [names.index(bone) for bone in bones if bone in names]].sum(axis=1), 0.0, 1.0)
+
+
+def joint_laid(laid, start, weights, names, axis, neck=NECK, upper=NECK_UPPER):
+    """The `laid` skin moved back toward its joints' place (`start`): wholly by each point's share of the `upper`
+    neck's and head's bones, and along the neck's `axis` only by its share of the `neck`'s, its place across the neck
+    the registration's. The library body's neck is shorter in front (its chin 5.5 cm over its Neck1, a's 9.1) and
+    stands 4 to 5 cm further forward of its Neck1, so registered a's neck slid 4.1 cm down the library's (her head,
+    left free, 6.6 cm), the skin her puffer's collar lies on barely moved while her neck stands 6 cm lower, and the
+    collar stood 16.9 cm over her Neck1 against 10.8 on the library body and folded down her back in the walk (#223
+    walk gate, 12-14). Holding the head at its place in the registration jammed her neck against the library's jaw
+    (closeness p95 3.6 to 10.7 mm, collar 14.9 cm, 7 faces turned); laid back wholly on the whole neck the collar
+    stood 13.1 cm but 29 faces of its front turned and c's scarf stood 5.3 cm off her nape for the library's 3.3 (her
+    neck lies otherwise across its joints); by height alone the collar stood 13.6 cm and 5.2 cm off her nape over 6
+    cm, the upper neck's points registered onto the library's jaw and occiput."""
+    whole = bone_share(weights, names, upper)
+    along = np.clip(bone_share(weights, names, neck + upper) - whole, 0.0, 1.0)
+    way = axis / np.linalg.norm(axis)
+    back = start - laid
+    return laid + whole[:, None] * back + along[:, None] * np.outer(back @ way, way)
+
+
 def body_carried(glb, matrix, from_path, to_path, out, sleeves=False, fit=None):
     """`surface_carry` (module docstring): the model placed on the `from_path` body carried onto the `to_path` body
     (with `sleeves`, its sleeves first laid onto the pictured pose's arms, `sleeves_laid`), written in that body's frame
@@ -1073,6 +1100,8 @@ def body_carried(glb, matrix, from_path, to_path, out, sleeves=False, fit=None):
     laid = registered(start, to_faces, from_skin, from_faces, skin_on(to_weights, to_names, HEAD))
     carrying = ~skin_on(to_weights, to_names, ENDS)
     closeness = generated_body.Surface(from_skin, from_faces).closest(laid[carrying])[3]
+    joints = joint_places(from_posed, names)
+    laid = joint_laid(laid, start, to_weights, to_names, joints["Head"] - joints["Neck1"])
     kept = np.flatnonzero(carrying)
     turns = surface_turns(laid, to_skin, to_faces)[kept]
     mesh = trimesh.load(glb, force="mesh", process=False)
