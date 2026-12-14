@@ -166,14 +166,18 @@ def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None, walls=
     return counts, np.concatenate(where)
 
 
-def drawn_inside(body_path, bound, out_path, names):
-    """`drawn_inside` (module docstring): every drawn frame's counts written to `out_path`; the total returned."""
+def drawn_inside(body_path, bound, out_path, names, share=None):
+    """`drawn_inside` (module docstring): every drawn frame's counts written to `out_path`; the total returned. Under
+    SCORE_SHARE="k/n" (`sheet_bound.shared_frames`) only frames k, k+n, ... are counted, into <out_path's stem>_part<k>
+    beside it, for `joined` (the person route's inside step: one pod took 48 minutes on c's 299-frame walk)."""
+    from tools.characters.generated.sheet_bound import shared_frames
     body = np.load(body_path)
     garments = {name: np.load(pathlib.Path(bound) / f"{name}_bound.npz") for name in names}
     faces_of = {name: np.asarray(garment["faces"]) for name, garment in garments.items()}
     # read once: an npz key reads its whole array, every frame (a's 299-frame walk read 2.6 GB a frame, 7 s each, and grew to 40 GB)
     frames_of = {name: garment["frames"] for name, garment in garments.items()}
-    frames, skins = len(frames_of[names[0]]), body["frames"]
+    numbers, part = shared_frames(len(frames_of[names[0]]), share)
+    skins = body["frames"]
     start, skin_faces = int(body["clip_start"]), np.asarray(body["faces"])
     hidden = hidden_faces(np.asarray(body["weights"], float), [str(bone) for bone in body["names"]], skin_faces)
     posed = layered.pictured_pose(body)[0]
@@ -186,7 +190,7 @@ def drawn_inside(body_path, bound, out_path, names):
              for name, garment in garments.items()}
     found = {name: {} for name in names}
     worst = {}
-    for frame in range(frames):
+    for frame in numbers:
         skin = np.asarray(skins[min(start + frame, len(skins) - 1)], float)
         drawn = {name: np.asarray(frames_of[name][frame], float) for name in garments}
         counts, where = frame_counts(drawn, faces_of, skin, skin_faces, hidden, names, parts, walls)
@@ -197,14 +201,49 @@ def drawn_inside(body_path, bound, out_path, names):
         if len(where) and len(where) > worst.get("points", 0):
             worst = {"frame": frame, "points": len(where),
                      "at_m_p10_p50_p90": np.round(np.percentile(where, [10, 50, 90], axis=0), 3).tolist()}
+    out_path = pathlib.Path(out_path)
+    if part is not None:
+        out_path = out_path.with_name(f"{out_path.stem}_part{part}{out_path.suffix}")
+    return summed(found, worst, numbers, out_path)
+
+
+def summed(found, worst, numbers, out_path):
+    """The counts `found` ({garment: {key: a count a frame of `numbers`}}) written to `out_path` with each one's
+    standing (frame 0's, when counted) and most, the `worst` frame and the total, the gate's line printed; the total
+    returned."""
     total = sum(sum(values) for record in found.values() for values in record.values())
-    record = {"garments": found, "standing": {name: {key: values[0] for key, values in found[name].items()}
-                                              for name in names},
-              "most": {name: {key: max(values) for key, values in found[name].items()} for name in names},
+    first = numbers.index(0) if 0 in numbers else None
+    record = {"numbers": list(numbers), "garments": found,
+              "standing": {name: {key: values[first] for key, values in kinds.items()}
+                           for name, kinds in found.items()} if first is not None else {},
+              "most": {name: {key: max(values) for key, values in kinds.items()} for name, kinds in found.items()},
               "worst": worst, "total": int(total)}
+    pathlib.Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     pathlib.Path(out_path).write_text(json.dumps(record))
     print(json.dumps({"standing": record["standing"], "most": record["most"], "worst": worst}), flush=True)
     print(f"DRAWN INSIDE {total}", flush=True)
+    return total
+
+
+def joined(out_path, parts):
+    """<out_path> from its `parts` shares' part files (`drawn_inside` under SCORE_SHARE): every frame's counts in run
+    order, the worst frame of all; refused unless the parts hold every frame once; the parts removed."""
+    out_path = pathlib.Path(out_path)
+    paths = [out_path.with_name(f"{out_path.stem}_part{part}{out_path.suffix}") for part in range(parts)]
+    pieces = [json.loads(path.read_text()) for path in paths]
+    numbers = [number for piece in pieces for number in piece["numbers"]]
+    order = np.argsort(numbers, kind="stable")
+    if sorted(numbers) != list(range(len(numbers))):
+        raise SystemExit(f"inside: the parts' frames are not every frame once: {sorted(numbers)[:20]}")
+    found = {}
+    for name in pieces[0]["garments"]:
+        found[name] = {key: [[value for piece in pieces for value in piece["garments"][name][key]][index]
+                             for index in order] for key in pieces[0]["garments"][name]}
+    worsts = [piece["worst"] for piece in pieces if piece["worst"]]
+    worst = max(worsts, key=lambda each: each["points"]) if worsts else {}
+    total = summed(found, worst, sorted(numbers), out_path)
+    for path in paths:
+        path.unlink()
     return total
 
 

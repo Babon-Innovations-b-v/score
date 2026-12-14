@@ -457,20 +457,30 @@ def bind_steps(person, sources, home):
     return steps
 
 
-def inside_gated(home):
-    """The drawn garments' gate (`inside_faults`) on <home>/inside.json."""
-    faults = inside_faults(json.loads((home / "inside.json").read_text()))
+def inside_gated(home, pods):
+    """The inside count's pods' parts joined (`drawn_inside.joined`), then the drawn garments' gate (`inside_faults`)
+    on <home>/inside/inside.json."""
+    from tools.characters.generated import drawn_inside
+    out = home / "inside/inside.json"
+    if out.with_name("inside_part0.json").exists():  # run here, unshared, it wrote the whole count
+        drawn_inside.joined(out, pods)
+    faults = inside_faults(json.loads(out.read_text()))
     if faults:
         raise Failed("inside gate: " + "; ".join(faults))
 
 
 def inside_step(person, home):
-    """The drawn garments' points inside the skin or the garment under, counted at every frame and gated."""
+    """The drawn garments' points inside the skin or the garment under, counted at every frame on the bind's pods
+    (each its share of the frames: on one pod c's 299-frame walk took 48 minutes) and gated."""
     names = [garment["name"] for garment in person["garments"]]
-    led_in, bound = home / "sheets/led_in.npz", home / "bound/all"
-    return python_step("inside", "tools.characters.generated.drawn_inside",
-                       [led_in, bound, home / "inside.json", *names], [led_in, bound], [home / "inside.json"],
-                       timed(30, person), INSIDE_MEMORY, after=lambda log: inside_gated(home))
+    led_in, bound, out = home / "sheets/led_in.npz", home / "bound/all", home / "inside/inside.json"
+    pods = bind_pods(person)
+    step = python_step("inside", "tools.characters.generated.drawn_inside", [led_in, bound, out, *names],
+                       [led_in, bound], [out], timed(30, person) // pods + 10, INSIDE_MEMORY, brought=[out.parent],
+                       after=lambda log: inside_gated(home, pods))
+    step.spec["pods"] = pods
+    step.spec["expect"] = [out.with_name(f"inside_part{part}.json") for part in range(pods)]
+    return step
 
 
 def bind_pods(person):

@@ -864,6 +864,8 @@ saved as float32, lay 2.1 mm in her roll-neck at walk frame 287).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
+People 12-14 (#223, the inside count shared over pods; owner: "why u not doing that parralel then"): `drawn_inside.joined`
+taking the parts' counts in file order ([[0, 4, 7], ...]; seen red, reverted).
 Garm71's run crashed in all three binds: `draw`'s parameter `under` was shadowed by its own under-sheet mask (a bool
 array unpacked as pairs); the parameter is `worn_under` and its reading `worn_under_of` and `unders_of` (the words
 read as one: [..., 11, [], []]).
@@ -7433,6 +7435,30 @@ def drawn_inside_counted():
     return [counts, hidden]
 
 
+def drawn_inside_joined():
+    """[the counts of three frames counted on two pods (frames 0 and 2 on part 0, frame 1 on part 1) joined: each
+    garment's counts in run order, its standing and most, the worst frame, the total, and whether the parts are gone;
+    the join refused when a frame is missing]."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        out = pathlib.Path(folder) / "inside" / "inside.json"
+        drawn_inside.summed({"tee": {"skin": [0, 4]}}, {"frame": 2, "points": 4}, [0, 2],
+                            out.with_name("inside_part0.json"))
+        drawn_inside.summed({"tee": {"skin": [7]}}, {"frame": 1, "points": 7}, [1], out.with_name("inside_part1.json"))
+        total = drawn_inside.joined(out, 2)
+        record = json.loads(out.read_text())
+        gone = not any(out.parent.glob("inside_part*"))
+        drawn_inside.summed({"tee": {"skin": [0]}}, {}, [0], out.with_name("inside_part0.json"))
+        drawn_inside.summed({"tee": {"skin": [0]}}, {}, [2], out.with_name("inside_part1.json"))
+        try:
+            drawn_inside.joined(out, 2)
+            refused = False
+        except SystemExit:
+            refused = True
+    return [record["garments"]["tee"]["skin"], record["standing"], record["most"], record["worst"]["frame"], total,
+            gone, refused]
+
+
 def drawn_inside_beside():
     """[a ball of skin under a garment of two walls (5 and 9 mm out, each turned out of the cloth) and an outer
     garment's points: 3 3 mm under its inner wall, 2 between its walls, the rest 2 cm out: how many count inside it
@@ -9458,6 +9484,8 @@ def sheet_bound_skirt_hem():
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
      drawn_inside_counted, [{"inner": {"skin": 0}, "outer": {"skin": 2, "under inner": 5}}, {"inner": {"skin": 0}}]),
+    ("an inside count shared over pods is joined in run order, its worst frame of all, never with a frame missing",
+     drawn_inside_joined, [[0, 7, 4], {"tee": {"skin": 0}}, {"tee": {"skin": 7}}, 1, 11, True, True]),
     ("a garment beside on another body part counts as passed through only where a point lies within its cloth",
      drawn_inside_beside, [5, 2, 2, 2]),
     ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",
