@@ -64,7 +64,7 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - route.tops_made copying the tops without writing a toned tile's missing far tile (c's tops: all 8 render pods failed
   reading wool_twill_toned/colour_far.png, 2026-12-12): the far tile row turns red;
 - fit_faults gating an unseen measure too (b's hoodie's hem under his jacket held to a guess): the missed target row
-  turns red;
+  turns red; FIT_TOLERANCES_M without a sleeve's girth (12-14: every sleeved person's fit gate failed): it too;
 - fit_faults' layer test reading an outer garment as over the one under it whenever it is no smaller (a hoodie 1 cm
   under the jacket over it, where the bind keeps 4 to 6 mm a layer): the layers row turns red;
 - fit_faults gating the faces the fit turned over only past the carry's by more than one (b's hoodie's walls squashed
@@ -383,9 +383,9 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("nothing inside passes", "inside", {"puffer": {"skin": [0, 0], "under tee": [0, 0]}}, []),
         ("a fitted garment's seen target missed fails, an unseen one is not gated", "fit",
          {"hoodie": fit({"hem_m": 0.85, "gap_m": 0.05}, {"hem_m": 0.80, "gap_m": 0.055}, unseen=["hem_m"]),
-          "jacket": fit({"girth_m.chest": 1.32, "sleeve_past_m.Left": 0.08}, {"girth_m.chest": 1.25,
-                                                                               "sleeve_past_m.Left": 0.095})},
-         ["jacket girth_m.chest 1.25 against the photo's 1.32"]),
+          "jacket": fit({"girth_m.chest": 1.32, "sleeve_past_m.Left": 0.08, "sleeve_girth_m.Left.upper": 0.35},
+                        {"girth_m.chest": 1.25, "sleeve_past_m.Left": 0.095, "sleeve_girth_m.Left.upper": 0.40})},
+         ["jacket girth_m.chest 1.25 against the photo's 1.32", "jacket sleeve_girth_m.Left.upper 0.4 against the photo's 0.35"]),
         ("a garment not a layer's room over the one under it at a level, or with more faces turned over by the fit "
          "than by the carry, fails", "fit",
          {"trousers": fit({}, {}, folded=35, carry_folded=34),
