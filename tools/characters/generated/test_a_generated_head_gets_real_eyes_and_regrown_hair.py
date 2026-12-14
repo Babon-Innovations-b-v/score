@@ -877,6 +877,9 @@ moved out of the skin carried out along its own line into the skin past it).
 The fit's torn seams (#223 fit, b's hoodie's 824 open edges, 271,142 finish points, its bind past its pods' 60
 minutes): break `seam_welded` running the fit on the split model ([7.45, 7.45]: a seam's copies smoothed over their own
 side's neighbours, the seam opened).
+B's torn hood (#223, b's hoodie bind: frame 0 46,461 edges over 3 times their rest, its hood moved up to 18 cm): break
+`kept_over_sheet` or `kept_within_build` moving a far point ([[5.0, 5.0], ...] or [..., [6.0, 6.0]]: the hood lying
+out over the back moved onto the sheet, its neighbours torn with it).
 The roll-neck's unscaled collar (#223 fit, c's fit gate: gap -3 mm against the photo's 20.5, its scale left at 1): break
 `worn_measures` reading the neck band's gap over every point ([-3.0]: the inner wall inside the skin, which the fit keeps
 where it is, outvotes the outer wall).
@@ -7503,7 +7506,7 @@ def sheet_bound_kept_over_and_out():
     binding = sheet_bound.bound(points, np.full(len(points), front), sheet, faces, np.full(len(sheet), front))
     placed = sheet_bound.drawn(binding, sheet, faces) + np.array([[0.0, 0.0, -0.003], [0.0, 0.0, 0.003],
                                                                   [0.0, 0.0, -0.003]])
-    kept = sheet_bound.kept_over_sheet(placed, binding, sheet, faces)
+    kept = sheet_bound.kept_over_sheet(placed, binding, sheet, faces, np.zeros(len(points), bool))
     box = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.01)
     skin, skin_faces = np.asarray(box.vertices), np.asarray(box.faces)
     hidden = skin[skin_faces].mean(axis=1)[:, 0] > 0.0
@@ -7517,12 +7520,27 @@ def sheet_bound_kept_over_and_out():
     turned = sheet_bound.kept_out_of_skin(np.array([[0.0, 0.0, 0.053], [0.01, 0.0, 0.048], [0.0105, 0.0, 0.0505]]), skin,
                                           skin_faces[:, ::-1], np.zeros(len(skin_faces), bool))
     within = sheet_bound.kept_within_build(np.array([[0.03, 0.05, 0.002], [0.07, 0.05, 0.01], [0.13, 0.05, 0.01]]),
-                                           sheet, faces, 0.006)
+                                           sheet, faces, 0.006, np.zeros(3, bool))
     return [np.round(kept[:, 2] * 1000, 2).tolist(), np.round((out[:3, 2] - 0.05) * 1000, 2).tolist(),
             round(float(out[4, 2] - out[3, 2]) * 1000, 2), round(float(far[0, 2] - 0.05) * 1000, 2),
             np.round((turned[:, 2] - 0.05) * 1000, 2).tolist(), np.round(within[:, 2] * 1000, 2).tolist(),
             [list(map(bool, pair)) for pair in zip(*sheet_bound.far_split(*np.array(
                 [[far, past, laid] for far in (False, True) for past in (False, True) for laid in (False, True)]).T))]]
+
+
+def sheet_bound_far_left():
+    """[on a flat sheet (normal +z), a point bound 5 mm over it drawn 3 mm low and a point 10 mm up, each once near and
+    once far (`fill_of`'s far, which follow their near neighbours): their heights after `kept_over_sheet` and after
+    `kept_within_build` to 6 mm (mm)]."""
+    sheet, faces = flat_grid(21, 0.005)
+    front = sheet_bound.REGIONS.index("torso_front")
+    points = np.array([[0.05, 0.05, 0.005], [0.03, 0.05, 0.005]])
+    binding = sheet_bound.bound(points, np.full(2, front), sheet, faces, np.full(len(sheet), front))
+    low = sheet_bound.drawn(binding, sheet, faces) - np.array([0.0, 0.0, 0.003])
+    over = sheet_bound.kept_over_sheet(low, binding, sheet, faces, np.array([False, True]))
+    up = np.array([[0.05, 0.05, 0.01], [0.03, 0.05, 0.01]])
+    within = sheet_bound.kept_within_build(up, sheet, faces, 0.006, np.array([False, True]))
+    return [np.round(over[:, 2] * 1000, 2).tolist(), np.round(within[:, 2] * 1000, 2).tolist()]
 
 
 def sheet_bound_kept_out_in_rounds():
@@ -9431,6 +9449,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0, 10.0],
      [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],
       [True, False]]]),
+    ("a far point follows its neighbours, never kept over its sheet or within its build", sheet_bound_far_left,
+     [[5.0, 2.0], [6.0, 10.0]]),
     ("a point carried out of the skin beside one moved out never ends in the skin past it",
      sheet_bound_kept_out_in_rounds, [[0.0, 4.0], 0]),
     ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",

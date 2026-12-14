@@ -772,16 +772,19 @@ def moved_together(placed, need, ways, slope=layered.HANG_SLOPE):
     return moved
 
 
-def kept_over_sheet(placed, binding, sheet, faces):
+def kept_over_sheet(placed, binding, sheet, faces, far):
     """`placed` (`drawn` on the `sheet`) with no point lower over its triangles than it is bound (`heights_of`): where
     the sheet bends in, a point's triangles' frames turn toward each other and their weighted place sinks under it
     (garm70's puffer, laid 5 to 9 mm over its sheet, drew 2 to 5 mm under it standing at her hips and forearm, 69
     points within her jeans; 105 at walk frame 49); each is moved out along its triangles' normals to its height. A
     point bound past its sheet's rim (`past_rim`) has no height over it and is left: its rim triangles' normals turn as
     the rim curls, so read along them it sank up to 31 mm, and moved out 21 mm a point, it and its neighbours tore her
-    jeans' hem at her right shoe (#223: 914 edges over 3 times their rest at walk frame 0, 47 times at most)."""
+    jeans' hem at her right shoe (#223: 914 edges over 3 times their rest at walk frame 0, 47 times at most). A `far`
+    point (bool, `fill_of`'s) is left too: it follows its near neighbours (`filled`), and bound cm over the sheet it was
+    moved out by up to 18 cm and its neighbours with it (b's hood over his hoodie's back, frame 0: 46,461 edges over 3
+    times their rest, #223)."""
     heights, ways = bound_heights(placed, binding, sheet, faces)
-    need = np.where(past_rim(binding, faces, 0.0), 0.0, np.maximum(heights_of(binding) - heights, 0.0))
+    need = np.where(past_rim(binding, faces, 0.0) | far, 0.0, np.maximum(heights_of(binding) - heights, 0.0))
     return moved_together(placed, need, ways)
 
 
@@ -895,17 +898,20 @@ def kept_off_unders(placed, unders):
     return placed
 
 
-def kept_within_build(placed, sheet, faces, top):
+def kept_within_build(placed, sheet, faces, top, far):
     """`placed` with no point farther out over its `sheet` (its closest place, along the sheet's normals there) than
     `top` (its cloth's drawn build and stack, as a garment worn over it keeps off it: `unders_of`), each moved in with
     its neighbours (`moved_together`). Where the sheet bends sharply in the walk a point's bound triangles turn apart
     and draw it out of the sheet: a's jeans stood up to 15 mm over their banded sheet at her hip at walk frames 165 to
     172 (their room 6 mm), and her puffer, kept 6 mm off that sheet, drew inside them (#223 garm82). A point past the
     sheet's rim (`off_rim`) has no height over it and is left: her jeans' hem, hanging past the sheet's bottom rim,
-    was pulled onto the rim's curled edge (#223: 74 edges over 3 times their rest at her standing frame, 55 left)."""
+    was pulled onto the rim's curled edge (#223: 74 edges over 3 times their rest at her standing frame, 55 left). A
+    `far` point (bool) stands off its sheet by what it is (b's hood lying out over his hoodie's back, a lining's inside)
+    and is left: pulled in, b's hood tore at frame 0 (34,354 edges over 3 times their rest, #223); it follows its near
+    neighbours after (`drawn_kept`)."""
     tree = cKDTree(sheet)
     reach = tree.query(placed)[0]
-    near = np.flatnonzero(reach > top)  # a point within `top` of a sheet point stands no higher than `top` over it
+    near = np.flatnonzero((reach > top) & ~far)  # a point within `top` of a sheet point stands no higher than `top` over it
     if not len(near):
         return placed
     places, triangles, shares, _ = generated_body.Surface(sheet, faces).closest(placed[near])
@@ -939,13 +945,16 @@ def off_rim(points, places, normals, heights, faces, triangles):
 
 
 def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden, top=None):
-    """One frame drawn: `drawn_held`, kept over its sheet (`kept_over_sheet`), its far points `filled` from the `rest`,
-    with `top` kept within its build over the sheet (`kept_within_build`), and all kept out of the skin
-    (`kept_out_of_skin`)."""
-    placed = filled(kept_over_sheet(drawn_held(binding, sheet, faces, held), binding, sheet, faces), rest, fill)
+    """One frame drawn: `drawn_held`, kept over its sheet (`kept_over_sheet`), with `top` kept within its build over the
+    sheet (`kept_within_build`), its far points then `filled` from the `rest` (they follow where those steps left their
+    near neighbours: filled before the build, b's hoodie drew 1052 more edges over 3 times their rest at frame 0), and
+    all kept out of the skin (`kept_out_of_skin`)."""
+    far = np.zeros(len(rest), bool)
+    far[fill["far"]] = True
+    placed = kept_over_sheet(drawn_held(binding, sheet, faces, held), binding, sheet, faces, far)
     if top is not None:
-        placed = kept_within_build(placed, sheet, faces, top)
-    return kept_out_of_skin(placed, skin, skin_faces, hidden)
+        placed = kept_within_build(placed, sheet, faces, top, far)
+    return kept_out_of_skin(filled(placed, rest, fill), skin, skin_faces, hidden)
 
 
 def bound_raised(points, faces, regions, sheet, sheet_faces, sheet_regions, far_of_binding, deep,
