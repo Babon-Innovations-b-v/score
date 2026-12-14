@@ -850,6 +850,9 @@ depth are scaled alike, one of them missed (c's coat 5 cm too wide at the waist 
 dropping its level's girth scale (b's hoodie 13 cm in at the chest): the lone-depth girth stays the tube's.
 `hidden_targets` leaving a level's other span free (b's hoodie 7.7 cm deeper than his jacket): no width target.
 `folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
+`unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
+1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
+large fan's turned face moved, 0 folded.
 People 12-14 (a's puffer, 843 faces turned over and her upper sleeves 0.53 and 0.50 round against 0.40; b's jacket's
 girths 5.2 cm over at the hip and 3.3 under at the waist with both spans met). Breaks (each applied once, seen red,
 reverted, 2026-12-14): `trunk_scales` without the round scale's corner share (the toy's girth 127.0, not 129.9);
@@ -7531,6 +7534,19 @@ def surface_carry_needles_not_folded():
     return surface_carry.folded(before, after, np.array([[0, 1, 2], [0, 1, 3]]))
 
 
+def surface_carry_unturned():
+    """[a square fan whose centre the fit moves past an edge, 0.5 mm in a 4 mm square and 3 cm in a 10 cm one: each
+    one's faces `folded` as fitted, after `unturned`, and the faces it moved]."""
+    def fan(side, past):
+        before = np.array([[0, 0, 0], [side, 0, 0], [side, side, 0], [0, side, 0], [side / 2, side / 2, 0]], float)
+        faces = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
+        after = before.copy()
+        after[4, 1] = -past
+        fixed, moved = surface_carry.unturned(before, after, faces)
+        return [surface_carry.folded(before, after, faces), surface_carry.folded(before, fixed, faces), moved]
+    return [fan(0.004, 0.0005), fan(0.1, 0.03)]
+
+
 def surface_carry_neck_outer():
     """[a two-walled toy neck band (TRELLIS.2's: 30 outer points 20 mm off the skin, 70 inner ones 3 mm inside it),
     over the neck level: its measured `gap_m` (mm)]."""
@@ -9732,6 +9748,8 @@ def sheet_bound_skirt_hem():
      "the trunk brought in toward the arm", surface_carry_armpit_fitted,
      [{"chest.width": 40.0, "chest.depth": 40.0}, 129.9, 37.7]),
     ("a needle face turned over is not counted as folded, a real one is", surface_carry_needles_not_folded, 1),
+    ("a face the fit turns over by a crease's millimetre moved as one, a real fold left to count",
+     surface_carry_unturned, [[1, 0, 1], [1, 1, 0]]),
     ("a sleeve's girths fitted to its photo's across its upper arm and its forearm, each its own",
      surface_carry_sleeve_girths, [{"Left.upper": 25.1, "Left.fore": 25.1}, {"Left.upper": 50.3, "Left.fore": 50.3},
                                    {"Left.upper": 47.1, "Left.fore": 40.9}]),

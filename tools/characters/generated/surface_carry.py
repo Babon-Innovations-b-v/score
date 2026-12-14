@@ -272,6 +272,34 @@ def folded(before, after, faces, least=FOLD_LEAST_M):
     return int((real & (np.einsum("ij,ij->i", first, second) < 0)).sum())
 
 
+UNTURN_ROUNDS = 12  # the rounds `unturned` gives a fitted model's turned faces (a's puffer's 3 were none in 7) ...
+UNTURN_MOST_M = 0.005  # ... and the farthest it moves a point off its fit (there 3.0 mm): a real fold needs more
+
+
+def unturned(before, after, faces, rounds=UNTURN_ROUNDS, most=UNTURN_MOST_M):
+    """`after` with each face turned over from `before` moved as one, its corners sharing their mean move, until
+    none is turned or `rounds` run out, never a point moved over `most` off `after`: (the points, the faces so
+    moved). The fit's scales move a face's corners apart by under a millimetre where a crease pinches its model,
+    and turned 3 of a's puffer's faces 0.6 to 1.3 mm high under her right arm, the carry's 1 (#223 fit, 12-14);
+    smoothed over 3 to 20 mm the fit's moves turned 3 to 17. A real fold moves its faces' corners centimetres apart
+    and is left for `folded` to count."""
+    def normals(points):
+        return np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
+    first, fit_moves, mended = normals(before), after - before, 0
+    moves = fit_moves.copy()
+    for _ in range(rounds):
+        turned = np.flatnonzero(np.einsum("ij,ij->i", first, normals(before + moves)) < 0)
+        moved = 0
+        for face in faces[turned]:
+            shared = moves[face].mean(axis=0)
+            if np.linalg.norm(fit_moves[face] - shared, axis=1).max() <= most:
+                moves[face], moved = shared, moved + 1
+        if not moved:
+            break
+        mended += moved
+    return before + moves, mended
+
+
 def inside_skin(points, skin, faces):
     """How many `points` lie inside the skin (`skin`, `faces`: closed; ray parity, as `drawn_inside.inside_body`)."""
     return int(trimesh.Trimesh(skin, faces, process=False).contains(points).sum())
@@ -1012,6 +1040,14 @@ def garment_targets(person_model, labels, own_path, soma_path, person, name):
     return read(fit), None
 
 
+def fit_unturned(points, faces, fit):
+    """A `fitted` model's (`fit`: its points and record) faces turned over from `points` moved as one (`unturned`),
+    the faces so moved in its record."""
+    moved, record = fit
+    moved, record["unturned"] = unturned(points, moved, faces)
+    return moved, record
+
+
 def seam_welded(points, faces, made):
     """`made(points, faces)` run on the model welded where its points coincide (glTF splits them at UV seams), its
     moved points given back to every copy: (points, made's record). Run on the split model, the fit smoothed each
@@ -1063,8 +1099,8 @@ def body_carried(glb, matrix, from_path, to_path, out, sleeves=False, fit=None):
     if fit:
         targets, over = garment_targets(*fit)
         carried_points = moved
-        moved, found["fit"] = seam_welded(moved, faces, lambda points, welded: fitted(
-            points, welded, to_skin, to_faces, to_weights, to_names, to_posed, targets, over))
+        moved, found["fit"] = seam_welded(moved, faces, lambda points, welded: fit_unturned(
+            points, welded, fitted(points, welded, to_skin, to_faces, to_weights, to_names, to_posed, targets, over)))
         found["fit"].update(folded=folded(carried_points, moved, faces), carry_folded=found["folded"])
     mesh.vertices = moved
     out = pathlib.Path(out)
