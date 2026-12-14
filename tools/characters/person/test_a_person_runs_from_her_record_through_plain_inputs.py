@@ -36,6 +36,7 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   them as drawn): the tee and puffer drawn-under rows turn red;
 - `chosen` without `reads_made` (garm85: her binds made again and the inside gate, up to date by its times, left
   out, the render next): the run-again row turns red;
+- `chosen` ignoring its `end` (12-14: a run held before its render ran it): the stop-at row turns red;
 - peel.travel following the higher foot (`argmax`): the treadmill row turns red;
 - tops_expected asking the zip's marks of every person (b and c wear no nylon, so their tops step never ends): the
   man's tops row turns red;
@@ -222,7 +223,7 @@ PLACED_ON_LIBRARY = {SOURCES / item["model"] for item in A["garments"]} | {
     record.source(A, item["placed_by"], SOURCES) for item in A["garments"] if item["placed_by"] != route.CARRIED}
 A_FRONT = {"out": "/r", "shots": ["front"],
            "garments": [{"name": item["name"], "drawn": item["drawn"]} for item in A["garments"]]}
-def chosen_after(made_again):
+def chosen_after(made_again, end=None):
     """The steps chosen of two stamped steps, the first's input newer than its output when `made_again` (so it runs
     again), the second reading the first's output folder and newer than all."""
     import json
@@ -239,7 +240,7 @@ def chosen_after(made_again):
             os.utime(path, (1000 + when, 1000 + when))
         for step in steps:
             (home / "stamps" / f"{step.name}.json").write_text(json.dumps(route.stamp_of(step)))
-        return [step.name for step in route.chosen(steps, home)]
+        return [step.name for step in route.chosen(steps, home, end=end)]
 
 
 def marks_drawn(drawn):
@@ -315,6 +316,7 @@ MEASURES = {
                                for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
         if step.name == "bind_puffer")),
     "chosen": chosen_after,
+    "chosen to": lambda end: chosen_after(True, end),
     "walk minutes": lambda garments: route.compared(20, {"newton": {"frames": 96}, "garments": [{}] * garments}),
     "drawn under": lambda name: (lambda step, names: [sorted(step.beside) if step.beside else None,
                                                       names[names.index(name) + 1],
@@ -415,6 +417,7 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment without one is drawn on one pod a 96 frames", "bind pods given", None, [4, 8]),
         ("a step reading what a step run again makes runs again", "chosen", True, ["a", "b"]),
         ("steps up to date run not", "chosen", False, []),
+        ("a run told to stop at a step runs none after it", "chosen to", "a", ["a"]),
         ("her tee binds beside the hair, kept out of nothing drawn", "drawn under", "bind_tee",
          [["bind_tee", "hair"], "hair", []]),
         ("her puffer binds after her tee and jeans, out of them as drawn", "drawn under", "bind_puffer",

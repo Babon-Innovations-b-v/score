@@ -764,13 +764,16 @@ def ran(step, home, cluster):
     print(f"{step.name}: done in {(time.time() - began) / 60:.1f} min ({last_line(log)})", flush=True)
 
 
-def chosen(steps, home, only=None, start=None):
+def chosen(steps, home, only=None, start=None, end=None):
     """The steps to run: `only` that one, from `start` on all, else those not up to date and every one after that
-    reads what one of those makes (`reads_made`)."""
+    reads what one of those makes (`reads_made`); none after `end` (a run stopped before its render while a fault
+    another step makes is still open, #223 12-14)."""
     names = [step.name for step in steps]
-    for name in filter(None, (only, start)):
+    for name in filter(None, (only, start, end)):
         if name not in names:
             raise SystemExit(f"no step {name!r}: the steps are {', '.join(names)}")
+    if end:
+        return [step for step in chosen(steps, home, only, start) if names.index(step.name) <= names.index(end)]
     if only:
         return [step for step in steps if step.name == only]
     if start:
@@ -815,6 +818,7 @@ def main():
     parser.add_argument("--cluster", action="store_true")
     parser.add_argument("--only")
     parser.add_argument("--from", dest="start")
+    parser.add_argument("--to", dest="end")
     parser.add_argument("--shots", default=",".join((*render_input.SHOTS, "film")))
     parser.add_argument("--twin", type=pathlib.Path, help="a capture key: the stills in the photo twin's studio")
     parser.add_argument("--fabrics", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the fabrics step's own
@@ -841,7 +845,7 @@ def main():
     home = given.home or home_of(given.name)
     steps, render = steps_of(person, given.sources, home, given.shots.split(","), given.twin)
     try:
-        todo = chosen(steps, home, given.only, given.start)
+        todo = chosen(steps, home, given.only, given.start, given.end)
         print(f"{person['name']}: {len(todo)} of {len(steps)} steps to run ({', '.join(step.name for step in todo)})",
               flush=True)
         # the render input is checked whole, so it is written only once the steps that make its inputs have run
