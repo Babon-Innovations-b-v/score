@@ -38,6 +38,9 @@
    "name": "tee",
    "model": "foundation/gf/hem/a/fit/tee_render.glb",
    "placed_by": "identity",
+   "photo_fit": {
+    "under": "puffer"
+   },
    "sim": "jersey",
    "drawn": "jersey",
    "neck": true,
@@ -94,6 +97,18 @@
    "name": "puffer",
    "model": "foundation/gf/mannequin3/a/puffer/glb/puffer.glb",
    "placed_by": "puffer_matrix",
+   "photo_fit": {
+    "trunk": [
+     "puffer body"
+    ],
+    "sleeves": [
+     "left sleeve",
+     "right sleeve"
+    ],
+    "neck": [
+     "puffer collar"
+    ]
+   },
    "sim": "puffer_shell",
    "drawn": "nylon",
    "mask": "foundation/wdress/a/puffer/masks/photo_mask.png",
