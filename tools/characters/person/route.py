@@ -138,7 +138,8 @@ def walk_faults(walk):
     return faults
 
 
-FIT_TOLERANCES_M = {"girth_m": 0.03, "sleeve_girth_m": 0.02, "sleeve_past_m": 0.02, "hem_m": 0.02, "gap_m": 0.01}
+FIT_TOLERANCES_M = {"girth_m": 0.03, "width_m": 0.02, "depth_m": 0.02, "sleeve_girth_m": 0.02, "sleeve_past_m": 0.02,
+                    "hem_m": 0.02, "gap_m": 0.01}
 # a fitted garment's seen measure within this of the photo's (#223 fit)
 LAYER_GIRTH_M = 0.025  # an outer garment's girth at least this over the one under it at every level both cover
 

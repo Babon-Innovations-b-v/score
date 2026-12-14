@@ -838,7 +838,9 @@ laid out to her coat's girth and hem); `level_scales` without the lone neck band
 by its collar's scale: [..., [1.5, 1.5, 1.5]]); a sleeve stretched from the shoulder rather than the elbow (its upper
 arm moved); a hem's stretch moving the arms' points too (the hanging cuff moved). People 12-14 (c's coat's upper
 sleeves carried 0.49 to 0.51 round against her photo's 0.35, the fit's girths only the trunk's): `scales_fitted`
-keeping the arms' points' way (`+ on_arm`, as before) leaves the toy sleeve at its own girths, 50.2 round both.
+keeping the arms' points' way (`+ on_arm`, as before) leaves the toy sleeve at its own girths, 50.3 round both.
+`trunk_scales` taking one scale a level for every way (the across share held at a half): the toy trunk's width and
+depth are scaled alike, one of them missed (c's coat 5 cm too wide at the waist on her photo's girth).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7363,6 +7365,30 @@ def surface_carry_sleeve_girths():
             for measures in (skin, girths(sleeve), girths(fitted_sleeve))]
 
 
+def surface_carry_spans_fitted():
+    """[a tube 20 cm round on a skin 15 cm round (both at 1 m, the chest level), fitted to a width of 36 cm and a
+    depth of 44: its width and depth (cm) before and after]."""
+    skin = trimesh.creation.cylinder(radius=0.15, height=0.8, sections=96)
+    skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+    skin_points, skin_faces = trimesh.remesh.subdivide_to_size(skin.vertices + [0.0, 1.0, 0.0], skin.faces, 0.02)
+    skin = trimesh.Trimesh(skin_points, skin_faces)
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+    tube = np.array([[0.2 * np.cos(angle), height, 0.2 * np.sin(angle)] for height in np.linspace(0.7, 1.3, 31)
+                     for angle in angles])
+    tube_faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col] for row in range(30)
+                           for col in range(96)] + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96,
+                                                     (row + 1) * 96 + col] for row in range(30) for col in range(96)])
+    places, _, _, outward, signed = surface_carry.skin_offsets(tube, body.Surface(skin_points, skin_faces), skin)
+    levels = {"chest": 1.0, "neck": 1.4}
+    targets = {"width_m.chest": 0.36, "depth_m.chest": 0.44}
+    under = surface_carry.covered_spans(skin_points, skin_faces, levels)
+    fitted_tube, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces,
+                                                 under, {}, 0.0, levels, targets)
+    spans = lambda points: {key: round(value * 100, 1)  # noqa: E731
+                            for key, value in surface_carry.covered_spans(points, tube_faces, levels).items()}
+    return [spans(tube), spans(fitted_tube)]
+
+
 def surface_carry_neck_outer():
     """[a two-walled toy neck band (TRELLIS.2's: 30 outer points 20 mm off the skin, 70 inner ones 3 mm inside it),
     over the neck level: its measured `gap_m` (mm)]."""
@@ -9553,6 +9579,8 @@ def sheet_bound_skirt_hem():
       [True, 0, 0.0, 0]]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
     ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
+    ("a trunk's width and depth fitted each to its photo's, never both by one girth", surface_carry_spans_fitted,
+     [{"chest.width": 40.0, "chest.depth": 40.0}, {"chest.width": 36.0, "chest.depth": 44.0}]),
     ("a sleeve's girths fitted to its photo's across its upper arm and its forearm, each its own",
      surface_carry_sleeve_girths, [{"Left.upper": 25.1, "Left.fore": 25.1}, {"Left.upper": 50.3, "Left.fore": 50.3},
                                    {"Left.upper": 47.1, "Left.fore": 40.8}]),
