@@ -439,11 +439,14 @@ SKIN_ROUNDS = 8  # ... read again at most this many times (`kept_out_of_skin`: a
 # reads at 36 walk frames and cleared in 4 to 6, #223)
 UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it is read for lying in it (`kept_off_under`)
 DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
-DRAWN_ROUNDS = 32  # ... read again at most this many times (each read moves a point just past the first wall met, and a
+DRAWN_ROUNDS = 64  # ... read again at most this many times (each read moves a point just past the first wall met, and a
 # garment under is two walls or more: c's coat's underlap, filled past its sheet's front rim 3 to 4 cm under it, lay 12 to
 # 29 mm in her trousers' leg in stride, 6 points left after 3 reads at walk frame 231, cleared in 4 to 5 at 14 frames, #223;
 # b's jacket's lapels over his hoodie's open hood front, its folds several walls deep, kept 25 points in at walk frame 20
-# and some at 74 frames after 8 reads, cleared in 2 to 8 more; reads stop once none is left, 2026-12-12)
+# and some at 74 frames after 8 reads, cleared in 2 to 8 more; reads stop once none is left, 2026-12-12; at 32 his
+# jacket's right sleeve, carried out of his hoodie's sleeve standing 5 to 9 cm off his forearm, its neighbours drawn into
+# the read's reach one read after another, kept 117 points 4 to 30 mm in at walk frame 230 and 4 to 8 at frames 40, 211,
+# 226 and 277: cleared in 35 to 45 reads, #223 12-14)
 FABRIC = {  # each cloth's drawn build (module docstring 7)
     "denim": {"cloth": CLOTH_M, "stack": STACK_M, "relief": RELIEF_M, "wall_reach": WALL_REACH_M, "walls": "seen",
               "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": HEM_TURN_M, "neck_band": None,

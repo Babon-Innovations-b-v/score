@@ -925,6 +925,9 @@ edge, zip tape and pull drawn through its ends, 158 points in her coat at walk f
 [-5.5, -5.5, -5.5]]: each read passes one wall, her coat's underlap left in her trousers' leg at walk frame 231);
 `wholly_hidden` its triangle's hidden alone ([True, True, True, False]: her trousers' hem points on the edge between her
 foot inside the boot and her drawn ankle, left by the keep-out and counted by the gate).
+B's inside gate (#223 12-14, his jacket 117 points in his hoodie's sleeve at walk frame 230, 4 to 8 at four more):
+break (applied once, seen red, reverted) DRAWN_ROUNDS 32 ([[3, 3], [-23.5, -23.5, -23.5]]: the reads ran out with the
+point still under eight of forty walls; his frames cleared in 35 to 45 reads).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
@@ -7915,6 +7918,28 @@ def sheet_bound_kept_out_of_walls():
     return [counted, np.round((np.linalg.norm(kept[:3], axis=1) - 0.115) * 1000, 2).tolist()]
 
 
+def sheet_bound_kept_out_of_forty_walls():
+    """[a ball of skin under a garment of 40 walls 3 mm apart (103 to 220 mm out, each its outer wall: a read passes one)
+    and an outer garment 223 mm out but 3 points laid 100.5 mm out, under them all: those 3 the inside gate counts inside
+    the walls before and after `kept_out_of_drawn`, their height over the outermost wall after (mm)]."""
+    ball = trimesh.creation.icosphere(subdivisions=2, radius=0.1)
+    skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    scales = 1.03 + 0.03 * np.arange(40)
+    walls = np.concatenate([skin * scale for scale in scales])
+    wall_faces = np.concatenate([faces + number * len(skin) for number in range(len(scales))])
+    outer = skin * 2.23
+    outer[:3] = skin[:3] * 1.005
+    bone, one = np.zeros(len(skin), np.int64), np.array([0])
+    under = [(walls, wall_faces, np.zeros(len(walls), np.int64), np.ones(len(wall_faces), bool))]
+    gate = {"walls": np.zeros(len(walls), np.int64), "outer": bone, "parents": one, "limbs": one, "skin": bone}
+    kept = sheet_bound.kept_out_of_drawn(outer, skin, faces, (bone, one, one, bone), under)
+    counted = [drawn_inside.frame_counts({"walls": walls, "outer": points}, {"walls": wall_faces, "outer": faces}, skin,
+                                         faces, np.zeros(len(faces), bool), ["walls", "outer"], gate,
+                                         {"walls": under[0][3], "outer": np.ones(len(faces), bool)})[0]["outer"]["under walls"]
+               for points in (outer, kept)]
+    return [counted, np.round((np.linalg.norm(kept[:3], axis=1) - 0.1 * scales[-1]) * 1000, 2).tolist()]
+
+
 def sheet_bound_wholly_hidden():
     """[two skin triangles on one edge, the first hidden (inside a shoe), the second drawn: places inside the first, on
     the shared edge (named by the first), on the first's own corner, inside the second, each on hidden skin alone]."""
@@ -9806,6 +9831,8 @@ def sheet_bound_skirt_hem():
                                      [["draw", "run.npz", "under=tee:jersey"], ["/a/tee_bound.npz", "/b/x.npz"]], True]),
     ("a drawn point through a garment under of several walls is moved out past them all",
      sheet_bound_kept_out_of_walls, [[3, 0], [0.5, 0.5, 0.5]]),
+    ("a drawn point under forty walls of a garment under is read until it is out past them all",
+     sheet_bound_kept_out_of_forty_walls, [[3, 0], [0.5, 0.5, 0.5]]),
     ("a scarf's ends are no open front: never turned, taped or zipped", sheet_bound_scarf_unfinished, [2, 2, 0]),
     ("an open edge lying level or tilted round the body is no front to finish along", sheet_bound_fronts_run_up,
      [0, 1, 0]),
