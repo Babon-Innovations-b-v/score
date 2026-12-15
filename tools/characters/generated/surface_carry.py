@@ -44,7 +44,9 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    through each other and some 2,500 to 5,300 faces turned over), so the walls keep their order. A garment the photo
    hides under another (b's hoodie, c's roll-neck) is kept a layer's room inside that one as carried and fitted
    (`--over`, measured in every kind, `hidden_kinds`), never blown out to it, marked unseen (`hidden_targets`); its
-   seen neck band takes its own.
+   seen neck band takes its own. Then it is laid a layer inside that one point by point wherever the two cover the
+   same skin, its hood (worn.hooded) lying out over it laid a layer over it (`layered_in`; #223 layer, 12-16: the
+   levels left b's hoodie past his jacket's inner wall over most of his shoulders, trunk and sleeves).
 
     python -m tools.characters.generated.surface_carry <glb> <matrix npz> <from body npz> <to body npz> <out glb>
         [--sleeves-laid] [--fit <person model glb> <labels npz> <own body npz> <SOMA npz> <person> <garment>]
@@ -592,6 +594,13 @@ def mended(points, faces, skin, skin_faces):
 SIDES = ("Left", "Right")
 LAYER_ROOM_M = 0.005  # a garment the photo hides is fitted this far inside the one over it, a layer's room (the
 # bind's 4 to 6 mm)
+LAYER_REACH_M = 0.015  # the outer model's walls over a point are read off its points over the skin within this of the
+# point's own skin point (the skin's points lie some 5 mm apart; `outer_walls`)
+LAYER_ROUNDS = 4  # the layer's needs read again and met this many times at most (`layered_in`: each move is along the
+# skin's way smoothed over the cloth, so it meets a point's need only nearly, and a moved point's skin point changes)
+LAYER_MET_M = 0.0005  # ... until no point needs more than this
+LAYER_SLOPE = 0.25  # the layer's move changes by at most this a metre between neighbours (`layered_in`; measured on
+# c's roll-neck under her coat: at layered.HANG_SLOPE, 0.5, it turned 1,188 faces over, at 0.25 119, at 0.15 186)
 WAY_SMOOTH_M = 0.06  # a point's way out of the skin and its arms' share smoothed over this of the garment before
 # its way is scaled
 ARM_SMOOTH_M = 0.04  # a skin point's share of each arm, smoothed over this of the skin (the armpit's blend)
@@ -825,12 +834,13 @@ def level_scales(heights, levels, scales, fade=NECK_FADE_M):
     return np.interp(heights, order, [anchors[height] for height in order])
 
 
-def worn_measures(points, faces, arm, joint, floor, levels, gaps, kinds):
+def worn_measures(points, faces, arm, joint, floor, levels, gaps, kinds, ridges=None):
     """A worn garment's measures of the `kinds` asked (the targets' keys), flat: each `girth_m.<level>`, `width_m.<level>`
     and `depth_m.<level>` (`covered_spans`) of its trunk
     (the points under half an arm's share, `arm`) it covers, its trunk's `hem_m` over the `floor`, each
     `sleeve_past_m.<side>` (its points over half that arm's share) past the wrist, each `sleeve_width_m.<side>.<part>`
-    of that sleeve's faces (`sleeve_widths`) and its neck band's median way off
+    of that sleeve's faces (`sleeve_widths`), each `shoulder_m.<side>`, its top over that shoulder's ridge (`ridges`,
+    `ridges_of`'s; `ridge_air`'s highest) and its neck band's median way off
     the skin (`gap_m`: the points' `gaps` over the band's floor, of the points outside the skin: the photo's way is its
     outer surface's, and a point inside the skin the fit keeps where it is, `scaled_off`; counted, the welded roll-neck's
     inner wall drew c's collar's median to -3 mm and the fit could not scale it toward the photo's 20.5, #223 fit)."""
@@ -853,6 +863,10 @@ def worn_measures(points, faces, arm, joint, floor, levels, gaps, kinds):
             widths = sleeve_widths(points, faces[sleeve[faces].all(axis=1)], joint, side)
             found.update({f"sleeve_width_m.{key}": value for key, value in widths.items()
                           if f"sleeve_width_m.{key}" in kinds})
+        if f"shoulder_m.{side}" in kinds and ridges is not None and len(ridges[side.lower()]):
+            top = ridge_air(points, ridges[side.lower()], highest=True)
+            if np.isfinite(top):
+                found[f"shoulder_m.{side}"] = top
     band = (points[:, 1] >= levels["neck"]) & (gaps > 0.0)
     if "gap_m" in kinds and band.any():
         found["gap_m"] = float(np.median(gaps[band]))
@@ -902,19 +916,22 @@ def photo_measures(points, faces, face_label, label_names, fit, body, body_faces
 
 def hidden_kinds(sides=SIDES):
     """Every measure a hidden garment is held inside the one over it by: each level's girth and spans, the hem, each
-    sleeve's end and widths. Read on the photo's seen measures alone (#223 fit, 12-15: girths no longer among them),
-    b's hoodie kept its own girths and stood 5.6 cm round outside his jacket at the chest."""
+    sleeve's end and widths, each shoulder's top and the neck band's way off the skin. Read on the photo's seen
+    measures alone (#223 fit, 12-15: girths no longer among them), b's hoodie kept its own girths and stood 5.6 cm
+    round outside his jacket at the chest; never read over the shoulders and the neck, its tops stood 27 mm (median)
+    over his jacket's inner wall there and its hood 50 mm (#223 layer, 12-16)."""
     return ({f"{kind}.{level}" for kind in ("girth_m", *(f"{span}_m" for span in SPANS))
-             for level in measure.GIRTH_LEVELS} | {"hem_m"} | {f"sleeve_past_m.{side}" for side in sides}
-            | {f"sleeve_width_m.{side}.{part}" for side in sides for part, _, _ in ARM_PARTS})
+             for level in measure.GIRTH_LEVELS} | {"hem_m", "gap_m"} | {f"sleeve_past_m.{side}" for side in sides}
+            | {f"sleeve_width_m.{side}.{part}" for side in sides for part, _, _ in ARM_PARTS}
+            | {f"shoulder_m.{side}" for side in sides})
 
 
 def hidden_targets(over, own, room=LAYER_ROOM_M):
     """A garment the photo hides under another: of its `own` measures (as carried), those past a layer's `room`
     inside the measures of the one `over` it (as carried and fitted), brought back to there, never blown out to them (c's knit roll-neck under
     her coat would have been laid out to the coat's girths and hem): a girth over the over's less 2 pi room, a sleeve
-    ending less than room short of the over's, a span or a sleeve's width less than twice room, a hem less
-    than room over the over's; a level's other span kept as carried when only one is brought back (so both are
+    ending less than room short of the over's, a span or a sleeve's width less than twice room, a shoulder's top or
+    the neck band's way off the skin less than room under the over's, a hem less than room over the over's; a level's other span kept as carried when only one is brought back (so both are
     fitted: b's hoodie, its depth alone brought in, kept its girth by its sides and stood 7.7 cm deeper than his
     jacket's photo, #223 12-14); all unseen: (targets, unseen)."""
     bounds = {"girth_m": lambda value, limit: min(value, limit - 2.0 * np.pi * room),
@@ -922,6 +939,8 @@ def hidden_targets(over, own, room=LAYER_ROOM_M):
               "width_m": lambda value, limit: min(value, limit - 2.0 * room),
               "depth_m": lambda value, limit: min(value, limit - 2.0 * room),
               "sleeve_past_m": lambda value, limit: min(value, limit - room),
+              "shoulder_m": lambda value, limit: min(value, limit - room),
+              "gap_m": lambda value, limit: min(value, limit - room),
               "hem_m": lambda value, limit: max(value, limit + room)}
     targets = {}
     for key, value in own.items():
@@ -1023,15 +1042,94 @@ def scales_fitted(points, read, faces, joint, floor, levels, targets, rounds=FIT
     return laid(scales)[0], scales
 
 
-def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over=None, passes=FIT_PASSES):
+def outer_walls(over, skin, skin_faces, reach=LAYER_REACH_M):
+    """The outer model's (`over`, its points) inner and outer wall over each skin point: the least and the most height
+    off the skin (`worn.signed_off`) of its points outside the skin whose skin point lies within `reach` of it (inf and
+    -inf where none): (inner, outer)."""
+    tree, _ = worn.skin_lookup(skin, skin_faces)
+    heights = worn.signed_off(over, skin, skin_faces)[0]
+    feet = tree.query(over, workers=-1)[1]
+    outside = heights > 0.0
+    low, high = np.full(len(skin), np.inf), np.full(len(skin), -np.inf)
+    np.minimum.at(low, feet[outside], heights[outside])
+    np.maximum.at(high, feet[outside], heights[outside])
+    spots = np.flatnonzero(np.isfinite(low))  # read from the outer model's skin points out (the head's skin is dense)
+    near = tree.query_ball_point(skin[spots], reach, workers=-1)
+    owners, reached = np.repeat(spots, [len(found) for found in near]), np.concatenate(near).astype(int)
+    inner, outer = np.full(len(skin), np.inf), np.full(len(skin), -np.inf)
+    np.minimum.at(inner, reached, low[owners])
+    np.maximum.at(outer, reached, high[owners])
+    return inner, outer
+
+
+def layer_needs(points, skin, skin_faces, walls, lying, room=LAYER_ROOM_M, floor=None):
+    """Each point's need (m) to lie a layer's `room` inside the outer model's inner wall over its skin point (`walls`,
+    `outer_walls`; never nearer the skin than `floor`, garments.THICKNESS_M by default) and each `lying` one's to lie
+    `room` over its outer wall: (in, out), none where no outer model lies over the skin."""
+    if floor is None:
+        from tools.characters import garments
+        floor = garments.THICKNESS_M
+    tree, _ = worn.skin_lookup(skin, skin_faces)
+    heights, feet = worn.signed_off(points, skin, skin_faces)[0], tree.query(points, workers=-1)[1]
+    inner, outer = walls[0][feet], walls[1][feet]
+    inward = np.where(~lying & np.isfinite(inner), np.maximum(heights - np.maximum(inner - room, floor), 0.0), 0.0)
+    outward = np.where(lying & np.isfinite(outer), np.maximum(outer + room - heights, 0.0), 0.0)
+    return inward, outward
+
+
+def skin_ways(points, faces, skin, skin_faces):
+    """Each point's way out of the skin (its skin point's normal) smoothed over the garment (`ways_smoothed`: shorter
+    where they disagree, between two limbs)."""
+    tree, normals = worn.skin_lookup(skin, skin_faces)
+    return ways_smoothed(points, faces, normals[tree.query(points, workers=-1)[1]], np.zeros(len(points)))[0]
+
+
+def layered_in(points, faces, over, skin, skin_faces, hood, room=LAYER_ROOM_M, rounds=LAYER_ROUNDS, slope=LAYER_SLOPE):
+    """A garment the photo hides under another (`over`: that one's points and faces, as carried and fitted) laid a
+    layer's `room` inside it everywhere the outer model lies over the same skin (`outer_walls`, `layer_needs`), the
+    points of its `hood` (worn.hood_band's) that lie out over it as worn (worn.lying_over, its neighbours' vote) laid
+    `room` over its outer wall instead: each move one smooth field over the cloth (layered.envelope, the least field
+    meeting every need that changes by at most `slope` a metre between neighbours, so the two walls take
+    one move and keep their order) along the skin's way smoothed over the cloth (`skin_ways`), read again `rounds`
+    times. Each model was made
+    alone on the bare mannequin, so the two take the same room: b's hoodie stood past his jacket's inner wall over 92%
+    of his shoulders' tops (27 mm, median), 63% of his trunk and 73% of his sleeves, its hood draped over his
+    shoulders 50 to 112 mm past it, and the jacket's sheet, made over the two, stood 7 to 11 cm off his shoulders
+    where its model stands 2.4 to 3.3 cm (#223 layer, 12-16; the fit's levels held only its girths, spans, hem and
+    sleeves, and `layered.laid_inside`, deleted, squashed only the hood's band behind the neck, point by point):
+    (points, {lying, moved_in, moved_out, short: the points still needing over LAYER_MET_M, most_mm})."""
+    lying = (worn.lying_over(points, faces, *over, skin, skin_faces, hood) if hood.any()
+             else np.zeros(len(points), bool))
+    walls, moved = outer_walls(over[0], skin, skin_faces), np.array(points, float)
+    ways = skin_ways(moved, faces, skin, skin_faces)
+    for _ in range(rounds):
+        needs = layer_needs(moved, skin, skin_faces, walls, lying, room)
+        if max(need.max(initial=0.0) for need in needs) <= LAYER_MET_M:
+            break
+        for part, need, sign in ((~lying, needs[0], -1.0), (lying, needs[1], 1.0)):
+            index = np.flatnonzero(part)
+            if need[index].max(initial=0.0) > 0.0:
+                moved[index] += sign * layered.envelope(moved[index], need[index], slope)[:, None] * ways[index]
+    left = layer_needs(moved, skin, skin_faces, walls, lying, room)
+    way = np.linalg.norm(moved - points, axis=1)
+    return moved, {"lying": int(lying.sum()), "moved_in": int((way[~lying] > 0.0).sum()),
+                   "moved_out": int((way[lying] > 0.0).sum()),
+                   "short": int(((left[0] > LAYER_MET_M) | (left[1] > LAYER_MET_M)).sum()),
+                   "most_mm": round(float(way.max(initial=0.0)) * 1000, 1)}
+
+
+def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over=None, passes=FIT_PASSES,
+           hooded=False):
     """A carried garment fitted to its photo's `targets` on the skin it is carried onto (its `posed` joints), `passes`
     times: each sleeve and its hem stretched to their ends (`lengths_met`), then each point's way off the skin scaled
     by its level (`scales_fitted`: the widths and the neck band's way, blended over height, the arms' points kept; a
     point inside the skin kept where it is, `scaled_off`). With no targets the points as carried. A garment the photo
     hides under another takes its targets from that one as carried and fitted (`over`: its points and faces, measured
-    in `hidden_kinds`; `hidden_targets`) and its own as carried. Each point's share of the arms is read once, as carried: read
+    in `hidden_kinds`; `hidden_targets`) and its own as carried, and is then laid a layer inside it everywhere, its hood
+    out over it when it is `hooded` (`layered_in`). Each point's share of the arms is read once, as carried: read
     again after each pass, a's puffer's side pushed out under her arm was taken for her sleeve, which the fit had met,
-    and measured 0.52 round against 0.40 (#223 fit, 12-14). (The points, {targets, unseen, before, after, scales})."""
+    and measured 0.52 round against 0.40 (#223 fit, 12-14). (The points, {targets, unseen, before, after, scales,
+    and under another its `layer`})."""
     joint, floor = joint_places(posed, names), skin[:, 1].min()
     levels, surface = measure.fit_levels(joint), generated_body.Surface(skin, skin_faces)
     skin_mesh, skin_arm = trimesh.Trimesh(skin, skin_faces, process=False), arm_shares(skin, skin_faces, weights, names)
@@ -1040,25 +1138,33 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
         places, triangles, shares, outward, signed = skin_offsets(points, surface, skin_mesh)
         return places, outward, signed, on_skin(skin_arm, skin_faces, triangles, shares) if arm is None else arm
 
+    ridges = ridges_of(skin, skin_faces, weights, names)[0]
+
     def measured(points, state, kinds):
-        return worn_measures(points, faces, state[3], joint, floor, levels, state[2], kinds)
+        return worn_measures(points, faces, state[3], joint, floor, levels, state[2], kinds, ridges)
 
     recorded = {f"{kind}.{level}" for kind in UNSHOWN for level in measure.GIRTH_LEVELS} | {
         f"sleeve_width_m.{side}.{part}" for side in SIDES for part, _, _ in ARM_PARTS}
-    state, unseen, kinds = read(points), [], {*targets, *recorded}
+    state, unseen, kinds, layer = read(points), [], {*targets, *recorded}, {}
     if over is not None:
         over_state, kinds = read(over[0]), kinds | hidden_kinds()
-        over = worn_measures(*over, over_state[3], joint, floor, levels, over_state[2], hidden_kinds())
-        hidden, unseen = hidden_targets(over, measured(points, state, over))
+        held = worn_measures(*over, over_state[3], joint, floor, levels, over_state[2], hidden_kinds(), ridges)
+        hidden, unseen = hidden_targets(held, measured(points, state, held))
+        unseen = [key for key in unseen if key not in targets]  # the photo's own seen target stands
         targets = {**hidden, **targets}
     before, scales = measured(points, state, kinds), {}
     for _ in range(passes if targets else 0):
         points = lengths_met(points, state[3], joint, floor, levels, measured(points, state, targets), targets)
         points, scales = scales_fitted(points, read(points, state[3]), faces, joint, floor, levels, targets)
         state = read(points, state[3])
+    if over is not None:
+        hood = worn.hood_band(points, posed, names) if hooded else np.zeros(len(points), bool)
+        points, layer = layered_in(points, faces, over, skin, skin_faces, hood)
+        state = read(points, state[3])
     rounded = lambda measures: {key: round(float(value), 4) for key, value in measures.items()}  # noqa: E731
     return points, {"targets": rounded(targets), "unseen": unseen, "before": rounded(before),
-                    "after": rounded(measured(points, state, kinds)), "scales": rounded(scales)}
+                    "after": rounded(measured(points, state, kinds)), "scales": rounded(scales),
+                    **({"layer": layer} if over is not None else {})}
 
 
 def garment_targets(person_model, labels, own_path, soma_path, person, name):
@@ -1157,15 +1263,16 @@ def ridges_lower(ridges, middle, reach=RIDGE_REACH_M):
     return lower
 
 
-def ridge_air(points, ridge, reach=RIDGE_REACH_M):
+def ridge_air(points, ridge, reach=RIDGE_REACH_M, highest=False):
     """How far the garment's `points` stand over a shoulder `ridge` (m, the median over its points of the lowest
-    garment point within `reach` across from `reach` under it up; nan where none lies over it)."""
+    garment point, or with `highest` the highest, within `reach` across from `reach` under it up; nan where none lies
+    over it)."""
     tree, airs = cKDTree(points[:, [0, 2]]), []
     for place, near in zip(ridge, tree.query_ball_point(ridge[:, [0, 2]], reach)):
         heights = points[near, 1] - place[1]
         heights = heights[heights > -reach]
         if len(heights):
-            airs.append(heights.min())
+            airs.append(heights.max() if highest else heights.min())
     return float(np.median(airs)) if airs else float("nan")
 
 
@@ -1254,8 +1361,10 @@ def body_carried(glb, matrix, from_path, to_path, out, sleeves=False, fit=None, 
             over_mesh = trimesh.load(over, force="mesh", process=False)
             over = (np.asarray(over_mesh.vertices, float), np.asarray(over_mesh.faces))
         carried_points = moved
+        hooded = worn.hooded(fit[5])  # a hood lies out over the garment worn over it (`layered_in`)
         moved, found["fit"] = seam_welded(moved, faces, lambda points, welded: fit_unturned(
-            points, welded, fitted(points, welded, to_skin, to_faces, to_weights, to_names, to_posed, targets, over)))
+            points, welded, fitted(points, welded, to_skin, to_faces, to_weights, to_names, to_posed, targets, over,
+                                   hooded=hooded)))
         found["fit"].update(folded=folded(carried_points, moved, faces), carry_folded=found["folded"])
     mesh.vertices = moved
     out = pathlib.Path(out)

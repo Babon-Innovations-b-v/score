@@ -766,7 +766,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   the pose its model was pictured on (`pictured_pose`, mannequin.POSE_DEG), its shell's outer side kept (no turn, no
   slimming, no shortening); an outer garment's sheet is the closed shell round its model and the sheets under it
   together, its outermost faces (`outermost`) with its own model under them (`over_model`: not past its hem, cuffs
-  and neck, nor across its front opening), so it can only start outside them. The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
+  and neck, nor across its front opening), so it can only start outside them. A hood is its hoodie's own sheet
+  (#223 layer, 12-16): the carry lays it out over the jacket's model and the rest of the hoodie a layer inside it
+  (`surface_carry.layered_in`), and the hood's faces lying over the jacket's model (worn.hooded, worn.lying_over)
+  are no layer under the jacket's sheet, nor is it closed behind the neck under them (`layered.body_under`,
+  `under_hood`); `layered.laid_inside`, which squashed the hood inside the jacket before its sheet, is deleted. The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
   `Layer` projection) brings it from the clean start to the model's size (given its cloth, `name=glb=matrix=<FABRIC cloth>`, the rest lies
   that cloth's drawn build under the model, `layered.under_model`: the drawn model is laid out over its sheet by that
   build, so on a rest laid onto the model a's puffer's forearm drew 15.7 cm across at rest on a 13.2 cm model, #223

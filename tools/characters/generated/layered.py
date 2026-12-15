@@ -22,7 +22,9 @@ was made alone on the bare mannequin, so the two take the same room. So:
    ends at its own hem, cuffs, neck and front opening): it can only lie
    outside the sheets under it, so the pair starts with no crossing. A garment reaching round both sides of the neck
    is closed behind it where its model leaves it open (`behind_neck`: c's scarf, over the coat's collar), its rest
-   laid on those faces.
+   laid on those faces, never under a hood lying out over it. A hood is its hoodie's own sheet: laid out over the
+   garment worn over it by the carry (`surface_carry.layered_in`), its faces lying over that one's model are no layer
+   under its sheet (`body_under`), so that sheet is made over the hoodie's body alone.
    Each sheet is the run's start; its rest is the start laid onto its own model (worn.onto_model), never inside the
    body (`rest_of`: where the model is drawn inside the skin, on the skin plus the cloth's thickness), so the solver
    brings it from the clean start to the model's own size, its contact keeping every layer whole and apart
@@ -44,10 +46,10 @@ was made alone on the bare mannequin, so the two take the same room. So:
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
 
     python -m tools.characters.generated.layered sheets <body.npz> <out> <name>=<placed glb>=<matrix npz | ->[=<cloth>]
-        ... [--closing m] [--hooded <name>,...] [--wrapped <name>,...] (innermost first; CLOSING_M by default; a
+        ... [--closing m] [--wrapped <name>,...] (innermost first; CLOSING_M by default; a
         `sheet_bound.FABRIC` cloth lays its rest that cloth's drawn build under its model, step 3; a hooded garment's
-        hood is laid inside the models over it, `laid_inside`; a wrapped one is held at its wrap round the neck,
-        `neck_held`): <out>/<name>_sim.npz (points: its rest, start, faces; the innermost lower garment's and a
+        hood lying out over the model over it is no layer under that one's sheet, `body_under`; a wrapped one is held
+        at its wrap round the neck, `neck_held`): <out>/<name>_sim.npz (points: its rest, start, faces; the innermost lower garment's and a
         wrapped one's also weights and tether, its waist's or its wrap's hold), <out>/led_in.npz (the body
         for the run), <out>/sheets.json (each start's self-crossings, its crossings with every start under it, its rims,
         pieces and edge lengths; its rest's distance to its model both ways and girths against the model's; and the
@@ -107,8 +109,6 @@ APART_STIFFNESS = 1.0  # their moves spread this stiffly: at the rest's own REST
 # 3.7 mm (`rest_apart`)
 APART_EASE = 1.25  # each such pair laid this times the run's self contact distance apart, so a spread that carries its
 # neighbours a little back still leaves it clear (`rest_apart`)
-INSIDE_REACH_M = 0.015  # a model point is laid inside the outer models whose points stand over skin within this of its
-# own skin point (`laid_inside`; the skin's points lie some 5 mm apart)
 SHOE_LIFT_ROUNDS = 32  # a sheet inside a shoe's hull is lifted out in so many spread rounds (`out_of_shoes`; a's
 # jeans: 2 of 64 points still short after 32, by under a millimetre)
 SHOE_LIFT_STIFFNESS = 100.0  # ... spread this stiffly: at 1000 13 points were still 8 mm short after 32 rounds, at 10
@@ -510,7 +510,7 @@ def outermost(shell, shell_faces, skin, skin_faces, skin_limbs, layer=None, reac
     return ~under
 
 
-def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M, neck=None):
+def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M, neck=None, lying=None):
     """The closed shell round an outer garment's model and every sheet `under` it together (a list of (points,
     faces)), and its faces kept: its outer side against the body as pictured, outermost (`outermost`: where the sheet
     under it bulges past the outer model, never the outer model's face under the bulge), with the outer model under
@@ -519,7 +519,8 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     drawn inside too, `covered_skin`, and kept there outside it, `outside`, as the innermost sheet is: a's jeans'
     crotch, drawn inside her body, was left open; made so round a's puffer, the skin its cuff and collar are drawn
     inside closed its left cuff and the top of its front) or closing it behind the `neck` (its axis's two ends,
-    `behind_neck`), small patches given to their surroundings (worn.sides_settled), opened at the cloth's scale (`kept_opened`): (shell
+    `behind_neck`, never at the turns round it a hood `lying` out over it holds, `under_hood`), small patches given
+    to their surroundings (worn.sides_settled), opened at the cloth's scale (`kept_opened`): (shell
     points, kept faces, the faces closing it behind the neck). Every outer garment's model drawn inside the skin is
     over it (`over_model` given the `covered_skin`), the shell made round that skin only for a pair of trousers: a's
     puffer, placed on her new body (#223 puff10: its shoulders 3 to 4.6 cm higher at 12 to 16 cm from her middle),
@@ -537,6 +538,8 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
         shell, shell_faces, skin, skin_faces, covered[0])
     band = np.zeros(len(shell_faces), bool) if neck is None else behind_neck(kept, side, shell, shell_faces, model,
                                                                               *neck)
+    if neck is not None and lying is not None and len(lying):
+        band &= ~under_hood(shell, shell_faces, lying, *neck)
     kept = kept_opened(worn.sides_settled(kept | band, shell_faces, shell), shell, shell_faces, closing)
     return shell, shell_faces[kept], shell_faces[band & kept]
 
@@ -572,6 +575,32 @@ def behind_neck(kept, side, shell, shell_faces, model, low, high, reach=NECK_REA
     return side & there & (centres[:, 1] >= heights.min()) & (centres[:, 1] <= heights.max())
 
 
+def under_hood(shell, shell_faces, lying, low, high, step=NECK_STEP_DEG):
+    """Which shell faces lie behind the neck (its axis `low` to `high`) at a turn round it (in `step`s) that a hood's
+    points `lying` out over the garment hold: there the hood is the outermost cloth, and a garment closed behind the
+    neck under it would be made over it."""
+    _, turns, behind = round_neck(lying, low, high)
+    held = np.unique(np.floor((turns[behind] + 180.0) / step).astype(int))
+    _, face_turns, face_behind = round_neck(shell[shell_faces].mean(axis=1), low, high)
+    return face_behind & np.isin(np.floor((face_turns + 180.0) / step).astype(int), held)
+
+
+def body_under(under, model, model_faces, skin, skin_faces, hoods):
+    """The sheets `under` an outer garment (their (points, faces)) less the faces of a hood lying out over its
+    `model` (each sheet's hood band in `hoods`, None for a garment with no hood; worn.lying_over, its neighbours'
+    vote): the hood is its hoodie's own sheet, lying over this garment, whose sheet is made over the hoodie's body
+    alone (#223 layer, 12-16: made over the hood the man's jacket's sheet stood 7 to 11 cm off his shoulders where its
+    model stands 2.4 to 3.3 cm): ([(points, faces)], the lying points)."""
+    kept, lying = [], [np.zeros((0, 3))]
+    for (points, faces), hood in zip(under, hoods):
+        over = (np.zeros(len(points), bool) if hood is None
+                else worn.lying_over(points, faces, model, model_faces, skin, skin_faces, hood))
+        used, local = np.unique(faces[~over[faces].any(axis=1)], return_inverse=True)
+        kept.append((points[used], local.reshape(-1, 3)))
+        lying.append(points[over])
+    return kept, np.concatenate(lying)
+
+
 def kept_opened(kept, points, faces, closing=CLOSING_M):
     """The kept faces (`kept`, per face of the closed shell) opened by `closing` along the shell (as worn.closed_field
     closes the shell, at the cloth's scale): a kept face within `closing` of a dropped one, walked over the kept faces
@@ -603,11 +632,12 @@ def kept_opened(kept, points, faces, closing=CLOSING_M):
                    <= reach)
 
 
-def over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M, neck=None):
-    """An outer garment's sheet over the sheets `under` it: `outer_kept` made into cloth (`worn.side_cloth`), and its
-    model with the faces closing it behind the neck added (its rest lies on them, never on the model drawn inside the
-    sheets under it there): ((points, faces), (model points, model faces))."""
-    shell, kept, band = outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing, neck)
+def over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M, neck=None, lying=None):
+    """An outer garment's sheet over the sheets `under` it (a hood `lying` out over it left out, `body_under`):
+    `outer_kept` made into cloth (`worn.side_cloth`), and its model with the faces closing it behind the neck added
+    (its rest lies on them, never on the model drawn inside the sheets under it there): ((points, faces), (model
+    points, model faces))."""
+    shell, kept, band = outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing, neck, lying)
     used, local = np.unique(band, return_inverse=True)
     return worn.side_cloth(shell, kept), joined([(model, model_faces), (shell[used], local.reshape(-1, 3))])
 
@@ -866,40 +896,6 @@ def laid_under(rest, faces, model, model_faces, depth, rounds=UNDER_ROUNDS):
     return rest
 
 
-def laid_inside(model, over, skin, skin_faces, band, clear=None, reach=INSIDE_REACH_M):
-    """A garment's hood laid inside the models worn over it (`over`: their points), before its sheet is made: each
-    point of the hood's `band` (worn.hood_band) standing out of the skin past where an outer model's inner side
-    stands over the same skin (the least height off the skin, along its normal, of the outer models' points whose
-    skin point lies within `reach` of its own), less the cloth's `clear` (garments.THICKNESS_M by default; never
-    nearer the skin than it), is moved in along its skin point's normal to that height. Each model is made alone on
-    the mannequin, so they take the same room: the man's hood stood 4 to 11 cm off his shoulders where his jacket's
-    model lies 1 to 2 cm off them, the jacket's sheet was made over it, and the hood, one sheet of jersey round a
-    hollow, fell in the settle: the jacket's shoulders 5 to 10 cm too big, it slid off them over the walk (#223
-    bwalk2). Only the hood: laid inside the jacket made alone on a bare mannequin, 88% of the hoodie moved, up to
-    14 cm; elsewhere the cloth under holds the outer sheet made over it (c's coat over her roll-neck): (points, how
-    many moved)."""
-    if clear is None:
-        from tools.characters import garments
-        clear = garments.THICKNESS_M
-    tree, normals = worn.skin_lookup(skin, skin_faces)
-    wall = np.full(len(skin), np.inf)
-    for points in over:
-        heights, feet = worn.signed_off(np.asarray(points, float), skin, skin_faces)[0], tree.query(points)[1]
-        outside = heights > 0.0
-        np.minimum.at(wall, feet[outside], heights[outside])
-    points = np.array(model, float)
-    feet = tree.query(points)[1]
-    heights = np.einsum("ij,ij->i", points - skin[feet], normals[feet])
-    spots = np.unique(feet)
-    ceiling = np.array([wall[found].min() for found in tree.query_ball_point(skin[spots], reach)])
-    ceiling = np.maximum(ceiling - clear, clear)
-    target = np.full(len(skin), np.inf)
-    target[spots] = ceiling
-    moved = band & (heights > target[feet])
-    points[moved] += normals[feet[moved]] * (target[feet[moved]] - heights[moved])[:, None]
-    return points, int(moved.sum())
-
-
 def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None, depth=0.0):
     """A sheet's rest: its start laid onto its own model (worn.onto_model: the garment's ease where the model stands off
     the skin), the moves spread at REST_STIFFNESS so its edges keep the start's lengths over the model's drawn folds,
@@ -1073,7 +1069,7 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
     return points
 
 
-def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
+def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
     """Every garment's sheet (`given`: [(name, points, faces, depth)] of the placed models, innermost first), each
     outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
     model, worn.onto_model, and `depth` under it: the size the solver brings it to; its own pairs nearer than the
@@ -1082,9 +1078,9 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
     start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), a lower garment's model
     hemmed on them first (`hemmed_on_shoes`), the innermost lower
     garment held at its waist (`lower`, `waist_held`; none else); a top's model (no `lower` one's) laid out of the
-    torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a `hooded`
-    garment's hood laid inside the models worn over it (`laid_inside`, `model_laid_inside_points`), a `wrapped` one
-    held at its wrap round the neck (`neck_held`):
+    torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a hooded
+    garment's hood lying out over a model worn over it no layer under that one's sheet (worn.hooded, `body_under`, the
+    record's `hood_over_points`), a `wrapped` one held at its wrap round the neck (`neck_held`):
     ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
@@ -1096,15 +1092,16 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
     hung_models = [top_hung(model, skin, body["weights"], names, posed) for _, model, _, _ in given]
     for index, (name, _, model_faces, depth) in enumerate(given):
         under = [(start, faces) for _, start, _, faces, _ in made]
-        (model, hung_count), over = hung_models[index], [hung for hung, _ in hung_models[index + 1:]]
+        model, hung_count = hung_models[index]
         if lower(model, skin, limbs):  # its hems on the drawn shoes before its sheet is made (`hemmed_on_shoes`)
             model, model_faces, _ = kept_part(model, model_faces, hemmed_on_shoes(model, model_faces, shoes,
                                                                                    float(skin[:, 1].min())))
-        model, inside_count = (laid_inside(model, over, skin, skin_faces, worn.hood_band(model, posed, names))
-                                if over and name in hooded else (model, 0))
-        laid = (model, model_faces)
+        laid, lying = (model, model_faces), np.zeros((0, 3))
         if under:
-            (start, faces), laid = over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing, neck)
+            hoods = [worn.hood_band(start, posed, names) if worn.hooded(low) else None for low, start, *_ in made]
+            body_of, lying = body_under(under, model, model_faces, skin, skin_faces, hoods)
+            (start, faces), laid = over_sheet(model, model_faces, body_of, skin, skin_faces, limbs, closing, neck,
+                                              lying)
         else:
             start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing, shoes)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
@@ -1122,7 +1119,7 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
                          "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
                          "rest_near_own_points": {"before": near_before, "left": near_left},
                          "support": support(start, rest, [skin, *(low for low, _ in under)]),
-                         "model_laid_inside_points": inside_count,
+                         "hood_over_points": int(len(lying)),
                          "faces": int(len(faces))}
         held = None
         if not any(hold is not None for *_, hold in made) and lower(start, skin, limbs):
@@ -1174,14 +1171,14 @@ def under_model(cloth=None):
     return sheet_bound.drawn_build(cloth)
 
 
-def sheets(body_path, out, rows, closing=CLOSING_M, hooded=(), wrapped=()):
+def sheets(body_path, out, rows, closing=CLOSING_M, wrapped=()):
     """`sheets` (module docstring): writes each sheet, the led-in body and sheets.json; exits refused on a crossing."""
     body = np.load(body_path)
     given = []
     for row in rows:
         name, glb, matrix, *cloth = row.split("=")
         given.append((name, *placed_model(glb, matrix), under_model(*cloth)))
-    made, records = sheets_made(body, given, closing, hooded, wrapped)
+    made, records = sheets_made(body, given, closing, wrapped)
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
         hold = {} if held is None else {"weights": held[0], "tether": held[1]}
@@ -1328,17 +1325,14 @@ def walk(run_path, out_path, names, body_path=None):
 def main():
     given = sys.argv[1:]
     if len(given) >= 4 and given[0] == "sheets":
-        closing, hooded, wrapped = CLOSING_M, (), ()
+        closing, wrapped = CLOSING_M, ()
         if "--wrapped" in given:
             at = given.index("--wrapped")
             wrapped, given = tuple(given[at + 1].split(",")), given[:at] + given[at + 2:]
         if "--closing" in given:
             at = given.index("--closing")
             closing, given = float(given[at + 1]), given[:at] + given[at + 2:]
-        if "--hooded" in given:
-            at = given.index("--hooded")
-            hooded, given = tuple(given[at + 1].split(",")), given[:at] + given[at + 2:]
-        return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], closing, hooded, wrapped)
+        return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], closing, wrapped)
     if len(given) >= 4 and given[0] == "job":
         frames = None
         if "--frames" in given:

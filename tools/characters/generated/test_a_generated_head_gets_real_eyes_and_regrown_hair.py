@@ -867,6 +867,11 @@ dropping its level's girth scale (b's hoodie 13 cm in at the chest): the lone-de
 `hidden_targets` leaving a level's other span free (b's hoodie 7.7 cm deeper than his jacket): no width target.
 `hidden_kinds` holding a hidden garment by the photo's seen measures alone (b's hoodie 5.6 cm round outside his
 jacket at the chest, 12-15): no girths or depths.
+The layer (#223 layer, 12-16: b's hoodie past his jacket's inner wall over 92% of his shoulders' tops and 63% of his
+trunk, its hood squashed inside it by `layered.laid_inside`, now deleted). Breaks (each applied once, seen red,
+reverted, 2026-12-16): `layered_in` with no move in (the body left 12 cm round: [True, False, True, 0, ...]); the hood
+read as the body (`worn.lying_over` finding none lying: [False, True, False, 0, ...]); `hidden_targets` with no
+shoulder bound ([..., {}]).
 `folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
 `unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
 1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
@@ -1056,9 +1061,10 @@ c's roll-neck (#223 rollneck): a model fitted with its sleeves hanging has them 
 before the carry. Breaks (each applied once, seen red, reverted, 2026-12-10): the pose left at the bind
 (`sleeves_held` reading nothing: [[0.0, 0.0], ..., 18.5, 0]); the model moved to the pose it holds, not the pictured
 one (`worn.pose_carried` to `posed`: [..., 25.0, 0]).
-The man's jacket over the walk (#223 bwalk2): a hooded garment's hood is laid inside the models over it before its
-sheet is made. Breaks (each applied once, seen red, reverted, 2026-12-11): `laid_inside` moving nothing ([0, False,
-True]); its band ignored, the whole model laid ([1440, True, False]).
+The hood as its hoodie's own sheet (#223 layer, 12-16): a hood lying out over the model worn over it is no layer
+under that one's sheet, and a garment is not closed behind the neck under it. Breaks (each applied once, seen red,
+reverted, 2026-12-16): `body_under` handing back the sheets as given, the hood kept (the jacket's shell grown over
+it: [True, False, True, 0]); `under_hood` marking nothing (the scarf closed under the hood: [True, True, True, 3244]).
 The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
@@ -6271,21 +6277,29 @@ def layered_rest_outside_skin():
             bool((areas(rest.astype(np.float32)) > 0.0).all())]
 
 
-def layered_hood_laid_inside():
-    """[a hood, a tube 15 cm round from 5 to 35 cm whose top half is its band, over skin 10 cm round under an outer
-    model 11.5 cm round (the man's hood stood 4 to 11 cm off his shoulders where his jacket's model lies 1 to 2 cm off
-    them, and the jacket slid off his shoulders over the walk, #223 bwalk2), laid inside it (`layered.laid_inside`):
-    how many points moved; the band's radii the outer model's less the cloth's thickness, to 0.1 mm; the rest of the
-    model where it was]."""
-    from tools.characters import garments
-    skin, skin_faces = tube(0.10, 0.0, 0.4, count=48, rows=40)
-    outer = tube(0.115, 0.0, 0.4, count=48, rows=40)[0]
-    model = tube(0.15, 0.05, 0.35, count=48, rows=30)[0]
-    band = model[:, 1] > 0.2
-    laid, count = layered.laid_inside(model, [outer], skin, skin_faces, band)
-    radii = np.linalg.norm(laid[band][:, [0, 2]], axis=1)
-    return [count, bool(np.abs(radii - (0.115 - garments.THICKNESS_M)).max() < 1e-4),
-            bool(np.array_equal(laid[~band], model[~band]))]
+def layered_hood_over_outer():
+    """[a hoodie's sheet (a body tube 8.5 cm round to 25 cm, its hood a tube 13 cm round from 26 to 34 cm) under a
+    jacket's model 10 cm round to 35 cm: the hood lies out over the model (`layered.body_under`); the jacket's kept
+    shell, made over the hoodie's body alone, stands nowhere past the model's shell (made over the hood the man's
+    jacket's sheet stood 7 to 11 cm off his shoulders, #223 layer); a scarf open behind the neck over a collar is
+    closed there (`behind_neck`) when no hood lies out over it there, and not where one does (`under_hood`)]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.4)
+    outer = tube(0.10, 0.05, 0.35)
+    inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
+    body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255])
+    shell, kept, _ = layered.outer_kept(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"))
+    radius = np.linalg.norm(shell[kept].mean(axis=1)[:, [0, 2]], axis=1)
+    neck_skin, neck_faces = tube(0.05, 0.0, 0.3)
+    collar, neck = tube(0.08, 0.0, 0.2), (np.zeros(3), np.array([0.0, 0.3, 0.0]))
+    points, faces = tube(0.10, 0.12, 0.18)
+    turns = np.degrees(np.arctan2(points[faces].mean(axis=1)[:, 2], points[faces].mean(axis=1)[:, 0]))
+    scarf = (points, faces[np.abs(turns + 90.0) > 45.0])
+    hood = np.array([[0.12 * np.cos(np.radians(turn)), height, 0.12 * np.sin(np.radians(turn))]
+                     for turn in np.arange(-180.0, 1.0, 5.0) for height in (0.13, 0.15, 0.17)])
+    bands = [len(layered.outer_kept(*scarf, [collar], neck_skin, neck_faces, np.full(len(neck_skin), "trunk"),
+                                    neck=neck, lying=given)[2]) for given in (None, hood)]
+    return [bool(len(lying) > 0), bool(radius.max() <= 0.10 + worn.SHELL_REACH_M + worn.SHELL_VOXEL_M),
+            bands[0] > 0, bands[1]]
 
 
 def layered_hung_over_torso():
@@ -7548,6 +7562,27 @@ def surface_carry_fitted():
              round(float(np.linalg.norm(fitted_walls[len(tube):] - inner, axis=1).max()) * 1000, 1),
              surface_carry.folded(strip, spread, strip_faces)],
             sorted(key for key in surface_carry.hidden_kinds() if key.split("_m.")[0] in ("girth", "depth"))]
+
+
+def surface_carry_layered_in():
+    """[a hoodie's model (a tube 12 cm round from 5 to 27 cm, its hood band a tube 10.6 cm round from 28 to 35 cm)
+    under a jacket's model of two walls 10 and 10.3 cm round over skin 7 cm round (`surface_carry.layered_in`): the
+    hood band lies out over it (worn.lying_over); the body lies a layer inside the jacket's inner wall, the hood a
+    layer over its outer wall (to LAYER_MET_M); the faces turned over; a hidden garment's shoulder top and neck band
+    held a layer under the outer's (`hidden_targets`)]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.4, count=64, rows=41)
+    over = layered.joined([tube(0.10, 0.0, 0.4, count=64, rows=41), tube(0.103, 0.0, 0.4, count=64, rows=41)])
+    points, faces = layered.joined([tube(0.12, 0.05, 0.27, count=64, rows=23), tube(0.106, 0.28, 0.35, count=64,
+                                                                                    rows=8)])
+    hood = points[:, 1] > 0.275
+    moved, record = surface_carry.layered_in(points, faces, over, skin, skin_faces, hood)
+    radius = np.linalg.norm(moved[:, [0, 2]], axis=1)
+    return [record["lying"] == int(hood.sum()),
+            bool(radius[~hood].max() <= 0.10 - surface_carry.LAYER_ROOM_M + surface_carry.LAYER_MET_M),
+            bool(radius[hood].min() >= 0.103 + surface_carry.LAYER_ROOM_M - surface_carry.LAYER_MET_M),
+            surface_carry.folded(points, moved, faces),
+            {key: round(value, 4) for key, value in surface_carry.hidden_targets(
+                {"shoulder_m.Left": 0.03, "gap_m": 0.04}, {"shoulder_m.Left": 0.05, "gap_m": 0.02})[0].items()}]
 
 
 def surface_carry_sleeve_widths():
@@ -9851,8 +9886,8 @@ def sheet_bound_skirt_hem():
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
-    ("a hood is laid inside the model worn over it before its sheet is made, the rest of its garment kept",
-     layered_hood_laid_inside, [720, True, True]),
+    ("a hood lying out over the model worn over it is no layer under that one's sheet, nor closed under behind the "
+     "neck", layered_hood_over_outer, [True, True, True, 0]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
@@ -9983,6 +10018,8 @@ def sheet_bound_skirt_hem():
     ("a needle face turned over is not counted as folded, a real one is", surface_carry_needles_not_folded, 1),
     ("a face the fit turns over by a crease's millimetre moved as one, a real fold left to count",
      surface_carry_unturned, [[1, 0, 1], [1, 1, 0]]),
+    ("a hidden garment lies a layer inside the one over it, its hood lying out over it a layer over it",
+     surface_carry_layered_in, [True, True, True, 0, {"shoulder_m.Left": 0.025}]),
     ("a sleeve's widths fitted to its photo's across its upper arm and its forearm, each its own",
      surface_carry_sleeve_widths, [{"Left.upper": 8.0, "Left.fore": 8.0}, {"Left.upper": 16.0, "Left.fore": 16.0},
                                    {"Left.upper": 15.0, "Left.fore": 13.0}]),

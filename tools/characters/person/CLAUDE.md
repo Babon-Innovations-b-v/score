@@ -35,7 +35,8 @@ repo). Experimental, like `../generated/` whose steps it runs.
   degrees, #223 hems): judge a carried garment from several turns, never the front alone.
 - **Garments are fitted to the photo after the carry** (#223 fit, `surface_carry.fitted`): each garment with a
   `photo_fit` is brought to the girths, sleeve ends, hem and neck-band gap her labelled whole model shows (a garment the
-  photo hides kept a layer's room inside the one over it); only a point outside her skin has its way off it scaled
+  photo hides kept a layer's room inside the one over it, then laid a layer inside it point by point, its hood out
+  over it, `surface_carry.layered_in`); only a point outside her skin has its way off it scaled
   (along the ways out and with the arms' share smoothed over the garment: read at each point's own closest
   place they jump, and turned b's jacket's collar and c's coat's side under her arm over), a point inside keeps its
   place (a TRELLIS.2 model's inner wall lies inside the skin: lifted out it squashed the walls through each other,

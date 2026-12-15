@@ -48,8 +48,6 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   man's tops row turns red;
 - render_input.paths_of asking the denim's fabrics and tones of every render (b and c wear none): the no-denim row
   turns red;
-- a garment's `hood` rule left off the sheets step's command, or asked of every garment (the man's hood standing
-  under his jacket's shoulders, a's tee laid under her puffer): a hooded row turns red;
 - a garment's `scarf` rule left off the sheets step's command, or asked of every garment (c's scarf sliding 7 cm down
   her neck unheld; every top held at its neck): a wrapped row turns red;
 - a garment's `neck_held` left off the sheets step's command (b's jacket creeping 3.4 cm down his shoulders over the
@@ -366,11 +364,6 @@ MEASURES = {
     "rules": lambda rules: (lambda steps: next(step for step in steps if step.name == "bind_puffer").spec["args"][-2:])(
         route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] == "puffer" else {})}
                                           for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]),
-    "hooded": lambda rules: (lambda args: args[-2:] if "--hooded" in args else False)(
-        next(step for step in route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] ==
-                                                                               "puffer" else {})}
-                                                                for garment in A["garments"]]}, SOURCES, A_HOME,
-                                             ["film"])[0] if step.name == "sheets").spec["args"]),
     "wrapped": lambda rules: (lambda args: args[args.index("--wrapped"):args.index("--wrapped") + 2]
                               if "--wrapped" in args else False)(
         next(step for step in route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] ==
@@ -472,9 +465,6 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment's own paint reaches the render from her tops", "paint", "puffer_paint.png",
          [None, None, str(A_HOME / "tops/puffer_paint.png")]),
         ("a garment's region rules reach its bind", "rules", ["skirt", "hood"], ["--rules", "skirt,hood"]),
-        ("a garment whose rules name a hood has it laid inside the garments over it", "hooded", ["skirt", "hood"],
-         ["--hooded", "puffer"]),
-        ("a garment with no hood asks no hood laid", "hooded", ["skirt"], False),
         ("a garment whose rules name a scarf is held at its wrap round the neck", "wrapped", ["scarf"],
          ["--wrapped", "puffer"]),
         ("a garment with no scarf rule asks no wrap held", "wrapped", ["skirt"], False),
