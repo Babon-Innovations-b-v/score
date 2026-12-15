@@ -2679,7 +2679,11 @@ def beard_hairs_read():
 def beard_trimmed():
     """A trimmed beard (beard5, 2026-12-01). The skin under a beard, a lumpy 6 cm square with a mouth's rim in its
     middle, laid smooth and set in (`body.beard_inset`) by its `body.mouth_held`: the most the lips (within
-    MOUTH_HELD_M of the rim) move, in mm, and whether the skin past the hold moves over a millimetre. The grey share
+    MOUTH_HELD_M of the rim) move, in mm, and whether the skin past the hold is laid smooth (its 2 mm lumps under a
+    tenth of that) while a round chin under a full beard (a 5 cm ball, its front facing the face's) keeps its front
+    within half a millimetre (#223 face, 2026-12-15: 150 rounds of neighbours' means set the hoodie man's chin 5.2 mm
+    inside his head model's. Break, applied once, seen red, reverted: `body.masked_smooth` for Taubin's in
+    `beard_inset`, the ball's front 17.5 mm in). The grey share
     under a mouth's corner (35 mm from the chin's point) and up a cheek (70 mm), for a chin's 35% over the beard's 5%
     (`beard.grey_weight`). On a beard square half grey, half under the moustache: whether a grey strand is thicker
     and a moustache strand thinner than a dark cheek strand."""
@@ -2697,6 +2701,11 @@ def beard_trimmed():
     near = np.linalg.norm(flat[:, None] - flat[rim][None], axis=2).min(axis=1)
     edge = np.abs(flat).max(axis=1) > 0.027
     past = (near > body.MOUTH_HELD_M + body.MOUTH_FADE_M) & ~edge
+    smooth = np.abs(body.beard_inset(points, faces, np.ones(len(points)), np.array([0.0, 0.0, 1.0]), held)[past, 2])
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=0.05)
+    round_chin = body.beard_inset(np.asarray(ball.vertices), np.asarray(ball.faces), np.ones(len(ball.vertices)),
+                                  np.array([0.0, 0.0, 1.0]), np.ones(len(ball.vertices)))
+    chin_front = np.argmax(ball.vertices[:, 2])
     style = {"beard_white_share": 0.05, "beard_chin_white_share": 0.35}
     spots = np.repeat([[0.035, 0.0, 0.0], [0.07, 0.0, 0.0]], 4000, axis=0)
     white = beard.beard_white(spots, np.zeros(3), style, np.random.default_rng(5))
@@ -2709,7 +2718,8 @@ def beard_trimmed():
         {"beard_length_m": 0.006, "beard_stubble_m": 0.002, "beard_white_share": 0.5, "beard_density_m2": 0.4e6})
     roots, first = path[::beard.POINTS], radius[::beard.POINTS]
     mouth = beard.over_mouth(roots, frame)
-    return (round(float(moved[near < body.MOUTH_HELD_M].max() * 1000.0), 2), bool(moved[past].min() > 0.001),
+    return (round(float(moved[near < body.MOUTH_HELD_M].max() * 1000.0), 2),
+            bool(smooth.max() < 0.0002) and bool(abs(round_chin[chin_front, 2] - 0.05) < 0.0005),
             [round(float(white[:4000].mean()), 1), round(float(white[4000:].mean()), 2)],
             bool(first[grey].min() > first[~grey & ~mouth].max()),
             bool(first[~grey & mouth].max() < first[~grey & ~mouth].min()))
@@ -2717,14 +2727,22 @@ def beard_trimmed():
 
 def under_beard_even():
     """Three speckled points (light, dark, mid) under a full beard's share, half its BEARD_FULL and none: their
-    colour's spread under the full share (the shade even: none), and whether the bare one kept its paint."""
+    colour's spread under the full share (the shade even: none), and whether the bare one kept its paint; and whether
+    the same points on the lips (`body.beard_painted` with no `mouth_held` share) keep theirs under a full beard and
+    darker beard round them (#223 face, 2026-12-15: smoothed over BEARD_ROUNDS the beard's share laid the hoodie man's
+    lips in the even shade. Break, applied once, seen red, reverted: `beard_painted` ignoring `lips`); and the
+    beard's paint a held point may wear where the photo's face texture is worn (the lips) and where it is not (the
+    beard under the lip, left out of it) (`body.lips_bearded`; break, applied once, seen red, reverted: the photo's
+    share ignored, a pale patch under his lower lip)."""
     speckled = np.array([[0.6, 0.4, 0.3], [0.05, 0.03, 0.02], [0.3, 0.2, 0.15]])
     skin = np.array([0.5, 0.35, 0.3])
     full = body.under_beard(speckled, skin, np.ones(3))
     some = body.under_beard(speckled, skin, np.full(3, body.BEARD_FULL / 2.0))
     bare = body.under_beard(speckled, skin, np.zeros(3))
+    lips = body.beard_painted(speckled, speckled * 0.5, skin, np.ones(3), np.zeros(3))
     return (round(float(np.ptp(full, axis=0).max()), 3), bool(np.allclose(full[0], skin * body.BEARD_SKIN_SHADE)),
-            bool(np.ptp(some, axis=0).max() < np.ptp(speckled, axis=0).max()), bool(np.allclose(bare, speckled)))
+            bool(np.ptp(some, axis=0).max() < np.ptp(speckled, axis=0).max()), bool(np.allclose(bare, speckled)),
+            bool(np.allclose(lips, speckled)), body.lips_bearded(np.zeros(2), np.array([1.0, 0.0])).tolist())
 
 
 def cloth_hem_found():
@@ -9482,10 +9500,12 @@ def sheet_bound_skirt_hem():
      (True, [0.012, 0.007], [0.25, 0.05], True, True)),
     ("a beard's colour is its dense hairs', never the skin between them, and its hairs are full a few mm in from "
      "its edge", beard_hairs_read, (True, [0.0045, 0.007])),
-    ("a trimmed beard's skin is laid smooth but never the lips, its grey reaches under the mouth's corners, its "
-     "grey hairs thicker and its moustache's finer", beard_trimmed, (0.0, True, [0.3, 0.05], True, True)),
-    ("the skin under a beard is one even shade of the face's own tone, a bare place keeps its paint",
-     under_beard_even, (0.0, True, True, True)),
+    ("a trimmed beard's skin is laid smooth but never the lips nor its chin shrunk, its grey reaches under the "
+     "mouth's corners, its grey hairs thicker and its moustache's finer", beard_trimmed,
+     (0.0, True, [0.3, 0.05], True, True)),
+    ("the skin under a beard is one even shade of the face's own tone, a bare place and the lips keep their paint, "
+     "where the photo is not worn by them the beard's",
+     under_beard_even, (0.0, True, True, True, True, [0.0, 1.0])),
     ("a face no kind's place allows takes the nearest paint's kind, never the head", cloth_nowhere_kind,
      ["jeans", "jeans", "jeans"]),
     ("under a hood open in front (a hoodie's) the head keeps its whole front, chin and beard, down to the cut",

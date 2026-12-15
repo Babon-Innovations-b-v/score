@@ -438,6 +438,28 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   mm shallower than the model's U; the coordinator's sheet, 2026-12-06). `neck.jaw_places` holds each jaw ring point
   the model's skin faces down under (within JAW_DROP_M) on that skin: a's outline a U at 231 mm under the crown, the
   model's 238.
+  **The likeness through the body** (#223 face, 2026-12-15, b; measured with the diagnosis' chain: head10 baked onto the
+  body's texture or the body's own paint under the head model's non-skin pieces, one front camera and light, ArcFace
+  buffalo_l against the close-up: the head model's own skin in that camera 0.377, SOMA and the bake 0.243, SOMA and the
+  body's paint 0.212). The head model's skin stood outside SOMA's by 5.2 mm (median, 8.1 at p90) over the chin band
+  (1.58 to 1.62 m) and 2.0 mm from 1.62 to 1.66 m, and the registration was not the cause: at `fine_laid`'s end the chin
+  lay 0.1 mm off it, the under-chin 0.2, the jaw's sides 0.0. `beard_inset` took it in: 150 rounds of neighbours' means
+  keep under 0.6% of a 5 cm wave and shrank the chin and jaw with the beard's lumps (4.5 of the 5.2 mm). It lays the
+  skin smooth by Taubin's filter now (`head_fit.smoothed`, the target's own): the chin band 0.9 mm, 1.62 to 1.66 m 0.3,
+  the shelf under the chin gone. What is left is the set-in itself (BEARD_INSET_M where the skin faces away from the
+  front: under the chin 2.5 mm, the jaw's sides 1.6), kept as the strands' room. The likeness did not move with the
+  shape (SOMA and the bake 0.242). Open: the ears. SOMA's lie on the head model's skin (0.1 mm at the median) but are
+  smaller, the head model's outer ears 1.5 cm past them (13.2 mm at p90). Tried, measured and reverted: the pull matched
+  both ways (each skin point within PULL_REACH counting toward its nearest SOMA point, the pair's middle the target):
+  the ears' p90 13.2 to 12.5 mm and the under-chin 0.2 to 0.0, but the join's turns rose from 13.2 and 30.1 degrees
+  (median, p90) to 16.9 and 35.0, the likeness 0.241. The likeness the chain loses is not the lower face's shape: the
+  head model's own skin kept over SOMA's within 2.7 cm of each eye reads 0.279 against 0.241, SOMA's eyes there wide and
+  white under the iris where the head model's lower lid and its inner rim cover it (open, the next cause to read). The
+  lips keep their paint under a beard (`beard_painted`, `lips_bearded`): the beard's share smoothed over BEARD_ROUNDS
+  reached across them and laid them in the even shade; near the mouth (`mouth_held`) the beard's paint is taken only
+  where the photo's face texture is not worn (held by distance alone, the skin under the lower lip wore the texture's
+  pale fill where the photo saw beard, a pale patch). SOMA and the body's paint 0.212 to 0.222, the join's turns
+  unchanged (13.2 and 30.1 degrees, the rest's 5.5 and 23.4), turned faces 3006 as before.
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'
