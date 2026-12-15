@@ -21,6 +21,10 @@ invariant with the break that turns it red (each applied once and seen red):
   a Job that waited past its deadline with no node is made again, not failed; resuming takes up the newest
   generation. Break: drop `since_step >= NO_GROW_GRACE_MINUTES * 60` in `wants_widening`.
   Break: count every NotTriggerScaleUp in `no_grow_times`. Break: `record["state"] = "failed"` for every expired Job.
+  A failed Job is made again once inside its run (#223: render, hair and bind shares lost whole people routes), its
+  stored attempt_limit raised by the failures the store holds and its retake on the Job for a resumed run, then
+  failed; one past its deadline after it ran is not. Break: drop the `retaken < RETAKES` branch in `update_job`.
+  Break: `RETAKES = 2`. Break: drop the job.json raise in `retake`. Break: drop the retaken read in `resume`.
   Break: drop the `late` check in `may_widen`. A run none of whose jobs ran yet is marked waiting, so its runaway
   watch leaves the wait for a node out, and unmarked once one runs (2026-11-08: light-passes, settle and sound
   rows stopped at twice their forecast while their pods waited). Break: `return True` in `none_ran`. Its runaway
@@ -687,9 +691,21 @@ def test_jobs_take_their_classes_in_order(tmp_path, monkeypatch):
         job["status"] = {"conditions": [condition]}
         if state == "done":
             submit_run(run.run_id, {"0": run.specs["0"]}, helper.store)  # its done.json, as the job leaves it
+        retaken = condition.get("reason") is None and state == "failed"  # a failed Job, not one past its deadline
+        if retaken:  # made again once, its stored attempts raised by the failures the store holds, then failed
+            key = f"runs/{run.run_id}/0/"
+            limit = json.loads(helper.store.read_bytes(key + "job.json"))["attempt_limit"]
+            helper.store.write_bytes(key + "failed-1.json", b"{}")
+            yield
+            assert run.jobs["0"]["state"] == "waiting" and run.jobs["0"]["generation"] == len(order) + 1, row
+            assert json.loads(helper.store.read_bytes(key + "job.json"))["attempt_limit"] == limit + 1, row
+            job = kubectl.jobs[manifests.job_name(run.run_id, "0", len(order) + 1)]
+            assert job["metadata"]["annotations"][submit.RETAKEN_NOTE] == "1", row
+            job["status"] = {"conditions": [condition]}
         yield
         assert run.jobs["0"]["state"] == state and run.jobs["0"]["node"] == node, row
-        assert run.jobs["0"]["generation"] == len(order), row  # a failed Job, or one past its deadline, never made again
+        # a failed Job made again once, never twice; one past its deadline after it ran never made again
+        assert run.jobs["0"]["generation"] == len(order) + retaken, row
 
         # a submitter after this one, given one job more, takes up each job's newest generation, and the kind's
         # classes so far for a job not made yet
@@ -697,7 +713,8 @@ def test_jobs_take_their_classes_in_order(tmp_path, monkeypatch):
         again.resume()
         assert {each: (record["generation"], record["submitted"] is not None) for each, record in run.jobs.items()} == {
             each: (again.jobs[each]["generation"], again.jobs[each]["submitted"] is not None) for each in run.jobs}
-        assert again.jobs["0"]["generation"] == len(order) and again.allowed("other") == order, row
+        assert again.jobs["0"]["generation"] == len(order) + retaken and again.allowed("other") == order, row
+        assert again.jobs["0"]["retaken"] == retaken, row  # a resumed run never retakes a job twice
         assert again.jobs["other"]["submitted"] is None, row
 
         # its job ended: the next went on at that look, while the quota has room (the 2 made counted, the ended one's

@@ -62,7 +62,9 @@ runners in `tools/cloud/` stay as they are.
   `ALIVE_STALE_MINUTES` (15): a dead run's or a dead queue's (`tools/cloud/cap_watch` `sweep`). stop-batch
   (`score/conductor/kill.py`) also deletes every Job labelled with a score run in `score-jobs`, never elsewhere.
 - **Idempotent jobs.** The runtime writes `done.json` last and exits 0 when it exists; the submitter remakes a Job
-  freely (new generation) and resumes a run from its labels.
+  freely (new generation) and resumes a run from its labels. A failed Job is made again once (`RETAKES`) inside its
+  run before its job fails, its stored job.json's attempt_limit raised by the failures the store holds so the runtime
+  runs it again, the count kept on the Job (`score.dev/retaken`) for a resumed run (#223); never a loop.
 - **Money.** No month's ceiling (owner, 2026-10-20); each pool's max size is what the batch cap pays for
   `BATCH_HOURS`; the live cost of a run's nodes is checked every poll against the batch cap, under the owner's
   override with the live cost of the runs beside it on this box under the same override (their marks,

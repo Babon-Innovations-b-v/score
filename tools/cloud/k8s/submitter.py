@@ -22,6 +22,13 @@ that comes back in stock is still taken. Classes in LATE are added only after LA
 allowed, the autoscaler keeps retrying the backed-off pools on its own (5 min, doubling to 30), and a Job whose
 deadline passes while it never ran is made again: the run never settles for one card, it waits for any.
 
+A Job that failed (its pod's attempts used up: a lost or full node, a share's pod that fell over) is made again once,
+RETAKES, inside the same run before its job is failed (#223: render, hair and bind shares lost whole routes, about
+17 h of queue and chain), said in the log; its stored job.json's attempt_limit is raised by the failures the store
+holds, so the runtime runs it again, and the count is the Job's `score.dev/retaken` annotation, so a submitter that
+resumes the run never retakes it twice. A Job past its deadline after it ran is not made again: its minutes would
+run out again.
+
 A class the cluster has no pool for is taken, when none of a job's classes has one, by the nearest pool that holds
 it (`nearest_pools`: the smallest processor class with at least its cores and memory, or card class with as many
 cards of at least its memory), so settling's cpu-4c-32gb and the paint's 32- and 16-core classes run on a tenant
@@ -103,6 +110,9 @@ IDLE_ESTIMATE_MINUTES = 6.5
 # environment there, so a run's tail and the run that follows it within these minutes take warm nodes
 # (manifests.warm_hold, ended by its own deadline).
 WARM_MINUTES = 10
+# How many times a failed Job is made again inside its run before its job is failed (the module's docstring).
+RETAKES = 1
+RETAKEN_NOTE = "score.dev/retaken"
 # The runner's folder of nodes waiting on a cluster run (score/graph CLUSTER_WAITING): a file named by each watching
 # process's pid, touched each poll and removed when its watch ends, so its node holds no --jobs slot while its jobs
 # are on the cluster (#76: the slots were held by cluster waits, no score pod Running).
@@ -424,15 +434,15 @@ def job_outcome(job):
 class Run:
     """One run's jobs on the cluster: their Jobs, generations and classes, the kinds' widening, the nodes seen."""
 
-    def __init__(self, run_id, specs, kubectl, cluster):
-        self.run_id, self.specs, self.kubectl, self.cluster = run_id, specs, kubectl, cluster
+    def __init__(self, run_id, specs, kubectl, cluster, store=None):
+        self.run_id, self.specs, self.kubectl, self.cluster, self.store = run_id, specs, kubectl, cluster, store
         self.started = time.time()
         pool_classes = {pool["class"] for pool in cluster.class_pools()}
         self.orders = {job_id: class_order(job_kind(spec), spec, pool_classes) for job_id, spec in specs.items()}
         self.kinds = {job_kind(spec): {"step": 1, "since": self.started, "first": self.started}
                       for spec in specs.values()}
-        self.jobs = {job_id: {"generation": 0, "state": "waiting", "submitted": None, "ran": None, "node": None}
-                     for job_id in specs}
+        self.jobs = {job_id: {"generation": 0, "state": "waiting", "submitted": None, "ran": None, "node": None,
+                              "retaken": 0} for job_id in specs}
         self.nodes = {}
         self.held = 0  # jobs submit_more holds for room in the namespace's quota, as last said
         self.claims, self.claims_at = {}, 0.0  # each node's spans earlier ledger rows booked (read_claims)
@@ -449,6 +459,7 @@ class Run:
                 continue
             record = self.jobs[job_id]
             record["generation"] = max(record["generation"], int(notes.get("score.dev/generation", 0)))
+            record["retaken"] = max(record["retaken"], int(notes.get(RETAKEN_NOTE, 0)))
             record["submitted"] = self.started
             kind = self.kinds[job_kind(self.specs[job_id])]
             kind["step"] = max(kind["step"], len(notes.get("score.dev/classes", "").split(",")))
@@ -462,8 +473,10 @@ class Run:
         """Make the job's Job at its current generation and classes."""
         spec = self.specs[job_id]
         classes = self.allowed(job_id)
-        self.kubectl.apply([manifests.job(spec, self.run_id, job_id, classes, job_cards(spec, classes),
-                                          self.jobs[job_id]["generation"], getattr(self.cluster, "TOLERATIONS", ()))])
+        made = manifests.job(spec, self.run_id, job_id, classes, job_cards(spec, classes),
+                             self.jobs[job_id]["generation"], getattr(self.cluster, "TOLERATIONS", ()))
+        made["metadata"]["annotations"][RETAKEN_NOTE] = str(self.jobs[job_id]["retaken"])
+        self.kubectl.apply([made])
         self.jobs[job_id]["submitted"] = time.time()
 
     def remake(self, job_id):
@@ -472,6 +485,20 @@ class Run:
         self.kubectl.delete_job(manifests.job_name(self.run_id, job_id, record["generation"]))
         record["generation"] += 1
         self.make(job_id)
+
+    def retake(self, job_id):
+        """Make a failed job's Job again (`remake`), its stored attempt_limit raised by the failures the store holds so
+        the runtime runs it again, the retake counted on the Job."""
+        record = self.jobs[job_id]
+        record["retaken"] += 1
+        if self.store is not None:
+            helper = runtime()
+            key = helper.jobs.prefix(self.run_id, job_id) + "job.json"
+            stored = helper.stores.read_json(self.store, key)
+            held = len(helper.failures(self.store, self.run_id, job_id))
+            stored["attempt_limit"] = held + int(self.specs[job_id].get("attempt_limit", helper.jobs.ATTEMPT_LIMIT))
+            helper.stores.write_json(self.store, key, stored)
+        self.remake(job_id)
 
     def read(self):
         """The run's Jobs by name, its pods by job label, and the autoscaler's events on its pods."""
@@ -491,7 +518,8 @@ class Run:
         return jobs.get(manifests.job_name(self.run_id, job_id, self.jobs[job_id]["generation"]))
 
     def update_job(self, job_id, found, pods):
-        """Take one job's state from its Job and pods: when its pod first ran and where, and its outcome."""
+        """Take one job's state from its Job and pods: when its pod first ran and where, and its outcome (a failed
+        Job made again RETAKES times first, said)."""
         record = self.jobs[job_id]
         for pod in pods:
             began = pod_running_since(pod)
@@ -503,6 +531,9 @@ class Run:
             self.remake(job_id)
         elif outcome == "expired":
             record["state"] = "failed"
+        elif outcome == "failed" and record["retaken"] < RETAKES:
+            say(f"{job_id} failed; making it again ({record['retaken'] + 1} of {RETAKES} in this run)")
+            self.retake(job_id)
         elif outcome:
             record["state"] = outcome
 
@@ -1042,7 +1073,7 @@ def submit(run_id, specs, store, kubectl=None, cluster=None, wait_scale_down=Tru
     if not specs:
         return []
     prepare(kubectl, cluster)
-    run = Run(run_id, specs, kubectl, cluster)
+    run = Run(run_id, specs, kubectl, cluster, store)
     with stopped_on_signal() as booking:
         try:
             watch(run, parallel, wait_scale_down)
