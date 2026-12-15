@@ -412,10 +412,14 @@ QUILT_OWN_M = 0.06  # a puffer's own relief finer than this taken off its body w
 # photo's three tubes as extra creases and lopsided bulges (#223 puffer fit, owner: "the seams are a bit weird")
 SEAT_STEP_M = 0.002  # an outer garment's model lifted onto its wearer's shoulders in steps of this (`seat_lift`)
 SEAT_PAST_M = 0.08  # ... read on its shoulders past this across from the body's middle line (a's neck 11 cm across)
-SEAT_UP = 0.5  # ... and only over skin facing up at least this much (its normal's upward share: slopes under 60
+SEAT_UP = 0.7  # ... and only over skin facing up at least this much (its normal's upward share: slopes under 45
 # degrees), the shoulders' tops a yoke rests on: read on the arm's side as well, 25 points of a's puffer 1 to 2 cm inside
 # her deltoid's side (its normal 0.1 to 0.4 up) set a 4.6 cm lift where her shoulders' tops asked 1.2 (median) to 3.0,
-# so her yoke stood padded up and dropped back through the walk, dragging her sleeves down her arms (#223 sil26)
+# so her yoke stood padded up and dropped back through the walk, dragging her sleeves down her arms (#223 sil26); read
+# from 0.5 up, a few points 4.8 mm inside the steep outer slope of each shoulder (0.53 to 0.59 up: lifted straight up, a
+# point there asks nearly twice its depth) set a 10 mm lift where her tops asked 4, her puffer stood 16 and 18 mm over
+# her shoulders' tops and slid off them on the walk (#223 seat). A point on a slope is left to the sheets, which
+# clear the skin along its normal; b's jacket's tops ask its 10 mm either way
 SEAT_SLEEVE_FADE_M = 0.10  # ... the lift eased out down each sleeve over this from its armhole (`seat_moved`)
 SEAT_MOST_M = 0.10  # ... never more than this (past it the model is refused: it is not this body's garment)
 CUFF_PAST_M = 0.01  # an outer garment's sleeve ends this far past the wrist joint (`cuffs_drawn_in`; her photo's cuffs

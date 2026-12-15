@@ -941,6 +941,9 @@ fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_li
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
 side); no finish in the open cut (OPEN_FINISH_M 0: [[5.0, 5.0, 5.0], 3.3]: the tape stood 1.7 cm into the photo's
 gap); the finish not eased under the collar's base ([[6.7, 6.7, 6.7], 5.0]).
+A's seated puffer (#223 seat, 2026-12-15: lifted 10 mm by a few points 4.8 mm inside the steep outer slope of each
+shoulder, skin there 0.53 to 0.59 up, where her tops asked 4 mm; it stood 16 and 18 mm over her shoulders' tops and
+slid off them on the walk). Break (applied once, seen red, reverted): SEAT_UP 0.5 ([1.0, 1.0]).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -7274,6 +7277,24 @@ def sheet_bound_seated_on_tops():
                                         up=up) * 100, 1) for up in (sheet_bound.SEAT_UP, -1.0)]
 
 
+def sheet_bound_seated_off_slopes():
+    """[how far (cm) an outer garment's model is lifted onto a shoulder's prism (its top level at 1.5 m out to 10 cm
+    across, then a slope down at 56 degrees, its skin 0.56 up): its top's points 0.3 cm inside the top and three points
+    0.5 cm inside the slope, read on SEAT_UP's tops, then from 0.5 up]."""
+    drop = 0.1 * np.tan(np.radians(56.0))
+    section = [[0.0, 1.2], [0.0, 1.5], [0.1, 1.5], [0.2, 1.5 - drop], [0.2, 1.2]]
+    skin = trimesh.convex.convex_hull([[x, y, z] for x, y in section for z in (-0.1, 0.1)])
+    skin = skin.subdivide_to_size(0.01)
+    across, deep = np.meshgrid(np.linspace(0.085, 0.095, 3), np.linspace(-0.04, 0.04, 5))
+    normal = np.array([np.sin(np.radians(56.0)), np.cos(np.radians(56.0)), 0.0])
+    slope = np.array([[0.15, 1.5 - drop / 2, z] for z in (-0.03, 0.0, 0.03)]) - 0.005 * normal
+    model = np.r_[np.c_[across.ravel(), np.full(across.size, 1.5 - 0.003), deep.ravel()], slope]
+    regions = np.full(len(model), sheet_bound.REGIONS.index("left_shoulder"))
+    points, faces = np.asarray(skin.vertices), np.asarray(skin.faces)
+    return [round(sheet_bound.seat_lift(model, points, faces, regions, 0.0, up=up) * 100, 1)
+            for up in (sheet_bound.SEAT_UP, 0.5)]
+
+
 def surface_carry_mended():
     """[a garment model over a skin slab: two 1 mm cloth slabs 2 mm apart over the skin (a slit), the same pair over a
     floor slab 3 mm under them (a crease's valley), the same valley with its floor inside a bump of the skin (a's tee
@@ -9856,6 +9877,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_seated, [3.0, 0.0, 9.0, [3.0, 1.33, 0.0]]),
     ("an outer garment's model is lifted by what its shoulders' tops ask, never by the arm's steep side",
      sheet_bound_seated_on_tops, [1.0, 4.0]),
+    ("an outer garment's model is lifted by what its shoulders' tops ask, never by a point inside a shoulder's steep "
+     "outer slope", sheet_bound_seated_off_slopes, [0.4, 1.0]),
     ("a garment is carried from one body onto another by their surfaces: a rigid move kept, the other leg never "
      "carrying, a skin registered onto another's surface", surface_carried,
      [[[-1.0, 10.0, 0.0], [1.0, 11.0, 0.0]], -1.0, [0.0, 0.0, 1.0], 200, True]),
