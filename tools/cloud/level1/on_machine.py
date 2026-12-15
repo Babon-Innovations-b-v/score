@@ -45,11 +45,9 @@ LEVEL1 = "score/stages/sim_body/inside/evaluation/level1.py"
 MOTOR_LEVEL1 = "motor/level1/__main__.py"
 MOTOR_SEED_SCRIPT = """import json, pathlib, sys
 import numpy as np
-from motor import myo
 from motor.level1 import __main__ as command, _evaluation as evaluation
 run, seeds, most = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), int(sys.argv[3])
 cases = json.loads((run / "cases.json").read_text())
-myo.laid(evaluation.model_body(cases))
 table = json.loads((run / "table.json").read_text())
 entries = command.laid_out(table)
 rows, weights, rest = command.worker_set(np.zeros(len(entries)), entries, table, run / "rig.npz")
