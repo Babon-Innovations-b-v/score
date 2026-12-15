@@ -31,11 +31,13 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    sleeve ends and hems (b's jacket 10 cm short at the hem, c's coat 16 cm narrow at the chest), whatever the carry.
    The photo's own measures (`garment_targets`) are read off the person's whole TRELLIS.2 model by its labels (the
    record's garment `photo_fit`) against her own body's joints, as the carried garment's are against her skin's
-   (`measure.fit_levels`, `covered_girths`, `hem_height`, `sleeve_past`). Each sleeve is stretched or shrunk along its
-   arm from the elbow and the trunk down from the waist (eased in at each), so the sleeve's end and the hem land
+   (`measure.fit_levels`, `covered_spans`, `hem_height`, `sleeve_past`), only what a front picture shows: a trunk's
+   widths under the arms (SHOWN_LEVELS), never its depths or girths (UNSHOWN, recorded only), a sleeve's forearm
+   width across the arm (`sleeve_widths`, SHOWN_SLEEVE). Each sleeve is stretched or shrunk along its arm from the
+   elbow and the trunk down from the waist (eased in at each), so the sleeve's end and the hem land
    where the photo's do; then each point's way off the skin is scaled by its level's scale (chest, waist, hip and the
    neck band of a collar, hood or scarf, interpolated over each point's height; a level's width and depth each their
-   own, blended by the way's side, and its girth on the corners between, `trunk_scales`; a sleeve's by its girths
+   own, blended by the way's side, and its girth on the corners between, `trunk_scales`; a sleeve's by its widths
    along the arm, out from its bones, `sleeves_moved`), along the points' ways out and with their arms' share
    smoothed over the garment (`ways_smoothed`) and held as carried, all met together in FIT_ROUNDS (`scales_met`); a
    point inside the skin keeps its place (a model's inner wall lies inside it: lifted out, the walls were squashed
@@ -602,7 +604,7 @@ FIT_DAMPING = 1e-3  # a round's step starts damped by this share of each scale's
 FIT_TRIES = 6  # ... raised fourfold up to this many times while the step misses more than it met
 NECK_FADE_M = 0.06  # a neck band's scale fades out over this under it when no chest scale is under it
 FIT_PASSES = 2  # the lengths and the scales met this many times in turn (scaled out, c's coat's hem fell 1.6 cm)
-ARM_PARTS = (("upper", "Arm", "ForeArm"), ("fore", "ForeArm", "Hand"))  # a sleeve's girths: across each bone's middle
+ARM_PARTS = (("upper", "Arm", "ForeArm"), ("fore", "ForeArm", "Hand"))  # a sleeve's widths: across each bone's middle
 SLEEVE_SPAN = (0.2, 0.8)  # ... cut through the sleeve's faces whose middles lie over this share of that bone (never
 # the same sleeve's other part, bent toward it), when its cut reaches COVER_M past the middle either way
 
@@ -688,11 +690,13 @@ def hem_stretched(points, share, waist, hem, goal):
     return moved
 
 
-def sleeve_girths(points, faces, joint, side):
-    """The girths (m) of one sleeve (`faces`: the `side` arm's sleeve only) at ARM_PARTS: a tape round it across the
-    middle of each of the arm's bones (`joint`), on the faces over SLEEVE_SPAN of it, where its cut reaches COVER_M
-    past the middle either way: {"<side>.<part>": girth} (c's coat's upper sleeves were carried 0.49 to 0.51 round
-    against the photo's 0.35, its girths fitted only on the trunk, #223 12-14)."""
+def sleeve_widths(points, faces, joint, side):
+    """The widths (m) of one sleeve (`faces`: the `side` arm's sleeve only) at ARM_PARTS as a front picture shows
+    them: its cut across the middle of each of the arm's bones (`joint`), on the faces over SLEEVE_SPAN of it, where
+    its cut reaches COVER_M past the middle either way, spanned across the arm in the picture's plane (square to the
+    arm and to the front's z): {"<side>.<part>": width}. A front picture shows a sleeve's width, never its depth: its
+    girth read off the whole model put the model's guessed depth in its target, and c's coat's upper sleeves, carried
+    0.47 round, were fitted to 0.35 at SCALE_RANGE's floor (0.20 and 0.47, #223 fit, 12-15)."""
     found = {}
     for part, start, end in ARM_PARTS:
         head, tail = np.asarray(joint[side + start], float), np.asarray(joint[side + end], float)
@@ -703,12 +707,25 @@ def sleeve_girths(points, faces, joint, side):
         reach = (points[np.unique(near)] - head) @ axis / length if len(near) else np.zeros(0)
         cover = measure.COVER_M / length
         if len(reach) and reach.min() <= 0.5 - cover and reach.max() >= 0.5 + cover:
-            value = measure.girth(points, near, (head + tail) / 2.0, axis)
-            found.update({f"{side}.{part}": value} if value > 0.0 else {})
+            cut = measure.section(points, near, (head + tail) / 2.0, axis)
+            across = np.cross(axis, [0.0, 0.0, 1.0])
+            if len(cut) >= 3 and np.linalg.norm(across) > 1e-9:
+                found[f"{side}.{part}"] = float(np.ptp(cut @ (across / np.linalg.norm(across))))
     return found
 
 
 SPANS = ("width", "depth")  # a trunk level's spans: across (x) and front to back (z)
+UNSHOWN = ("girth_m", "depth_m")  # a trunk's measures no front picture shows, never a photo's target: the whole
+# model's depth is the generator's guess, boxy and deep (c's coat's waist 37.7 cm deep for 38.6 wide, 1.265 round
+# against her carried 1.090; its width 38.6 against 38.1), and met it laid her coat out into a tent (chest round scale
+# 1.83, width 1.53, depth 0.82, waist width 0.81; #223 fit, 12-15); they are recorded, never fitted
+SHOWN_LEVELS = ("hip", "waist")  # the trunk's levels a photo's width is taken at: the chest's lies under the arm,
+# the trunk's side there hidden by the upper sleeve and parted from it by the labels (fitted to c's coat's 39.6 cm
+# from her carried 36.5, its chest width's scale ran to SCALE_RANGE's top, 4.0, the coat's chest 1.096 to 1.218 round)
+SHOWN_SLEEVE = "fore"  # the one part of a sleeve a photo's width is taken off: the upper sleeve hangs against the
+# trunk, its inner edge unseen, and the labels part it from the trunk short of its armhole (c's coat's upper sleeve read
+# 9.4 cm across, its forearm 10.7, the cut through both labels 12.1: fitted to it, her upper sleeves went to 0.20 and
+# 0.47 of their way off the arm); her photo's forearm reads 9.4 to 10.2 cm across
 
 
 def covered_spans(points, faces, levels):
@@ -810,8 +827,8 @@ def worn_measures(points, faces, arm, joint, floor, levels, gaps, kinds):
     """A worn garment's measures of the `kinds` asked (the targets' keys), flat: each `girth_m.<level>`, `width_m.<level>`
     and `depth_m.<level>` (`covered_spans`) of its trunk
     (the points under half an arm's share, `arm`) it covers, its trunk's `hem_m` over the `floor`, each
-    `sleeve_past_m.<side>` (its points over half that arm's share) past the wrist, each `sleeve_girth_m.<side>.<part>`
-    of that sleeve's faces (`sleeve_girths`) and its neck band's median way off
+    `sleeve_past_m.<side>` (its points over half that arm's share) past the wrist, each `sleeve_width_m.<side>.<part>`
+    of that sleeve's faces (`sleeve_widths`) and its neck band's median way off
     the skin (`gap_m`: the points' `gaps` over the band's floor, of the points outside the skin: the photo's way is its
     outer surface's, and a point inside the skin the fit keeps where it is, `scaled_off`; counted, the welded roll-neck's
     inner wall drew c's collar's median to -3 mm and the fit could not scale it toward the photo's 20.5, #223 fit)."""
@@ -830,10 +847,10 @@ def worn_measures(points, faces, arm, joint, floor, levels, gaps, kinds):
         if f"sleeve_past_m.{side}" in kinds and sleeve.any():
             found[f"sleeve_past_m.{side}"] = measure.sleeve_past(points[sleeve], joint[side + "Arm"],
                                                                  joint[side + "Hand"])
-        if any(kind.startswith(f"sleeve_girth_m.{side}.") for kind in kinds):
-            girths = sleeve_girths(points, faces[sleeve[faces].all(axis=1)], joint, side)
-            found.update({f"sleeve_girth_m.{key}": value for key, value in girths.items()
-                          if f"sleeve_girth_m.{key}" in kinds})
+        if any(kind.startswith(f"sleeve_width_m.{side}.") for kind in kinds):
+            widths = sleeve_widths(points, faces[sleeve[faces].all(axis=1)], joint, side)
+            found.update({f"sleeve_width_m.{key}": value for key, value in widths.items()
+                          if f"sleeve_width_m.{key}" in kinds})
     band = (points[:, 1] >= levels["neck"]) & (gaps > 0.0)
     if "gap_m" in kinds and band.any():
         found["gap_m"] = float(np.median(gaps[band]))
@@ -849,15 +866,16 @@ def labelled_faces(faces, face_label, label_names, wanted):
 def photo_measures(points, faces, face_label, label_names, fit, body, body_faces, joint):
     """The photo's own measures of a garment (its record's `photo_fit`: the labels of its `trunk`, `sleeves` and
     `neck`) off the person's labelled whole model (`points`, `faces`, placed on her own body) against her own body
-    (`body`, `body_faces`) and joints, flat as `worn_measures`: a trunk's girths, spans and hem, each sleeve's end and girths
-    (a sleeve point, or face by its middle, on the left arm's side of the shoulders' middle is the left's) and the neck
-    band's median way off her body."""
+    (`body`, `body_faces`) and joints, flat as `worn_measures`: only what a front picture shows (UNSHOWN never), a
+    trunk's SHOWN_LEVELS widths and hem, each sleeve's end and its SHOWN_SLEEVE width (a sleeve point, or face by
+    its middle, on the left arm's side of the shoulders' middle is the left's) and the neck band's median way off her
+    body."""
     floor, levels, found = body[:, 1].min(), measure.fit_levels(joint), {}
     if fit.get("trunk"):
         trunk = labelled_faces(faces, face_label, label_names, fit["trunk"])
-        found.update({f"girth_m.{level}": value for level, value in measure.covered_girths(points, trunk, levels).items()})
-        found.update({f"{key.split('.')[1]}_m.{key.split('.')[0]}": value
-                      for key, value in covered_spans(points, trunk, levels).items()})
+        spans = covered_spans(points, trunk, levels)
+        found.update({f"width_m.{key.split('.')[0]}": value for key, value in spans.items()
+                      if key.split(".")[0] in SHOWN_LEVELS and key.endswith(".width")})
         found["hem_m"] = measure.hem_height(points[np.unique(trunk), 1], floor)
     if fit.get("sleeves"):
         sleeve_faces = labelled_faces(faces, face_label, label_names, fit["sleeves"])
@@ -869,8 +887,9 @@ def photo_measures(points, faces, face_label, label_names, fit, body, body_faces
             if mine.any():
                 found[f"sleeve_past_m.{side}"] = measure.sleeve_past(sleeve[mine], joint[side + "Arm"],
                                                                      joint[side + "Hand"])
-            found.update({f"sleeve_girth_m.{key}": value
-                          for key, value in sleeve_girths(points, sleeve_faces[own], joint, side).items()})
+            found.update({f"sleeve_width_m.{key}": value
+                          for key, value in sleeve_widths(points, sleeve_faces[own], joint, side).items()
+                          if key.endswith("." + SHOWN_SLEEVE)})
     if fit.get("neck"):
         middles = points[labelled_faces(faces, face_label, label_names, fit["neck"])].mean(axis=1)
         middles = middles[middles[:, 1] >= levels["neck"]]
@@ -883,12 +902,12 @@ def hidden_targets(over, own, room=LAYER_ROOM_M):
     """A garment the photo hides under another: of its `own` measures (as carried), those past a layer's `room`
     inside the targets of the one `over` it, brought back to there, never blown out to them (c's knit roll-neck under
     her coat would have been laid out to the coat's girths and hem): a girth over the over's less 2 pi room, a sleeve
-    ending less than room short of the over's, a sleeve's girth as a girth, a span less than twice room, a hem less
+    ending less than room short of the over's, a span or a sleeve's width less than twice room, a hem less
     than room over the over's; a level's other span kept as carried when only one is brought back (so both are
     fitted: b's hoodie, its depth alone brought in, kept its girth by its sides and stood 7.7 cm deeper than his
     jacket's photo, #223 12-14); all unseen: (targets, unseen)."""
     bounds = {"girth_m": lambda value, limit: min(value, limit - 2.0 * np.pi * room),
-              "sleeve_girth_m": lambda value, limit: min(value, limit - 2.0 * np.pi * room),
+              "sleeve_width_m": lambda value, limit: min(value, limit - 2.0 * room),
               "width_m": lambda value, limit: min(value, limit - 2.0 * room),
               "depth_m": lambda value, limit: min(value, limit - 2.0 * room),
               "sleeve_past_m": lambda value, limit: min(value, limit - room),
@@ -924,7 +943,7 @@ def scale_target(name):
     sleeve's girth ("<side>.<part>") or the neck band's way off the skin."""
     level, _, part = name.partition(".")
     return ("gap_m" if name == "neck" else f"{part}_m.{level}" if part in SPANS
-            else f"girth_m.{level}" if part in ("", "round") else f"sleeve_girth_m.{name}")
+            else f"girth_m.{level}" if part in ("", "round") else f"sleeve_width_m.{name}")
 
 
 def scales_met(scales, measures_of, targets, rounds=FIT_ROUNDS):
@@ -960,8 +979,9 @@ def scales_fitted(points, read, faces, joint, floor, levels, targets, rounds=FIT
     """Each fitted level's scale of the `points`' way off the skin (`read`: closest places, ways out, signed ways and
     arm shares of the points; a level's scale read at a point's own height, its width and depth each their own only
     when both are targets (else its girth's: b's hoodie under his jacket, only its depth past the jacket's, lost its
-    girth's scale and came 13 cm in at the chest, #223 12-14; with its girth too, its corners' round scale), an arm's
-    points' by their sleeve's girths along the arm out from its bones (`sleeves_moved`), the trunk's along their ways,
+    girth's scale and came 13 cm in at the chest, #223 12-14; with its girth too, its corners' round scale; with its
+    width alone, a width scale and its depth as carried), an arm's
+    points' by their sleeve's widths along the arm out from its bones (`sleeves_moved`), the trunk's along their ways,
     with their arm shares smoothed (`ways_smoothed`), all met together in `rounds` (`scales_met`): (the points laid by
     them, the scales)."""
     _, outward, signed, arm = read
@@ -969,11 +989,13 @@ def scales_fitted(points, read, faces, joint, floor, levels, targets, rounds=FIT
     on_arm = np.clip(shares.sum(axis=1), 0.0, 1.0)
     spanned = [level for level in measure.GIRTH_LEVELS if all(f"{span}_m.{level}" in targets for span in SPANS)]
     scales = {level: 1.0 for level in measure.GIRTH_LEVELS if f"girth_m.{level}" in targets and level not in spanned}
+    scales.update({f"{level}.width": 1.0 for level in measure.GIRTH_LEVELS if f"width_m.{level}" in targets
+                   and level not in spanned and level not in scales})
     scales.update({f"{level}.{span}": 1.0 for level in spanned for span in SPANS})
     scales.update({f"{level}.round": 1.0 for level in spanned if f"girth_m.{level}" in targets})
     scales.update({"neck": 1.0} if "gap_m" in targets else {})
     scales.update({f"{side}.{part}": 1.0 for side in SIDES for part, _, _ in ARM_PARTS
-                   if f"sleeve_girth_m.{side}.{part}" in targets})
+                   if f"sleeve_width_m.{side}.{part}" in targets})
 
     def laid(scales):
         trunk = trunk_scales(points[:, 1], ways, levels, scales)
@@ -993,7 +1015,7 @@ def scales_fitted(points, read, faces, joint, floor, levels, targets, rounds=FIT
 def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over=None, passes=FIT_PASSES):
     """A carried garment fitted to its photo's `targets` on the skin it is carried onto (its `posed` joints), `passes`
     times: each sleeve and its hem stretched to their ends (`lengths_met`), then each point's way off the skin scaled
-    by its level (`scales_fitted`: the girths and the neck band's way, blended over height, the arms' points kept; a
+    by its level (`scales_fitted`: the widths and the neck band's way, blended over height, the arms' points kept; a
     point inside the skin kept where it is, `scaled_off`). With no targets the points as carried. A garment the photo
     hides under another takes its targets from that one's (`over`, `hidden_targets`) and its own as carried, and is
     measured as that one is (for the layers' order). Each point's share of the arms is read once, as carried: read
@@ -1010,7 +1032,9 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
     def measured(points, state, kinds):
         return worn_measures(points, faces, state[3], joint, floor, levels, state[2], kinds)
 
-    state, unseen, kinds = read(points), [], {*targets, *(over or {})}
+    recorded = {f"{kind}.{level}" for kind in UNSHOWN for level in measure.GIRTH_LEVELS} | {
+        f"sleeve_width_m.{side}.{part}" for side in SIDES for part, _, _ in ARM_PARTS}
+    state, unseen, kinds = read(points), [], {*targets, *(over or {}), *recorded}
     if over is not None:
         hidden, unseen = hidden_targets(over, measured(points, state, over))
         targets = {**hidden, **targets}
