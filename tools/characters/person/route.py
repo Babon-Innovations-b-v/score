@@ -294,21 +294,25 @@ def after_body(person, sources, home):
 
 def carry_steps(person, sources, home):
     """Each garment carried from the library body it was placed on onto her own shod body and fitted to her photo
-    (surface_carry.py), side by side on the cluster, then the fit's gate."""
+    (surface_carry.py), side by side on the cluster; one the photo hides under another after it, held inside it as
+    carried (`--over`); then the fit's gate."""
     from tools.characters.generated import body as body_module
     shod, library_body = home / "shoes/shod.npz", records.source(person, "library_body", sources)
     photo = [records.source(person, key, sources) for key in ("person_model", "labels", "own_body")]
-    names = {f"carry_{garment['name']}" for garment in person["garments"]}
+    under = lambda garment: garment.get("photo_fit", {}).get("under")  # noqa: E731
+    seen = [garment for garment in person["garments"] if not under(garment)]
+    names = {f"carry_{garment['name']}" for garment in seen}
     steps = []
-    for garment in person["garments"]:
+    for garment in seen + [garment for garment in person["garments"] if under(garment)]:
         model, out = sources / garment["model"], carried_model(home, garment["name"])
         placement = records.source(person, garment["placed_by"], sources)
         laid = ["--sleeves-laid"] if garment.get("sleeves_laid") else []  # surface_carry.sleeves_laid
         fit = ["--fit", *photo, body_module.SOMA, person["name"], garment["name"]]  # surface_carry.fitted
+        over = [carried_model(home, under(garment))] if under(garment) else []  # carried before it, its bound
         steps.append(python_step(f"carry_{garment['name']}", "tools.characters.generated.surface_carry",
-                                 [model, placement, library_body, shod, out, *laid, *fit],
-                                 [model, placement, library_body, shod, *photo, body_module.SOMA],
-                                 [out, out.with_suffix(".json")], 20, "24Gi", beside=names))
+                                 [model, placement, library_body, shod, out, *laid, *fit, *(["--over"] + over if over else [])],
+                                 [model, placement, library_body, shod, *photo, body_module.SOMA, *over],
+                                 [out, out.with_suffix(".json")], 20, "24Gi", beside=None if over else names))
     gathered = [garment["name"] for garment in person["garments"]]
     steps.append(Step("fit", [carried_model(home, name).with_suffix(".json") for name in gathered], [home / "fit.json"],
                       module("tools.characters.person.route", person["name"], "--fit-gathered", home, *gathered),

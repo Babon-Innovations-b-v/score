@@ -853,6 +853,8 @@ keeping the arms' points' way (`+ on_arm`, as before) leaves the toy sleeve at i
 depth are scaled alike, one of them missed (c's coat 5 cm too wide at the waist on her photo's girth). A lone depth
 dropping its level's girth scale (b's hoodie 13 cm in at the chest): the lone-depth girth stays the tube's.
 `hidden_targets` leaving a level's other span free (b's hoodie 7.7 cm deeper than his jacket): no width target.
+`hidden_kinds` holding a hidden garment by the photo's seen measures alone (b's hoodie 5.6 cm round outside his
+jacket at the chest, 12-15): no girths or depths.
 `folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
 `unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
 1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
@@ -7425,7 +7427,7 @@ def surface_carry_fitted():
     to that chest girth: whether every outer point still lies farther out than its inner one, the faces the fit turned
     over and the inner wall's most move (mm); a strip 10 cm in front of two toy limbs 4 cm apart, the right one an
     arm, its way off them scaled 3 times off the arm (as `scales_fitted` lays it) along its ways and arm share
-    smoothed: the faces turned over]."""
+    smoothed: the faces turned over; the girths and depths a hidden garment is held inside the one over it by]."""
     skin = trimesh.creation.cylinder(radius=0.15, height=0.8, sections=96)  # along z: stood up along y, at 1 m
     skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
     skin_points, skin_faces = trimesh.remesh.subdivide_to_size(skin.vertices + [0.0, 1.0, 0.0], skin.faces, 0.02)
@@ -7481,7 +7483,8 @@ def surface_carry_fitted():
             [bool((wall_radius[:len(tube)] > wall_radius[len(tube):]).all()),
              surface_carry.folded(walls, fitted_walls, wall_faces),
              round(float(np.linalg.norm(fitted_walls[len(tube):] - inner, axis=1).max()) * 1000, 1),
-             surface_carry.folded(strip, spread, strip_faces)]]
+             surface_carry.folded(strip, spread, strip_faces)],
+            sorted(key for key in surface_carry.hidden_kinds() if key.split("_m.")[0] in ("girth", "depth"))]
 
 
 def surface_carry_sleeve_widths():
@@ -9893,7 +9896,8 @@ def sheet_bound_skirt_hem():
      "a two-walled sheet's walls kept in order and a sheet over two limbs scaled with no face turned over, a hidden "
      "one kept inside the one over it and a lone neck band's scale faded out under it", surface_carry_fitted,
      [175.0, 0.0, 107.2, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0],
-      [True, 0, 0.0, 0]]),
+      [True, 0, 0.0, 0], ["depth_m.chest", "depth_m.hip", "depth_m.waist", "girth_m.chest", "girth_m.hip",
+                          "girth_m.waist"]]),
     ("a carried top's yoke laid down on the shoulder it stands further off, by as much as that shoulder lay lower on "
      "the body it was placed on, never on a body with level shoulders", surface_carry_yoke_levelled,
      [9.0, [6.0, 6.0], 0, 0.0]),
