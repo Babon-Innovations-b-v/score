@@ -64,7 +64,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
         how far its top and lowest parts sink under their place at the clip's start (`stays_on`: the top within
         TOP_DROP_M) and its top from where it settled to the clip's start (`lead_drops`, `lead_stays_on`), the
         crossings read only when every garment stays on [--body <led_in.npz>: less the skin's own sinking under them,
-        the walk's bob].
+        the walk's bob] [--hems <inner>:<outer>,...: how far each inner's hem stands over its outer's, rest to
+        clip's end].
 """
 import json
 import pathlib
@@ -74,6 +75,7 @@ import numpy as np
 import trimesh
 from scipy.spatial import ConvexHull, cKDTree
 
+from tools.characters.garments import measure
 from tools.characters.generated import cloth_mesh, mannequin, worn
 from tools.characters.maker import pokes
 
@@ -633,13 +635,19 @@ def kept_opened(kept, points, faces, closing=CLOSING_M):
 
 
 def over_sheet(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M, neck=None, lying=None):
-    """An outer garment's sheet over the sheets `under` it (a hood `lying` out over it left out, `body_under`):
+    """An outer garment's sheet over the sheets `under` it (a hood `lying` out over it left out, `body_under`), its
+    model's collar first turned down under that hood's fold (worn.collar_turned round the `neck` joint; standing
+    under the hood, the man's jacket's sheet held a crease of 55.7 degrees at its collar, p99, #223 layer):
     `outer_kept` made into cloth (`worn.side_cloth`), and its model with the faces closing it behind the neck added
     (its rest lies on them, never on the model drawn inside the sheets under it there): ((points, faces), (model
-    points, model faces))."""
+    points, model faces), how many model points were turned)."""
+    turned = 0
+    if neck is not None and lying is not None and len(lying):
+        model, turned = worn.collar_turned(model, lying, neck[0])
     shell, kept, band = outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing, neck, lying)
     used, local = np.unique(band, return_inverse=True)
-    return worn.side_cloth(shell, kept), joined([(model, model_faces), (shell[used], local.reshape(-1, 3))])
+    return (worn.side_cloth(shell, kept), joined([(model, model_faces), (shell[used], local.reshape(-1, 3))]),
+            turned)
 
 
 def crossings_of(sheet, under):
@@ -1080,7 +1088,8 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
     garment held at its waist (`lower`, `waist_held`; none else); a top's model (no `lower` one's) laid out of the
     torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a hooded
     garment's hood lying out over a model worn over it no layer under that one's sheet (worn.hooded, `body_under`, the
-    record's `hood_over_points`), a `wrapped` one held at its wrap round the neck (`neck_held`):
+    record's `hood_over_points`) and that one's collar turned down under it (`over_sheet`, the record's
+    `collar_turned_points`), a `wrapped` one held at its wrap round the neck (`neck_held`):
     ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
@@ -1096,12 +1105,12 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
         if lower(model, skin, limbs):  # its hems on the drawn shoes before its sheet is made (`hemmed_on_shoes`)
             model, model_faces, _ = kept_part(model, model_faces, hemmed_on_shoes(model, model_faces, shoes,
                                                                                    float(skin[:, 1].min())))
-        laid, lying = (model, model_faces), np.zeros((0, 3))
+        laid, lying, turned = (model, model_faces), np.zeros((0, 3)), 0
         if under:
             hoods = [worn.hood_band(start, posed, names) if worn.hooded(low) else None for low, start, *_ in made]
             body_of, lying = body_under(under, model, model_faces, skin, skin_faces, hoods)
-            (start, faces), laid = over_sheet(model, model_faces, body_of, skin, skin_faces, limbs, closing, neck,
-                                              lying)
+            (start, faces), laid, turned = over_sheet(model, model_faces, body_of, skin, skin_faces, limbs, closing,
+                                                      neck, lying)
         else:
             start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing, shoes)
         faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
@@ -1119,7 +1128,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
                          "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
                          "rest_near_own_points": {"before": near_before, "left": near_left},
                          "support": support(start, rest, [skin, *(low for low, _ in under)]),
-                         "hood_over_points": int(len(lying)),
+                         "hood_over_points": int(len(lying)), "collar_turned_points": turned,
                          "faces": int(len(faces))}
         held = None
         if not any(hold is not None for *_, hold in made) and lower(start, skin, limbs):
@@ -1265,15 +1274,37 @@ def lead_drops(run, name, lead=None):
     return drops(frames, np.asarray(run[f"{name}/rest"], float), skin)[0]
 
 
-def walked(run, names, skin=None, lead=None):
+def hems(run, name, trunk=None):
+    """A garment's hem (garments.measure.hem_height over 0, of its `trunk` points: all when None) at its rest, where
+    it settled and at the turn's kept frames (a run with none: left out) and at every clip frame (m)."""
+    rest = np.asarray(run[f"{name}/rest"], float)
+    trunk = np.ones(len(rest), bool) if trunk is None else trunk
+    frames = [rest[None]] + [np.asarray(run[key], float).reshape(-1, *rest.shape)
+                             for key in (f"{name}/settled", f"{name}/turn") if key in run]
+    return [round(measure.hem_height(frame[trunk, 1], 0.0), 4)
+            for frame in np.concatenate([*frames, np.asarray(run[name], float)])]
+
+
+def trunk_of(rest, body):
+    """Which of a sheet's `rest` points lie on the trunk (their nearest skin point, the `body` in its pictured pose,
+    on no arm's bone), as the fit reads a hem (surface_carry.worn_measures)."""
+    names = [str(name) for name in body["names"]]
+    skin, _ = pictured_pose(body)
+    limbs = cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]
+    return ~np.char.endswith(limbs[cKDTree(skin).query(rest, workers=-1)[1]].astype(str), "arm")
+
+
+def walked(run, names, skin=None, lead=None, hemmed=(), trunks=None):
     """Each garment's self-crossings, its crossings with every garment under it and its `stretch` at every clip frame
     of the run (its frames after the standing still), and whether it stays on (`drops`: its top part never more than
     TOP_DROP_M under its place at the clip's start, less the `skin`'s own sinking under it; `lead_drops`: nor from
     where it settled to the clip's start, against the `lead` body), the drops read first and the crossings only when
-    every garment stays on (the crossings took 34 to 60 minutes on a run whose top had slid, #223): {name: {"self",
-    "with <under>": per frame, "stretch_p99": per frame, "stretch_most", "top_drop_m", "low_drop_m": per frame,
-    "top_drop_most_m", "low_drop_most_m", "stays_on", "lead_drop_m": per lead frame, "lead_drop_most_m",
-    "lead_stays_on", "crossings_read"}}."""
+    every garment stays on (the crossings took 34 to 60 minutes on a run whose top had slid, #223), and for each
+    (inner, outer) pair `hemmed` how far the inner's hem stands over the outer's (`hems`, each of its `trunks`' points
+    by name, all when none) from its rest through the clip (the man's hoodie hung 3 to 5.5 cm under his jacket, #223
+    layer): {name: {"self", "with <under>": per frame, "stretch_p99": per frame, "stretch_most", "top_drop_m",
+    "low_drop_m": per frame, "top_drop_most_m", "low_drop_most_m", "stays_on", "lead_drop_m": per lead frame,
+    "lead_drop_most_m", "lead_stays_on", "crossings_read", "hem_over_m": {outer: per frame}}}."""
     found = {name: {"self": [], **{f"with {low}": [] for low in names[:names.index(name)]}, "stretch_p99": [],
                     "stretch_most": 0.0} for name in names}
     for name in names:
@@ -1284,6 +1315,11 @@ def walked(run, names, skin=None, lead=None):
         if lead_top is not None:
             found[name].update({"lead_drop_m": lead_top, "lead_drop_most_m": max(lead_top),
                                 "lead_stays_on": bool(max(lead_top) <= TOP_DROP_M)})
+    trunks = trunks or {}
+    for inner, outer in hemmed:
+        found[inner].setdefault("hem_over_m", {})[outer] = [
+            round(low - high, 4) for low, high in zip(hems(run, inner, trunks.get(inner)),
+                                                      hems(run, outer, trunks.get(outer)))]
     held = all(record["stays_on"] and record.get("lead_stays_on", True) for record in found.values())
     for name in names:
         found[name]["crossings_read"] = held
@@ -1303,21 +1339,25 @@ def walked(run, names, skin=None, lead=None):
     return found
 
 
-def walk(run_path, out_path, names, body_path=None):
+def walk(run_path, out_path, names, body_path=None, hemmed=()):
     """`walk` (module docstring): `walked` written to `out_path`, with the run's blow-up frame; its drops read against
-    the led-in body's skin at the run's frames (`body_path`, its clip start the run's first frame) when given."""
+    the led-in body's skin at the run's frames (`body_path`, its clip start the run's first frame) and its hems on
+    the trunk (`trunk_of`) when given."""
     run = np.load(run_path)
     skin = lead = None
+    trunks = {}
     if body_path is not None:
         body = np.load(body_path)
         start = int(body["clip_start"])
         skin = body["frames"][start:start + len(run[names[0]])]
         lead = body["frames"][:start + 1]
-    found = {"garments": walked(run, names, skin, lead), "blown_at": int(run["blown_at"])}
+        trunks = {name: trunk_of(run[f"{name}/rest"], body) for pair in hemmed for name in pair}
+    found = {"garments": walked(run, names, skin, lead, hemmed, trunks), "blown_at": int(run["blown_at"])}
     if "blown_stage" in run:
         found["blown_stage"] = str(run["blown_stage"])
     pathlib.Path(out_path).write_text(json.dumps(found))
-    print(json.dumps({name: {key: (max(value, default=None) if isinstance(value, list) else value)
+    print(json.dumps({name: {key: (max(value, default=None) if isinstance(value, list) else
+                                   {low: min(over) for low, over in value.items()} if key == "hem_over_m" else value)
                              for key, value in record.items()}
                       for name, record in found["garments"].items()}), flush=True)
 
@@ -1342,11 +1382,15 @@ def main():
     if len(given) >= 4 and given[0] == "rest":
         return rest(given[1], given[2], given[3:])
     if len(given) >= 4 and given[0] == "walk":
-        body = None
+        body, hemmed = None, ()
         if "--body" in given:
             at = given.index("--body")
             body, given = given[at + 1], given[:at] + given[at + 2:]
-        return walk(given[1], given[2], given[3:], body)
+        if "--hems" in given:
+            at = given.index("--hems")
+            hemmed = tuple(tuple(pair.split(":")) for pair in given[at + 1].split(","))
+            given = given[:at] + given[at + 2:]
+        return walk(given[1], given[2], given[3:], body, hemmed)
     raise SystemExit(__doc__)
 
 

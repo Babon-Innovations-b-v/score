@@ -682,7 +682,11 @@ The walk's gate reads each top's sink from where it settled, through the turn's 
 when a garment fails (34 to 60 minutes of crossings on a run that had slid). Breaks (each applied once, seen red,
 reverted, 2026-12-15): the turn's frames left out (the slid lead [0.0, 0.0] read as on); the lead read on heights
 alone (the bobbing skin's lead [0.0, 0.05, 0.0] failed); the crossings read whatever the drops (the slid run's self
-[0, 0]); a run with no turn frames refused (the older run's row raising). A sheet's top records how it is held up
+[0, 0]); a run with no turn frames refused (the older run's row raising). The walk's gate reads how far a hidden
+garment's hem stands over the hem of the one over it, from its rest through the clip (`layered.hems`, #223 layer: b's
+hoodie hung 1.2 cm under his jacket at its rest and 5.8 cm in the walk). Breaks (each applied once, seen red,
+reverted, 2026-12-16): the clip's frames alone (the rest and settled left out: three values a row); the trunks
+not read (the outer's lowest ring counted: [..., {"outer": [0.05, ...]}]). A sheet's top records how it is held up
 (`layered.support`, a measure, no gate): a point near it counted from above as well as below (the sheet hanging
 under the skin held up), or its median gap read off every point rather than its top's.
 A sheet's rest is never laid through the body (`worn.onto_model` given the skin, #223 rest223: c's trouser hems laid
@@ -1065,6 +1069,10 @@ The hood as its hoodie's own sheet (#223 layer, 12-16): a hood lying out over th
 under that one's sheet, and a garment is not closed behind the neck under it. Breaks (each applied once, seen red,
 reverted, 2026-12-16): `body_under` handing back the sheets as given, the hood kept (the jacket's shell grown over
 it: [True, False, True, 0]); `under_hood` marking nothing (the scarf closed under the hood: [True, True, True, 3244]).
+An outer garment's collar is turned down under a hood lying out over it before its sheet is made (`over_sheet`,
+worn.collar_turned; b's jacket's sheet stood its collar 12 cm up into the hood, a crease of 55.7 degrees p99 there,
+23.5 turned). Break (applied once, seen red, reverted, 2026-12-16): `over_sheet` without the turn (the collar left
+standing to 35 cm: [False, False, False, ...]).
 The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
@@ -6027,6 +6035,20 @@ def layered_walked():
     return [[bool(count) for count in found["with inner"]], max(found["self"]), found["stretch_p99"]]
 
 
+def layered_hems_ordered():
+    """[a tube 10 cm round from 5 to 35 cm under one 12 cm round from 0 to 30 cm, settled where it rests, then slid
+    6 cm down in the clip's last frame: how far the inner's hem stands over the outer's at its rest, where it
+    settled and at each clip frame (`layered.walked`'s `hem_over_m`), read on all their points, then on the outer's
+    trunk alone (its lowest ring off it)]."""
+    inner, outer = tube(0.10, 0.05, 0.35, 32, 7), tube(0.12, 0.0, 0.30, 32, 7)
+    run = {"inner": np.stack([inner[0], inner[0], inner[0] - [0.0, 0.06, 0.0]]), "inner/faces": inner[1],
+           "inner/rest": inner[0], "inner/settled": inner[0], "outer": np.repeat(outer[0][None], 3, axis=0),
+           "outer/faces": outer[1], "outer/rest": outer[0], "outer/settled": outer[0]}
+    trunk = {"outer": outer[0][:, 1] > 0.01}
+    return [layered.walked(run, ["inner", "outer"], hemmed=[("inner", "outer")], trunks=given)["inner"]["hem_over_m"]
+            for given in (None, trunk)]
+
+
 def layered_lead_drops():
     """[a tube over a still skin: settled, its top 5 cm down in the turn's kept frame and back at the clip's start:
     the lead's drops, lead_stays_on, stays_on, crossings_read, its self-crossings read; the same with the skin sunk
@@ -6300,6 +6322,24 @@ def layered_hood_over_outer():
                                     neck=neck, lying=given)[2]) for given in (None, hood)]
     return [bool(len(lying) > 0), bool(radius.max() <= 0.10 + worn.SHELL_REACH_M + worn.SHELL_VOXEL_M),
             bands[0] > 0, bands[1]]
+
+
+def layered_collar_turned_under_hood():
+    """[a jacket's model 10 cm round to 35 cm over a hoodie's sheet whose hood (13 cm round, 26 to 34 cm) lies out
+    over it, the neck joint at 20 cm: its collar's points turned (`layered.over_sheet`, worn.collar_turned) and the
+    sheet's and laid model's tops (m), under the hood's lowest; with no hood lying over it: none turned, its tops as
+    the model stands]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.4)
+    outer = tube(0.10, 0.05, 0.35)
+    inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
+    neck = (np.array([0.0, 0.2, 0.0]), np.array([0.0, 0.4, 0.0]))
+    body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255])
+    found = []
+    for given in (lying, np.zeros((0, 3))):
+        (start, _), laid, turned = layered.over_sheet(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"),
+                                                      neck=neck, lying=given)
+        found += [turned > 0, bool(start[:, 1].max() < 0.26), bool(laid[0][:len(outer[0]), 1].max() < 0.26)]
+    return found
 
 
 def layered_hung_over_torso():
@@ -9862,6 +9902,9 @@ def sheet_bound_skirt_hem():
      [0, True, 1.0, False]),
     ("the walk's gate reads each frame's crossings between garments and its stretch", aside(layered_walked),
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
+    ("the walk's gate reads how far a hidden garment's hem stands over its outer's from its rest through the clip, "
+     "on their trunks", layered_hems_ordered,
+     [{"outer": [0.05, 0.05, 0.05, 0.05, -0.01]}, {"outer": [0.0, 0.0, 0.0, 0.0, -0.06]}]),
     ("a garment round the neck is closed behind it, never across a front opening", aside(layered_closed_behind_neck),
      [True, False, 0, True, 0]),
     ("the walk's gate reads whether each garment's top stays where it stood, the body's bob aside", aside(layered_stays_on),
@@ -9888,6 +9931,8 @@ def sheet_bound_skirt_hem():
      layered_rest_outside_skin, [True, True, True]),
     ("a hood lying out over the model worn over it is no layer under that one's sheet, nor closed under behind the "
      "neck", layered_hood_over_outer, [True, True, True, 0]),
+    ("an outer garment's collar is turned down under a hood lying out over it before its sheet is made, and stands "
+     "where none does", aside(layered_collar_turned_under_hood), [True, True, True, False, False, False]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",

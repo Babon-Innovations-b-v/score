@@ -14,7 +14,8 @@ repo). Experimental, like `../generated/` whose steps it runs.
   (`<home>/stamps/<step>.json`), and fails when it leaves one unwritten. Each step logs to `<home>/logs/<step>.log`; the
   run ends `ROUTE DONE` or `ROUTE FAILED <step>: <why>`. Run it detached: it takes hours from the body.
 - **The gates are a28's, no looser.** The sheets: nothing refused, no crossings, one piece, no holes but a garment's own
-  (`own_holes` in its record); the walk: not blown, no crossings at any frame, every garment on; a denim bind carries
+  (`own_holes` in its record); the walk: not blown, no crossings at any frame, every garment on, a hidden garment's
+  hem (its `photo_fit.under`) a layer's room over its outer's (`hem_over_m`); a denim bind carries
   its whiskers mark, an open garment's its trims; the render writes every picture `render_input.expected` names. The drawn
   garments (#223 garm70): no drawn point inside the skin or the garment under it past `drawn_inside.CONTACT_M`,
   standing or at any walk frame (`inside_faults`, the `inside` step before the render: the render is refused otherwise). The
