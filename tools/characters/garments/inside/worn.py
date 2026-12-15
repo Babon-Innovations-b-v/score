@@ -26,7 +26,11 @@ garment kept under every one worn over it, not only the next),
 "layer_reach" (optional, m, how far through it a point is put back; LAYER_REACH_M), "sleeves_kept" (optional: each
 sleeved garment's sleeves kept `layer_gap` off its own trunk and the trunk off them, `Layer.apart`), "floor" (optional,
 m: the ground plane's height, `laying.floor_of` by default), "solver" (optional: further SolverVBD settings as
-given, such as newton-mj4's soft_contact_damping_bidirectional and enable_fast_math; none on the newton image's 1.7)}. The body npz may carry the drawn shoes
+given, such as newton-mj4's soft_contact_damping_bidirectional and enable_fast_math; none on the newton image's 1.7),
+"slid_m" and "part_share" (optional: each garment over the innermost stops the run, `slid`, when its top part (that
+share of its rest points, highest) has sunk more than "slid_m" under where it stood settled, less the skin's own sink
+under it, read after standing and every SLID_EVERY clip frames; generated/layered.py's job gives its TOP_DROP_M and
+PART_SHARE)}. The body npz may carry the drawn shoes
 (`laying.shoes_joined`): each collides as its outward hull, a shape of its own beside the skin
 (`laying.collision_shapes`), so every collider is closed.
 
@@ -40,11 +44,15 @@ near at rest keeps its contact (`laying.self_contact`). A point is kept off its 
 velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed.
 
 out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end, the first the standing rest),
-`<name>/rest` (the worn shape), `<name>/settled` (after settling), `<name>/faces`, `inside/<name>` clip frames x points
+`<name>/rest` (the worn shape), `<name>/settled` (after settling), `<name>/turn` (the turn's frames, one in ten, at
+the body frames `turn_frames`; a run read before 2026-12-15 has neither), `<name>/faces`, `inside/<name>` clip frames x points
 (each point's signed distance to the body, m, negative inside), `seconds/clip`, `engine`, `floor` (m), `blown_at` (-1, or the
-body frame where the cloth went non-finite: then each garment's frames are the turn's, one in ten, and the clip's up to
-it), `blown_stage` (empty, or where it blew up: "settle" (at frame 0), "turn", "still" or "clip"; a settle's blow-up
-was written as -1, held, #223 garment foundation), and for a blown run `<name>/before_blown`, `<name>/last_finite`
+body frame where the cloth went non-finite or slid: then each garment's frames are the turn's, one in ten, when it
+blew up in the turn, else the clip's up to it), `blown_stage` (empty, or where it blew up: "settle" (at frame 0),
+"turn", "still" or "clip", or "slid": a garment's top sunk past the job's "slid_m", stopped there in minutes rather
+than found by the walk's gate hours later, #223; a settle's blow-up was written as -1, held, #223 garment
+foundation), `<name>/slid_m` and `slid_frames` (each checked garment's top sink at each read, at those body frames),
+and for a run blown non-finite `<name>/before_blown`, `<name>/last_finite`
 (the last two finite states, a frame apart) and `<name>/fastest` (the points that moved most between them, fastest
 first).
 """
@@ -63,6 +71,7 @@ import laying
 LAYER_REACH_M = 0.016  # how far through the other garment's surface a point is still put back on its side (at 6 cm
 # the projection fought the hold: 1250 crossing points and stretch spikes to 12x in 20 frames; at 16 mm 800, 2026-11-30)
 WORN_SO_FAR = {}  # each garment's frames so far and the settled points: written when the cloth blows up
+SLID_EVERY = 30  # clip frames between two reads of whether a garment has slid (`slid`)
 
 
 def arguments():
@@ -397,23 +406,56 @@ def settling(world, job, frames=None):
     world.model.set_gravity((0.0, -job["gravity"], 0.0))
 
 
+def slid_reads(world, job, settled):
+    """Each garment over the innermost's `laying.top_read` on its settled points and the body at frame 0 (the job's
+    "part_share"), by name; none when the job gives no "slid_m"."""
+    if "slid_m" not in job:
+        return {}
+    return {garment["name"]: laying.top_read(settled[garment["name"]], garment["rest"], world.frames[0],
+                                             job["part_share"]) for garment in world.garments[1:]}
+
+
+def slid(world, job, reads, frame):
+    """Raises Blown at body `frame` as "slid" when a garment's top part has sunk more than the job's "slid_m" under
+    where it stood settled, less the skin's own sink under it (`laying.top_sunk`; each read kept in WORN_SO_FAR's
+    "slid", so a run that holds still records them): a top sliding off its shoulders stops the run in minutes, never
+    found by the walk's gate after hours (a's puffer slid 24 cm over the walk, #223)."""
+    if not reads:
+        return
+    sunk = {garment["name"]: laying.top_sunk(world.points(garment), world.frames[frame], reads[garment["name"]])
+            for garment in world.garments if garment["name"] in reads}
+    WORN_SO_FAR["slid"]["frames"].append(frame)
+    for name, depth in sunk.items():
+        WORN_SO_FAR["slid"][name].append(depth)
+    print(f"top sunk at body frame {frame}: " + ", ".join(f"{name} {depth:.4f} m" for name, depth in sunk.items()),
+          flush=True)
+    if max(sunk.values()) > job["slid_m"]:
+        raise Blown(frame, "slid")
+
+
 def worn(world, job, clip_start):
-    """Settled at the bind, turned to the clip's first frame, `still_seconds` standing, then the clip: each garment's
-    points at each clip frame's end ({name: frames x points x 3}), the settled points and the clip's wall seconds."""
+    """Settled at the bind, turned to the clip's first frame, `still_seconds` standing, then the clip, stopped as
+    `slid` when a garment slides: each garment's points at each clip frame's end ({name: frames x points x 3}), the
+    settled points, the turn's frames ({name: frames x points x 3}, one in ten) and the clip's wall seconds."""
     found = {garment["name"]: [] for garment in world.garments}
     WORN_SO_FAR.clear()
     WORN_SO_FAR.update(found)
     WORN_SO_FAR["settled"] = {garment["name"]: garment["rest"] for garment in world.garments}
+    WORN_SO_FAR["slid"] = {"frames": [], **{garment["name"]: [] for garment in world.garments[1:]}}
     for count in settling(world, job):
         world.finite(found, 0, "settle")
     settled = {garment["name"]: world.points(garment) for garment in world.garments}
     WORN_SO_FAR["settled"] = settled
+    reads = slid_reads(world, job, settled)
     for frame in range(clip_start):
         world.frame(frame)
         world.finite(found, frame, "turn")
-        if frame % 10 == 0:  # the turn kept a frame in ten, so a blow-up in it can be seen
+        if frame % 10 == 0:  # the turn kept a frame in ten, so a blow-up or a slide in it can be seen
             for garment in world.garments:
                 found[garment["name"]].append(world.points(garment))
+    turned = {name: list(frames) for name, frames in found.items()}
+    WORN_SO_FAR["turn"] = turned
+    WORN_SO_FAR["turn_frames"] = [frame + 1 for frame in range(clip_start) if frame % 10 == 0]
     for garment in world.garments:
         found[garment["name"]].clear()
     for _ in range(int(job["still_seconds"] * job["rate"])):
@@ -421,6 +463,7 @@ def worn(world, job, clip_start):
         world.finite(found, clip_start, "still")
     for garment in world.garments:
         found[garment["name"]].append(world.points(garment))
+    slid(world, job, reads, clip_start)
     wp.synchronize()
     began = time.monotonic()
     for frame in range(clip_start, len(world.frames) - 1):
@@ -428,11 +471,14 @@ def worn(world, job, clip_start):
         for garment in world.garments:
             found[garment["name"]].append(world.points(garment))
         world.finite(found, frame, "clip")
-        if (frame - clip_start) % 30 == 0:
+        if (frame - clip_start) % SLID_EVERY == 0:
             print(f"clip frame {frame - clip_start} of {len(world.frames) - 1 - clip_start}, "
                   f"{time.monotonic() - began:.0f} s", flush=True)
+            if frame > clip_start:  # its first frame read as it stood
+                slid(world, job, reads, frame + 1)
     wp.synchronize()
-    return {name: np.asarray(value) for name, value in found.items()}, settled, time.monotonic() - began
+    return ({name: np.asarray(value) for name, value in found.items()}, settled,
+            {name: np.asarray(value) for name, value in turned.items()}, time.monotonic() - began)
 
 
 def run(job_path, out_path):
@@ -457,12 +503,13 @@ def run(job_path, out_path):
         clip_start = int(body["clip_start"])
         stage = ""
         try:
-            found, settled, clip_seconds, blown = (*worn(world, job, clip_start), -1)
+            found, settled, turned, clip_seconds, blown = (*worn(world, job, clip_start), -1)
         except Blown as stop:  # the frames before it written all the same, so the run's last good state can be seen
             found = {garment["name"]: np.asarray(WORN_SO_FAR[garment["name"]]) for garment in world.garments}
+            turned = {name: np.asarray(frames) for name, frames in WORN_SO_FAR.get("turn", {}).items()}
             settled, clip_seconds, blown = WORN_SO_FAR["settled"], 0.0, int(stop.args[0])
             stage = stop.args[1]
-            print(f"the cloth blew up at body frame {blown} ({stage})", flush=True)
+            print(f"the cloth {'slid' if stage == 'slid' else 'blew up'} at body frame {blown} ({stage})", flush=True)
         out = {"engine": np.array(f"newton {newton.__version__} SolverVBD on warp {wp.__version__} "
                                   f"({job['iterations']} iterations, {job['substeps']} substeps a frame) on "
                                   f"{wp.get_device()}"), "seconds/clip": np.array(clip_seconds)}
@@ -470,13 +517,20 @@ def run(job_path, out_path):
             name = garment["name"]
             out[name], out[f"{name}/rest"], out[f"{name}/faces"] = found[name], garment["rest"], garment["faces"]
             out[f"{name}/settled"] = settled[name]
+            if name in turned:
+                out[f"{name}/turn"] = turned[name]
+            if name in WORN_SO_FAR["slid"]:
+                out[f"{name}/slid_m"] = np.asarray(WORN_SO_FAR["slid"][name], float)
             out[f"inside/{name}"] = np.array([world.inside(min(clip_start + number, len(world.frames) - 1), points)
                                               for number, points in enumerate(found[name])])
-            if stage and world.kept:  # the last two finite states and the points fastest between them
+            if stage not in ("", "slid") and world.kept:  # the last two finite states, the points fastest between
                 before, last = (state[garment["first"]:garment["first"] + garment["count"]] for state in world.kept)
                 out[f"{name}/before_blown"], out[f"{name}/last_finite"] = before, last
                 out[f"{name}/fastest"] = laying.fastest(before, last)
         out["blown_at"], out["blown_stage"] = np.array(blown), np.array(stage)
+        if "turn_frames" in WORN_SO_FAR:
+            out["turn_frames"] = np.asarray(WORN_SO_FAR["turn_frames"], int)
+        out["slid_frames"] = np.asarray(WORN_SO_FAR["slid"]["frames"], int)
         out["floor"] = np.array(world.floor)
         np.savez_compressed(out_path, **out)
     print(json.dumps({"clip seconds": round(clip_seconds, 1), "clip frames": len(found[world.garments[0]["name"]])}),

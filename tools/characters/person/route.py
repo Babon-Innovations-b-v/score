@@ -126,15 +126,19 @@ def sheet_faults(sheets):
 
 
 def walk_faults(walk):
-    """The walk's gate: nothing blown, no garment crossing itself or another at any frame, every garment staying on:
-    the faults."""
-    faults = [f"blown at {walk['blown_at']}"] if walk.get("blown_at", -1) != -1 else []
+    """The walk's gate: nothing blown or slid (the run stopped, its `blown_stage`), no garment crossing itself or
+    another at any frame, every garment staying on through the clip and from where it settled to the clip's start
+    (`lead_stays_on`, layered.TOP_DROP_M as the clip's; a walk read before 2026-12-15 has none): the faults."""
+    stage = f" ({walk['blown_stage']})" if walk.get("blown_stage") else ""
+    faults = [f"blown at {walk['blown_at']}{stage}"] if walk.get("blown_at", -1) != -1 else []
     for name, garment in walk["garments"].items():
         for key, values in garment.items():
             if (key == "self" or key.startswith("with ")) and any(values):
                 faults.append(f"{name} {key}: {sum(1 for value in values if value)} frames, most {max(values)}")
         if not garment["stays_on"]:
             faults.append(f"{name} does not stay on")
+        if garment.get("lead_stays_on") is False:
+            faults.append(f"{name} sinks {garment['lead_drop_most_m']} m from where it settled to the clip's start")
     return faults
 
 

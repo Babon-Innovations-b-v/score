@@ -62,7 +62,9 @@ faces not moved past the skin's points or a bare body changed, a sleeve read off
 face's mean, or a layer's room read off the drawn depth where both garments carry a standoff, or kept on a side not
 asked for; a layer's room left past its reach (a hood point put where the next look cannot see it) or cut on the
 points without the widest face's room taken off, a room within the reach cut; a blown run's fastest points read off
-their places rather than their moves, or slowest first. A worn run's self contact left at Newton's default 2-ring filter (a
+their places rather than their moves, or slowest first; a worn run's top sink (`laying.top_read`, `top_sunk`: the run
+stops as "slid" on it, #223) read on heights alone (the skin's own sink counted as a slide), off every point rather
+than the top part (the hem's fall counted), or against the skin nearest the rest rather than the settled points. A worn run's self contact left at Newton's default 2-ring filter (a
 fold sharper than an edge closes through itself unseen, #223 fixself), or leaving out of it a pair near at rest that
 does not cross, two garments' (a jacket through the hoodie under it, #223) or one garment's own (b's lapel edge and c's
 waistband rim through their own cloth as the walk closed them, #223 fit);
@@ -1217,6 +1219,23 @@ def worn_run_reach():
     return np.round(faces * 1000, 4).tolist(), np.round(points * 1000, 4).tolist()
 
 
+def worn_run_top_sink():
+    """A column of ten cloth points 1 cm off a column of skin points, its two top ones settled 6 cm down from their
+    rest: [the top part read, its sink with its top 4 cm down and its lowest 50 cm down over a still skin, the same
+    over the skin sunk 1 cm, the skin points read under the top]."""
+    heights = np.linspace(0.0, 0.9, 10)
+    rest = np.stack([np.full(10, 0.01), heights, np.zeros(10)], axis=1)
+    skin = np.stack([np.zeros(10), heights, np.zeros(10)], axis=1)
+    settled = rest.copy()
+    settled[8:, 1] -= 0.06  # settled lower than its rest: the skin under it is read off where it settled
+    read = laying.top_read(settled, rest, skin, 0.2)
+    now = settled.copy()
+    now[8:, 1] -= 0.04
+    now[0, 1] -= 0.5
+    return [sorted(read[0].tolist()), round(laying.top_sunk(now, skin, read), 6),
+            round(laying.top_sunk(now, skin - [0.0, 0.01, 0.0], read), 6), sorted(read[1].tolist())]
+
+
 def worn_run_fastest():
     """Five points 10 cm apart in a row, a frame later the fourth moved 3 cm, the second 1 cm, the rest 1 mm: the two
     `laying.fastest` names first."""
@@ -1339,6 +1358,7 @@ def worn_run_fastest():
      {(True, True): ([4.0], [8.0, 8.0]), (True, False): ([4.0], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
     (1.0, "a worn layer's rooms within its reach", ([0.25, 3.0], [2.0, 8.0, 8.0])),
     (1.0, "a blown worn run's fastest points", [3, 1]),
+    (1.0, "a worn run's top sink, the skin's own aside", [[8, 9], 0.04, 0.03, [7, 8]]),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
     (1.0, "a quilted panel lofted between its stitch lines, eased in at its edges",
@@ -1449,6 +1469,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("a worn layer's rooms within"):
         # gap plus the widest face's room plus a point's never past the reach less 1 mm; rooms within it kept
         assert worn_run_reach() == failed
+        return
+    if wear.startswith("a worn run's top sink"):
+        # the top part's mean fall from settled less the skin's under it; the hem's fall never read
+        assert worn_run_top_sink() == failed
         return
     if wear.startswith("a blown worn run's"):
         # the points that moved most between the last two finite states, fastest first

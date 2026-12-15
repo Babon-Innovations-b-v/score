@@ -634,6 +634,25 @@ def fastest(before, last, count=FASTEST_POINTS):
     return np.argsort(-moved, kind="stable")[:count]
 
 
+def top_read(settled, rest, skin, share):
+    """What `top_sunk` reads a garment's top part's sink against: its top part (the `share` of its `rest` points
+    highest, as generated/layered.py's `drops` takes it), the `skin` points nearest that part as `settled`, and both
+    parts' mean heights there: (part, under, top height, skin height)."""
+    settled, skin = np.asarray(settled, float), np.asarray(skin, float)
+    order = np.argsort(np.asarray(rest, float)[:, 1])
+    part = order[-max(1, int(round(share * len(order)))):]
+    under = cKDTree(skin).query(settled[part])[1]
+    return part, under, float(settled[part, 1].mean()), float(skin[under, 1].mean())
+
+
+def top_sunk(points, skin, read):
+    """How far a garment's top part has sunk under where it stood when `read` (`top_read`), less what the skin under
+    it sank (m, rising negative), so the body's own move is no slide: a worn run stops on it (inside/worn.py)."""
+    part, under, top, low = read
+    points, skin = np.asarray(points, float), np.asarray(skin, float)
+    return (top - float(points[part, 1].mean())) - (low - float(skin[under, 1].mean()))
+
+
 def self_contact(settings):
     """SolverVBD's self contact for a worn run's `self` settings ({"margin", "gap" (m), "on"}): a point kept off every
     cloth triangle but its own, its neighbours' included (Newton's topological filter at 1 ring). Newton's default (2

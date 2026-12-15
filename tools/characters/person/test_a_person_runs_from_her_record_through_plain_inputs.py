@@ -13,6 +13,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - `blender_body.one_skin = ...` (render_27's patch) added to blender_render.py: the argv row turns red;
 - sheet_faults' `own_holes` test dropped: the tee row turns red (its own holes refused);
 - walk_faults' "with " test dropped: the crossing row turns red;
+- walk_faults' `lead_stays_on` test dropped (a top slid 9 cm in the turn passed, #223): the settled sinking row turns
+  red; read as `not garment.get("lead_stays_on")` (a walk read before it failed): the clean walk row turns red;
+- walk_faults' blown fault without the run's `blown_stage`: the slid run row turns red;
 - the walk step back on `timed` (c's four-garment walk gate stopped at 63 minutes): the four garments' walk
   minutes row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
@@ -289,6 +292,7 @@ MEASURES = {
     "argv": lambda path: [] if path.name in GENERATION_ONE else read_at_import(path),
     "sheets": route.sheet_faults,
     "walk": lambda walk: route.walk_faults({"blown_at": -1, "garments": walk}),
+    "walk run": route.walk_faults,
     "inside": lambda garments: route.inside_faults({"garments": garments}),
     "fit": route.fit_faults,
     "fit arguments": lambda name: (lambda args: [pathlib.Path(str(word)).name for word in args[args.index("--fit"):]]
@@ -373,6 +377,11 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          ["puffer with tee: 1 frames, most 4"]),
         ("slipping off fails", "walk", {"jeans": walked(stays_on=False)}, ["jeans does not stay on"]),
         ("clean walk passes", "walk", {"jeans": walked()}, []),
+        ("sinking from where it settled to the clip's start fails", "walk",
+         {"puffer": walked(lead_drop_most_m=0.09, lead_stays_on=False)},
+         ["puffer sinks 0.09 m from where it settled to the clip's start"]),
+        ("a run stopped as slid fails with its stage", "walk run",
+         {"blown_at": 140, "blown_stage": "slid", "garments": {"puffer": walked()}}, ["blown at 140 (slid)"]),
         ("a walk gate of three garments keeps its measured minutes", "walk minutes", 3, 20),
         ("four garments' walk gate gets the time of their ten counts", "walk minutes", 4, 34),
         ("a garment inside the skin in one walk frame fails", "inside",

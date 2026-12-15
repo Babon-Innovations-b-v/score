@@ -673,6 +673,14 @@ each garment stays on (`layered.drops`, against the skin's own bob). Breaks (eac
 2026-12-03): the gap never read (`behind_neck` returning none: the scarf's back open, [False, False, ...]); the
 garment's own faces behind the neck never asked for (`behind_neck` without its gap: the coat, whole there, given 3253
 faces); the drops read on heights alone (the bob counted as a slide, the top's drops [0.0, 0.02, 0.05]).
+The walk's gate reads each top's sink from where it settled, through the turn's kept frames, to the clip's start
+(`layered.lead_drops`, #223: a's puffer slid in the turn, unseen by drops from the clip's start), and reads no crossing
+when a garment fails (34 to 60 minutes of crossings on a run that had slid). Breaks (each applied once, seen red,
+reverted, 2026-12-15): the turn's frames left out (the slid lead [0.0, 0.0] read as on); the lead read on heights
+alone (the bobbing skin's lead [0.0, 0.05, 0.0] failed); the crossings read whatever the drops (the slid run's self
+[0, 0]); a run with no turn frames refused (the older run's row raising). A sheet's top records how it is held up
+(`layered.support`, a measure, no gate): a point near it counted from above as well as below (the sheet hanging
+under the skin held up), or its median gap read off every point rather than its top's.
 A sheet's rest is never laid through the body (`worn.onto_model` given the skin, #223 rest223: c's trouser hems laid
 onto their model up to 6 cm inside her feet, lifted out along normals turning half round between neighbours, crossed
 themselves 9 times at rest). Breaks (each applied once, seen red, reverted, 2026-12-03): `rest_of` laying onto the
@@ -6009,6 +6017,37 @@ def layered_walked():
     return [[bool(count) for count in found["with inner"]], max(found["self"]), found["stretch_p99"]]
 
 
+def layered_lead_drops():
+    """[a tube over a still skin: settled, its top 5 cm down in the turn's kept frame and back at the clip's start:
+    the lead's drops, lead_stays_on, stays_on, crossings_read, its self-crossings read; the same with the skin sunk
+    5 cm under it in the turn: the lead's drops, crossings_read, self-crossing frames read; a run with no turn frames:
+    the lead's drops; a run with no settled points: whether a lead is read]."""
+    points, faces = tube(0.12, 0.0, 0.3, 32, 20)
+    skin = tube(0.10, 0.0, 0.3, 32, 20)[0]
+    slid = points.copy()
+    slid[points[:, 1] > 0.27, 1] -= 0.05  # its two top rows: the top part
+    run = {"cloth": np.stack([points, points]), "cloth/faces": faces, "cloth/rest": points, "cloth/settled": points,
+           "cloth/turn": slid[None], "turn_frames": np.array([1])}
+    lead = np.stack([skin, skin, skin])
+    found = layered.walked(run, ["cloth"], np.stack([skin, skin]), lead)["cloth"]
+    bobbing = layered.walked(run, ["cloth"], np.stack([skin, skin]),
+                             np.stack([skin, skin - [0.0, 0.05, 0.0], skin]))["cloth"]
+    older = {key: value for key, value in run.items() if key not in ("cloth/turn", "turn_frames")}
+    old = layered.walked(older, ["cloth"], np.stack([skin, skin]), lead)["cloth"]
+    unsettled = layered.walked({key: value for key, value in older.items() if key != "cloth/settled"}, ["cloth"])
+    return [found["lead_drop_m"], found["lead_stays_on"], found["stays_on"], found["crossings_read"], found["self"],
+            bobbing["lead_drop_m"], bobbing["crossings_read"], len(bobbing["self"]), old["lead_drop_m"],
+            "lead_drop_m" in unsettled["cloth"]]
+
+
+def layered_support():
+    """[a tube sheet 5 mm over a skin tube, 4 cm off it, and hanging under it (the skin above its top): each one's
+    `layered.support` (its top's median gap to what is under it, the share with something within 1 cm below it)]."""
+    skin = tube(0.10, 0.0, 0.3)[0]
+    sheets = [tube(0.105, 0.0, 0.3)[0], tube(0.14, 0.0, 0.3)[0], tube(0.105, -0.3, 0.0)[0]]
+    return [list(layered.support(sheet, sheet, [skin]).values()) for sheet in sheets]
+
+
 def layered_closed_behind_neck():
     """[a scarf's model round a neck over a collar, open 90 degrees behind it (c's scarf, #223 scarf): its kept faces
     reach the back of the neck with the neck given, not without; a coat round the same collar open 60 degrees in front
@@ -9768,6 +9807,12 @@ def sheet_bound_skirt_hem():
      [True, False, 0, True, 0]),
     ("the walk's gate reads whether each garment's top stays where it stood, the body's bob aside", aside(layered_stays_on),
      [[0.0, 0.0, 0.05], [0.0, 0.0, 0.0], False, [0.0, 0.02, 0.05], True]),
+    ("the walk's gate reads a top's sink from where it settled through the turn, and no crossings once one fails",
+     aside(layered_lead_drops), [[0.0, 0.05, 0.0], False, True, False, [], [0.0, 0.0, 0.0], True, 2, [0.0, 0.0],
+                                 False]),
+    ("a sheet's top records how far it stands off what is under it and how much of it is held up",
+     aside(layered_support),
+     [[0.005, 1.0], [0.04, 0.0], [0.0137, 0.0]]),
     ("an outer garment's sheet is made outside the sheet under it, only where it is", aside(layered_outer_over_inner),
      [True, 0, True, True, 0, True]),
     ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", aside(layered_lining_dropped),

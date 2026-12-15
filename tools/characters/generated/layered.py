@@ -60,7 +60,9 @@ was made alone on the bare mannequin, so the two take the same room. So:
     python -m tools.characters.generated.layered walk <run.npz> <out.json> <name> ... (innermost first): each
         garment's self-crossings, crossings with each one under it and stretch over its rest at every clip frame, and
         how far its top and lowest parts sink under their place at the clip's start (`stays_on`: the top within
-        TOP_DROP_M) [--body <led_in.npz>: less the skin's own sinking under them, the walk's bob].
+        TOP_DROP_M) and its top from where it settled to the clip's start (`lead_drops`, `lead_stays_on`), the
+        crossings read only when every garment stays on [--body <led_in.npz>: less the skin's own sinking under them,
+        the walk's bob].
 """
 import json
 import pathlib
@@ -113,6 +115,8 @@ NECK_REACH_M = 0.15  # a shell face this near the neck's axis, across it, is rou
 NECK_STEP_DEG = 10.0  # a garment's kept faces behind the neck read in steps of this round it: a step with none is open
 PART_SHARE = 0.10  # a garment's top and lowest parts: this share of its rest points, highest and lowest (`drops`)
 TOP_DROP_M = 0.03  # a garment whose top part sinks more than this under where it stood at the clip's start slid off
+SUPPORT_REACH_M = 0.03  # a top point's support: what lies under it within this of it (`support`)
+SUPPORT_GAP_M = 0.01  # ... a top point with something this little under it is supported
 LEGS_PARTED_M = 0.006  # a pair of trousers' closed shell is left open this far either side of the middle between
 # the two legs' skins (`legs_parted`): closed across the 2.7 cm between the man's thighs, his trousers' two legs were one
 # tube from 0.63 m up, 16 cm under his crotch (0.79 m; the model's legs part at 0.77), a web the stride stretched
@@ -1054,6 +1058,7 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
                          "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
+                         "support": support(start, rest, [skin, *(low for low, _ in under)]),
                          "model_laid_inside_points": inside_count,
                          "faces": int(len(faces))}
         held = None
@@ -1070,6 +1075,25 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
         print(name, json.dumps(records[name]), flush=True)
         made.append((name, start, rest, faces, held))
     return made, records
+
+
+def support(start, rest, under, share=PART_SHARE, reach=SUPPORT_REACH_M, gap=SUPPORT_GAP_M):
+    """How a sheet's top part (`share` of its `rest` points, highest) is held up as it starts, a recorded measure and
+    no gate (#223: a's puffer, whose top slid 24 cm in the walk, stood a median 24.2 mm off what is under it with 49%
+    supported; b's jacket 8.6 mm and 87%): {"top_gap_median_m": each top point's distance to the nearest point
+    `under` it (the skin and every sheet under it), "top_supported_share": the share with a point of those within
+    `reach` of it lying no more than `gap` below it}."""
+    start, below = np.asarray(start, float), np.concatenate([np.asarray(points, float) for points in under])
+    order = np.argsort(np.asarray(rest, float)[:, 1])
+    top = start[order[-max(1, int(round(share * len(order)))):]]
+    tree = cKDTree(below)
+    near = tree.query_ball_point(top, reach, workers=-1)
+    owners = np.repeat(np.arange(len(top)), [len(each) for each in near])
+    drop = top[owners, 1] - below[np.concatenate([np.asarray(each, int) for each in near]), 1]
+    supported = np.zeros(len(top), bool)
+    supported[owners[(drop > 0.0) & (drop <= gap)]] = True
+    return {"top_gap_median_m": round(float(np.median(tree.query(top, workers=-1)[0])), 4),
+            "top_supported_share": round(float(supported.mean()), 3)}
 
 
 def refused(records):
@@ -1114,6 +1138,7 @@ def job(out, job_path, rows, frames=None):
     made = worn.job_of(out / "led_in.npz", out, [row.split("=") for row in rows], frames)
     made["self"] = {**garments.DRAPE["self"], "on": True}
     made.pop("layer_gap")
+    made["slid_m"], made["part_share"] = TOP_DROP_M, PART_SHARE  # the run stops on a slide (inside/worn.py's `slid`)
     job_path.write_text(json.dumps(made, indent=1))
 
 
@@ -1164,18 +1189,45 @@ def drops(frames, rest_points, skin=None, share=PART_SHARE):
     return found
 
 
-def walked(run, names, skin=None):
+def lead_drops(run, name, lead=None):
+    """How far a garment's top part sinks from where it settled, through the turn's kept frames (`<name>/turn` at
+    `turn_frames`, a run made before 2026-12-15 has none), to the clip's first frame (`drops` from the settled
+    points), less the skin's own sinking under it (`lead`: the body's frames from the bind to the clip's start; none:
+    heights alone): per frame, or None for a run with no settled points. The clip's own drops start where it
+    stands, so a top that slid 9 cm in the turn passed (#223)."""
+    if f"{name}/settled" not in run:
+        return None
+    settled = np.asarray(run[f"{name}/settled"], float)
+    turned = np.asarray(run[f"{name}/turn"], float) if f"{name}/turn" in run else np.zeros((0, *settled.shape))
+    at = [int(frame) for frame in run["turn_frames"]] if "turn_frames" in run and len(turned) else []
+    frames = np.concatenate([settled[None], turned, np.asarray(run[name], float)[:1]])
+    skin = None if lead is None else np.asarray(lead, float)[[0, *at, len(lead) - 1]]
+    return drops(frames, np.asarray(run[f"{name}/rest"], float), skin)[0]
+
+
+def walked(run, names, skin=None, lead=None):
     """Each garment's self-crossings, its crossings with every garment under it and its `stretch` at every clip frame
     of the run (its frames after the standing still), and whether it stays on (`drops`: its top part never more than
-    TOP_DROP_M under its place at the clip's start, less the `skin`'s own sinking under it): {name: {"self", "with <under>": per frame, "stretch_p99": per
-    frame, "stretch_most", "top_drop_m", "low_drop_m": per frame, "top_drop_most_m", "low_drop_most_m", "stays_on"}}."""
+    TOP_DROP_M under its place at the clip's start, less the `skin`'s own sinking under it; `lead_drops`: nor from
+    where it settled to the clip's start, against the `lead` body), the drops read first and the crossings only when
+    every garment stays on (the crossings took 34 to 60 minutes on a run whose top had slid, #223): {name: {"self",
+    "with <under>": per frame, "stretch_p99": per frame, "stretch_most", "top_drop_m", "low_drop_m": per frame,
+    "top_drop_most_m", "low_drop_most_m", "stays_on", "lead_drop_m": per lead frame, "lead_drop_most_m",
+    "lead_stays_on", "crossings_read"}}."""
     found = {name: {"self": [], **{f"with {low}": [] for low in names[:names.index(name)]}, "stretch_p99": [],
                     "stretch_most": 0.0} for name in names}
     for name in names:
         top, low = drops(run[name], np.asarray(run[f"{name}/rest"], float), skin)
         found[name].update({"top_drop_m": top, "low_drop_m": low, "top_drop_most_m": max(top),
                             "low_drop_most_m": max(low), "stays_on": bool(max(top) <= TOP_DROP_M)})
-    for frame in range(len(run[names[0]])):
+        lead_top = lead_drops(run, name, lead)
+        if lead_top is not None:
+            found[name].update({"lead_drop_m": lead_top, "lead_drop_most_m": max(lead_top),
+                                "lead_stays_on": bool(max(lead_top) <= TOP_DROP_M)})
+    held = all(record["stays_on"] and record.get("lead_stays_on", True) for record in found.values())
+    for name in names:
+        found[name]["crossings_read"] = held
+    for frame in range(len(run[names[0]]) if held else 0):
         sheets_now = []
         for name in names:
             sheet = (np.asarray(run[name][frame], float), run[f"{name}/faces"].astype(np.int64))
@@ -1195,14 +1247,18 @@ def walk(run_path, out_path, names, body_path=None):
     """`walk` (module docstring): `walked` written to `out_path`, with the run's blow-up frame; its drops read against
     the led-in body's skin at the run's frames (`body_path`, its clip start the run's first frame) when given."""
     run = np.load(run_path)
-    skin = None
+    skin = lead = None
     if body_path is not None:
         body = np.load(body_path)
         start = int(body["clip_start"])
         skin = body["frames"][start:start + len(run[names[0]])]
-    found = {"garments": walked(run, names, skin), "blown_at": int(run["blown_at"])}
+        lead = body["frames"][:start + 1]
+    found = {"garments": walked(run, names, skin, lead), "blown_at": int(run["blown_at"])}
+    if "blown_stage" in run:
+        found["blown_stage"] = str(run["blown_stage"])
     pathlib.Path(out_path).write_text(json.dumps(found))
-    print(json.dumps({name: {key: (max(value) if isinstance(value, list) else value) for key, value in record.items()}
+    print(json.dumps({name: {key: (max(value, default=None) if isinstance(value, list) else value)
+                             for key, value in record.items()}
                       for name, record in found["garments"].items()}), flush=True)
 
 
