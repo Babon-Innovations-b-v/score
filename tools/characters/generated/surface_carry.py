@@ -33,8 +33,10 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    record's garment `photo_fit`) against her own body's joints, as the carried garment's are against her skin's
    (`measure.fit_levels`, `covered_spans`, `hem_height`, `sleeve_past`), only what a front picture shows: a trunk's
    widths under the arms (SHOWN_LEVELS), never its depths or girths (UNSHOWN, recorded only), a sleeve's forearm
-   width across the arm (`sleeve_widths`, SHOWN_SLEEVE). Each sleeve is stretched or shrunk along its arm from the
-   elbow and the trunk down from the waist (eased in at each), so the sleeve's end and the hem land
+   width across the arm (`sleeve_widths`, SHOWN_SLEEVE), and its upper sleeve's width only as an upper limit
+   (BOUNDED_SLEEVE, `bounded_targets`: a carried upper sleeve wider than it is fitted down to it, never widened).
+   Each sleeve is stretched or shrunk along its arm from the elbow and the trunk down from the waist (eased in at
+   each), so the sleeve's end and the hem land
    where the photo's do; then each point's way off the skin is scaled by its level's scale (chest, waist, hip and the
    neck band of a collar, hood or scarf, interpolated over each point's height; a level's width and depth each their
    own, blended by the way's side, and its girth on the corners between, `trunk_scales`; a sleeve's by its widths
@@ -728,6 +730,9 @@ SHOWN_SLEEVE = "fore"  # the one part of a sleeve a photo's width is taken off: 
 # trunk, its inner edge unseen, and the labels part it from the trunk short of its armhole (c's coat's upper sleeve read
 # 9.4 cm across, its forearm 10.7, the cut through both labels 12.1: fitted to it, her upper sleeves went to 0.20 and
 # 0.47 of their way off the arm); her photo's forearm reads 9.4 to 10.2 cm across
+BOUNDED_SLEEVE = "upper"  # ... and the part whose photo width only bounds the sleeve from over (`bounded_targets`):
+# fitted by its forearm alone, a's puffer's upper sleeves kept the generated model's own and stood 21 to 29 mm off her
+# arm (8 to 17 before), so heavy in the cloth run they dragged the yoke off her shoulders (top drop 24 cm, #223 12-15)
 
 
 def covered_spans(points, faces, levels):
@@ -869,8 +874,9 @@ def photo_measures(points, faces, face_label, label_names, fit, body, body_faces
     """The photo's own measures of a garment (its record's `photo_fit`: the labels of its `trunk`, `sleeves` and
     `neck`) off the person's labelled whole model (`points`, `faces`, placed on her own body) against her own body
     (`body`, `body_faces`) and joints, flat as `worn_measures`: only what a front picture shows (UNSHOWN never), a
-    trunk's SHOWN_LEVELS widths and hem, each sleeve's end and its SHOWN_SLEEVE width (a sleeve point, or face by
-    its middle, on the left arm's side of the shoulders' middle is the left's) and the neck band's median way off her
+    trunk's SHOWN_LEVELS widths and hem, each sleeve's end, its SHOWN_SLEEVE width and its BOUNDED_SLEEVE width as
+    `sleeve_most_m.<side>.<part>` (a bound, never a target: `bounded_targets`; a sleeve point, or face by its
+    middle, on the left arm's side of the shoulders' middle is the left's) and the neck band's median way off her
     body."""
     floor, levels, found = body[:, 1].min(), measure.fit_levels(joint), {}
     if fit.get("trunk"):
@@ -889,9 +895,11 @@ def photo_measures(points, faces, face_label, label_names, fit, body, body_faces
             if mine.any():
                 found[f"sleeve_past_m.{side}"] = measure.sleeve_past(sleeve[mine], joint[side + "Arm"],
                                                                      joint[side + "Hand"])
-            found.update({f"sleeve_width_m.{key}": value
-                          for key, value in sleeve_widths(points, sleeve_faces[own], joint, side).items()
+            widths = sleeve_widths(points, sleeve_faces[own], joint, side)
+            found.update({f"sleeve_width_m.{key}": value for key, value in widths.items()
                           if key.endswith("." + SHOWN_SLEEVE)})
+            found.update({f"sleeve_most_m.{key}": value for key, value in widths.items()
+                          if key.endswith("." + BOUNDED_SLEEVE)})
     if fit.get("neck"):
         middles = points[labelled_faces(faces, face_label, label_names, fit["neck"])].mean(axis=1)
         middles = middles[middles[:, 1] >= levels["neck"]]
@@ -933,6 +941,13 @@ def hidden_targets(over, own, room=LAYER_ROOM_M):
         targets.update({f"{span}_m.{level}": own[f"{span}_m.{level}"] for span in SPANS
                         if f"{span}_m.{level}" not in targets and f"{span}_m.{level}" in own})
     return targets, sorted(targets)
+
+
+def bounded_targets(bounds, carried):
+    """The photo's sleeve `bounds` (`sleeve_most_m.<side>.<part>`, `photo_measures`) made targets: each sleeve width
+    `carried` wider than its bound brought down to it, one within it left as carried (no target): {width key: bound}."""
+    widths = {"sleeve_width_m." + key.split(".", 1)[1]: value for key, value in bounds.items()}
+    return {key: value for key, value in widths.items() if key in carried and carried[key] > value}
 
 
 def lengths_met(points, arm, joint, floor, levels, measured, targets):
@@ -1031,7 +1046,9 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
     hides under another takes its targets from that one as carried and fitted (`over`: its points and faces, measured
     in `hidden_kinds`; `hidden_targets`) and its own as carried. Each point's share of the arms is read once, as carried: read
     again after each pass, a's puffer's side pushed out under her arm was taken for her sleeve, which the fit had met,
-    and measured 0.52 round against 0.40 (#223 fit, 12-14). (The points, {targets, unseen, before, after, scales})."""
+    and measured 0.52 round against 0.40 (#223 fit, 12-14). A photo's sleeve bound (`sleeve_most_m`) is a target
+    only where the carried sleeve is wider (`bounded_targets`), kept in `bounds`. (The points, {targets, unseen,
+    bounds, before, after, scales})."""
     joint, floor = joint_places(posed, names), skin[:, 1].min()
     levels, surface = measure.fit_levels(joint), generated_body.Surface(skin, skin_faces)
     skin_mesh, skin_arm = trimesh.Trimesh(skin, skin_faces, process=False), arm_shares(skin, skin_faces, weights, names)
@@ -1045,6 +1062,8 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
 
     recorded = {f"{kind}.{level}" for kind in UNSHOWN for level in measure.GIRTH_LEVELS} | {
         f"sleeve_width_m.{side}.{part}" for side in SIDES for part, _, _ in ARM_PARTS}
+    bounds = {key: value for key, value in targets.items() if key.startswith("sleeve_most_m.")}
+    targets = {key: value for key, value in targets.items() if key not in bounds}
     state, unseen, kinds = read(points), [], {*targets, *recorded}
     if over is not None:
         over_state, kinds = read(over[0]), kinds | hidden_kinds()
@@ -1052,12 +1071,15 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
         hidden, unseen = hidden_targets(over, measured(points, state, over))
         targets = {**hidden, **targets}
     before, scales = measured(points, state, kinds), {}
+    for key, value in bounded_targets(bounds, before).items():
+        targets[key] = min(value, targets.get(key, value))
     for _ in range(passes if targets else 0):
         points = lengths_met(points, state[3], joint, floor, levels, measured(points, state, targets), targets)
         points, scales = scales_fitted(points, read(points, state[3]), faces, joint, floor, levels, targets)
         state = read(points, state[3])
     rounded = lambda measures: {key: round(float(value), 4) for key, value in measures.items()}  # noqa: E731
-    return points, {"targets": rounded(targets), "unseen": unseen, "before": rounded(before),
+    return points, {"targets": rounded(targets), "unseen": unseen, "bounds": rounded(bounds),
+                    "before": rounded(before),
                     "after": rounded(measured(points, state, kinds)), "scales": rounded(scales)}
 
 

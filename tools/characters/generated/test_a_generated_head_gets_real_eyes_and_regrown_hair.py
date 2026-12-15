@@ -872,6 +872,10 @@ reverted, 2026-12-15): `photo_measures` reading the trunk's girths again (girth 
 (`sleeve_width_m.<side>.upper` among them); `scales_fitted` giving a lone width no scale (the toy's width 40.0, not
 36.0); `sleeves_moved` laying a sleeve's points along their smoothed way off the skin (the toy's upper width 14.3,
 not 12.0).
+People 12-15 (a's puffer's upper sleeves, fitted by the forearm alone, 21 to 29 mm off her arm, dragging the yoke off
+her shoulders in the cloth run). The upper sleeve held to the photo's width as an upper limit. Breaks (applied once,
+seen red, reverted, 2026-12-15): the upper sleeve left wider than the photo's (no `sleeve_most_m` bound read, no
+target made: {} and no bound keys among the photo's).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7566,6 +7570,14 @@ def surface_carry_photo_shown():
                             for key, value in surface_carry.covered_spans(fitted_cloth, cloth_faces, levels).items()}]
 
 
+def surface_carry_upper_bounded():
+    """[the targets a photo's upper-sleeve bounds of 12 cm make of a carried left upper sleeve 15 cm wide and a right
+    one 10 cm wide, a forearm 13 cm wide beside them]."""
+    return [surface_carry.bounded_targets({"sleeve_most_m.Left.upper": 0.12, "sleeve_most_m.Right.upper": 0.12},
+                                          {"sleeve_width_m.Left.upper": 0.15, "sleeve_width_m.Right.upper": 0.10,
+                                           "sleeve_width_m.Left.fore": 0.13})]
+
+
 def surface_carry_spans_fitted():
     """[a tube 20 cm round on a skin 15 cm round (both at 1 m, the chest level), fitted to a width of 36 cm and a
     depth of 44: its width and depth (cm) before and after; fitted to a girth 17 cm round and a lone depth (a hidden
@@ -9916,11 +9928,14 @@ def sheet_bound_skirt_hem():
      surface_carry_sleeve_widths, [{"Left.upper": 8.0, "Left.fore": 8.0}, {"Left.upper": 16.0, "Left.fore": 16.0},
                                    {"Left.upper": 15.0, "Left.fore": 13.0}]),
     ("a photo's targets only what a front picture shows (a trunk's widths under the arms, never its depths or "
-     "girths; a sleeve's forearm, never its upper sleeve against the trunk), and a lone width fitted with its depth "
-     "kept as carried",
-     surface_carry_photo_shown, [["hem_m", "sleeve_past_m.Left", "sleeve_past_m.Right", "sleeve_width_m.Left.fore",
+     "girths; a sleeve's forearm, its upper sleeve against the trunk only as a bound), and a lone width fitted "
+     "with its depth kept as carried",
+     surface_carry_photo_shown, [["hem_m", "sleeve_most_m.Left.upper", "sleeve_most_m.Right.upper",
+                                  "sleeve_past_m.Left", "sleeve_past_m.Right", "sleeve_width_m.Left.fore",
                                   "sleeve_width_m.Right.fore", "width_m.hip", "width_m.waist"],
                                  {"chest.width": 36.0, "chest.depth": 40.0}]),
+    ("an upper sleeve wider than the photo's fitted down to it, one narrower left as carried (a bound, never a target "
+     "to widen to)", surface_carry_upper_bounded, [{"sleeve_width_m.Left.upper": 0.12}]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
