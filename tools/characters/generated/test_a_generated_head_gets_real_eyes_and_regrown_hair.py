@@ -37,6 +37,10 @@ Round 4 of the hair (2026-11-27), each break applied once, seen red, reverted: t
 (`fibre.coloured_fit` giving redness 0: the warm dark head none); the neck's back not reaching the scalp's foot
 (`scalp.nape_of` ignored: the tube's back at z -0.029, not -0.079); the forehead's floor under every style
 (`strands.grows_here` always fringed: no roots 3 cm over the eyes with no fringe).
+The scalp in front of the face (#223 face, 2026-12-16): a direction meeting nothing in front (an open mouth or
+nostril of the head model) is no hole, so no scalp stands in the face to be read for the skin's paint (c's nose tip
+read it as a flat brown patch). Break seen red, reverted: `scalp.scalp_patch`'s hole taking nothing in front too
+(414 points in front of the face under the eyes).
 
 Round 13 of the hair (2026-11-28), the jaw's corner: the neck closed round a hole the hair step left in a neck's side
 40 to 80 degrees from its front, and the scalp held to a jaw's corner standing 20% out under the ear, never to an ear
@@ -1369,6 +1373,18 @@ def scalp_closes():
     seam = patch["points"][~patch["hole"]]
     step = float(np.percentile(skin.nearest.on_surface(seam)[1], 95))
     return holes == 0 and through == 0 and step < 0.002, f"holes {holes}, through {through}, step {step * 1000:.2f} mm"
+
+
+def scalp_off_face_openings():
+    """The scalp patch's points in front of the toy face, under and between its eyes, with a mouth cut open through the head (an
+    open lip seam or nostril of a TRELLIS.2 head: the directions through it meet nothing)."""
+    points, faces, _, _, frame = toy()
+    hair_faces = labelled()
+    middles = points[faces].mean(axis=1) - HEAD
+    mouth = (np.abs(middles[:, 0]) < 0.02) & (np.abs(middles[:, 1] + 0.055) < 0.012) & (middles[:, 2] > 0.0)
+    patch = scalp.scalp_patch(points, faces[~mouth], hair_faces[~mouth], frame)
+    eyes, places = frame["eyes_middle"], patch["points"]
+    return int(((places[:, 2] > HEAD[2]) & (places[:, 1] < eyes[1]) & (np.abs(places[:, 0] - eyes[0]) < 0.03)).sum())
 
 
 def strands_fill():
@@ -9449,6 +9465,7 @@ def sheet_bound_skirt_hem():
     ("an eye with no lid over or under it is refused", lidless_refused, "refused"),
     ("the hair's labels cover the painted top and nothing else", lambda: bool(labels_hold()[0]), True),
     ("the scalp closes the hair's hole under its shell, flush with the skin", lambda: bool(scalp_closes()[0]), True),
+    ("no scalp stands in front of the face where a mouth opening meets nothing", scalp_off_face_openings, 0),
     ("the strands root on the scalp, stay out of the head and reach into the shell",
      aside(lambda: bool(strands_fill()[0])), True),
     ("the hair's skin is laid onto the scalp at the hole's edge, no lip standing", lambda: skin_laid() < 0.002, True),

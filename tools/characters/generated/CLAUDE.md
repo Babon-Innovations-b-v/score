@@ -452,14 +452,27 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   smaller, the head model's outer ears 1.5 cm past them (13.2 mm at p90). Tried, measured and reverted: the pull matched
   both ways (each skin point within PULL_REACH counting toward its nearest SOMA point, the pair's middle the target):
   the ears' p90 13.2 to 12.5 mm and the under-chin 0.2 to 0.0, but the join's turns rose from 13.2 and 30.1 degrees
-  (median, p90) to 16.9 and 35.0, the likeness 0.241. The likeness the chain loses is not the lower face's shape: the
-  head model's own skin kept over SOMA's within 2.7 cm of each eye reads 0.279 against 0.241, SOMA's eyes there wide and
-  white under the iris where the head model's lower lid and its inner rim cover it (open, the next cause to read). The
+  (median, p90) to 16.9 and 35.0, the likeness 0.241. SOMA's eyes there read wide, white under the iris, and the
+  head model's skin kept within 2.7 cm of each eye lifted it to 0.279: the chain's own fault, not the body's (2026-12-16,
+  Blender's rays per pixel): it laid the head's pieces and baked its colour at the bind (head_to_rig) on a body Blender
+  had posed at the standing clip's first frame, its head 4.5 mm back and 4.8 mm down, so SOMA's lids sat under the eyes
+  (front rays at the bind: the openings match, 118 and 123 mm2 against the head's 131 and 144). With the body at its rest
+  as blender_body lays them (`pose_position` REST): SOMA and the bake 0.402, above the head model's own skin's 0.377; no
+  likeness is lost through SOMA's shape. A diagnosis chain sets the armature to its rest before laying anything by
+  head_to_rig. The
   lips keep their paint under a beard (`beard_painted`, `lips_bearded`): the beard's share smoothed over BEARD_ROUNDS
   reached across them and laid them in the even shade; near the mouth (`mouth_held`) the beard's paint is taken only
   where the photo's face texture is not worn (held by distance alone, the skin under the lower lip wore the texture's
   pale fill where the photo saw beard, a pale patch). SOMA and the body's paint 0.212 to 0.222, the join's turns
-  unchanged (13.2 and 30.1 degrees, the rest's 5.5 and 23.4), turned faces 3006 as before.
+  unchanged (13.2 and 30.1 degrees, the rest's 5.5 and 23.4), turned faces 3006 as before. At the rest SOMA and the body's
+  paint read 0.223: the chain draws no strands, so the paint's even shade under the beard stands bare (the open gap
+  is the beard and its strands, judged in blender_body's renders, never the chain's). c's flat brown patch on her nose
+  tip (12-15) was the hair step's scalp: directions from the head's middle through openings in her model's lower face (2 to 8 cm under the eyes) met nothing
+  and counted as the hair's hole, so the patch (and its seam) stood inside her nose, 1.5 mm under SOMA's skin there
+  (itself 3 mm inside the model's nose), and the paint's bake along the normal read the scalp's colour first
+  (`scalp.scalp_patch`: nothing in front, past BEHIND, is no hole, as for the roots; her patch 216 points in the face
+  to 0; as many roots, the scalp under the hair moved up to 7 mm, 3.8 at p99, b's 1.5, its skull fit no longer reading
+  the face). The hair step must be run again for a, b and c to take it.
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'
