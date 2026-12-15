@@ -12,6 +12,7 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - `ARGS = sys.argv[sys.argv.index("--") + 1:]` put back at blender_body.py's top: the argv row turns red;
 - `blender_body.one_skin = ...` (render_27's patch) added to blender_render.py: the argv row turns red;
 - sheet_faults' `own_holes` test dropped: the tee row turns red (its own holes refused);
+- sheet_faults' `rest_near_own_points` test dropped: the rest near itself row turns red;
 - walk_faults' "with " test dropped: the crossing row turns red;
 - walk_faults' `lead_stays_on` test dropped (a top slid 9 cm in the turn passed, #223): the settled sinking row turns
   red; read as `not garment.get("lead_stays_on")` (a walk read before it failed): the clean walk row turns red;
@@ -193,10 +194,10 @@ def fit(targets, after, unseen=(), folded=0, carry_folded=0):
     return {"targets": targets, "unseen": list(unseen), "after": after, "folded": folded, "carry_folded": carry_folded}
 
 
-def sheet(holes=0, pieces=1, own=False):
-    """One garment's sheet measures."""
+def sheet(holes=0, pieces=1, own=False, near=0):
+    """One garment's sheet measures (`near` its rest's own pairs left nearer than the run's self contact)."""
     return {"self_crossings": 0, "crossings_with_under": {"tee": 0}, "holes": holes, "pieces": pieces,
-            "own_holes": own}
+            "own_holes": own, "rest_near_own_points": {"before": 52, "left": near}}
 
 
 def walked(**extra):
@@ -399,6 +400,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("tee's own holes pass", "sheets", {"garments": {"tee": sheet(holes=3, own=True)}}, []),
         ("puffer holes fail", "sheets", {"garments": {"puffer": sheet(holes=2)}}, ["puffer holes 2"]),
         ("two pieces fail", "sheets", {"garments": {"jeans": sheet(pieces=2)}}, ["jeans pieces 2"]),
+        ("a rest near itself fails", "sheets", {"garments": {"puffer": sheet(near=3)}},
+         ["puffer rest near itself {'before': 52, 'left': 3}"]),
         ("refused fails", "sheets", {"refused": ["tee"], "garments": {}}, ["sheets refused ['tee']"]),
         ("crossing in the walk fails", "walk", {"puffer": walked(**{"with tee": [0, 4]})},
          ["puffer with tee: 1 frames, most 4"]),

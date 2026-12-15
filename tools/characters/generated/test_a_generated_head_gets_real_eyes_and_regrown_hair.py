@@ -667,6 +667,10 @@ parted between the legs (`layered.legs_parted` returning None: two trouser legs 
 as the man's were from 16 cm under his crotch, #223 rise); a shell without legs read against its outer side alone
 (`layered.outermost` given `outer` for a sleeve: the inner side of its turned-back cuff no layer, the sleeve under the
 cuff kept as a second wall, as the man's hoodie's cuff was and its sheet crossed itself, #223 legs).
+A sheet's rest keeps its own surfaces the run's self contact apart (`layered.rest_apart`, #223 asplit2: a's puffer's
+rims lay 0.5 to 3 mm off its own faces, contact parted them every step and the rest pulled them back, and the puffer
+slid 46.7 cm down her). Break (applied once, seen red, reverted, 2026-12-15): `layered.APART_ROUNDS` 0 (the rest
+returned as it was: 882 near points left, [882, 882, False, 0, 0]).
 A garment round the neck is closed behind it (`layered.behind_neck`, #223 scarf: TRELLIS.2 left c's scarf open behind
 her neck, its sheet hung from the collar's top and slid off her whole in every walk) and the walk's gate reads whether
 each garment stays on (`layered.drops`, against the skin's own bob). Breaks (each applied once, seen red, reverted,
@@ -6091,6 +6095,26 @@ def layered_stays_on():
     return [found["top_drop_m"], found["low_drop_m"], found["stays_on"], heights["top_drop_m"], bobbing["stays_on"]]
 
 
+def layered_rest_apart():
+    """[one sheet of two 10 cm plates 1 mm apart (a hem lying on its own panel): the points near their own sheet before,
+    those left after `rest_apart`, whether every pair then stands the contact distance apart, how far it moved a
+    point at most (mm, rounded); one plate alone: the points it moved]."""
+    rows = np.arange(21) * 0.005
+    grid = np.stack(np.meshgrid(rows, rows, indexing="ij"), axis=-1).reshape(-1, 2)
+    plate = np.c_[grid, np.zeros(len(grid))]
+    cells = np.array([[row * 21 + column, row * 21 + column + 1, (row + 1) * 21 + column]
+                      for row in range(20) for column in range(20)]
+                     + [[row * 21 + column + 1, (row + 1) * 21 + column + 1, (row + 1) * 21 + column]
+                        for row in range(20) for column in range(20)])
+    points = np.r_[plate, plate + [0.0, 0.0, 0.001]]
+    faces = np.r_[cells, cells + len(plate)]
+    moved, before, left = layered.rest_apart(points, faces, 0.003)
+    alone = layered.rest_apart(plate, cells, 0.003)[0]
+    return [before, left, len(layered.own_near(moved, faces, 0.003)[0]) == 0,
+            round(float(1000 * np.linalg.norm(moved - points, axis=1).max())),
+            int((np.linalg.norm(alone - plate, axis=1) > 0).sum())]
+
+
 def layered_outer_over_inner():
     """[an outer model lying 2 cm inside the sheet under it (the inner garment bulging past it), open down its front
     (a 60 degree slit): its kept shell faces the outermost, all at least the shell's reach (less a grid step) off that
@@ -9813,6 +9837,8 @@ def sheet_bound_skirt_hem():
     ("a sheet's top records how far it stands off what is under it and how much of it is held up",
      aside(layered_support),
      [[0.005, 1.0], [0.04, 0.0], [0.0137, 0.0]]),
+    ("a sheet's rest keeps its own surfaces the run's contact apart, so contact never fights it",
+     aside(layered_rest_apart), [882, 0, True, 3, 0]),
     ("an outer garment's sheet is made outside the sheet under it, only where it is", aside(layered_outer_over_inner),
      [True, 0, True, True, 0, True]),
     ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", aside(layered_lining_dropped),

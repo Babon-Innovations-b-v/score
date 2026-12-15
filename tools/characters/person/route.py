@@ -113,7 +113,8 @@ def garment_models(person, home):
 
 def sheet_faults(sheets):
     """The sheets' gate (run23's): none refused, no crossings of a sheet with itself or the sheets under it, one piece
-    each, no holes but a garment's own (its record's `own_holes`): the faults."""
+    each, no holes but a garment's own (its record's `own_holes`), no rest with its own pairs nearer than the run's
+    self contact (`layered.rest_apart`'s left, its record's `rest_near_own_points`): the faults."""
     faults = [f"sheets refused {sheets['refused']}"] if sheets.get("refused") else []
     for name, garment in sheets["garments"].items():
         if garment["self_crossings"] or any(garment["crossings_with_under"].values()):
@@ -122,6 +123,8 @@ def sheet_faults(sheets):
             faults.append(f"{name} pieces {garment['pieces']}")
         if not garment.get("own_holes") and garment["holes"]:
             faults.append(f"{name} holes {garment['holes']}")
+        if garment.get("rest_near_own_points", {"left": 1})["left"]:
+            faults.append(f"{name} rest near itself {garment.get('rest_near_own_points')}")
     return faults
 
 

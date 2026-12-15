@@ -100,6 +100,13 @@ REST_STIFFNESS = 1000.0  # a sheet's rest laid on its model with its moves sprea
 # at its median, 15 mm at its 95th centile (#223 fixcloth2)
 LIFT_ROUNDS = 4  # a rest under the skin is lifted out in so many spread rounds (`rest_of`; the man's trousers: 4886
 # points short after one, 1444 after four, the rest topped up along their own normals)
+APART_ROUNDS = 24  # a rest's own near pairs are laid apart in at most so many spread rounds (`rest_apart`; a's
+# 12-15 puffer kept one point 2.87 mm off its own face after 12, none after 24)
+APART_STIFFNESS = 1.0  # their moves spread this stiffly: at the rest's own REST_STIFFNESS a's 12-12 puffer's
+# 52 near points kept 50 (the move carried over the whole sheet, 0.2 mm at most); at 1, none, 377 points moved up to
+# 3.7 mm (`rest_apart`)
+APART_EASE = 1.25  # each such pair laid this times the run's self contact distance apart, so a spread that carries its
+# neighbours a little back still leaves it clear (`rest_apart`)
 INSIDE_REACH_M = 0.015  # a model point is laid inside the outer models whose points stand over skin within this of its
 # own skin point (`laid_inside`; the skin's points lie some 5 mm apart)
 SHOE_LIFT_ROUNDS = 32  # a sheet inside a shoe's hull is lifted out in so many spread rounds (`out_of_shoes`; a's
@@ -925,6 +932,59 @@ def rest_of(start, faces, model, model_faces, skin, skin_faces, thickness=None, 
     return topped_up(rest, skin, skin_faces, thickness)
 
 
+def contact_distance():
+    """The run's self contact distance (`job`'s `self`, garments.DRAPE's): the larger of its margin and gap (m)."""
+    from tools.characters import garments
+    return float(max(garments.DRAPE["self"]["margin"], garments.DRAPE["self"]["gap"]))
+
+
+def own_near(points, faces, distance):
+    """Each point of a sheet nearer than `distance` to a triangle of the same sheet it is no corner of, as the run's self
+    contact reads it (laying.self_contact: no pair is left out for lying near at rest): (point numbers, triangle
+    numbers, the closest places on those triangles), one row a pair."""
+    points, faces = np.asarray(points, float), np.asarray(faces)
+    corners = points[faces]
+    centres = corners.mean(axis=1)
+    reach = float(np.linalg.norm(corners - centres[:, None], axis=2).max()) + distance
+    found = cKDTree(points).query_ball_point(centres, reach)
+    triangle = np.repeat(np.arange(len(faces)), [len(near) for near in found])
+    point = np.fromiter((index for near in found for index in near), int, len(triangle))
+    apart = ~(faces[triangle] == point[:, None]).any(axis=1)
+    triangle, point = triangle[apart], point[apart]
+    closest = trimesh.triangles.closest_point(corners[triangle], points[point]) if len(point) else np.zeros((0, 3))
+    near = np.linalg.norm(points[point] - closest, axis=1) < distance
+    return point[near], triangle[near], closest[near]
+
+
+def rest_apart(rest, faces, distance, rounds=APART_ROUNDS, ease=APART_EASE, stiffness=APART_STIFFNESS):
+    """A sheet's rest with its own pairs nearer than the run's self contact `distance` laid `ease` times it apart (the
+    point moved off the triangle's closest place, along the triangle's normal where it touches it, the moves spread
+    over the cloth at `stiffness`, `rounds` times at most): (rest, the near points before, the near points left).
+    Kept in self contact (laying.self_contact, for b's lapel and c's waistband), such a pair is parted at the first
+    substep while the rest pulls it back together every step after: a's 12-12 sheets held 140 such points (the puffer
+    52, the tee 28, the jeans 60, nearly all on their rims, some 0.5 mm off their own face) and her puffer's top sank
+    46.7 cm over the walk, 1.9 cm with them left out of contact (#223 asplit2, 2026-12-15); left out, b's and c's went
+    through themselves. Laid apart at rest, contact and rest agree."""
+    rest = np.asarray(rest, float).copy()
+    before = len(np.unique(own_near(rest, faces, distance)[0]))
+    for _ in range(rounds):
+        point, triangle, closest = own_near(rest, faces, distance)
+        if not len(point):
+            return rest, before, 0
+        normals = trimesh.Trimesh(rest, faces, process=False).face_normals[triangle]
+        away = rest[point] - closest
+        length = np.linalg.norm(away, axis=1)
+        side = np.where(np.einsum("ij,ij->i", away, normals) < 0, -1.0, 1.0)
+        way = np.where((length > 1e-9)[:, None], away / np.maximum(length, 1e-12)[:, None], normals * side[:, None])
+        moves = np.zeros_like(rest)
+        np.add.at(moves, point, way * (ease * distance - length)[:, None])
+        counts = np.bincount(point, minlength=len(rest))
+        need = counts > 0
+        moves[need] /= counts[need, None]
+        rest = rest + worn.spread(moves, need, faces, stiffness=stiffness)
+    return rest, before, len(np.unique(own_near(rest, faces, distance)[0]))
+
+
 def shoe_planes(body):
     """Each drawn shoe's outward hull as the run's contact meets it (`laying.collision_shapes` on
     `laying.shoes_joined`, the shoes standing still at their bind): a list of its face planes (faces x 4: unit outward
@@ -1016,7 +1076,8 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
 def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
     """Every garment's sheet (`given`: [(name, points, faces, depth)] of the placed models, innermost first), each
     outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
-    model, worn.onto_model, and `depth` under it: the size the solver brings it to), and its record (the start's
+    model, worn.onto_model, and `depth` under it: the size the solver brings it to; its own pairs nearer than the
+    run's self contact laid apart, `rest_apart`), and its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
     start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), a lower garment's model
     hemmed on them first (`hemmed_on_shoes`), the innermost lower
@@ -1050,6 +1111,7 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
         start = out_of_shoes(start, faces, shoes, shorter=not under)
         rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes,
                             shorter=not under)
+        rest, near_before, near_left = rest_apart(rest, faces, contact_distance())
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),
@@ -1058,6 +1120,7 @@ def sheets_made(body, given, closing=CLOSING_M, hooded=(), wrapped=()):
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
                          "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
+                         "rest_near_own_points": {"before": near_before, "left": near_left},
                          "support": support(start, rest, [skin, *(low for low, _ in under)]),
                          "model_laid_inside_points": inside_count,
                          "faces": int(len(faces))}
