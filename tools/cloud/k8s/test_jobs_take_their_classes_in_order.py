@@ -24,7 +24,7 @@ invariant with the break that turns it red (each applied once and seen red):
   A failed Job is made again once inside its run (#223: render, hair and bind shares lost whole people routes), its
   stored attempt_limit raised by the failures the store holds and its retake on the Job for a resumed run, then
   failed; one past its deadline after it ran is not. Break: drop the `retaken < RETAKES` branch in `update_job`.
-  Break: `RETAKES = 2`. Break: drop the job.json raise in `retake`. Break: drop the retaken read in `resume`.
+  Break: `RETAKES = 2`. Break: drop the job.json raise in `retake`. Break: raise it by the spec's whole attempt_limit (a fresh set of pods). Break: drop the retaken read in `resume`.
   Break: drop the `late` check in `may_widen`. A run none of whose jobs ran yet is marked waiting, so its runaway
   watch leaves the wait for a node out, and unmarked once one runs (2026-11-08: light-passes, settle and sound
   rows stopped at twice their forecast while their pods waited). Break: `return True` in `none_ran`. Its runaway
@@ -698,7 +698,7 @@ def test_jobs_take_their_classes_in_order(tmp_path, monkeypatch):
             helper.store.write_bytes(key + "failed-1.json", b"{}")
             yield
             assert run.jobs["0"]["state"] == "waiting" and run.jobs["0"]["generation"] == len(order) + 1, row
-            assert json.loads(helper.store.read_bytes(key + "job.json"))["attempt_limit"] == limit + 1, row
+            assert json.loads(helper.store.read_bytes(key + "job.json"))["attempt_limit"] == 2, (row, limit)  # 1 held + 1
             job = kubectl.jobs[manifests.job_name(run.run_id, "0", len(order) + 1)]
             assert job["metadata"]["annotations"][submit.RETAKEN_NOTE] == "1", row
             job["status"] = {"conditions": [condition]}

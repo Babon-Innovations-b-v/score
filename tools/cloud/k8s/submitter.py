@@ -487,8 +487,8 @@ class Run:
         self.make(job_id)
 
     def retake(self, job_id):
-        """Make a failed job's Job again (`remake`), its stored attempt_limit raised by the failures the store holds so
-        the runtime runs it again, the retake counted on the Job."""
+        """Make a failed job's Job again (`remake`), its stored attempt_limit one over the failures the store holds so
+        the runtime runs it exactly once more, the retake counted on the Job."""
         record = self.jobs[job_id]
         record["retaken"] += 1
         if self.store is not None:
@@ -496,7 +496,7 @@ class Run:
             key = helper.jobs.prefix(self.run_id, job_id) + "job.json"
             stored = helper.stores.read_json(self.store, key)
             held = len(helper.failures(self.store, self.run_id, job_id))
-            stored["attempt_limit"] = held + int(self.specs[job_id].get("attempt_limit", helper.jobs.ATTEMPT_LIMIT))
+            stored["attempt_limit"] = held + 1  # one more pod, never a fresh set of attempts (a hair share: 118 min)
             helper.stores.write_json(self.store, key, stored)
         self.remake(job_id)
 
