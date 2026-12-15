@@ -1045,7 +1045,7 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
 
     recorded = {f"{kind}.{level}" for kind in UNSHOWN for level in measure.GIRTH_LEVELS} | {
         f"sleeve_width_m.{side}.{part}" for side in SIDES for part, _, _ in ARM_PARTS}
-    state, unseen, kinds = read(points), [], {*targets, *(over or {}), *recorded}
+    state, unseen, kinds = read(points), [], {*targets, *recorded}
     if over is not None:
         over_state, kinds = read(over[0]), kinds | hidden_kinds()
         over = worn_measures(*over, over_state[3], joint, floor, levels, over_state[2], hidden_kinds())
