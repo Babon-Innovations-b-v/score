@@ -40,6 +40,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - `chosen` without `reads_made` (garm85: her binds made again and the inside gate, up to date by its times, left
   out, the render next): the run-again row turns red;
 - `chosen` ignoring its `end` (12-14: a run held before its render ran it): the stop-at row turns red;
+- run_steps joining a whole beside group before the next step (a12: the 118.7-minute hair pod held back the outer
+  binds and the inside gate, which never read its rods): the side step row turns red;
 - peel.travel following the higher foot (`argmax`): the treadmill row turns red;
 - tops_expected asking the zip's marks of every person (b and c wear no nylon, so their tops step never ends): the
   man's tops row turns red;
@@ -246,6 +248,30 @@ def chosen_after(made_again, end=None):
         return [step.name for step in route.chosen(steps, home, end=end)]
 
 
+def side_by_side(_):
+    """run_steps on the cluster over a step `a` beside a `slow` one, then `b` reading a's output and `c` reading
+    slow's (`route.ran` stood in): whether `b` began while slow still ran, and `c` only after slow ended."""
+    import threading
+    from unittest import mock
+    began, ended, seen = threading.Event(), threading.Event(), []
+
+    def stood_in(step, home, cluster):
+        if step.name == "slow":
+            seen.append(began.wait(2))
+            ended.set()
+        elif step.name == "b":
+            began.set()
+        elif step.name == "c":
+            seen.append(ended.is_set())
+    made = pathlib.Path("/made")
+    steps = [route.Step("a", [], [made / "a"], [], beside={"a", "slow"}),
+             route.Step("slow", [], [made / "rods"], [], beside={"a", "slow"}),
+             route.Step("b", [made / "a"], [made / "b"], []), route.Step("c", [made / "rods"], [made / "c"], [])]
+    with mock.patch.object(route, "ran", stood_in):
+        route.run_steps(steps, made, True)
+    return seen
+
+
 def marks_drawn(drawn):
     """render_input.drawn_marks of a bind carrying a fly and a whiskers mark, the denim folder holding the fly's
     surface, for a garment drawn as `drawn` (the denim folder None unless denim)."""
@@ -321,6 +347,7 @@ MEASURES = {
         if step.name == "bind_puffer")),
     "chosen": chosen_after,
     "chosen to": lambda end: chosen_after(True, end),
+    "side by side": side_by_side,
     "walk minutes": lambda garments: route.compared(20, {"newton": {"frames": 96}, "garments": [{}] * garments}),
     "drawn under": lambda name: (lambda step, names: [sorted(step.beside) if step.beside else None,
                                                       names[names.index(name) + 1],
@@ -427,6 +454,7 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a step reading what a step run again makes runs again", "chosen", True, ["a", "b"]),
         ("steps up to date run not", "chosen", False, []),
         ("a run told to stop at a step runs none after it", "chosen to", "a", ["a"]),
+        ("a side step holds back only the steps reading its outputs", "side by side", None, [True, True]),
         ("her tee binds beside the hair, kept out of nothing drawn", "drawn under", "bind_tee",
          [["bind_tee", "hair"], "hair", []]),
         ("her puffer binds after her tee and jeans, out of them as drawn", "drawn under", "bind_puffer",

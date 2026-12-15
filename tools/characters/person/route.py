@@ -803,20 +803,27 @@ def reads_made(step, earlier):
 
 
 def run_steps(steps, home, cluster):
-    """The steps in order; on the cluster a step's `beside` steps next to it run side by side."""
-    index = 0
-    while index < len(steps):
-        group = [steps[index]]
-        while (cluster and group[0].beside and index + len(group) < len(steps)
-               and steps[index + len(group)].name in group[0].beside):
-            group.append(steps[index + len(group)])
-        if len(group) == 1:
-            ran(group[0], home, cluster)
-        else:
-            with concurrent.futures.ThreadPoolExecutor(len(group)) as pool:
-                for future in [pool.submit(ran, step, home, cluster) for step in group]:
-                    future.result()
-        index += len(group)
+    """The steps in order; on the cluster a step's `beside` steps next to it start side by side, and a later step
+    waits only on those of them whose outputs it reads (`reads_made`), so the hair's pod (its rods read by the render
+    alone) no longer holds back the binds after it; a side step that ended is joined at the next step, so its failure
+    stops the route there, and every one is joined before this returns (#223)."""
+    index, running = 0, {}
+    with concurrent.futures.ThreadPoolExecutor(max(len(steps), 1)) as pool:
+        while index < len(steps):
+            group = [steps[index]]
+            while (cluster and group[0].beside and index + len(group) < len(steps)
+                   and steps[index + len(group)].name in group[0].beside):
+                group.append(steps[index + len(group)])
+            for step in [step for step, future in running.items()
+                         if future.done() or any(reads_made(member, [step]) for member in group)]:
+                running.pop(step).result()
+            if len(group) == 1:
+                ran(group[0], home, cluster)
+            else:
+                running.update((step, pool.submit(ran, step, home, cluster)) for step in group)
+            index += len(group)
+        for step in list(running):
+            running.pop(step).result()
 
 
 def main():
