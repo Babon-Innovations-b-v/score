@@ -78,7 +78,12 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   gating at the carry's count with the carry's own turned faces counted again (`>=`): the hoodie's 102 against its
   carry's 102 is refused and the row (and each with none turned) turns red;
 - a carry step without its `--fit` (the garment left at the library body's size, b's jacket 10 cm short): the fit
-  arguments row turns red (each seen red 2026-12-13, #223 fit).
+  arguments row turns red (each seen red 2026-12-13, #223 fit);
+- frames.cleared turning every frame by the clip's worst (b's arms held 15 degrees out standing, 62.6 mm off his
+  sides where 40 was asked, #223 arms): the swing row's still frame reads 2 degrees and turns red; without its
+  smoothing (`uniform_filter1d` dropped): its turn steps 2 degrees in a frame and turns red;
+- route.arm_layers reading every garment (the trousers between arm and side), or frames.arms_clear without the
+  stack of a layer worn under another: a person's arm layers row turns red.
 """
 import ast
 import pathlib
@@ -86,8 +91,9 @@ import sys
 
 import numpy as np
 import pytest
+from scipy.spatial.transform import Rotation
 
-from tools.characters.person import peel, record, render_input, route
+from tools.characters.person import frames, peel, record, render_input, route
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -214,6 +220,46 @@ def treadmill():
             left = name.startswith("Left")
             worlds[frame, joint, :3, 3] = (0.1 if left else -0.1, 0.0 if left else 0.2, (-0.1 if left else 0.1) * frame)
     return worlds
+
+
+ARM_NAMES = ["Hips", "Spine1", "Spine2", "Chest", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm",
+             "RightHand", "LeftLeg", "RightLeg"]
+ARM_PARENTS = [-1, 0, 1, 2, 3, 4, 5, 3, 7, 8, 0, 0]
+
+
+def arm_swing():
+    """frames.cleared on a toy body (a side column 0.15 m off its middle, each arm hanging 0.05 m outside it) whose
+    arms swing 3 degrees in at its middle ten of 40 frames, asked to clear 0.04 m: [the still first frame's turn, the
+    most turn, the largest turn between frames, every frame's gap cleared]."""
+    bind = np.tile(np.eye(4), (len(ARM_NAMES), 1, 1))
+    places = {"Hips": (0, 0.9, 0), "Spine1": (0, 1.0, 0), "Spine2": (0, 1.1, 0), "Chest": (0, 1.3, 0),
+              "LeftArm": (0.2, 1.4, 0), "LeftForeArm": (0.2, 1.15, 0), "LeftHand": (0.2, 0.9, 0),
+              "RightArm": (-0.2, 1.4, 0), "RightForeArm": (-0.2, 1.15, 0), "RightHand": (-0.2, 0.9, 0),
+              "LeftLeg": (0.1, 0.5, 0), "RightLeg": (-0.1, 0.5, 0)}
+    for joint, name in enumerate(ARM_NAMES):
+        bind[joint, :3, 3] = places[name]
+    heights = np.linspace(0.85, 1.4, 56)
+    sides = [(side * 0.15, height, 0.0) for side in (1, -1) for height in heights]
+    arms = [(side * 0.2, height, 0.0) for side in (1, -1) for height in np.linspace(0.85, 1.2, 36)]
+    points = np.array(sides + arms)
+    weights = np.zeros((len(points), len(ARM_NAMES)))
+    weights[:len(sides), ARM_NAMES.index("Chest")] = 1.0
+    weights[len(sides):len(sides) + 36, ARM_NAMES.index("LeftForeArm")] = 1.0
+    weights[len(sides) + 36:, ARM_NAMES.index("RightForeArm")] = 1.0
+    clip = np.tile(bind, (40, 1, 1, 1))
+    for frame in range(15, 25):
+        for side, inward in (("Left", -1.0), ("Right", 1.0)):
+            arm = ARM_NAMES.index(f"{side}Arm")
+            turn = np.eye(4)
+            turn[:3, :3] = Rotation.from_euler("z", inward * 3.0, degrees=True).as_matrix()
+            for joint in frames.below(arm, ARM_PARENTS):
+                moved = clip[frame, joint].copy()
+                moved[:3, 3] -= bind[arm, :3, 3]
+                clip[frame, joint] = turn @ moved
+                clip[frame, joint, :3, 3] += bind[arm, :3, 3]
+    turns, gaps = frames.cleared(clip, points, weights, (ARM_NAMES, ARM_PARENTS, bind), 0.04)
+    return [round(float(turns[0]), 3), round(float(turns.max()), 3), bool(np.abs(np.diff(turns)).max() < 0.5),
+            bool((gaps >= 0.04 - 1e-9).all())]
 
 
 def job():
@@ -384,6 +430,11 @@ MEASURES = {
                                                           else {})} for garment in A["garments"]]}, SOURCES, A_HOME,
                        ["film"])[0]),
     "stale fit": fits_stale,
+    "arm swing": lambda _: arm_swing(),
+    "arm layers": lambda name: (lambda layers: [layers, round(1000 * frames.arms_clear(layers), 1)])(
+        route.arm_layers(record.read(name)) if name != "a_stairwell_woman" else (
+            lambda args: [str(word) for word in args[args.index("--arms-layers") + 1:]])(
+            next(step for step in A_STEPS if step.name == "frames").spec["args"])),
     "marks": marks_drawn,
     "far tile": far_tiles,
     "cuffs": lambda gathered: next(step for step in route.steps_of(
@@ -483,6 +534,14 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a seated garment whose record does not keeps its cuffs open", "cuffs", False, []),
         ("a hair finish fitted on an older swatch table refuses the render", "stale fit", False, ["fibre.json hair"]),
         ("finishes fitted on the repo's swatch table pass", "stale fit", True, []),
+        ("a swing's arms are turned out frame by frame, eased, the still frame not at all", "arm swing", None,
+         [0.0, 2.0, True, True]),
+        ("her tee and puffer lie between her arms and sides, 27.2 mm with the tee's stack", "arm layers",
+         "a_stairwell_woman", [["jersey", "nylon"], 27.2]),
+        ("his hoodie and jacket, not his trousers, lie between his arms and sides", "arm layers", "b_hoodie_man",
+         [["fleece", "flannel"], 17.0]),
+        ("her roll-neck and coat, not her scarf, lie between her arms and sides", "arm layers", "c_older_woman",
+         [["rib", "melton"], 17.0]),
         ("a denim garment draws the marks its fabrics hold", "marks", "denim", ["fly_jeans_gold"]),
         ("plain trousers draw none of the jeans' marks their bind carries", "marks", "wool", []),
         ("a toned top without its far tile gets one in the tops step", "far tile", "c_older_woman", True),

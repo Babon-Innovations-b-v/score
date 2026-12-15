@@ -7,7 +7,7 @@ A record holds:
   `collar_depth`, `hood_open_front`, `dressed`, `dressed_in`, `tether`);
 - `sources`: each input the route reads by its key, a path under the sources folder the route is given (`sources_why`:
   where one not plain from its name came from);
-- `walk`, `garments` (under to over: each its `name`, `model` source path, `placed_by` source key (placing the model
+- `garments` (under to over: each its `name`, `model` source path, `placed_by` source key (placing the model
   on the library body, for the carry; only the fit's starting place), `photo_fit` when the carry fits it to her photo
   (surface_carry.fitted: the labels of her whole model's `labels` source that are its `trunk`, its `sleeves` and its
   `neck` band (a collar, hood or scarf), and `under` naming the garment over it when the photo hides it there), the cloth it is simulated as `sim` and drawn as `drawn`, `sleeves_laid` when

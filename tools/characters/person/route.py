@@ -292,11 +292,19 @@ def body_steps(person, sources, home):
     return [body] + after_body(person, sources, home)
 
 
+def arm_layers(person):
+    """The drawn cloths between her arms and her sides, under to over: each garment with sleeves (its `photo_fit`'s)
+    and each worn under one (its `under`)."""
+    sleeved = {garment["name"] for garment in person["garments"] if garment.get("photo_fit", {}).get("sleeves")}
+    return [garment["drawn"] for garment in person["garments"]
+            if garment["name"] in sleeved or garment.get("photo_fit", {}).get("under") in sleeved]
+
+
 def after_body(person, sources, home):
     """The body's frames and its shoes."""
     made = home / "body"
     frames = python_step("frames", "tools.characters.person.frames",
-                         [made / "body.glb", home / "frames", "--arms-clear", person["walk"]["arms_clear_m"]],
+                         [made / "body.glb", home / "frames", "--arms-layers", *arm_layers(person)],
                          [made / "body.glb"], [home / "frames/body.npz", home / "frames/measured.json"], 20,
                          brought=[home / "frames"])
     shoe = records.source(person, "shoe_model", sources)

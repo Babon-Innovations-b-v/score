@@ -9,10 +9,6 @@
  "tether": {
   "jacket": 0.1
  },
- "walk": {
-  "arms_clear_m": 0.04,
-  "why": "two garments over the arms and trunk, as a's (wdress's 4 cm)"
- },
  "newton": {
   "frames": 299,
   "contact_mu": 0.4,
