@@ -1183,20 +1183,21 @@ def under_beard(colour, skin, share):
     return colour + taken[:, None] * (np.asarray(skin) * BEARD_SKIN_SHADE - colour)
 
 
-def beard_painted(colour, beard_colour, skin, share, lips):
+def beard_painted(colour, beard_colour, skin, share, unseen):
     """The linear `colour` `beard_darkened` toward the `beard_colour` round it and laid `under_beard` on the even
-    `skin` shade, both by the beard's `share` times the `lips` share (`mouth_held`): the lips and their corners keep
-    their own paint, the photo's and the head's."""
-    share = share * lips
+    `skin` shade, both by the beard's `share` times the `unseen` share (`beard_unseen`): where the photo's face texture
+    is worn (its beard, the lips) the paint is the photo's own."""
+    share = share * unseen
     return under_beard(beard_darkened(colour, beard_colour, share), skin, share)
 
 
-def lips_bearded(held, seen):
-    """How much of the beard's paint each point may wear by the lips: all where `held` (`mouth_held`) lets the skin
-    move or where the photo's face texture is not worn (`seen`, its share there: it leaves the beard out, and the
-    skin under the lower lip then wears the pale skin fill), none where the photo shows the lips. Held by distance
-    alone, a pale patch stood under the hoodie man's lower lip (#223 face, 2026-12-15)."""
-    return 1.0 - (1.0 - held) * np.clip(seen, 0.0, 1.0)
+def beard_unseen(seen):
+    """How much of the beard's paint each point may wear: where the photo's face texture is not worn (`seen`, its
+    share there), never where it is: the photo's own beard (skin.npz's face takes it in, `skin.photo_beard`) is the
+    skin the strands lie on, as the 11-29 head wore it (ArcFace 0.484); laid in the even shade, the hoodie man's face
+    read 0.21 against the photo with his strands, 0.28 on his own beard (#223 face, 2026-12-16). By the lips alone
+    (`mouth_held`, 12-15), a pale patch stood under his lower lip where the photo had left the beard out."""
+    return 1.0 - np.clip(seen, 0.0, 1.0)
 
 
 def mouth_held(points, mouth_rim):
@@ -1300,7 +1301,7 @@ def under_hair(colour, hair, facing):
     return colour + under[:, None] * (shade - colour), under
 
 
-def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, tone, lips, has_beard=True,
+def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, tone, has_beard=True,
                  size=PAINT_SIZE):
     """The body's paint and finish on its texture places (module step 6), baked from the head model's kept piece
     along each texel's normal (`sides_read`: its own reading, toward its mirror image's across the face's midplane
@@ -1309,9 +1310,9 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, ton
     beard, RELIEF_MOST either way of 0.5; how much is hair (or the bared scalp); how much beard). The islands' edges
     bled out PAINT_BLEED texels. The beard (`beard_of` in SOMA's beard `zone`, its share and its darker half's colour
     smoothed over BEARD_ROUNDS, never past the zone) is `beard_darkened`, laid `under_beard` on the face's bare skin tone (its median), and wears the
-    relief and the beard's finish (flat, a mirrored beard read as a shadow), never on the lips (`beard_painted` by each
-    point's `lips` share, `mouth_held`, where the photo shows them, `lips_bearded`: smoothed over BEARD_ROUNDS the
-    beard's share reached across them and laid them in the even shade under it, the hoodie man's lips nearly gone, #223
+    relief and the beard's finish (flat, a mirrored beard read as a shadow), only where the photo's face texture is not
+    worn (`beard_painted` by `beard_unseen`: the photo's beard and lips keep their own paint; smoothed over BEARD_ROUNDS
+    the beard's share reached across the lips and laid them in the even shade, the hoodie man's lips nearly gone, #223
     face, 2026-12-15); a person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a
     woman's chin); her hairline is drawn smooth (`hairline_even`) and her hair facing down is `under_hair`. Also each
     point's beard share (smoothed over BEARD_ROUNDS), for `beard_inset`. Where the photo has no good view the skin is
@@ -1367,7 +1368,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, ton
     filled = np.zeros((size, size), bool)
     colour = beard_painted(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]), skin,
                            np.einsum("pc,pc->p", shares, beard[corners]),
-                           np.einsum("pc,pc->p", shares, lips_bearded(lips, point_seen)[corners]))
+                           np.einsum("pc,pc->p", shares, beard_unseen(point_seen)[corners]))
     if not has_beard:  # a beard's underside faces down too, and his short hair has no rim hanging off the skull
         kind = np.maximum(hair, scalp)
         colour, hair, relief = hairline_drawn(colour, hair, scalp, bool(paint.scalp.any()), relief, toward[:, 1],
@@ -1914,7 +1915,7 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     mouth_rim = np.concatenate([loop for loop in bag_margins(faces, masks["mouth"]) if len(loop) > 8])
     held = mouth_held(points, mouth_rim)
     picture, finish, beard_share = painted_body(points, faces, places, alpha, paint, placement, eyes, masks["beard"],
-                                                linear_of(tone), held, bearded)
+                                                linear_of(tone), bearded)
     points = beard_inset(points, faces, beard_share, frame[2], held)
     padded = {joint: np.r_[share, np.zeros(len(points) - len(share))] for joint, share in hand_weights.items()}
     hand_points, hand_first, hand_second = hands.fields(points, padded, hand_joints, hand_moves)

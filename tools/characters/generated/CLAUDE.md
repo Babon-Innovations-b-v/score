@@ -460,10 +460,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   as blender_body lays them (`pose_position` REST): SOMA and the bake 0.402, above the head model's own skin's 0.377; no
   likeness is lost through SOMA's shape. A diagnosis chain sets the armature to its rest before laying anything by
   head_to_rig. The
-  lips keep their paint under a beard (`beard_painted`, `lips_bearded`): the beard's share smoothed over BEARD_ROUNDS
-  reached across them and laid them in the even shade; near the mouth (`mouth_held`) the beard's paint is taken only
-  where the photo's face texture is not worn (held by distance alone, the skin under the lower lip wore the texture's
-  pale fill where the photo saw beard, a pale patch). SOMA and the body's paint 0.212 to 0.222, the join's turns
+  lips keep their paint under a beard (`beard_painted`, `beard_unseen`): the beard's share smoothed over BEARD_ROUNDS
+  reached across them and laid them in the even shade; the beard's paint is taken only where the photo's face texture
+  is not worn (by the lips alone, `mouth_held`, the skin under the lower lip wore the texture's pale fill where the
+  photo saw beard, a pale patch; and the photo's own beard lay in the even shade, below). SOMA and the body's paint 0.212 to 0.222, the join's turns
   unchanged (13.2 and 30.1 degrees, the rest's 5.5 and 23.4), turned faces 3006 as before. At the rest SOMA and the body's
   paint read 0.223: the chain draws no strands, so the paint's even shade under the beard stands bare (the open gap
   is the beard and its strands, judged in blender_body's renders, never the chain's). **The paint loses no likeness**
@@ -472,8 +472,17 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   run again) bake 0.413 and 0.467, the body's paint 0.419 and 0.449, under `one_skin` 0.454 and 0.481 (11-29's 0.484),
   median dE 1.5; the hairline, the mirror reads and the kept share move it under 0.01. On b the whole gap is the
   beard's: its paint off 0.223 to 0.334, and the photo by its alpha alone (not by skin.npz's front, as the head model's
-  own skin material wears it) 0.388; the mirror reads 0.02. Neither is a fault of the paint: the strands draw the
-  beard, and the front is the head's own rule. c's 12-15 route close-up (0.392) carried the scalp patch in her nose
+  own skin material wears it) 0.388; the mirror reads 0.02. **The beard in blender_body's
+  renders** (2026-12-16, b's face_front close-up from a body made at 4a2bd60f3, ArcFace against the photo and the
+  close-up; the route's 12-15 close_head 0.146 and 0.137, 11-29's 0.484 and 0.440): with its strands 0.160 and 0.158,
+  without 0.142 and 0.166. Two faults. The hair step rooted the beard over his mouth: `under_jaw` took every face
+  facing down near the beard as the jaw's underside, half his lumpy lips' faces among them, and `labels.settled` closed
+  the lips into the beard (96% of the faces the photo sees bare between them); the underside now lies under the jaw
+  line (`beard.jaw_line`, JAW_LINE_M), 0.3% of them stay, the strands 34332 to 23895 (11-29's 22669): 0.210 and 0.236.
+  And the paint laid the photo's own beard in the even shade (`under_beard`); worn as the photo (`beard_unseen`), the
+  even shade only where the photo is not worn: 0.283 and 0.270, without strands 0.290 (on 4a2bd60f3's strands). Open:
+  the strands draw the beard 5 b* yellower than the photo's (CIELAB on the photo's beard, median dE 19 under the park's
+  light), and the eyes and upper face (11-29's head model skin) are the rest of the gap. c's 12-15 route close-up (0.392) carried the scalp patch in her nose
   below. c's flat brown patch on her nose
   tip (12-15) was the hair step's scalp: directions from the head's middle through openings in her model's lower face (2 to 8 cm under the eyes) met nothing
   and counted as the hair's hole, so the patch (and its seam) stood inside her nose, 1.5 mm under SOMA's skin there

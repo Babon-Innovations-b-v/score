@@ -2747,9 +2747,10 @@ def under_beard_even():
     the same points on the lips (`body.beard_painted` with no `mouth_held` share) keep theirs under a full beard and
     darker beard round them (#223 face, 2026-12-15: smoothed over BEARD_ROUNDS the beard's share laid the hoodie man's
     lips in the even shade. Break, applied once, seen red, reverted: `beard_painted` ignoring `lips`); and the
-    beard's paint a held point may wear where the photo's face texture is worn (the lips) and where it is not (the
-    beard under the lip, left out of it) (`body.lips_bearded`; break, applied once, seen red, reverted: the photo's
-    share ignored, a pale patch under his lower lip)."""
+    beard's paint a point may wear where the photo's face texture is worn (its beard, the lips) and where it is not
+    (`body.beard_unseen`; breaks, each applied once, seen red, reverted: the photo's share ignored, a pale patch under
+    his lower lip; the share by the lips alone, `mouth_held` (12-15's), the photo's beard laid in the even shade, #223
+    face, 2026-12-16)."""
     speckled = np.array([[0.6, 0.4, 0.3], [0.05, 0.03, 0.02], [0.3, 0.2, 0.15]])
     skin = np.array([0.5, 0.35, 0.3])
     full = body.under_beard(speckled, skin, np.ones(3))
@@ -2758,7 +2759,7 @@ def under_beard_even():
     lips = body.beard_painted(speckled, speckled * 0.5, skin, np.ones(3), np.zeros(3))
     return (round(float(np.ptp(full, axis=0).max()), 3), bool(np.allclose(full[0], skin * body.BEARD_SKIN_SHADE)),
             bool(np.ptp(some, axis=0).max() < np.ptp(speckled, axis=0).max()), bool(np.allclose(bare, speckled)),
-            bool(np.allclose(lips, speckled)), body.lips_bearded(np.zeros(2), np.array([1.0, 0.0])).tolist())
+            bool(np.allclose(lips, speckled)), body.beard_unseen(np.array([1.0, 0.0])).tolist())
 
 
 def cloth_hem_found():
@@ -3725,9 +3726,32 @@ def beard_under_jaw():
     faces = np.arange(12).reshape(4, 3)
     frame = {"centre": np.zeros(3)}
     jaw_edge = np.array([True, False, False, False])
-    under = beard.under_jaw(points, faces, frame, jaw_edge, np.full(4, 0.01))
+    under = beard.under_jaw(points, faces, frame, jaw_edge, np.full(4, 0.01), np.full(4, np.inf))
     return [round(float(beard.neckline_depth(front, whole)[0]) * 1000.0, 1),
             bool(carried[50:60].all()), bool(not carried[40:50].any()), under[1:].tolist()]
+
+
+def beard_off_lips():
+    """The photo's beard round a mouth (a ring of rows 40 to 69 with the lips' hole, rows 50 to 59, in columns 2 to
+    3): [the jaw line's height in each column (`beard.jaw_line`, mm), which triangles are the jaw's underside (all
+    facing down, within the neckline's reach of the front beard): a lip's face 20 mm over the jaw line, one 5.5 mm
+    under it, one 1.5 mm over it]
+    (#223 face, 2026-12-16: half the hoodie man's lumpy lips face down, were read as the underside and settled into
+    the beard, his strands rooted over his mouth. Break, applied once, seen red, reverted: `under_jaw` ignoring the
+    line, the lip's face kept)."""
+    carried = np.zeros((100, 6))
+    carried[40:70] = 1.0
+    carried[50:60, 2:4] = 0.0
+    carried[:, 5] = 0.0
+    grid = {"ys": (np.arange(100) + 0.5) * 0.001 - 0.08, "xs": np.arange(6) * 0.001}
+    line = beard.jaw_line(grid, carried)
+    corners = np.array([[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, 0.0, -0.001]])
+    heights = np.array([-0.0195, -0.045, -0.038])
+    points = np.vstack([corners + [0.002, height, 0.1] for height in heights] + [corners + [0.002, -0.0395, 0.103]])
+    faces = np.arange(12).reshape(4, 3)
+    under = beard.under_jaw(points, faces, {"centre": np.zeros(3)}, np.array([False, False, False, True]),
+                            np.full(4, 0.05), np.full(4, line[2]))
+    return [np.round(np.where(np.isfinite(line), line, 0.0) * 1000.0, 1).tolist(), under[:3].tolist()]
 
 
 def beard_rooted_along():
@@ -9520,8 +9544,8 @@ def sheet_bound_skirt_hem():
     ("a trimmed beard's skin is laid smooth but never the lips nor its chin shrunk, its grey reaches under the "
      "mouth's corners, its grey hairs thicker and its moustache's finer", beard_trimmed,
      (0.0, True, [0.3, 0.05], True, True)),
-    ("the skin under a beard is one even shade of the face's own tone, a bare place and the lips keep their paint, "
-     "where the photo is not worn by them the beard's",
+    ("the skin under a beard is one even shade of the face's own tone where the photo is not worn, a bare place, the "
+     "lips and the photo's own beard keep their paint",
      under_beard_even, (0.0, True, True, True, True, [0.0, 1.0])),
     ("a face no kind's place allows takes the nearest paint's kind, never the head", cloth_nowhere_kind,
      ["jeans", "jeans", "jeans"]),
@@ -9659,6 +9683,8 @@ def sheet_bound_skirt_hem():
     ("a beard may lie on the cheek in front of the ears, never on an earlobe", beard_before_ears, [True, False]),
     ("a beard roots on the jaw's underside down to the photo's neckline, never on the neck's front", beard_under_jaw,
      [10.0, True, True, [True, False, False]]),
+    ("a beard's underside lies under the photo's jaw line, never on the lips that face down over it", beard_off_lips,
+     [[-39.5, -39.5, -39.5, -39.5, -39.5, 0.0], [False, True, True]]),
     ("a beard strand is moved onto the skin along its root's way, never to a flap beside it; one meeting no skin, or "
      "skin edge-on, is dropped", beard_rooted_along, [[True, False, True, False], True, True, True]),
     ("the refine pulls a body point to the nearest surface that pulls, past a nearer garment that only bounds",

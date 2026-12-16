@@ -81,6 +81,10 @@ UNDER_FACING = 0.0  # the jaw's underside: its outward normal points down (the n
 JAW_RECEDE_M = 0.01  # the head's own jaw front runs down from the photo's jaw line while it stays within this of the
 # line's depth: the generated head's jaw is bigger than the photo's (the hoodie man's ends 10 to 17 mm under the
 # photo's jaw line laid on it, its chin's front bare under a beard cut at the line, 2026-12-05)
+JAW_LINE_M = 0.003  # the jaw's underside lies under the photo's jaw line (the beard's lowest place in its column,
+# as carried down the head's jaw, `jaw_line`), at most this over it: facing down near the beard, the hoodie man's lips
+# (half their lumpy faces face down) were read as the underside and settled into the beard, 96% of the faces the photo
+# saw bare between his lips, the strands rooted over his mouth (#223 face, 2026-12-16)
 NECKLINE_MAX_M = 0.04  # the photo's beard is read no further than this under its jaw line (a beard's neckline)
 NECKLINE_SMOOTH_M = 0.005  # the neckline's depth under the jaw smoothed along the jaw over this (SAM 3's edge is
 # ragged by a few pixels; a trimmed neckline is not)
@@ -210,12 +214,21 @@ def neckline_depth(front, whole):
         * held
 
 
-def under_jaw(points, faces, frame, front, reach):
+def jaw_line(grid, carried):
+    """The beard's lowest height in each front column (m; `carried`, `jaw_front`'s, rows going up), -inf where the
+    column has none."""
+    beard = carried > 0.5
+    lowest = np.asarray(grid["ys"], float)[np.argmax(beard, axis=0)]
+    return np.where(beard.any(axis=0), lowest, -np.inf)
+
+
+def under_jaw(points, faces, frame, front, reach, line):
     """Which triangles are the jaw's underside within the photo's beard: facing down (their outward normal, away from
-    the head's middle, at least UNDER_FACING down) and no further from the `front` beard (the jaw line) than `reach`
-    (m, each triangle's: the photo's neckline depth under the jaw, `neckline_depth`). The photo sees that band under
-    the jaw edge-on, so it is read in the photo as depth under the jaw line and laid on the underside, never on the
-    neck's front (laid straight, the band rooted down the throat)."""
+    the head's middle, at least UNDER_FACING down), no further from the `front` beard (the jaw line) than `reach`
+    (m, each triangle's: the photo's neckline depth under the jaw, `neckline_depth`) and under the jaw line's height
+    `line` (m, each triangle's, `jaw_line`) or at most JAW_LINE_M over it (the lips face down too). The photo sees
+    that band under the jaw edge-on, so it is read in the photo as depth under the jaw line and laid on the underside,
+    never on the neck's front (laid straight, the band rooted down the throat)."""
     corners = points[faces]
     middles = corners.mean(axis=1)
     normal = hair.unit(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]))
@@ -223,15 +236,16 @@ def under_jaw(points, faces, frame, front, reach):
     if not front.any():
         return np.zeros(len(faces), bool)
     jaw = cKDTree(middles[front]).query(middles, workers=-1)[0]
-    return (normal[:, 1] < -UNDER_FACING) & (jaw <= reach) & ~front
+    return (normal[:, 1] < -UNDER_FACING) & (jaw <= reach) & (middles[:, 1] <= line + JAW_LINE_M) & ~front
 
 
 def beard_labels(points, faces, colours, frame, scalp_hair, seen):
     """Each triangle's beard label (never one of the scalp's hair) and the beard's colour model: the photo's own beard
     (`photo_on_front`'s `seen`) where the head shows it from the front, within the jaw line, and the jaw's underside
-    down to the photo's neckline (`under_jaw`), in one piece with it, all within the jaw's region (`beard_room`), its
-    holes settled over the triangles' neighbours (`labels.settled`: the lumps' sides the front does not see left the
-    hoodie man's beard a sieve, half its roots dropped as at an edge, 2026-12-05). Read off the model's paint (to
+    down to the photo's neckline (`under_jaw`) under its jaw line (`jaw_line`, JAW_LINE_M), in one piece with it, all
+    within the jaw's region (`beard_room`), its holes settled over the triangles' neighbours (`labels.settled`: the
+    lumps' sides the front does not see left the hoodie man's beard a sieve, half its roots dropped as at an edge,
+    2026-12-05). Read off the model's paint (to
     2026-12-05) the beard's edge under the jaw was the paint's ragged shade, rooted on the neck."""
     middles = points[faces].mean(axis=1)
     grid = seen["grid"]
@@ -240,7 +254,8 @@ def beard_labels(points, faces, colours, frame, scalp_hair, seen):
     front = room & skin.visible(grid, middles) & (skin.at_points(grid, carried, middles) > 0.5)
     depth = neckline_depth(seen["front"], seen["whole"])
     reach = np.interp(middles[:, 0], grid["xs"], depth)
-    under = room & under_jaw(points, faces, frame, front, reach)
+    line = jaw_line(grid, carried)[np.clip(np.searchsorted(grid["xs"], middles[:, 0]), 0, len(grid["xs"]) - 1)]
+    under = room & under_jaw(points, faces, frame, front, reach, line)
     neighbours = labels.adjacency(points, faces)
     read = front | under
     beard = labels.connected_to(room & (read | (labels.settled(read.astype(float), neighbours) > 0.5)),
