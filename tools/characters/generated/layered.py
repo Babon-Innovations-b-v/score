@@ -541,7 +541,9 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     band = np.zeros(len(shell_faces), bool) if neck is None else behind_neck(kept, side, shell, shell_faces, model,
                                                                               *neck)
     if neck is not None and lying is not None and len(lying):
-        band &= ~under_hood(shell, shell_faces, lying, *neck)
+        hooded = under_hood(shell, shell_faces, lying, *neck)
+        band &= ~hooded
+        kept &= ~(hooded & over_top(shell, shell_faces, model, neck[0]))
     kept = kept_opened(worn.sides_settled(kept | band, shell_faces, shell), shell, shell_faces, closing)
     return shell, shell_faces[kept], shell_faces[band & kept]
 
@@ -587,16 +589,30 @@ def under_hood(shell, shell_faces, lying, low, high, step=NECK_STEP_DEG):
     return face_behind & np.isin(np.floor((face_turns + 180.0) / step).astype(int), held)
 
 
-def body_under(under, model, model_faces, skin, skin_faces, hoods):
+def over_top(shell, shell_faces, model, neck, under=worn.SHELL_VOXEL_M):
+    """Which shell faces stand over the outer garment's top edge round the `neck` joint (worn.top_edge of its
+    `model`, its collar turned) less `under`, within worn.HOOD_HALF_M of the neck's axis: the sheet under it rising out
+    of its collar there (a hood coming up out of a jacket's collar to fold over it), never the outer garment, which
+    ends at its top edge (#223 sheets, 12-16: made over b's hood's foot standing past his jacket's top, his jacket's
+    sheet climbed over it to where the hood lies out over the jacket and crossed his hoodie's sheet 312 times along
+    that line; ended at the top edge, 156 times where the shell rounds over the hood's foot within its grid step
+    under it, at the shell's own rise over it 7 mm and a step, 312; a grid step under it, none)."""
+    centres = shell[shell_faces].mean(axis=1)
+    _, height, radius = worn.around_neck(centres, neck)
+    return (radius < worn.HOOD_HALF_M) & (height > worn.top_edge(model, centres, neck) - under)
+
+
+def body_under(under, model, model_faces, skin, skin_faces, hoods, neck):
     """The sheets `under` an outer garment (their (points, faces)) less the faces of a hood lying out over its
     `model` (each sheet's hood band in `hoods`, None for a garment with no hood; worn.lying_over, its neighbours'
-    vote): the hood is its hoodie's own sheet, lying over this garment, whose sheet is made over the hoodie's body
-    alone (#223 layer, 12-16: made over the hood the man's jacket's sheet stood 7 to 11 cm off his shoulders where its
-    model stands 2.4 to 3.3 cm): ([(points, faces)], the lying points)."""
+    vote, over the model's turned collar's top round the `neck` joint): the hood is its hoodie's own sheet, lying
+    over this garment, whose sheet is made over the hoodie's body alone (#223 layer, 12-16: made over the hood the
+    man's jacket's sheet stood 7 to 11 cm off his shoulders where its model stands 2.4 to 3.3 cm): ([(points, faces)],
+    the lying points)."""
     kept, lying = [], [np.zeros((0, 3))]
     for (points, faces), hood in zip(under, hoods):
         over = (np.zeros(len(points), bool) if hood is None
-                else worn.lying_over(points, faces, model, model_faces, skin, skin_faces, hood))
+                else worn.lying_over(points, faces, model, model_faces, skin, skin_faces, hood, neck))
         used, local = np.unique(faces[~over[faces].any(axis=1)], return_inverse=True)
         kept.append((points[used], local.reshape(-1, 3)))
         lying.append(points[over])
@@ -1108,7 +1124,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
         laid, lying, turned = (model, model_faces), np.zeros((0, 3)), 0
         if under:
             hoods = [worn.hood_band(start, posed, names) if worn.hooded(low) else None for low, start, *_ in made]
-            body_of, lying = body_under(under, model, model_faces, skin, skin_faces, hoods)
+            body_of, lying = body_under(under, model, model_faces, skin, skin_faces, hoods, neck[0])
             (start, faces), laid, turned = over_sheet(model, model_faces, body_of, skin, skin_faces, limbs, closing,
                                                       neck, lying)
         else:

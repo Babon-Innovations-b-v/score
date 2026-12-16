@@ -1111,12 +1111,13 @@ def relief_smoothed(points, faces, skin, skin_faces, smooth=LAYER_SMOOTH_M):
     return points + (flat - heights)[:, None] * normals
 
 
-def layered_in(points, faces, over, skin, skin_faces, hood, seen, room=LAYER_ROOM_M, rounds=LAYER_ROUNDS,
+def layered_in(points, faces, over, skin, skin_faces, hood, seen, neck, room=LAYER_ROOM_M, rounds=LAYER_ROUNDS,
                smooth=LAYER_SMOOTH_M):
     """A garment the photo hides under another (`over`: that one's points and faces, as carried and fitted) laid a
     layer's `room` inside it everywhere the outer model lies over the same skin (`outer_walls`, `layer_needs`), its
     hood lying out over it as worn (worn.lying_over: its band's points over it and the wall under them, of those over
-    its own body alone, worn.over_own) laid
+    its own body alone, worn.over_own, and over the outer one's turned collar's top round the `neck` joint alone,
+    worn.over_collar) laid
     `room` over its outer wall instead, and the part the photo sees (`seen`) never moved in: the needs read on the
     garment's height off the skin smoothed over `smooth` (`relief_smoothed`), so a fold moves with its neighbours,
     and met by one smooth field over the whole garment (`layer_field`) along the skin's way smoothed over the cloth
@@ -1130,7 +1131,7 @@ def layered_in(points, faces, over, skin, skin_faces, hood, seen, room=LAYER_ROO
     model's collar hugging her neck: (points, {lying, moved_in, moved_out, short: the points still needing over
     LAYER_MET_M, most_mm})."""
     hood = worn.over_own(points, faces, skin, skin_faces, hood) if hood.any() else hood  # its hood, never its body
-    lying = (worn.lying_over(points, faces, *over, skin, skin_faces, hood) if hood.any()
+    lying = (worn.lying_over(points, faces, *over, skin, skin_faces, hood, neck) if hood.any()
              else np.zeros(len(points), bool))
     walls, ways = outer_walls(over[0], skin, skin_faces), skin_ways(points, faces, skin, skin_faces)
     smoothed = relief_smoothed(points, faces, skin, skin_faces, smooth)
@@ -1194,7 +1195,8 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
     if over is not None:
         hood = worn.hood_band(points, posed, names) if hooded else np.zeros(len(points), bool)
         seen = points[:, 1] >= levels["neck"] if "gap_m" in shown else np.zeros(len(points), bool)  # its neck band
-        points, layer = layered_in(points, faces, over, skin, skin_faces, hood, seen)
+        points, layer = layered_in(points, faces, over, skin, skin_faces, hood, seen,
+                                   posed[names.index("Neck1")][:3, 3])
         state = read(points, state[3])
     rounded = lambda measures: {key: round(float(value), 4) for key, value in measures.items()}  # noqa: E731
     return points, {"targets": rounded(targets), "unseen": unseen, "before": rounded(before),

@@ -79,7 +79,9 @@ zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` 
 (`worn.drawn_out` returning it: moved 0 mm). The collar turned alone (#223, 2026-12-16), each break applied once,
 seen red, reverted: the hood's fold read off its drape under the neck joint too (`worn.fold_line` unfiltered: the back
 under the joint turned down); the shoulders turned with the collar (`worn.collar_of` its band alone: the flat shoulders
-moved).
+moved). The hood out over the turned collar's top alone (#223, 2026-12-16), each break applied once, seen red, reverted:
+`worn.over_collar` keeping every lying point (the drape out over the jacket down to its foot: -0.1); the jacket's sheet
+ended 5 cm over its top edge (`layered.over_top`: the near shell's faces over it from 0.067, not 0.017).
 Step 2h (2026-12-01), each break applied once, seen red, reverted: the fit's move left off the drawn model
 (`worn.averaged` zeroing moves: 0 mm for 1 cm); the outer cloth's offset taken however far (`outer_followed` reaching 1 m: 0.94 at 8 cm);
 the specks left (`worn.specks_lifted` passing the luminance through: the blotch 0.1); the arms drawn as the run turned
@@ -5147,6 +5149,25 @@ def worn_collar_turned_alone():
     return [count > 0, bool(height[np.abs(angle) < 60.0].max() < 0.0), bool(np.allclose(made[rest], outer[rest]))]
 
 
+def worn_over_collar():
+    """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint, a hood's drape
+    lying out over them behind from 10 cm under the joint to 10 cm over it (`worn.over_collar`): the lowest of it kept
+    out over the garment (m over the joint) and the highest left in it, every point over the joint kept (laid out down
+    to the drape's foot 8 cm under the joint, b's hood crossed his jacket's back and shoulders at 393 places, #223
+    12-16)]."""
+    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
+    ring = lambda radius, heights, spread: np.array([  # noqa: E731
+        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
+        for height in heights])
+    outer = np.concatenate([ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi), ring(0.08, np.arange(-0.2, -0.019, 0.01),
+                                                                                  np.pi)])
+    hood = ring(0.15, np.arange(-0.1, 0.101, 0.01), np.radians(80.0))
+    kept = worn.over_collar(hood, np.ones(len(hood), bool), outer, np.zeros(3))
+    height = hood[:, 1]
+    return [round(float(height[kept].min()), 3), round(float(height[~kept].max(initial=-1.0)), 3),
+            bool(kept[height > -1e-9].all())]
+
+
 def worn_main_cloth():
     """[of a 30 cm cloth and a 2 cm flap beside it, the cloth is kept, renumbered, and the flap dropped]."""
     cloth, cloth_faces = flat_grid(count=7, step=0.05)
@@ -6396,7 +6417,8 @@ def layered_hood_over_outer():
     skin, skin_faces = tube(0.07, 0.0, 0.4)
     outer = tube(0.10, 0.05, 0.35)
     inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
-    body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255])
+    body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255],
+                                        np.array([0.0, 0.25, 0.0]))
     shell, kept, _ = layered.outer_kept(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"))
     radius = np.linalg.norm(shell[kept].mean(axis=1)[:, [0, 2]], axis=1)
     neck_skin, neck_faces = tube(0.05, 0.0, 0.3)
@@ -6412,6 +6434,19 @@ def layered_hood_over_outer():
             bands[0] > 0, bands[1]]
 
 
+def layered_over_top():
+    """[a shell 9 cm round the neck from 10 cm under its joint to 10 cm over it, and one 25 cm round, over a jacket's
+    model reaching 2 cm over the joint (`layered.over_top`): the lowest and highest heights (m over the joint) of the
+    near shell's faces over the model's top edge less a grid step, and how many of the far shell's (the jacket ends at
+    its top edge, never climbing over a hood rising out of its collar: b's sheets crossed 312 times there, #223
+    12-16)]."""
+    near, far, model = tube(0.09, -0.1, 0.1, rows=41), tube(0.25, -0.1, 0.1, rows=41), tube(0.06, -0.1, 0.02)[0]
+    flagged = layered.over_top(*near, model, np.zeros(3))
+    heights = near[0][near[1]].mean(axis=1)[:, 1]
+    return [round(float(heights[flagged].min()), 3), round(float(heights[~flagged].max()), 3),
+            int(layered.over_top(*far, model, np.zeros(3)).sum())]
+
+
 def layered_collar_turned_under_hood():
     """[a jacket's model 10 cm round to 35 cm over a hoodie's sheet whose hood (13 cm round, 26 to 34 cm) lies out
     over it, the neck joint at 20 cm: its collar's points turned (`layered.over_sheet`, worn.collar_turned) and the
@@ -6421,7 +6456,7 @@ def layered_collar_turned_under_hood():
     outer = tube(0.10, 0.05, 0.35)
     inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
     neck = (np.array([0.0, 0.2, 0.0]), np.array([0.0, 0.4, 0.0]))
-    body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255])
+    body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255], neck[0])
     found = []
     for given in (lying, np.zeros((0, 3))):
         (start, _), laid, turned = layered.over_sheet(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"),
@@ -7719,10 +7754,12 @@ def surface_carry_layered_in():
     body = np.arange(len(points)) < 2 * len(wall)
     drape, height = ~body, points[:, 1]
     band = height > 0.20
-    moved, record = surface_carry.layered_in(points, faces, over, skin, skin_faces, band, np.zeros(len(points), bool))
+    neck = np.array([0.0, 0.25, 0.0])
+    moved, record = surface_carry.layered_in(points, faces, over, skin, skin_faces, band, np.zeros(len(points), bool),
+                                             neck)
     radius = np.linalg.norm(moved[:, [0, 2]], axis=1)
     seen = (height < 0.1) & body
-    shown = surface_carry.layered_in(points, faces, over, skin, skin_faces, band, seen)[0]
+    shown = surface_carry.layered_in(points, faces, over, skin, skin_faces, band, seen, neck)[0]
     low = (height < 0.20) & (np.arange(len(points)) < len(wall))
     rows = radius[low].reshape(-1, 64).mean(axis=1)
     before = np.linalg.norm(points[low][:, [0, 2]], axis=1).reshape(-1, 64).mean(axis=1)
@@ -9938,6 +9975,8 @@ def sheet_bound_skirt_hem():
      [True, True, True, True]),
     ("a hood's drape under the neck joint turns no back down, and no shoulder is turned with the collar",
      worn_collar_turned_alone, [True, True, True]),
+    ("a hood lies out over the garment over it only over its turned collar's top, its drape under that inside it",
+     worn_over_collar, [0.0, -0.01, True]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
@@ -10049,6 +10088,8 @@ def sheet_bound_skirt_hem():
      layered_rest_outside_skin, [True, True, True]),
     ("a hood lying out over the model worn over it is no layer under that one's sheet, nor closed under behind the "
      "neck", layered_hood_over_outer, [True, True, True, 0]),
+    ("an outer garment's sheet ends at its top edge round the neck, under a hood rising out of its collar",
+     layered_over_top, [0.017, 0.013, 0]),
     ("an outer garment's collar is turned down under a hood lying out over it before its sheet is made, and stands "
      "where none does", aside(layered_collar_turned_under_hood), [True, True, True, False, False, False]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "

@@ -1193,7 +1193,7 @@ def over_own(points, faces, skin, skin_faces, which):
     return which & (share > 0.5)
 
 
-def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood):
+def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood, neck):
     """The inner points that lie out over the outer cloth: over it on the skin's ray as worn, settled by a vote of
     their neighbours (OVER_ROUNDS; a point whose ray meets no outer cloth takes its neighbours' vote, never a no) so
     the hood is one piece over and the neckline under (read point by point every round, the hood was a patchwork
@@ -1202,7 +1202,8 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood):
     jacket collar's edge read no, and the hood's side there was pulled 34 mm in through the collar). Never past the
     band: taken as every piece joined to it, b's hoodie standing past his jacket over his shoulders as carried read as
     lying, and it was laid out over the jacket to 36 cm from his middle (on 82% of the skin his photo shows the
-    jacket's body over past 15 cm from it; his photo's hood reaches 16.5)."""
+    jacket's body over past 15 cm from it; his photo's hood reaches 16.5). Of those only the points over the outer
+    garment's top edge round the `neck` joint (`over_collar`)."""
     height, place, normal = signed_off(inner, skin, skin_faces)
     outer_height, _ = first_hits(place + normal * 1e-4, normal, outer, outer_faces)
     read = np.isfinite(outer_height)
@@ -1212,7 +1213,33 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood):
         over, read = neighbours @ over, neighbours @ read
     lying = hood & (over > 0.5 * read)
     feet = skin_lookup(skin, skin_faces)[0].query(inner, workers=-1)[1]
-    return hood & np.isin(feet, feet[lying])
+    return over_collar(inner, hood & np.isin(feet, feet[lying]), outer, neck)
+
+
+def over_collar(points, lying, outer, neck):
+    """Which of the points `lying` out over the outer garment lie over its top edge round the `neck` joint as it
+    stands with its collar turned under them (`collar_turned`): at each FOLD_STEP_DEG round the neck the highest of
+    its cloth within HOOD_HALF_M of the neck's axis there and a step either side. A hood under a jacket comes up out
+    of its collar and folds over the collar's top: its part under that edge lies inside the jacket like the body, so
+    it crosses the collar's top edge, never the jacket's back or shoulders (#223 sheets, 12-16: b's hoodie's hood,
+    made alone on the mannequin, joins its back 8 cm under the neck joint; laid out over his jacket down to there, his
+    sheets crossed 393 times along that join, 1.43 m behind and 1.56 m over his shoulders)."""
+    if not lying.any():
+        return lying
+    return lying & (around_neck(points, neck)[1] > top_edge(collar_turned(outer, points[lying], neck)[0], points, neck))
+
+
+def top_edge(outer, points, neck):
+    """The outer garment's (`outer`, its points) top edge round the `neck` joint at each of `points`' angle round it:
+    the height over the joint of the highest of its cloth within HOOD_HALF_M of the neck's axis at that angle (in
+    FOLD_STEP_DEG steps) and a step either side."""
+    count = int(round(360.0 / FOLD_STEP_DEG))
+    angle, height, radius = around_neck(outer, neck)
+    near = radius < HOOD_HALF_M
+    top = np.full(count, -np.inf)
+    np.maximum.at(top, np.round((angle[near] + 180.0) / FOLD_STEP_DEG).astype(int) % count, height[near])
+    top = np.max([np.roll(top, shift) for shift in (-1, 0, 1)], axis=0)
+    return top[np.round((around_neck(points, neck)[0] + 180.0) / FOLD_STEP_DEG).astype(int) % count]
 
 
 def around_neck(points, neck):
@@ -2607,7 +2634,8 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
     for inner, outer in layer_pairs(made, every):  # a hood lying out over the garment worn next over it: its labels
         band = hood_band(inner["points"], body["joints"], names) if hooded(inner["name"]) else \
             np.zeros(len(inner["points"]), bool)
-        lying = lying_over(inner["points"], inner["faces"], outer["points"], outer["faces"], skin, skin_faces, band)
+        lying = lying_over(inner["points"], inner["faces"], outer["points"], outer["faces"], skin, skin_faces, band,
+                           neck)
         turned = 0
         if lying.any():  # `over` is read before the collar is turned down under the hood (read after, none lay over)
             outer["points"], turned = collar_turned(outer["points"], inner["points"][lying], neck)
