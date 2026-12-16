@@ -891,6 +891,12 @@ in with the rest (-5.1). Its hood alone (#223 sheets, 12-16: b's hoodie's back u
 jacket as carried, read as the hood and laid out over it, his sheets crossed 136 times round the band's edge; seen red
 2026-12-16, reverted): `layered_in` with the band's points not read over its own body (no worn.over_own: the rise
 under the drape laid out, [True, False, ...]).
+A girth round the trunk (#223, 12-16: c's scarf's ends, hanging inside her open coat's front, read 0.36 m round and
+failed the fit gate as no layer over the coat's 1.096). Break (applied once, seen red, reverted, 2026-12-16):
+`round_levels` keeping every covered level (the strips' girths: [..., [chest, hip, waist]]).
+A thinned wall (#223, 12-16: c's coat's sheet failed the sheets gate on a 3 cm hole the thinning's cleaning opened
+on an edge three faces shared). Break (applied once, seen red, reverted, 2026-12-16): `worn.thinned` without
+`holes_closed` ([1, [1.6]]).
 `folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
 `unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
 1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
@@ -982,6 +988,11 @@ gap); the finish not eased under the collar's base ([[6.7, 6.7, 6.7], 5.0]).
 A's seated puffer (#223 seat, 2026-12-15: lifted 10 mm by a few points 4.8 mm inside the steep outer slope of each
 shoulder, skin there 0.53 to 0.59 up, where her tops asked 4 mm; it stood 16 and 18 mm over her shoulders' tops and
 slid off them on the walk). Break (applied once, seen red, reverted): SEAT_UP 0.5 ([1.0, 1.0]).
+C's open coat (#223 12-16: her photo's coat hangs open, her record cut none and the render drew it closed). Breaks
+(each applied once, seen red, reverted, 2026-12-16): `photo_gap` reading the mask whole, the lining seen through the
+gap at the knee held the middle column (`fronts_of` returning the mask: [71, 0.0, ...], the gap read closed there);
+`edge_finish` drawing the zip's tape and pull on a bare front ([..., [502, 66], ...]: a tape strip down a coat's
+faced edge).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -1101,6 +1112,11 @@ c's scarf over the walk (#223 scarf): a wrapped garment is held at its wrap roun
 Breaks (each applied once, seen red, reverted, 2026-12-11): `wrap_of` without its height test, the ends under the
 neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]). Its ends left free
 (12-14, c's scarf ends whipped from the held wrap over her shoulder): [16, inf, True, True].
+c's scarf made again round her neck (#223 scarf, 12-16, `scarf.py`): a band's inner face is laid CLEAR_M on the
+surface under it by its most standing point, and a hanging end falls straight from its most forward point. Breaks
+(each applied once, seen red, reverted): `laid` moving a section by its least standing point (the band's edges on a
+ball, its middle 11.2 mm inside it: [-11.2, True]); `hung` taking no hold (the end drawn back in under the bust:
+[4.0, False]).
 """
 import ast
 import concurrent.futures
@@ -4982,6 +4998,27 @@ def worn_piece_painted():
     return [left, len(piece.faces)]
 
 
+def scarf_laid_and_hung():
+    """[the least gap (mm) of a band's inner face laid round a 5 cm ball, its width across the ball's equator, and
+    whether an end drawn back in under a bust falls straight from its most forward point]."""
+    from tools.characters.generated import scarf
+    ball = trimesh.creation.icosphere(subdivisions=5, radius=0.05)
+    turns = np.radians(np.linspace(-60.0, 60.0, 25))
+    line = np.c_[0.1 * np.cos(turns), np.zeros(len(turns)), 0.1 * np.sin(turns)]
+    normal = line / 0.1
+    across = np.tile([0.0, 1.0, 0.0], (len(line), 1))
+    shape, inner = scarf.section(0.06, 0.011)
+    for _ in range(3):
+        line = line + scarf.laid(line, normal, across, shape, inner, [ball])[:, None] * normal
+    inner_points = (line[:, None] + shape[inner][None, :, :1] * across[:, None]
+                    + shape[inner][None, :, 1:] * normal[:, None]).reshape(-1, 3)
+    gap = np.linalg.norm(inner_points, axis=1).min() - 0.05
+    end = np.c_[np.zeros(6), np.linspace(1.3, 0.8, 6), [0.10, 0.14, 0.12, 0.09, 0.09, 0.08]]
+    places = np.arange(6) * 0.1
+    hanging = scarf.hung(end[::-1], np.tile([0.0, 0.0, 1.0], (6, 1)), places, [0.5, 0.6])[::-1]
+    return [round(float(gap) * 1000, 1), bool(np.allclose(hanging[1:, 2], 0.14))]
+
+
 def worn_slits_welded():
     """[a sheet slit 15 cm up from its hem, the slit's sides 2 cm apart: welded, its rim is shorter by the slit's sides
     and each merged point lies at the middle; a sheet with no slit is left alone]."""
@@ -7686,7 +7723,8 @@ def surface_carry_fitted():
     levels = {"hip": 0.9, "waist": 1.0, "chest": 1.1, "neck": 1.4}
     read = (places[:-1], outward[:-1], signed[:-1], np.zeros((len(tube), 2)))
     target = {"girth_m.chest": 2.0 * np.pi * 0.17}
-    fitted_tube, _ = surface_carry.scales_fitted(tube, read, tube_faces, {}, 0.0, levels, target)
+    axis = {"Hips": np.array([0.0, 1.0, 0.0])}  # the trunk's middle the girths are measured round
+    fitted_tube, _ = surface_carry.scales_fitted(tube, read, tube_faces, axis, 0.0, levels, target)
     girth = garment_measure.covered_girths(fitted_tube, tube_faces, levels)["chest"]
     over = {"girth_m.chest": 1.30, "girth_m.hip": 1.30, "hem_m": 0.85, "sleeve_past_m.Left": 0.08}
     own = {"girth_m.chest": 1.31, "girth_m.hip": 1.00, "hem_m": 0.78, "sleeve_past_m.Left": 0.02}
@@ -7698,7 +7736,7 @@ def surface_carry_fitted():
     walls, wall_faces = np.vstack([tube, inner]), np.vstack([tube_faces, tube_faces[:, ::-1] + len(tube), rims])
     wall_places, _, _, wall_outward, wall_signed = surface_carry.skin_offsets(walls, surface, skin)
     wall_read = (wall_places, wall_outward, wall_signed, np.zeros((len(walls), 2)))
-    fitted_walls, _ = surface_carry.scales_fitted(walls, wall_read, wall_faces, {}, 0.0, levels, target)
+    fitted_walls, _ = surface_carry.scales_fitted(walls, wall_read, wall_faces, axis, 0.0, levels, target)
     wall_radius = np.hypot(fitted_walls[:, 0], fitted_walls[:, 2])
     legs = []
     for side in (-0.1, 0.1):
@@ -7874,8 +7912,9 @@ def surface_carry_spans_fitted():
                                                  {}, 0.0, levels, targets)
     spans = lambda points: {key: round(value * 100, 1)  # noqa: E731
                             for key, value in surface_carry.covered_spans(points, tube_faces, levels).items()}
-    lone, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces, {},
-                                          0.0, levels, {"girth_m.chest": 2.0 * np.pi * 0.17, "depth_m.chest": 0.36})
+    lone, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces,
+                                          {"Hips": np.zeros(3)}, 0.0, levels,  # the trunk's middle on the axis
+                                          {"girth_m.chest": 2.0 * np.pi * 0.17, "depth_m.chest": 0.36})
     return [spans(tube), spans(fitted_tube),
             round(garment_measure.covered_girths(lone, tube_faces, levels)["chest"] * 100, 1),
             surface_carry.hidden_targets({"width_m.chest": 0.5, "depth_m.chest": 0.30},
@@ -7912,7 +7951,7 @@ def surface_carry_armpit_fitted():
         cloth, body.Surface(np.asarray(trunk.vertices), np.asarray(trunk.faces)), trunk)
     targets = {"width_m.chest": 0.40, "depth_m.chest": 0.40, "girth_m.chest": 1.30}
     rounded, _ = surface_carry.scales_fitted(cloth, (places, outward, signed, np.zeros((len(cloth), 2))), cloth_faces,
-                                             {}, 0.0, levels, targets)
+                                             {"Hips": np.zeros(3)}, 0.0, levels, targets)
     spans = surface_carry.covered_spans(rounded, cloth_faces, levels)
     girth = garment_measure.covered_girths(rounded, cloth_faces, levels)["chest"]
     skin = trimesh.util.concatenate([skin_of(0.15, 0.0), skin_of(0.04, 0.25)])
@@ -7957,6 +7996,51 @@ def surface_carry_neck_outer():
     found = surface_carry.worn_measures(points, np.zeros((0, 3), int), np.zeros((100, 2)), {}, 0.0, {"neck": 1.4},
                                         gaps, {"gap_m"})
     return [round(found["gap_m"] * 1000, 2)]
+
+
+def surface_carry_round_levels():
+    """[the girths measured on a toy trunk 15 cm round (its Hips and Chest joints on its axis): of a tube 20 cm round
+    it, of the same tube open over a quarter of its front (an open coat), of two strips 6 cm wide hanging 2 cm in front
+    of it 5 cm either side of its middle (a scarf's ends inside the coat): each its sorted girth levels]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+    heights = np.linspace(0.85, 1.25, 21)
+
+    def sheet(columns, closed):
+        cols = len(columns)
+        points = np.array([[x, y, z] for y in heights for x, z in columns])
+        faces = [[row * cols + col, row * cols + (col + 1) % cols, (row + 1) * cols + col] for row in range(20)
+                 for col in range(cols if closed else cols - 1)]
+        faces += [[row * cols + (col + 1) % cols, (row + 1) * cols + (col + 1) % cols, (row + 1) * cols + col]
+                  for row in range(20) for col in range(cols if closed else cols - 1)]
+        return points, np.array(faces)
+
+    tube = [(0.2 * np.sin(angle), 0.2 * np.cos(angle)) for angle in angles]
+    coat = [place for place, angle in zip(tube, angles) if abs((angle + np.pi) % (2.0 * np.pi) - np.pi) > np.pi / 4.0]
+    ends = [sheet([(x, 0.17 + 2.0 * (x - side) ** 2) for x in np.linspace(side - 0.03, side + 0.03, 7)], False)
+            for side in (-0.05, 0.05)]  # each bowed 2 mm as a knit strip lies
+    strips = (np.vstack([ends[0][0], ends[1][0]]), np.vstack([ends[0][1], ends[1][1] + len(ends[0][0])]))
+    joint = {"Hips": np.array([0.0, 0.9, 0.0]), "Chest": np.array([0.0, 1.2, 0.0])}
+    levels = {"hip": 0.95, "waist": 1.05, "chest": 1.15, "neck": 1.4}
+    kinds = {f"girth_m.{level}" for level in ("hip", "waist", "chest")}
+    found = []
+    for points, faces in (sheet(tube, True), sheet(coat, False), strips):
+        measured = surface_carry.worn_measures(points, faces, np.zeros((len(points), 2)), joint, 0.0, levels,
+                                               np.zeros(len(points)), kinds)
+        found.append(sorted(measured))
+    return found
+
+
+def worn_thinned_closed():
+    """[a flat sheet 40 cm square on a 1 cm grid with a third face on its middle cell's diagonal (an edge three share,
+    as quadric decimation leaves on a coat's wall) thinned to 3000 faces: its holes and openings (m)]."""
+    side = np.linspace(0.0, 0.4, 41)
+    grid = np.array([[x, y, 0.0] for y in side for x in side] + [[0.205, 0.205, 0.01]])
+    corner = (np.arange(40)[:, None] * 41 + np.arange(40)[None]).ravel()
+    middle = 20 * 41 + 20
+    faces = np.r_[np.c_[corner, corner + 1, corner + 42], np.c_[corner, corner + 42, corner + 41],
+                  [[middle, middle + 42, len(grid) - 1]]]
+    rims = layered.rims_of(*worn.thinned(grid, faces, 3000))
+    return [rims["holes"], rims["openings_m"]]
 
 
 def surface_carry_seam_welded():
@@ -9003,6 +9087,24 @@ def sheet_bound_open_finished():
     return [[round(float(value) * 100, 2) for value in halves], round(float(points[kinds == 2, 0].min()) * 100, 2)]
 
 
+def sheet_bound_bare_open():
+    """[the photo's gap rows read and its gap (px) at the knee, where the garment's lining shows between its fronts (a
+    patch a fourteenth of a front's size on the middle column); a bare front's finish (its fabric's turned edge alone)
+    with its pull asked: its tape's and pull's points; the open step's words read: the rest, the drape, the finish (m)]:
+    a coat hanging open is read and cut as wide as its fronts stand apart, and finished with no zip."""
+    mask = np.zeros((100, 60), bool)
+    mask[10:81, 5:25] = mask[10:81, 36:56] = True
+    mask[60:75, 27:34] = True  # the lining seen through the gap
+    shares, gaps = sheet_bound.photo_gap(mask)
+    line = np.c_[np.zeros(50), np.linspace(1.0, 1.5, 50), np.full(50, 0.15)]
+    cloth = np.c_[np.full(200, 0.03), np.linspace(1.0, 1.5, 200), np.full(200, 0.15)]
+    kinds = sheet_bound.edge_finish(line, cloth, np.tile([0.0, 0.0, 1.0], (50, 1)), 0.0055, line, tape=None,
+                                    pull=True)[2]
+    words, given = sheet_bound.open_words_of(["open", "a.glb", "drape=0.6,0.8,0.0", "bare=melton"])
+    return [len(gaps), float(gaps[55]), [int((kinds == 2).sum()), int((kinds == 3).sum())],
+            [words, list(given["drape"]), round(given["finish"], 4)]]
+
+
 def whiskers_faint():
     """[the whiskers mark's mean cover over its patch, its most]: the creases alone, no soft fade under them."""
     mark = fabrics.whiskers_mark()
@@ -9935,6 +10037,8 @@ def sheet_bound_skirt_hem():
     ("a paint's chroma spread is never wider than the photo's", worn_chroma_narrowed, [True, True]),
     ("a paint's hue patches the photo lacks are narrowed, a plaid's hues kept", worn_hue_narrowed, [True, True]),
     ("a piece cut out by its labels leaves out faces painted as another garment", worn_piece_painted, [20, 160]),
+    ("a scarf band lies on what is under it by its most standing point, its end hangs from the bust",
+     scarf_laid_and_hung, [4.0, True]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",
@@ -10212,6 +10316,10 @@ def sheet_bound_skirt_hem():
      "the body it was placed on, never on a body with level shoulders", surface_carry_yoke_levelled,
      [9.0, [6.0, 6.0], 0, 0.0]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
+    ("a thinned wall's holes its cleaning opens closed, its openings kept", worn_thinned_closed, [0, [1.6]]),
+    ("a girth only where the cut goes round the trunk's middle: a tube's and an open coat's, never a strip's hanging "
+     "over it", surface_carry_round_levels,
+     [["girth_m.chest", "girth_m.hip", "girth_m.waist"], ["girth_m.chest", "girth_m.hip", "girth_m.waist"], []]),
     ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
     ("a trunk's width and depth fitted each to its photo's, never both by one girth", surface_carry_spans_fitted,
      [{"chest.width": 40.0, "chest.depth": 40.0}, {"chest.width": 36.0, "chest.depth": 44.0}, 107.2,
@@ -10299,6 +10407,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_open_draped, [7.0, 7.9, 8.8]),
     ("an open front's cut leaves room for its drawn finish, so its zip tape's edge stands at the photo's gap",
      sheet_bound_open_finished, [[6.7, 5.85, 5.0], 5.0]),
+    ("an open coat's gap is read past its lining showing between its fronts, its faced edge finished with no zip",
+     sheet_bound_bare_open, [71, 12.0, [0, 0], [["open", "a.glb"], [0.6, 0.8, 0.0], 0.0055]]),
     ("a puffer's cloth is its shell, lining and down as one layered row, each layer sourced", aside(puffer_down_layered),
      [True, ["down", "lining", "shell"], True, 0.315]),
     ("an open front's photo is scaled by her height in it over the body's standing height", sheet_bound_photo_scale,

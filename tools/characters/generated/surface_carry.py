@@ -77,7 +77,7 @@ import trimesh
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.sparse.linalg import splu
-from scipy.spatial import cKDTree
+from scipy.spatial import ConvexHull, cKDTree
 
 from tools.characters.generated import body as generated_body
 from tools.characters.garments import measure
@@ -744,6 +744,34 @@ SHOWN_SLEEVE = "fore"  # the one part of a sleeve a photo's width is taken off: 
 # 0.47 of their way off the arm); her photo's forearm reads 9.4 to 10.2 cm across
 
 
+TRUNK = ("Hips", "Spine1", "Spine2", "Chest", "Neck1")  # the joints the trunk's middle runs through, low to high
+
+
+def trunk_middle(joint, height):
+    """The trunk's middle (x, z) at `height`: its TRUNK joints' places in `joint` interpolated by height (the nearest
+    one's past them)."""
+    chain = sorted((joint[name] for name in TRUNK if name in joint), key=lambda place: place[1])
+    heights = [place[1] for place in chain]
+    return np.array([np.interp(height, heights, [place[axis] for place in chain]) for axis in (0, 2)])
+
+
+def round_levels(points, faces, joint, levels, asked):
+    """Of the `asked` levels, those at which the cloth's cut goes round the trunk: the cut's hull in the level's plane
+    holds the trunk's middle there (`trunk_middle`). A tape's girth means nothing on a strip lying over the trunk: c's
+    scarf's ends, hanging inside her open coat's front, read 0.36 m round at the chest as their hull and failed the fit
+    gate's layers as 0.025 over the coat's 1.096 (#223, 12-16); her open coat's cut, its front parted, still goes round
+    her."""
+    found = []
+    for level in asked:
+        cut = measure.section(points, faces, np.array([0.0, levels[level], 0.0]), np.array([0.0, 1.0, 0.0]))[:, [0, 2]]
+        if len(cut) < 3 or np.linalg.matrix_rank(cut - cut.mean(axis=0)) < 2:
+            continue
+        hull = ConvexHull(cut).equations
+        if (hull[:, :2] @ trunk_middle(joint, levels[level]) + hull[:, 2] <= 0.0).all():
+            found.append(level)
+    return found
+
+
 def covered_spans(points, faces, levels):
     """The width (x) and depth (z) (m) of the cloth's cut at each level it covers (as `measure.covered_girths`):
     {"<level>.width": m, "<level>.depth": m} (c's coat met her photo's girths but stood 5 cm too wide at the waist and
@@ -851,8 +879,10 @@ def worn_measures(points, faces, arm, joint, floor, levels, gaps, kinds, ridges=
     inner wall drew c's collar's median to -3 mm and the fit could not scale it toward the photo's 20.5, #223 fit)."""
     trunk, found = arm.sum(axis=1) < 0.5, {}
     if any(kind.startswith("girth_m.") for kind in kinds):
-        girths = measure.covered_girths(points, faces[trunk[faces].all(axis=1)], levels)
-        found.update({f"girth_m.{level}": value for level, value in girths.items() if f"girth_m.{level}" in kinds})
+        trunk_faces = faces[trunk[faces].all(axis=1)]
+        girths = measure.covered_girths(points, trunk_faces, levels)
+        found.update({f"girth_m.{level}": girths[level] for level in round_levels(points, trunk_faces, joint, levels, [
+            level for level in girths if f"girth_m.{level}" in kinds])})
     if any(kind.split("_m.")[0] in SPANS for kind in kinds):
         spans = covered_spans(points, faces[trunk[faces].all(axis=1)], levels)
         found.update({f"{key.split('.')[1]}_m.{key.split('.')[0]}": value for key, value in spans.items()

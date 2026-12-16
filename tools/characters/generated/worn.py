@@ -321,12 +321,16 @@ def main_cloth(points, faces, least=MAIN_LEAST_M2):
 
 
 def thinned(points, faces, count=THIN_FACES):
-    """The outer wall cut down to `count` faces by quadric decimation, its rims kept, then made manifold again (the
-    remesher took over ten minutes on the 3.5 mm wall's 220k faces and was killed at its memory cap)."""
+    """The outer wall cut down to `count` faces by quadric decimation, its rims kept, then made manifold again and
+    the holes that opens closed (`cloth_mesh.holes_closed`: the decimation's degenerate faces and faces on an edge
+    shared by three dropped, c's coat's thinned wall had 3 holes where its closed wall had none, and one stayed through
+    the remesh into her sheet, #223 12-16) (the remesher took over ten minutes on the 3.5 mm wall's 220k faces and
+    was killed at its memory cap)."""
     if len(faces) <= count:
         return points, faces
     mesh = trimesh.Trimesh(points, faces, process=False).simplify_quadric_decimation(face_count=count)
-    return cloth_mesh.tidy(*cloth_mesh_cleaned_faces(np.asarray(mesh.vertices), np.asarray(mesh.faces)))
+    cleaned = cloth_mesh.tidy(*cloth_mesh_cleaned_faces(np.asarray(mesh.vertices), np.asarray(mesh.faces)))
+    return cloth_mesh.tidy(*cloth_mesh_cleaned_faces(*cloth_mesh.holes_closed(*cleaned)))
 
 
 def cloth_mesh_cleaned_faces(points, faces):

@@ -58,6 +58,11 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   with its sleeves hanging beside her trunk, its coat's sheet crossing itself): a sleeves laid row turns red;
 - a garment's record `cuffs_gathered` left off its seat's command, or asked of every seated garment (a's puffer cuffs
   hanging off her wrists and flaring in the walk; the man's tailored jacket's cuffs drawn in): a cuffs row turns red;
+- open_words ignoring a garment's own `open` (c's coat cut with a's puffer's drape and zip tape room), or bind_steps
+  leaving `bare` off a front with no zip (a zip tape and pull drawn down her coat's faced edges): an open words or
+  bare bind row turns red;
+- `garment_models` ignoring a garment's `wound` (c's sheets made on the cut scarf piece, two strips with no wrap): the
+  wound row turns red;
 - a garment's record `rules` left off its bind's command (the man's hood and skirt bound as a's tops): the rules row
   turns red;
 - a garment's record `paint` left out of the render input (the man's plaid jacket drawn as a plain flannel tile): the
@@ -437,6 +442,17 @@ MEASURES = {
             next(step for step in A_STEPS if step.name == "frames").spec["args"])),
     "marks": marks_drawn,
     "far tile": far_tiles,
+    "wound": lambda name: (lambda steps: [
+        [pathlib.Path(str(word)).name for word in next(step for step in steps if step.name == "wound_scarf").spec["args"]],
+        [str(word) for word in next(step for step in steps if step.name == "sheets").spec["args"] if "scarf=" in str(word)],
+        [step.name for step in steps].index("wound_scarf") < [step.name for step in steps].index("sheets")])(
+        route.steps_of(record.read(name), SOURCES, A_HOME, ["film"])[0]),
+    "open words": lambda name: [(garment["name"], route.open_words(garment))
+                                for garment in record.read(name)["garments"] if garment.get("open")],
+    "bare bind": lambda opening: "bare" in next(step for step in route.steps_of(
+        {**A, "garments": [{**garment, **({"open": opening} if garment["name"] == "puffer" else {})}
+                           for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
+        if step.name == "bind_puffer").spec["args"],
     "cuffs": lambda gathered: next(step for step in route.steps_of(
         {**A, "garments": [{key: value for key, value in garment.items() if key != "cuffs_gathered" or gathered}
                            for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
@@ -532,6 +548,14 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment whose record does not keeps its own pose in its carry", "sleeves laid", False, False),
         ("a garment whose record gathers its cuffs has them gathered in its seat", "cuffs", True, ["gathered"]),
         ("a seated garment whose record does not keeps its cuffs open", "cuffs", False, []),
+        ("c's scarf is made again round her neck off its carried piece, and her sheets read it", "wound",
+         "c_older_woman", [["scarf.glb", "rollneck.glb", "shod.npz", "coat_open.glb", "scarf.glb", "chunky_knit"],
+                           ["scarf=/people/a/wound/scarf.glb=/sources/foundation/gf/clean/c/identity.npz"], True]),
+        ("c's coat is cut open by her photo with her own drape and no zip", "open words", "c_older_woman",
+         [("coat", ["drape=0.6,0.8,0.0", "bare=melton"])]),
+        ("a's puffer is cut open as before, zipped", "open words", "a_stairwell_woman", [("puffer", [])]),
+        ("a front whose record has no zip is bound bare", "bare bind", {"zip": False}, True),
+        ("a zipped front is bound with its tape and pull", "bare bind", True, False),
         ("a hair finish fitted on an older swatch table refuses the render", "stale fit", False, ["fibre.json hair"]),
         ("finishes fitted on the repo's swatch table pass", "stale fit", True, []),
         ("a swing's arms are turned out frame by frame, eased, the still frame not at all", "arm swing", None,

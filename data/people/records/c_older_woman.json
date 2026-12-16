@@ -72,6 +72,27 @@
    "sleeves_laid_why": "its model is the worn fit's (hem/c2), whose sleeves hang down her sides (the fit turned only its sim's sleeves onto her arms): carried hanging, the empty sleeves stood 4 to 6 cm past her coat's sides and its sheet crossed itself behind the left one (#223)"
   },
   {
+   "name": "scarf",
+   "model": "foundation/gf/hem/c2/c/fit/scarf_render.glb",
+   "placed_by": "identity",
+   "photo_fit": {
+    "neck": [
+     "scarf"
+    ]
+   },
+   "sim": "cable_knit",
+   "drawn": "chunky_knit",
+   "rules": [
+    "scarf"
+   ],
+   "hair_clear_m": 0.02,
+   "wound": {
+    "under": "rollneck",
+    "collar": "coat",
+    "why": "its model is the scarf piece cut out of her full-person model (two strips stopping at 1.47 m under her hair, no wrap round the neck, rim 9.96 m, 78 loose bits): its sheet closed it behind her neck as a flat flange over the coat's collar and lay 3.2 cm off it (p90 5.5), so it is made again round her neck on the roll-neck, its ends' outline and paint the piece's (generated.scarf, #223 12-16)"
+   }
+  },
+  {
    "name": "coat",
    "model": "foundation/gf/mannequin2/c/coat/glb/coat.glb",
    "placed_by": "coat_matrix",
@@ -93,23 +114,18 @@
    "rules": [
     "skirt"
    ],
-   "hair_clear_m": 0.015
-  },
-  {
-   "name": "scarf",
-   "model": "foundation/gf/hem/c2/c/fit/scarf_render.glb",
-   "placed_by": "identity",
-   "photo_fit": {
-    "neck": [
-     "scarf"
-    ]
-   },
-   "sim": "cable_knit",
-   "drawn": "chunky_knit",
-   "rules": [
-    "scarf"
-   ],
-   "hair_clear_m": 0.02
+   "hair_clear_m": 0.015,
+   "mask": "foundation/wdress/c/coat/masks/photo_mask.png",
+   "open": {
+    "drape": [
+     0.6,
+     0.8,
+     0.0
+    ],
+    "zip": false,
+    "why": "her photo's coat hangs open down the front over the roll-neck and scarf (#223 12-16; the 12-15 render drew it closed): cut as wide as the photo's gap between its fronts (its mask, the lining seen at the knee left out, sheet_bound.fronts_of), no drape allowance (a's 3.6 cm was read off her puffer's run; none is measured on this coat yet), and no zip: its faced edges finished in the melton's turned edge alone"
+   }
   }
- ]
+ ],
+ "garments_order_why": "innermost first: the scarf under the coat, as her photo wears it (its ends inside the open coat over the roll-neck, its wrap under the coat's collar at the back; worn.hooded: only a hood lies out over the garment over it), so the coat's sheet is made over the scarf's (#223 12-16)"
 }
