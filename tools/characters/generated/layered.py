@@ -44,8 +44,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
    nothing repairs it.
 5. `led_in`: the body for the run starts in the pictured pose and turns to its bind over LEAD_FRAMES before the
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
-6. Dressed in order (`dressed`, #223 12-16): the garments under the outermost are run alone through the lead-in and
-   the still stand (the person route's `under` run), each worn in as it stood at the clip's start, carried back onto
+6. Dressed in order (`dressed`, #223 12-16): the garments under the outermost are run alone through the lead-in
+   (the person route's `under` run), each worn in as it stood when the lead-in ended, carried back onto
    the pictured pose by the body's own skinning (`carried_back`) as its start and its rest, and the outermost's sheet
    is made over them as they settled (`worn_in`). Made over them as drawn, b's jacket stood on his hood's foot, 59 mm
    out behind his neck, which collapsed to 27 mm in the lead-in and took the jacket 2.2 cm down with it, and the
@@ -1120,14 +1120,18 @@ def carried_back(points, body, frame):
     return np.einsum("pab,pb->pa", blended[:, :3, :3], points) + blended[:, :3, 3]
 
 
-def worn_in(run, body):
-    """Each garment of the under `run` as it stood at the clip's start, after the lead-in and the still stand (its
-    first clip frame), carried back onto the led-in `body`'s pictured pose (`carried_back`): {name: (points, faces)};
-    refused when the run blew up or slid before it."""
+def worn_in(run, body, lead=LEAD_FRAMES):
+    """Each garment of the under `run` as it stood when the lead-in ended (the turn's first kept frame from `lead` on:
+    the arms down to the bind, nothing else moved), carried back onto the led-in `body`'s pictured pose
+    (`carried_back`): {name: (points, faces)}; refused when the run blew up or slid before it. Carried back from the
+    clip's start instead, b's trousers crossed themselves 243 times and his hoodie 273: the body's own frames after
+    the lead-in stand him for the clip (hips 86 mm, legs 8 to 12 degrees), and a carry by each point's nearest skin
+    folds the cloth between the legs and at the sides; from the lead-in's end, none (#223 12-16)."""
     if int(run["blown_at"]) != -1:
         raise SystemExit(f"the under run stopped at frame {int(run['blown_at'])} ({run['blown_stage']}): nothing to wear in")
-    frame = int(body["clip_start"])
-    return {key[:-len("/faces")]: (carried_back(run[key[:-len("/faces")]][0], body, frame),
+    kept = [int(frame) for frame in run["turn_frames"]]
+    at = next(index for index, frame in enumerate(kept) if frame >= lead)
+    return {key[:-len("/faces")]: (carried_back(run[key[:-len("/faces")] + "/turn"][at], body, kept[at]),
                                    np.asarray(run[key], np.int64))
             for key in run if key.endswith("/faces")}
 

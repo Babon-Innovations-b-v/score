@@ -698,8 +698,10 @@ layer: b's hoodie hung 5.8 cm under his jacket in the walk). Breaks (each applie
 ring counted: [..., {"outer": [0.05, ...]}]); the rest read again (b's hoodie's rest 1 cm under his jacket's, both
 settled 2.5 cm over it, failed the walk, #223 12-16: every row a value longer, the low rest's first -0.03). A garment
 under the outermost is worn in as it settled (`layered.worn_in`, dressed in order, #223 12-16); breaks: each joint's
-move read from frame 0 to the clip's start rather than back (the arm's point carried a half turn round), or a run
-that slid before the clip's start worn in (refused False). A rest's near pair is parted from both sides
+move read from frame 0 to the lead-in's end rather than back (the arm's point carried a half turn round), the clip's
+first frame worn in rather than the lead-in's end (b's trousers 243 and hoodie 273 crossings carried back from it; here
+the points 1 m off), the turn's first kept frame (the trunk's turn read), or a run that slid before it worn in
+(refused False). A rest's near pair is parted from both sides
 (`layered.rest_apart`; break: the point moved alone, its two ways off the triangles over and under it cancel: (3, 3);
 c's seated coat's cuff kept one point 2.95 mm off two triangles after 24 rounds, #223 12-16); the two plates 1 mm
 apart part with each side moved 1 mm at most (3 mm when the point moved alone). A sheet's top records how it is held up
@@ -6231,21 +6233,23 @@ def layered_rest_parted():
 
 
 def layered_worn_in():
-    """[a body of two joints, its arm's joint turned a quarter round the up axis and lifted 1 m by the clip's start
-    (frame 2), a shirt's two points worn there 1 cm off the arm's skin and 2 cm off the unturned trunk's: where
-    `layered.worn_in` wears them in on the pictured pose (frame 0), and whether a run that slid before the clip's start
-    is refused]."""
+    """[a body of two joints, its arm's joint turned a quarter round the up axis and lifted 1 m by the lead-in's end
+    (the run's kept turn frame 31; frame 1 kept before it, the trunk turned away there), a shirt's two points worn
+    there 1 cm off the arm's skin and 2 cm off the unturned trunk's: where `layered.worn_in` wears them in on the
+    pictured pose (frame 0), and whether a run that slid before it is refused]."""
     turned = np.eye(4)
     turned[:3, :3] = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
     turned[:3, 3] = [0.0, 1.0, 0.0]
-    worlds = np.repeat(np.eye(4)[None, None], 3, axis=0).repeat(2, axis=1)
-    worlds[2, 1] = turned
+    worlds = np.repeat(np.eye(4)[None, None], 32, axis=0).repeat(2, axis=1)
+    worlds[31, 1] = turned
+    worlds[1, 0] = turned
     skin = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
     weights = np.array([[0.0, 1.0], [1.0, 0.0]])
     at_start = np.array([turned[:3, :3] @ skin[0] + turned[:3, 3], skin[1]])
-    body = {"frames": np.stack([skin, skin, at_start]), "worlds": worlds, "weights": weights, "clip_start": 2}
+    body = {"frames": np.stack([skin] * 31 + [at_start]), "worlds": worlds, "weights": weights, "clip_start": 40}
     worn = np.array([turned[:3, :3] @ [1.01, 0.0, 0.0] + turned[:3, 3], [0.0, 0.0, 1.02]])
-    run = {"blown_at": -1, "blown_stage": "", "shirt": worn[None], "shirt/faces": np.array([[0, 1, 1]])}
+    run = {"blown_at": -1, "blown_stage": "", "turn_frames": np.array([1, 31]), "shirt/turn": np.stack([worn, worn]),
+           "shirt": worn[None] + 1.0, "shirt/faces": np.array([[0, 1, 1]])}
     try:
         layered.worn_in({**run, "blown_at": 40, "blown_stage": "slid"}, body)
         refused = False
@@ -10371,7 +10375,7 @@ def sheet_bound_skirt_hem():
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
     ("a rest's point caught between two of its triangles is parted from both, the triangles moved off it too",
      layered_rest_parted, (3, 0)),
-    ("a garment under the outermost is worn in on the pictured pose as it settled at the clip's start, carried back by "
+    ("a garment under the outermost is worn in on the pictured pose as it settled at the lead-in's end, carried back by "
      "the body's own skinning, never from a run that stopped before it", layered_worn_in,
      ([[1.01, 0.0, 0.0], [0.0, 0.0, 1.02]], True)),
     ("the walk's gate reads how far a hidden garment's hem stands over its outer's from where it settled through the clip, "

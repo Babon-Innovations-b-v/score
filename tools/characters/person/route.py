@@ -21,7 +21,7 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
 6. sheets: one clean sheet a garment, under to over (layered.py), and the sheets' gate (`sheet_faults`); with more
    than one garment into undressed/, then dressed in order (`dressed_steps`): under_job and under run the garments
    under the outermost alone through the lead-in, and dressed makes the sheets again with them worn in as they
-   settled, the outermost's over them, into sheets/ and its gate.
+   stood at its end, the outermost's over them, into sheets/ and its gate.
 7. job and newton: the Newton job (layered.py) with the record's own settings on it (`newton_set`: its substeps,
    a garment's bending times and damping), run by garments/inside/worn.py on a card.
 8. walk: the walk's measures and the walk gate (`walk_faults`).
@@ -456,8 +456,8 @@ def cloth_steps(person, sources, home):
 
 def dressed_steps(person, home, inputs, rows, under_cloths):
     """Dressed in order, as a person dresses (#223 12-16): the garments under the outermost (`under_cloths`, their
-    job rows) run alone through the lead-in and the still stand from their undressed sheets (`under_job`, `under`),
-    then every sheet made again with those worn in as they settled there and the outermost's made over them
+    job rows) run alone through the lead-in from their undressed sheets (`under_job`, `under`), then every sheet made
+    again with those worn in as they stood at its end (`layered.worn_in`) and the outermost's made over them
     (`dressed`, `layered dressed`; `rows` the sheets' own). One run more a person, not one a layer: each would take a
     lead-in's run (some 15 minutes on a card) and its sheets again."""
     first, under, sheets = home / "undressed", home / "run_under", home / "sheets"
