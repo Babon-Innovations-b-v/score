@@ -983,6 +983,11 @@ gap); the finish not eased under the collar's base ([[6.7, 6.7, 6.7], 5.0]).
 A's seated puffer (#223 seat, 2026-12-15: lifted 10 mm by a few points 4.8 mm inside the steep outer slope of each
 shoulder, skin there 0.53 to 0.59 up, where her tops asked 4 mm; it stood 16 and 18 mm over her shoulders' tops and
 slid off them on the walk). Break (applied once, seen red, reverted): SEAT_UP 0.5 ([1.0, 1.0]).
+C's open coat (#223 12-16: her photo's coat hangs open, her record cut none and the render drew it closed). Breaks
+(each applied once, seen red, reverted, 2026-12-16): `photo_gap` reading the mask whole, the lining seen through the
+gap at the knee held the middle column (`fronts_of` returning the mask: [71, 0.0, ...], the gap read closed there);
+`edge_finish` drawing the zip's tape and pull on a bare front ([..., [502, 66], ...]: a tape strip down a coat's
+faced edge).
 
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
@@ -8995,6 +9000,24 @@ def sheet_bound_open_finished():
     return [[round(float(value) * 100, 2) for value in halves], round(float(points[kinds == 2, 0].min()) * 100, 2)]
 
 
+def sheet_bound_bare_open():
+    """[the photo's gap rows read and its gap (px) at the knee, where the garment's lining shows between its fronts (a
+    patch a fourteenth of a front's size on the middle column); a bare front's finish (its fabric's turned edge alone)
+    with its pull asked: its tape's and pull's points; the open step's words read: the rest, the drape, the finish (m)]:
+    a coat hanging open is read and cut as wide as its fronts stand apart, and finished with no zip."""
+    mask = np.zeros((100, 60), bool)
+    mask[10:81, 5:25] = mask[10:81, 36:56] = True
+    mask[60:75, 27:34] = True  # the lining seen through the gap
+    shares, gaps = sheet_bound.photo_gap(mask)
+    line = np.c_[np.zeros(50), np.linspace(1.0, 1.5, 50), np.full(50, 0.15)]
+    cloth = np.c_[np.full(200, 0.03), np.linspace(1.0, 1.5, 200), np.full(200, 0.15)]
+    kinds = sheet_bound.edge_finish(line, cloth, np.tile([0.0, 0.0, 1.0], (50, 1)), 0.0055, line, tape=None,
+                                    pull=True)[2]
+    words, given = sheet_bound.open_words_of(["open", "a.glb", "drape=0.6,0.8,0.0", "bare=melton"])
+    return [len(gaps), float(gaps[55]), [int((kinds == 2).sum()), int((kinds == 3).sum())],
+            [words, list(given["drape"]), round(given["finish"], 4)]]
+
+
 def whiskers_faint():
     """[the whiskers mark's mean cover over its patch, its most]: the creases alone, no soft fade under them."""
     mark = fabrics.whiskers_mark()
@@ -10289,6 +10312,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_open_draped, [7.0, 7.9, 8.8]),
     ("an open front's cut leaves room for its drawn finish, so its zip tape's edge stands at the photo's gap",
      sheet_bound_open_finished, [[6.7, 5.85, 5.0], 5.0]),
+    ("an open coat's gap is read past its lining showing between its fronts, its faced edge finished with no zip",
+     sheet_bound_bare_open, [71, 12.0, [0, 0], [["open", "a.glb"], [0.6, 0.8, 0.0], 0.0055]]),
     ("a puffer's cloth is its shell, lining and down as one layered row, each layer sourced", aside(puffer_down_layered),
      [True, ["down", "lining", "shell"], True, 0.315]),
     ("an open front's photo is scaled by her height in it over the body's standing height", sheet_bound_photo_scale,

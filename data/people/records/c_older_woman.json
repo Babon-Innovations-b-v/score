@@ -93,7 +93,17 @@
    "rules": [
     "skirt"
    ],
-   "hair_clear_m": 0.015
+   "hair_clear_m": 0.015,
+   "mask": "foundation/wdress/c/coat/masks/photo_mask.png",
+   "open": {
+    "drape": [
+     0.6,
+     0.8,
+     0.0
+    ],
+    "zip": false,
+    "why": "her photo's coat hangs open down the front over the roll-neck and scarf (#223 12-16; the 12-15 render drew it closed): cut as wide as the photo's gap between its fronts (its mask, the lining seen at the knee left out, sheet_bound.fronts_of), no drape allowance (a's 3.6 cm was read off her puffer's run; none is measured on this coat yet), and no zip: its faced edges finished in the melton's turned edge alone"
+   }
   },
   {
    "name": "scarf",

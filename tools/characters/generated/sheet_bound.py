@@ -91,7 +91,8 @@ selection sets):
    across onto its line (`cut_snapped`: cut face by face its edge ran in a saw). Drawn, each open edge (`open_edges`,
    a boundary loop of the model) is turned as a hem is (`edge_away` into `stack_lift`) and finished (`finished`,
    `edge_finish`): a turned edge round its rims and the zip's tape past it, bound to the sheet as the model is, its
-   kind and way along in the npz's `trim` for the render (#223 bind puffer edges, round 11's fronts drew torn). Her
+   kind and way along in the npz's `trim` for the render (#223 bind puffer edges, round 11's fronts drew torn); a
+   front with no zip (`bare`, a coat's faced edge: c's coat hangs open, #223 12-16) the turned edge alone. Her
    left front's tape (+x) also carries the zip's slider and pull tab, a thin plate from the tape's foot hanging past
    the hem (`pull_plate`); the render lays the library's zip marks (`trims`: the teeth along each tape, the slider and
    pull on the plate, its shape cut by the decal's transparency) on them (#223 zip9: her photo's tapes carry teeth and
@@ -163,11 +164,12 @@ selection sets):
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
-        npz | -> [<quilt json>]]] [under=<name>:<cloth> ...] [--rules <rule>,...]: the model (carried into the
+        npz | -> [<quilt json>]]] [under=<name>:<cloth> ...] [--rules <rule>,...] [bare]: the model (carried into the
         body's frame by the matrix npz's `matrix` when given) built
         as <cloth> (`FABRIC`, denim when none; its regions read with its own `RULES`, module docstring 13; a puffer's tubes between the quilt json's lines, module docstring 10;
         kept off the sheet of each garment worn under it, in its cloth, by its drawn build and stack, `kept_off_under`;
-        an open edge finished, module docstring 8, and the npz's `trim`: kind, way along, share across); the body's
+        an open edge finished, module docstring 8, `bare` with no zip, and the npz's `trim`: kind, way along, share
+        across); the body's
         skin read in the pose the sheets were made on (`layered.pictured_pose`); writes <out>/<name>_bound.npz
         (frames: the drawn model's welded points at every run frame, rest (laid out on the sheet at rest), faces,
         corner_uv, hem: each point's way round its leg and height over its hem, m; worn: raised and rubbed,
@@ -188,10 +190,12 @@ Both walls of the model are carried (each lies a few mm off the single sheet, on
         [<render> <render's garment mask> <the tone folder it drew>]: the fabric's tile (`TONED`) under <out>/<library
         fabric> and <out>/<name>, its colour toned onto the photo's garment in CIELAB (module docstring 9).
     python -m tools.characters.generated.sheet_bound open <glb> <matrix npz> <body npz> <photo's garment mask> <photo's
-        person cut-out> <out glb>: the model cut open down its front as the photo's garment hangs (module docstring 8),
-        its own frame, paint and UV kept, and <out>.json (the gap read, the faces cut, the photo's scale); the photo's
-        pixels a metre are her height in it (the cut-out's rows, a crop of the photo at its own pixels) over the body's
-        standing height (`photo_scale`).
+        person cut-out> <out glb> [drape=<from share>,<to share>,<m>] [bare=<fabric>]: the model cut open down its
+        front as the photo's garment hangs (module docstring 8), its own frame, paint and UV kept, and <out>.json (the
+        gap read, the faces cut, the photo's scale); the photo's pixels a metre are her height in it (the cut-out's
+        rows, a crop of the photo at its own pixels) over the body's standing height (`photo_scale`). `drape=` the
+        garment's own drape allowance (OPEN_DRAPE without it); `bare=` a front with no zip, finished in that fabric's
+        turned edge alone (`open_finish`).
     python -m tools.characters.generated.sheet_bound trims <out>: the library's zip marks (ZIP_MARKS: one half's teeth
         along a tape, the slider and pull tab) drawn by fabrics.py under <out>/<mark> for the render (module docstring
         8).
@@ -396,6 +400,7 @@ FINE_ERODE_M = 0.006  # the photo's garment read this far in from its mask's edg
 TONED = ("jersey_heather_grey", "nylon_taffeta_grey", "denim_indigo_twill", "flannel_cotton_twill",
          "twill_cotton_grey", "melton_wool_grey", "knit_chunky_grey")  # library fabrics `tone` lays on a photo
 GAP_JUMP = 1.5  # a photo row whose gap between the fronts is past this times the median so far is under the hem
+FRONT_LEAST = 0.2  # a part of the photo's garment mask under this share of its largest is no front (`fronts_of`)
 FRONT_REACH_M = 0.05  # the body's middle front to back read off the skin within this of its middle line; the model's
 # centre front's top and hem read within it too
 GLOSSY = ("nylon_taffeta_grey",)  # fabrics `tone` reads on the photo's diffuse pixels alone (`diffuse`)
@@ -528,7 +533,13 @@ FABRIC = {  # each cloth's drawn build (module docstring 7)
             "band": RELIEF_BAND_M, "sheet_band": SHEET_BAND_M, "hem_turn": 0.0, "neck_band": 0.06,
             "deep": None, "channels": False},
 }
-OPEN_FINISH_M = FABRIC["nylon"]["stack"] + TAPE_M[0]  # an open front's cut widened by this each side: its finish is
+def open_finish(stack, zipped=True, tape=TAPE_M):
+    """An open front's finish drawn past its cut's line, each side (m): its turned edge up to its fabric's `stack`
+    and, `zipped`, the zip's `tape` past it (`edge_finish`)."""
+    return stack + (tape[0] if zipped else 0.0)
+
+
+OPEN_FINISH_M = open_finish(FABRIC["nylon"]["stack"])  # an open front's cut widened by this each side: its finish is
 # drawn past the cut's line into the gap (`edge_finish`: the turned edge up to its fabric's stack, the zip's tape past
 # it), and the photo's gap is read between its tapes; cut as wide as the gap, a's drawn rest's fronts stood 1.5 to 1.7
 # cm each side past their cut (her chest opening 11.4 cm cut, 8.2 drawn at 1.35 m; the photo's 11.5; #223 sil26)
@@ -1614,8 +1625,9 @@ def edge_finish(line, cloth, outward, thickness, rim, tape=TAPE_M, count=EDGE_RO
     """An open edge's finish (module docstring 8): a turned edge centred on its centre `line`, as wide and thick as its
     `rim`'s points (both walls' cut ends) lie from the line (their 90th centile across it and out of the cloth, at
     least half the `thickness` and at most all of it, so the raw ends lie inside it), and past it the zip's tape `tape`
-    wide and thick (its tape and teeth, a few mm proud of the front), each a closed tube of `count` points round its
-    section along the line, its ends closed; with `pull`, the zip's slider and pull tab at the tape's foot, hanging
+    wide and thick (its tape and teeth, a few mm proud of the front; none with `tape` None, a bare front), each a
+    closed tube of `count` points round its section along the line, its ends closed; with `pull` (and a tape),
+    the zip's slider and pull tab at the tape's foot, hanging
     straight down along the tape's face (`pull_plate`): (points, faces, kind per point: 1 the turned edge, 2 the tape, 3 the pull; way along the line, m,
     the pull's u share across its patch; share across the tape, -1 at the cloth to 1 at the teeth, the pull's v share
     up its patch). The way across points from the `cloth` beside the line (its points) to the line, the front's way
@@ -1634,8 +1646,10 @@ def edge_finish(line, cloth, outward, thickness, rim, tape=TAPE_M, count=EDGE_RO
     off = rim - line[nearest]
     wide, thick = (float(np.clip(np.quantile(np.abs(np.sum(off * way[nearest], axis=1)), 0.9), 0.5 * thickness,
                                  thickness)) for way in (across, normal))
-    pieces = [(line, wide, thick, 1), (line + across * (wide + 0.5 * tape[0]) + normal * (thick - 0.5 * tape[1]),
-                                       0.5 * tape[0], 0.5 * tape[1], 2)]
+    pieces = [(line, wide, thick, 1)]
+    if tape is not None:  # a bare front (no zip) is its turned edge alone
+        pieces.append((line + across * (wide + 0.5 * tape[0]) + normal * (thick - 0.5 * tape[1]), 0.5 * tape[0],
+                       0.5 * tape[1], 2))
     points, faces, kinds, ways, shares = [], [], [], [], []
     start = 0
     rows = len(line)
@@ -1656,7 +1670,7 @@ def edge_finish(line, cloth, outward, thickness, rim, tape=TAPE_M, count=EDGE_RO
         ways.append(np.r_[np.repeat(along, count), along[0], along[-1]])
         shares.append(np.r_[np.tile(np.cos(turns), rows), 0.0, 0.0])
         start += len(ring) + 2
-    if pull:
+    if pull and tape is not None:
         foot = pieces[1][0][0] + normal[0] * 0.5 * (tape[1] + PULL_THICK_M)  # on the tape's face at its foot
         hang = np.array([0.0, -1.0, 0.0]) - normal[0] * -normal[0, 1]  # straight down (-y) along the tape's face
         hang /= np.linalg.norm(hang)
@@ -1938,9 +1952,10 @@ def edges_of(rest, regions, skin, skin_regions, fabric):
 
 
 def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_faces, sheet_regions, sheet_frames,
-             reach=(0.008, 0.03)):
-    """The drawn garment with each open edge finished (`edge_finish`, the turned edge `thickness` across and its zip
-    tape, and on her left front's (+x) the zip's pull) on the drawn rest's edge `loops` (`edge_line`), the finish bound
+             reach=(0.008, 0.03), zipped=True):
+    """The drawn garment with each open edge finished (`edge_finish`, the turned edge `thickness` across and, when
+    `zipped`, its zip tape and on her left front's (+x) the zip's pull) on the drawn rest's edge `loops`
+    (`edge_line`), the finish bound
     to the sheet at rest as a model's points are (`bound`, of its nearest point's region) and drawn every frame;
     `saved`'s arrays carried over (the finish's corner UV 0, hem 1 over, worn 0, its seam 1 across) and `trim` added
     (each point's kind, 0 the cloth, 1 the turned edge, 2 the tape, 3 the pull; its way along the edge, m, or the
@@ -1959,7 +1974,7 @@ def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_
         away = cKDTree(line).query(laid)[0]
         cloth = laid[(away > reach[0]) & (away < reach[1])]
         pieces.append(edge_finish(line, cloth, outward[cKDTree(laid).query(line)[1]], thickness, laid[loop],
-                                  pull=index == left))
+                                  tape=TAPE_M if zipped else None, pull=zipped and index == left))
     count = len(laid)
     points, faces, kinds, ways, shares = [], [], [], [], []
     start = count
@@ -1987,7 +2002,7 @@ def finished(saved, loops, laid, outward, regions, thickness, sheet_rest, sheet_
     ragged = np.concatenate(ragged)
     return out, {"loops": len(loops), "length_m": [round(float(np.ptp(laid[loop, 1])), 3) for loop in loops],
                  "rim_across_mm_p50_p90": [round(float(value) * 1000, 2) for value in np.quantile(ragged, [0.5, 0.9])],
-                 "finish_points": int(added), "pull_loop": left, "flat_loops": flat}
+                 "finish_points": int(added), "pull_loop": left if zipped else None, "flat_loops": flat}
 
 
 def running_up(points, loops, step=EDGE_BIN_M):
@@ -2017,6 +2032,29 @@ def drawn_words_of(words):
     paths: (words, paths)."""
     return ([word for word in words if not word.startswith("drawn=")],
             [word[len("drawn="):] for word in words if word.startswith("drawn=")])
+
+
+def bare_of(words):
+    """The draw's words without its `bare` one, and whether the open front is zipped (no `bare`): (words, zipped)."""
+    return [word for word in words if word != "bare"], "bare" not in words
+
+
+def open_words_of(words):
+    """The open step's words without its `drape=<from share>,<to share>,<m>` and `bare=<fabric>` ones, and those as
+    `opened`'s keywords: the drape allowance, and a bare front's finish (its fabric's turned edge alone, no zip's tape,
+    `open_finish`): (words, keywords)."""
+    given = {}
+    for word in words:
+        if word.startswith("drape="):
+            drape = tuple(float(value) for value in word[len("drape="):].split(","))
+            if len(drape) != 3:
+                raise SystemExit(f"drape= takes <from share>,<to share>,<m>, given {word}")
+            given["drape"] = drape
+        elif word.startswith("bare="):
+            if word[len("bare="):] not in FABRIC:
+                raise SystemExit(f"bare= takes a fabric of {sorted(FABRIC)}, given {word}")
+            given["finish"] = open_finish(FABRIC[word[len("bare="):]]["stack"], zipped=False)
+    return [word for word in words if not word.startswith(("drape=", "bare="))], given
 
 
 def rules_of(words):
@@ -2109,9 +2147,10 @@ def unders_of(run, worn_under, numbers=None):
 
 
 def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, worn_under=(), drawn_under=(),
-         rules=()):
+         rules=(), zipped=True):
     """`draw` (module docstring); `worn_under` the garments worn under it: (name, cloth) each; `drawn_under` their
-    bound npz as drawn, innermost first (`kept_off_drawn`); `rules` its own region rules (`RULES`, `ruled`)."""
+    bound npz as drawn, innermost first (`kept_off_drawn`); `rules` its own region rules (`RULES`, `ruled`); an open
+    front not `zipped` (`bare`) is finished in its turned edge alone (`finished`)."""
     out.mkdir(parents=True, exist_ok=True)
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
@@ -2220,7 +2259,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     finish = {}
     if loops:
         saved, finish = finished(saved, loops, laid, outward, rest_regions, fabric["stack"], sheet_rest, sheet_faces,
-                                 sheet_regions, sheet_frames)
+                                 sheet_regions, sheet_frames, zipped=zipped)
         saved = finish_kept(saved, len(laid), [np.asarray(skins[min(start + number, len(skins) - 1)], float)
                                                for number in numbers], skin_faces, hidden,
                             [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders])
@@ -2315,13 +2354,27 @@ def joined(out, name, parts):
     return found
 
 
+def fronts_of(mask, least=FRONT_LEAST):
+    """The photo's garment `mask` without its parts under `least` of its largest part: the garment's own inside seen
+    through its open front (c's coat's lining between her fronts at the knee, 7,415 pixels against her fronts' 231,013
+    and 237,865, held the gap's middle column and read the gap closed from 0.8 to 0.9 of the front's height, #223
+    12-16) is no front. An open front's two halves are parts of a size; a closed garment is one part."""
+    from scipy import ndimage
+    parts, count = ndimage.label(mask)
+    if count < 2:
+        return mask
+    sizes = np.bincount(parts.ravel())[1:]
+    return np.isin(parts, 1 + np.flatnonzero(sizes >= least * sizes.max()))
+
+
 def photo_gap(mask):
     """The photo's open front (module docstring 8): from the first row both fronts hold down (over it one collar's tip
     alone: the man's jacket's right collar 4 rows over his left, and read from the top row it read none), the gap (px)
     round its middle column (its pixels' mean: the gap's own columns hold none, so their columns' median is off it)
     between its two fronts, to the last row both fronts hold (a gap past GAP_JUMP times the median so far is the hem
-    passed, the sleeves alone either side; a row the garment closes across reads 0): (each row's share of that height
-    from the top, its gap)."""
+    passed, the sleeves alone either side; a row the garment closes across reads 0), the garment read without what
+    shows of its inside through the gap (`fronts_of`): (each row's share of that height from the top, its gap)."""
+    mask = fronts_of(mask)
     rows = np.flatnonzero(mask.any(axis=1))
     middle = int(round(float(np.nonzero(mask)[1].mean())))
     gaps = []
@@ -2341,7 +2394,9 @@ def photo_gap(mask):
 
 def front_edges(mask):
     """The photo's two fronts' edges round the garment `mask`'s middle column, row by row from its top as `photo_gap`
-    reads them (a row the garment closes across holds the middle column twice): (rows, left edges, right edges)."""
+    reads them (a row the garment closes across holds the middle column twice; `fronts_of`): (rows, left edges, right
+    edges)."""
+    mask = fronts_of(mask)
     rows = np.flatnonzero(mask.any(axis=1))
     middle = int(round(float(np.nonzero(mask)[1].mean())))
     read, lefts, rights = [], [], []
@@ -2770,10 +2825,10 @@ def person_mask(path):
     return np.asarray(picture.convert("L")) > 127
 
 
-def opened(glb, matrix, body_path, mask_path, person_path, out):
-    """`open` (module docstring): the model cut open down its front as the photo's garment hangs open, written as a
-    glb (its own frame, paint and UV kept) beside a record of the gap, the faces cut and the photo's scale
-    (`photo_scale`)."""
+def opened(glb, matrix, body_path, mask_path, person_path, out, drape=OPEN_DRAPE, finish=OPEN_FINISH_M):
+    """`open` (module docstring): the model cut open down its front as the photo's garment hangs open (its `drape`
+    allowance and the `finish` drawn past its cut, `cut_half`), written as a glb (its own frame, paint and UV kept)
+    beside a record of the gap, the faces cut and the photo's scale (`photo_scale`)."""
     from PIL import Image
     body = np.load(body_path)
     px_per_m = photo_scale(person_mask(person_path), body)
@@ -2788,9 +2843,11 @@ def opened(glb, matrix, body_path, mask_path, person_path, out):
     faces = np.asarray(mesh.faces)
     collar = collar_base_of(skin, skin_regions)
     body_skin = headless(skin, body["weights"], names)
-    keep = opened_front(points, faces, body_skin, middle_x, shares, gaps_m, collar_base=collar)
+    keep = opened_front(points, faces, body_skin, middle_x, shares, gaps_m, collar_base=collar, drape=drape,
+                        finish=finish)
     top, hem = front_line(points, body_skin, middle_x)[2:]
-    snapped = cut_snapped(points, faces, keep, middle_x, cut_half(points[:, 1], top, hem, shares, gaps_m, collar))
+    snapped = cut_snapped(points, faces, keep, middle_x, cut_half(points[:, 1], top, hem, shares, gaps_m, collar,
+                                                                  drape, finish))
     placing = np.load(matrix)["matrix"] if matrix is not None else np.eye(4)
     mesh.vertices = trimesh.transform_points(snapped, np.linalg.inv(placing))
     mesh.update_faces(keep)
@@ -2801,11 +2858,12 @@ def opened(glb, matrix, body_path, mask_path, person_path, out):
     found = {"middle_x_m": round(middle_x, 4), "faces_cut": int((~keep).sum()), "faces_kept": int(keep.sum()),
              "collar_base_m": round(collar, 4), "points_snapped": int(np.any(snapped != points, axis=1).sum()),
              "cut_cm_at_share": {f"{share:.1f}": round(float(cut_half(top - share * (top - hem), top, hem, shares,
-                                                                      gaps_m, collar)) * 200, 1)
+                                                                      gaps_m, collar, drape, finish)) * 200, 1)
                                  for share in np.linspace(0.0, 1.0, 11)},
              "gap_cm_at_share": {f"{share:.1f}": round(float(np.interp(share, shares, gaps)) / float(px_per_m) * 100,
                                                        1) for share in np.linspace(0.0, 1.0, 11)},
-             "photo_rows": int(len(gaps)), "photo_px_per_m": round(px_per_m, 1)}
+             "photo_rows": int(len(gaps)), "photo_px_per_m": round(px_per_m, 1),
+             "drape": [float(value) for value in drape], "finish_m": round(float(finish), 4)}
     out.with_suffix(".json").write_text(json.dumps(found, indent=1))
     print(json.dumps(found), flush=True)
     return found
@@ -3010,9 +3068,10 @@ def main():
         given, unders = worn_under_of(given)
         given, drawn = drawn_words_of(given)
         given, rules = rules_of(given)
+        given, zipped = bare_of(given)
     if 6 <= len(given) <= 9 and given[0] == "draw":
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], worn_under=unders,
-                    drawn_under=drawn, rules=rules)
+                    drawn_under=drawn, rules=rules, zipped=zipped)
     if len(given) == 4 and given[0] == "join":
         return joined(given[1], given[2], int(given[3]))
     if len(given) == 3 and given[0] == "denim":
@@ -3021,8 +3080,10 @@ def main():
         return fabric_toned(given[1], given[2], pathlib.Path(given[3]), given[4], given[5], given[6:] or None)
     if len(given) == 2 and given[0] == "trims":
         return trims(pathlib.Path(given[1]))
-    if len(given) == 7 and given[0] == "open":
-        return opened(*given[1:])
+    if given and given[0] == "open":
+        given, opening = open_words_of(given)
+        if len(given) == 7:
+            return opened(*given[1:], **opening)
     if len(given) == 7 and given[0] == "quilt":
         return quilted(*given[1:])
     if len(given) == 4 and given[0] == "neck":

@@ -341,6 +341,20 @@ def carry_steps(person, sources, home):
     return steps
 
 
+def opening_of(garment):
+    """A garment's own open front (its record's `open` given as {`drape`: [from share, to share, m], `zip`: false}),
+    or {} for one cut as a's puffer is (`open`: true, sheet_bound's OPEN_DRAPE and zipped finish)."""
+    return garment["open"] if isinstance(garment.get("open"), dict) else {}
+
+
+def open_words(garment):
+    """The open step's words for a garment's own open front (`opening_of`): its drape allowance and, with no zip,
+    its fabric's turned edge alone (`sheet_bound.open_words_of`)."""
+    opening = opening_of(garment)
+    drape = [f"drape={','.join(str(value) for value in opening['drape'])}"] if "drape" in opening else []
+    return drape + ([f"bare={garment['drawn']}"] if opening.get("zip") is False else [])
+
+
 def cut_steps(person, sources, home):
     """Each garment's seat, neck, open cut and quilt lines on its carried model, as her record asks."""
     shod, models, steps = home / "shoes/shod.npz", garment_models(person, home), []
@@ -358,7 +372,8 @@ def cut_steps(person, sources, home):
         if garment.get("open"):
             out, mask = home / "open" / f"{name}_open.glb", sources / garment["mask"]
             cutout = records.source(person, "cutout", sources)
-            steps.append(python_step(f"open_{name}", bound, ["open", seated, placement, shod, mask, cutout, out],
+            steps.append(python_step(f"open_{name}", bound, ["open", seated, placement, shod, mask, cutout, out,
+                                                            *open_words(garment)],
                                      [seated, placement, shod, mask, cutout], [out, out.with_suffix(".json")], 15))
         if garment.get("quilt"):
             out, mask = home / "quilt" / f"{name}.json", sources / garment["mask"]
@@ -445,8 +460,9 @@ def bind_steps(person, sources, home):
         unders = [f"under={low['name']}:{low['drawn']}" for low in person["garments"][:number]]  # innermost first
         drawn = [home / "bound/all" / f"{low['name']}_bound.npz" for low in person["garments"][:number]]
         rules = ["--rules", ",".join(garment["rules"])] if garment.get("rules") else []  # sheet_bound.RULES
+        bare = ["bare"] if opening_of(garment).get("zip") is False else []  # a front with no zip: no tape or pull
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders,
-                     *(f"drawn={path}" for path in drawn), *rules]
+                     *(f"drawn={path}" for path in drawn), *rules, *bare]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         pods = garment.get("bind_pods", bind_pods(person))  # a garment's own when its frames draw slower (record)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
