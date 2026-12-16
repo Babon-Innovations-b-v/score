@@ -22,7 +22,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - the walk step back on `timed` (c's four-garment walk gate stopped at 63 minutes): the four garments' walk
   minutes row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
-- newton_set's `bending_times` multiply or its `contact_mu` dropped: the Newton row turns red;
+- newton_set's BUILT_TIMES multiply or its `contact_mu` dropped: the Newton row turns red; its outer garments read
+  off a garment's own `newton` entry, as the records once held it (c's open coat left out, plain melton, and slid back
+  off her shoulders, its top 4.4 cm down by frame 212, #223 12-16): c's Newton row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red;
 - route.CODE without "tools/props" (garm74's miss) or "data/people" (garm75's): every python pod row turns red;
 - the body step's head/../hair input dropped: the body pod row turns red;
@@ -378,6 +380,8 @@ MEASURES = {
         next(step for step in A_STEPS if step.name == name).spec["args"]),
     "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
                              + [job["substeps"], job["contact"]["mu"]])(route.newton_set(given, A)),
+    "newton of": lambda given: [(item["name"], item["material"]) for item in
+                                route.newton_set(given[1], record.read(given[0]))["garments"]],
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
     "order": lambda last: [step.name for step in A_STEPS][:[step.name for step in A_STEPS].index(last) + 1],
     "carried": lambda models: [step.name for step in A_STEPS if not step.name.startswith("carry_")
@@ -506,6 +510,12 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
           "a_stairwell_woman", "puffer"]),
         ("a's Newton settings", "newton", job(),
          [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.4]),
+        ("c's coat, worn over her roll-neck, is built stiff in bending; nothing under it is", "newton of",
+         ("c_older_woman", {"substeps": 40, "contact": {"mu": 0.2}, "garments": [
+             {"name": "rollneck", "material": {"bending": 1.0}}, {"name": "scarf", "material": {"bending": 1.0}},
+             {"name": "coat", "material": {"bending": 2.0}}]}),
+         [("rollneck", {"bending": 1.0}), ("scarf", {"bending": 1.0}),
+          ("coat", {"bending": 20.0, "bending_damping": 0.2})]),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
         ("a's garments carried onto her body after her shoes, before the cuts, her hidden tee after her puffer",
