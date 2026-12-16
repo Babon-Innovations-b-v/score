@@ -120,6 +120,8 @@
    ],
    "hair_clear_m": 0.015,
    "mask": "foundation/wdress/c/coat/masks/photo_mask.png",
+   "seat": true,
+   "seat_why": "unseated, her open coat's top slid 3.6 cm by walk frame 212 at friction 0.4 and stopped the run; seated (sheet_bound.seated, its shoulders laid onto hers), it held to frame 302 (#223 12-16 c_seated)",
    "open": {
     "drape": [
      0.6,
