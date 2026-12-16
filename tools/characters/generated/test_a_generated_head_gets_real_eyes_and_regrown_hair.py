@@ -692,10 +692,11 @@ when a garment fails (34 to 60 minutes of crossings on a run that had slid). Bre
 reverted, 2026-12-15): the turn's frames left out (the slid lead [0.0, 0.0] read as on); the lead read on heights
 alone (the bobbing skin's lead [0.0, 0.05, 0.0] failed); the crossings read whatever the drops (the slid run's self
 [0, 0]); a run with no turn frames refused (the older run's row raising). The walk's gate reads how far a hidden
-garment's hem stands over the hem of the one over it, from its rest through the clip (`layered.hems`, #223 layer: b's
-hoodie hung 1.2 cm under his jacket at its rest and 5.8 cm in the walk). Breaks (each applied once, seen red,
-reverted, 2026-12-16): the clip's frames alone (the rest and settled left out: three values a row); the trunks
-not read (the outer's lowest ring counted: [..., {"outer": [0.05, ...]}]). A sheet's top records how it is held up
+garment's hem stands over the hem of the one over it, from where it settled through the clip (`layered.hems`, #223
+layer: b's hoodie hung 5.8 cm under his jacket in the walk). Breaks (each applied once, seen red, reverted,
+2026-12-16): the clip's frames alone (settled left out: three values a row); the trunks not read (the outer's lowest
+ring counted: [..., {"outer": [0.05, ...]}]); the rest read again (b's hoodie's rest 1 cm under his jacket's, both
+settled 2.5 cm over it, failed the walk, #223 12-16: every row a value longer, the low rest's first -0.03). A sheet's top records how it is held up
 (`layered.support`, a measure, no gate): a point near it counted from above as well as below (the sheet hanging
 under the skin held up), or its median gap read off every point rather than its top's.
 A sheet's rest is never laid through the body (`worn.onto_model` given the skin, #223 rest223: c's trouser hems laid
@@ -6213,16 +6214,17 @@ def layered_walked():
 
 def layered_hems_ordered():
     """[a tube 10 cm round from 5 to 35 cm under one 12 cm round from 0 to 30 cm, settled where it rests, then slid
-    6 cm down in the clip's last frame: how far the inner's hem stands over the outer's at its rest, where it
-    settled and at each clip frame (`layered.walked`'s `hem_over_m`), read on all their points, then on the outer's
-    trunk alone (its lowest ring off it)]."""
+    6 cm down in the clip's last frame: how far the inner's hem stands over the outer's where it settled and at each
+    clip frame (`layered.walked`'s `hem_over_m`), read on all their points, then on the outer's trunk alone (its
+    lowest ring off it), then with the inner's rest alone 8 cm lower (its hem under the outer's there, never drawn)]."""
     inner, outer = tube(0.10, 0.05, 0.35, 32, 7), tube(0.12, 0.0, 0.30, 32, 7)
     run = {"inner": np.stack([inner[0], inner[0], inner[0] - [0.0, 0.06, 0.0]]), "inner/faces": inner[1],
            "inner/rest": inner[0], "inner/settled": inner[0], "outer": np.repeat(outer[0][None], 3, axis=0),
            "outer/faces": outer[1], "outer/rest": outer[0], "outer/settled": outer[0]}
     trunk = {"outer": outer[0][:, 1] > 0.01}
-    return [layered.walked(run, ["inner", "outer"], hemmed=[("inner", "outer")], trunks=given)["inner"]["hem_over_m"]
-            for given in (None, trunk)]
+    low_rest = {**run, "inner/rest": inner[0] - [0.0, 0.08, 0.0]}
+    return [layered.walked(ran, ["inner", "outer"], hemmed=[("inner", "outer")], trunks=given)["inner"]["hem_over_m"]
+            for ran, given in ((run, None), (run, trunk), (low_rest, None))]
 
 
 def layered_lead_drops():
@@ -10325,9 +10327,9 @@ def sheet_bound_skirt_hem():
      [0, True, 1.0, False]),
     ("the walk's gate reads each frame's crossings between garments and its stretch", aside(layered_walked),
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
-    ("the walk's gate reads how far a hidden garment's hem stands over its outer's from its rest through the clip, "
-     "on their trunks", layered_hems_ordered,
-     [{"outer": [0.05, 0.05, 0.05, 0.05, -0.01]}, {"outer": [0.0, 0.0, 0.0, 0.0, -0.06]}]),
+    ("the walk's gate reads how far a hidden garment's hem stands over its outer's from where it settled through the clip, "
+     "on their trunks, its rest never read", layered_hems_ordered,
+     [{"outer": [0.05, 0.05, 0.05, -0.01]}, {"outer": [0.0, 0.0, 0.0, -0.06]}, {"outer": [0.05, 0.05, 0.05, -0.01]}]),
     ("a garment round the neck is closed behind it, never across a front opening", aside(layered_closed_behind_neck),
      [True, False, 0, True, 0]),
     ("the walk's gate reads whether each garment's top stays where it stood, the body's bob aside", aside(layered_stays_on),

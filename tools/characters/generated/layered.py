@@ -1291,12 +1291,14 @@ def lead_drops(run, name, lead=None):
 
 
 def hems(run, name, trunk=None):
-    """A garment's hem (garments.measure.hem_height over 0, of its `trunk` points: all when None) at its rest, where
-    it settled and at the turn's kept frames (a run with none: left out) and at every clip frame (m)."""
-    rest = np.asarray(run[f"{name}/rest"], float)
-    trunk = np.ones(len(rest), bool) if trunk is None else trunk
-    frames = [rest[None]] + [np.asarray(run[key], float).reshape(-1, *rest.shape)
-                             for key in (f"{name}/settled", f"{name}/turn") if key in run]
+    """A garment's hem (garments.measure.hem_height over 0, of its `trunk` points: all when None) where it settled,
+    at the turn's kept frames (a run with none: left out) and at every clip frame (m). Never at its rest: no film
+    draws the rest, and the cloth leaves it at the first substep (b's hoodie's rest hung 1 cm under his jacket's,
+    where both settled it stood 2.5 to 2.7 cm over it at every frame read, #223 12-16)."""
+    shape = np.asarray(run[f"{name}/rest"], float).shape
+    trunk = np.ones(shape[0], bool) if trunk is None else trunk
+    frames = [np.asarray(run[key], float).reshape(-1, *shape) for key in (f"{name}/settled", f"{name}/turn")
+              if key in run]
     return [round(measure.hem_height(frame[trunk, 1], 0.0), 4)
             for frame in np.concatenate([*frames, np.asarray(run[name], float)])]
 
@@ -1317,7 +1319,7 @@ def walked(run, names, skin=None, lead=None, hemmed=(), trunks=None):
     where it settled to the clip's start, against the `lead` body), the drops read first and the crossings only when
     every garment stays on (the crossings took 34 to 60 minutes on a run whose top had slid, #223), and for each
     (inner, outer) pair `hemmed` how far the inner's hem stands over the outer's (`hems`, each of its `trunks`' points
-    by name, all when none) from its rest through the clip (the man's hoodie hung 3 to 5.5 cm under his jacket, #223
+    by name, all when none) from where it settled through the clip (the man's hoodie hung 3 to 5.5 cm under his jacket, #223
     layer): {name: {"self", "with <under>": per frame, "stretch_p99": per frame, "stretch_most", "top_drop_m",
     "low_drop_m": per frame, "top_drop_most_m", "low_drop_most_m", "stays_on", "lead_drop_m": per lead frame,
     "lead_drop_most_m", "lead_stays_on", "crossings_read", "hem_over_m": {outer: per frame}}}."""

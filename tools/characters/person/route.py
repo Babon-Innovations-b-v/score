@@ -133,7 +133,7 @@ def walk_faults(walk):
     """The walk's gate: nothing blown or slid (the run stopped, its `blown_stage`), no garment crossing itself or
     another at any frame, every garment staying on through the clip and from where it settled to the clip's start
     (`lead_stays_on`, layered.TOP_DROP_M as the clip's; a walk read before 2026-12-15 has none), and a hidden
-    garment's hem at least surface_carry.LAYER_ROOM_M over the hem of the one over it from its rest through the clip
+    garment's hem at least surface_carry.LAYER_ROOM_M over the hem of the one over it from where it settled through the clip
     (`hem_over_m`; the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): the faults."""
     from tools.characters.generated.surface_carry import LAYER_ROOM_M
     stage = f" ({walk['blown_stage']})" if walk.get("blown_stage") else ""
