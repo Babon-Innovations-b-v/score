@@ -136,8 +136,9 @@ def walk_faults(walk):
     """The walk's gate: nothing blown or slid (the run stopped, its `blown_stage`), no garment crossing itself or
     another at any frame, every garment staying on through the clip and from where it settled to the clip's start
     (`lead_stays_on`, layered.TOP_DROP_M as the clip's; a walk read before 2026-12-15 has none), and a hidden
-    garment's hem at least surface_carry.LAYER_ROOM_M over the hem of the one over it from where it settled through the clip
-    (`hem_over_m`; the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): the faults."""
+    garment's drawn hem at least surface_carry.LAYER_ROOM_M over the drawn hem of the one over it from where it settled
+    through the clip (`hem_over_m`, each sheet's hem moved to its drawn model's, layered.drawn_hem_drop: what the
+    film draws; the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): the faults."""
     from tools.characters.generated.surface_carry import LAYER_ROOM_M
     stage = f" ({walk['blown_stage']})" if walk.get("blown_stage") else ""
     faults = [f"blown at {walk['blown_at']}{stage}"] if walk.get("blown_at", -1) != -1 else []
@@ -443,13 +444,18 @@ def cloth_steps(person, sources, home):
                                            "inputs": newton_inputs, "outputs": [run / "run.npz"],
                                            "expect": [run / "run.npz"], "minutes": timed(120, person),
                                            "memory": "40Gi"}))
-    hemmed = [f"{garment['name']}:{garment['photo_fit']['under']}" for garment in person["garments"]
-              if garment.get("photo_fit", {}).get("under")]  # each hidden garment's hem over its outer's
-    hemmed = ["--hems", ",".join(hemmed)] if hemmed else []
+    drawn = {name: model for name, (_, model) in garment_models(person, home).items()}  # the models the bind lays
+    pairs = [(garment["name"], garment["photo_fit"]["under"]) for garment in person["garments"]
+             if garment.get("photo_fit", {}).get("under")]  # each hidden garment's drawn hem over its outer's
+    hemmed = (["--hems", ",".join(f"{inner}:{outer}" for inner, outer in pairs)] +
+              [word for name in dict.fromkeys(name for pair in pairs for name in pair)
+               for word in ("--drawn", f"{name}={drawn[name]}")]) if pairs else []
     steps.append(python_step("walk", "tools.characters.generated.layered",
                              ["walk", run / "run.npz", home / "walk.json", *names, "--body", sheets / "led_in.npz",
                               *hemmed],
-                             [run / "run.npz", sheets / "led_in.npz"], [home / "walk.json"], compared(20, person), "24Gi",
+                             [run / "run.npz", sheets / "led_in.npz",
+                              *(drawn[name] for pair in pairs for name in pair)],
+                             [home / "walk.json"], compared(20, person), "24Gi",
                              after=lambda log: walk_gated(home, person)))
     return steps
 

@@ -701,7 +701,11 @@ under the outermost is worn in as it settled (`layered.worn_in`, dressed in orde
 move read from frame 0 to the lead-in's end rather than back (the arm's point carried a half turn round), the clip's
 first frame worn in rather than the lead-in's end (b's trousers 243 and hoodie 273 crossings carried back from it; here
 the points 1 m off), the turn's first kept frame (the trunk's turn read), or a run that slid before it worn in
-(refused False). A rest's near pair is parted from both sides
+(refused False). The walk's hem gate reads the drawn hems (`layered.drawn_hem_drop`, #223 12-16: a's tee's sheet
+hem 4.5 mm over her puffer's at 2 of 310 frames failed the walk while her tee's model hem stood 6.9 mm over its sheet's
+and her puffer's 8.8 mm under it); breaks: the drops left out ([0.0045, False] both: the hidden tee fails), or added
+the wrong way round (the hidden tee -0.0025 fails, the showing inner 0.0175 passes). A rest's near pair is parted
+from both sides
 (`layered.rest_apart`; break: the point moved alone, its two ways off the triangles over and under it cancel: (3, 3);
 c's seated coat's cuff kept one point 2.95 mm off two triangles after 24 rounds, #223 12-16); the two plates 1 mm
 apart part with each side moved 1 mm at most (3 mm when the point moved alone). A sheet's top records how it is held up
@@ -6273,6 +6277,27 @@ def layered_hems_ordered():
             for ran, given in ((run, None), (run, trunk), (low_rest, None))]
 
 
+def layered_drawn_hems():
+    """[a thin inner tube's sheet 4.5 mm over a thick outer's, its model on its sheet, the outer's model hanging 7 mm
+    under its sheet (a puffer's finished hem); the same with the inner's model hanging 2 cm under its sheet (an inner
+    whose drawn hem shows under the outer's): each run's least `hem_over_m`, as `layered.walked` reads it with the
+    drops `layered.drawn_hem_drop` measures off the models, and whether it keeps surface_carry.LAYER_ROOM_M;
+    `layered.hem_pairs` of two pairs]."""
+    from tools.characters.generated.surface_carry import LAYER_ROOM_M
+    inner, outer = tube(0.10, 0.0045, 0.3045, 32, 7), tube(0.12, 0.0, 0.30, 32, 7)
+    run = {"inner": np.stack([inner[0]] * 2), "inner/faces": inner[1], "inner/rest": inner[0],
+           "inner/settled": inner[0], "outer": np.stack([outer[0]] * 2), "outer/faces": outer[1],
+           "outer/rest": outer[0], "outer/settled": outer[0]}
+    hung = outer[0] - [0.0, 0.007, 0.0]
+    found = []
+    for inner_model in (inner[0], inner[0] - [0.0, 0.02, 0.0]):
+        drops = (layered.drawn_hem_drop(inner[0], inner_model), layered.drawn_hem_drop(outer[0], hung))
+        least = min(layered.walked(run, ["inner", "outer"], hemmed=[("inner", "outer", *drops)])["inner"]
+                    ["hem_over_m"]["outer"])
+        found.append([least, bool(least >= LAYER_ROOM_M)])
+    return found, [list(pair) for pair in layered.hem_pairs("tee:puffer,hood:jacket")]
+
+
 def layered_lead_drops():
     """[a tube over a still skin: settled, its top 5 cm down in the turn's kept frame and back at the clip's start:
     the lead's drops, lead_stays_on, stays_on, crossings_read, its self-crossings read; the same with the skin sunk
@@ -10381,6 +10406,10 @@ def sheet_bound_skirt_hem():
     ("the walk's gate reads how far a hidden garment's hem stands over its outer's from where it settled through the clip, "
      "on their trunks, its rest never read", layered_hems_ordered,
      [{"outer": [0.05, 0.05, 0.05, -0.01]}, {"outer": [0.0, 0.0, 0.0, -0.06]}, {"outer": [0.05, 0.05, 0.05, -0.01]}]),
+    ("the walk's gate reads the drawn hems, each sheet's moved by how far its drawn model hangs under it: a thin inner "
+     "4.5 mm over a thick outer's finished hem is hidden, an inner whose drawn hem hangs under the outer's is not",
+     layered_drawn_hems, ([[0.0115, True], [-0.0085, False]],
+                          [["tee", "puffer"], ["hood", "jacket"]])),
     ("a garment round the neck is closed behind it, never across a front opening", aside(layered_closed_behind_neck),
      [True, False, 0, True, 0]),
     ("the walk's gate reads whether each garment's top stays where it stood, the body's bob aside", aside(layered_stays_on),

@@ -899,7 +899,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   the jacket's `neck_held` tether. The walk's gate reads each hidden garment's hem over its outer's (`layered.hems`,
   `--hems`), and refuses one within `surface_carry.LAYER_ROOM_M` of it from where it settled through the clip (b's 12-15
   hoodie 5.8 cm under his jacket in the walk); never at the rest, which no film draws (b's 12-16 hoodie's rest 1 cm
-  under his jacket's, 2.5 cm over it from where both settled). **Dressed in order** (`layered dressed`, the route's `under` run, #223 12-16): the
+  under his jacket's, 2.5 cm over it from where both settled). It reads the drawn hems: each sheet's hem moved by how
+  far the model the bind lays on it hangs under it (`layered.drawn_hem_drop`, `--hems <inner>:<outer>`, `--drawn
+  <name>=<model>`; a's tee's model hem stands 6.9 mm over its sheet's, her puffer's 8.8 mm under it, so her tee's sheet
+  hem 4.5 mm over her puffer's is 20.2 mm over it as drawn, #223 12-16).
+  **Dressed in order** (`layered dressed`, the route's `under` run, #223 12-16): the
   garments under the outermost run alone through the lead-in, are worn in as they stood at its end (the arms down to
   the bind, nothing else moved: from the clip's start, which stands the body for the clip, b's trousers and hoodie
   carried back crossed themselves 243 and 273 times), carried back onto the pictured pose by the body's skinning (`worn_in`, `carried_back`) as their start
