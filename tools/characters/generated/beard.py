@@ -2,8 +2,8 @@
 
 TRELLIS.2 makes a beard and stubble as lumpy solid skin painted dark. Its triangles are the photo's own beard
 (`beard_labels`: SAM 3's read, `beard_read.py`, laid on the head as the skin step lays the photo, `photo_on_front`):
-what the head shows from the front within the jaw line carried down its own jaw front, and the jaw's underside down
-to what is left of the photo's neckline (`under_jaw`, `underside_reach`), within the jaw's region: under the nose, over the throat (THROAT_M under the eyes),
+what the head shows from the front within the jaw line, and the jaw's underside down to the photo's neckline
+(`under_jaw`, `neckline_depth`), within the jaw's region: under the nose, over the throat (THROAT_M under the eyes),
 in front of the ears.
 Under it the skin is the same triangles smoothed in place (Taubin's, TAUBIN rounds, the beard's edge held, so the
 lumps go and the jaw keeps its size): the head's own faces, wearing the photo's own beard (`skin.photo_beard`). The
@@ -214,15 +214,6 @@ def neckline_depth(front, whole):
         * held
 
 
-def underside_reach(seen, carried, middles):
-    """How far the jaw's underside is a beard's at each of the `middles` (m, `under_jaw`'s reach): the photo's read
-    left under the beard the jaw's front already carries (`neckline_depth` from `jaw_front`'s `carried`, never from
-    the jaw line, `photo_on_front`'s `seen` front). The read under the jaw line is one band, laid down the head's own
-    jaw front first. Measured from the line, it was laid twice, down the hoodie man's jaw front (11.5 mm at his chin)
-    and again under it, his beard hanging some 1 cm under the photo's at matched eyes (#223 face, 2026-12-16)."""
-    return np.interp(middles[:, 0], seen["grid"]["xs"], neckline_depth(carried, seen["whole"]))
-
-
 def jaw_line(grid, carried):
     """The beard's lowest height in each front column (m; `carried`, `jaw_front`'s, rows going up), -inf where the
     column has none."""
@@ -261,7 +252,8 @@ def beard_labels(points, faces, colours, frame, scalp_hair, seen):
     room = beard_room(points, faces, frame) & ~scalp_hair
     carried = jaw_front(grid, seen["front"], seen["whole"]).astype(float)
     front = room & skin.visible(grid, middles) & (skin.at_points(grid, carried, middles) > 0.5)
-    reach = underside_reach(seen, carried, middles)
+    depth = neckline_depth(seen["front"], seen["whole"])
+    reach = np.interp(middles[:, 0], grid["xs"], depth)
     line = jaw_line(grid, carried)[np.clip(np.searchsorted(grid["xs"], middles[:, 0]), 0, len(grid["xs"]) - 1)]
     under = room & under_jaw(points, faces, frame, front, reach, line)
     neighbours = labels.adjacency(points, faces)

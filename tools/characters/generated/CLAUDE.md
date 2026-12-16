@@ -65,10 +65,15 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   (marks.json's `beard`) on the head from the front as the skin step lays the photo (`skin.registered` on the `--raw`
   model's paint from the head step's pupils); the beard is what the head shows within the jaw line, carried down the
   head's own jaw front while the read holds (`jaw_front`: the generated jaw is 1 to 1.7 cm bigger than the photo's),
-  and the jaw's underside, facing down, within what is left of the read under that carried front (`underside_reach`,
-  `under_jaw`; the read under the jaw line is one band, laid once: read from the jaw line it was laid down his jaw
-  front and again under it, 10.2 mm median of it, 0.1 mm left after the carry, #223 face, 2026-12-16), never the
-  neck's front; its holes settled (`labels.settled`). The paint's dark under the jaw past
+  and the jaw's underside, facing down, within the read's depth under the jaw line (`neckline_depth`, some 1 cm on
+  him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The same band of the read is laid
+  both ways: on b the carry takes 10.2 mm of it (median) down his jaw front, all but 0.1 mm. Tried, measured and
+  reverted (#223 face, 2026-12-16): the underside given only what the carry leaves, the strands 23895 to 18426, the
+  underside's roots 3013 to 588; the front close-up's beard edge did not move (it is the head's own chin, carried
+  11.5 mm under the photo's jaw line at its middle; the strands are the style's, 5.3 mm at the median and lying
+  0.5 mm off the skin), its ArcFace 0.283 to 0.265 (0.270 to 0.259 on the close-up),
+  and under the chin TRELLIS.2's blotchy beard paint stood bare where the strands had covered it. A real beard's
+  neckline lies under the jaw, so the underside stays the beard's. The paint's dark under the jaw past
   that neckline is the skin's to paint, not the beard's. Its strands' colour is the photo beard's dense hairs
   (`beard.hairs_colour`: the darkest HAIR_SHARE of its pixels that are no grey hair's; #223 beard55: the darker half
   mixed in the lit skin between the hairs, CIELAB (23.1, 10.2, 11.3) for the hairs' (12.4, 4.9, 6.0), fitted melanin
@@ -451,7 +456,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   the shelf under the chin gone. What is left is the set-in itself (BEARD_INSET_M where the skin faces away from the
   front: under the chin 2.5 mm, the jaw's sides 1.6), kept as the strands' room. The likeness did not move with the
   shape (SOMA and the bake 0.242). Open: the ears. SOMA's lie on the head model's skin (0.1 mm at the median) but are
-  smaller, the head model's outer ears 1.5 cm past them (13.2 mm at p90). Tried, measured and reverted: the pull matched
+  smaller, the head model's outer ears 1.5 cm past them (13.2 mm at p90). That is why the hair hides b's ears in
+  blender_body's renders (2026-12-16, in the body's metres, from 3 cm under the eyes to 1 cm over them): the
+  strands lie as on the head model (122 of 217106 within 6 mm of its ears), their widest 0.091 to 0.101 m off the
+  middle, the head model's ears 0.102, SOMA's 0.087 to 0.089. On the head model itself the ears clear the hair by 1 to
+  2 mm, where the photo's stand some 10% of their width past it. Tried, measured and reverted: the pull matched
   both ways (each skin point within PULL_REACH counting toward its nearest SOMA point, the pair's middle the target):
   the ears' p90 13.2 to 12.5 mm and the under-chin 0.2 to 0.0, but the join's turns rose from 13.2 and 30.1 degrees
   (median, p90) to 16.9 and 35.0, the likeness 0.241. SOMA's eyes there read wide, white under the iris, and the
