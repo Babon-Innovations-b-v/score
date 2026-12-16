@@ -161,12 +161,17 @@ CONTRAST_MOST = 2.0  # the paint's lightness spread is widened toward the photo'
 PROJECTED_CONTRAST_MOST = 1.0  # ... a paint laid from the garment's own pictures (projected.py) not widened: it holds
 # their light and dark already, and at 2 their fold shade read as dark smears on the jacket's sleeves (step2i)
 PHOTO_INSET_PX = 25  # the photo garment's mask is read this far in from its edge (the hoodie's took the jacket's edge)
-HOOD_UNDER_M = 0.02  # the hood's band reaches this far under the shoulder joints (15 cm took the hoodie's own back in,
-# and it crossed the jacket all round the band's edge)
+HOOD_UNDER_M = 0.10  # the hood's band reaches this far under the shoulder joints: past the drape's foot (b's 1.40 m,
+# 5.5 cm under them; cut at 2 cm, the drape was laid out over his jacket above the cut and inside it under, and his
+# sheets crossed 30 times along it). Its own back is never the hood however low the band reaches (`over_own`; read as
+# the hood at 15 cm, it crossed the jacket all round the band's edge)
 HOOD_HALF_M = 0.20  # and this far either side of the neck
 HOOD_FRONT_M = 0.0  # and up to this far in front of the neck's base
 OVER_LEAST_M = 0.004  # an inner point in the hood band this far out over the outer cloth as worn lies on it
 OVER_ROUNDS = 8
+OWN_WALLS = 2  # a hooded garment's point with this many walls of its own model under it (a whole layer, TRELLIS.2's
+# two walls) lies over its own body: its hood, never the body under it (`over_own`)
+OWN_START_M = 0.0005  # ... counted from this far in from the point (its own faces never met)
 FOLD_STEP_DEG = 5.0  # the hood's fold over the collar is read at every this many degrees round the neck
 FOLD_SPAN_DEG = 10.0  # from the hood's points within this angle
 FOLD_LOW = 0.1  # its low edge: this share of them lie lower
@@ -1162,6 +1167,28 @@ def hood_band(points, joints, names):
     neck = joints[names.index("Neck1")][:3, 3]
     return ((points[:, 1] > shoulder - HOOD_UNDER_M) & (points[:, 2] < neck[2] + HOOD_FRONT_M)
             & (np.abs(points[:, 0] - neck[0]) < HOOD_HALF_M))
+
+
+def over_own(points, faces, skin, skin_faces, which):
+    """Which of the points `which` lie over their garment's own body: a ray from each in toward the skin (along the
+    skin's normal at its nearest skin point) meets OWN_WALLS walls of the garment's own model before the skin, settled
+    by a vote of their neighbours (OVER_ROUNDS). A hood lies out over the garment worn over it as a layer over its
+    own body; the body under it stays under that garment however far out it stands as carried (#223 sheets, 12-16: b's
+    hoodie's back and shoulder tops, made alone on the mannequin, stood past his jacket's upper back, read as his hood
+    and were laid out over it inside the hood's band, so the hoodie went through the jacket all along the band's edge
+    and its sheet crossed the jacket's at 136 places)."""
+    height, _, normal = signed_off(points[which], skin, skin_faces)
+    origins = points[which] - normal * OWN_START_M
+    met, ray, _ = trimesh.Trimesh(points, faces, process=False).ray.intersects_location(
+        origins, -normal, multiple_hits=True)
+    before = np.einsum("ij,ij->i", met - origins[ray], -normal[ray]) < height[ray] - OWN_START_M
+    walls = np.zeros(len(points))
+    np.add.at(walls, np.flatnonzero(which)[ray[before]], 1.0)
+    share = (walls >= OWN_WALLS).astype(float)
+    neighbours = adjacency(faces, len(points))
+    for _ in range(OVER_ROUNDS):
+        share = neighbours @ share
+    return which & (share > 0.5)
 
 
 def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood):

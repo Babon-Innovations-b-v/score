@@ -835,7 +835,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   its needs soft targets read on the garment's height off the skin smoothed over 3 cm, so a fold moves whole with its
   neighbours; the hood is its band's points lying over and the walls under them, never past the band (taken as
   every piece joined to it, b's hoodie was laid out over his jacket's shoulders, which his photo shows over it),
-  `worn.lying_over`; a neck band the photo sees is never moved in; two fields, one in and one out, turned 1771 of b's
+  `worn.lying_over`, and only those lying over the garment's own body (`worn.over_own`, two walls of its own model
+  under them): b's back and shoulder tops stood past his jacket as carried, were read as his hood inside the band and
+  laid out over the jacket, so the hoodie went through it round the band's edge and his sheets crossed 136 times
+  there (12-16); the band reaches past the drape's foot (`worn.HOOD_UNDER_M`: cut at 2 cm under the shoulder joints,
+  the drape crossed 30 times along the cut); a neck band the photo sees is never moved in; two fields, one in and one out, turned 1771 of b's
   faces over at his hood's line and crushed c's roll-neck's folds), and the hood's faces lying over the jacket's
   model (worn.hooded, worn.lying_over) are no layer under the jacket's sheet, nor is it closed behind the neck under them (`layered.body_under`,
   `under_hood`), and the jacket's model's collar is turned down under the hood's fold before its sheet is made

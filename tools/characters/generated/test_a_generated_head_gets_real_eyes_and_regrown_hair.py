@@ -877,15 +877,15 @@ dropping its level's girth scale (b's hoodie 13 cm in at the chest): the lone-de
 jacket at the chest, 12-15): no girths or depths.
 The layer (#223 layer, 12-16: b's hoodie past his jacket's inner wall over 92% of his shoulders' tops and 63% of his
 trunk, its hood squashed inside it by `layered.laid_inside`, now deleted). Breaks (each applied once, seen red,
-reverted, 2026-12-16): `layered_in` with no move in (the body left 12 cm round: [True, False, True, 0, ...]); the hood
-read as the body (`worn.lying_over` finding none lying: [False, True, False, 0, ...]); `hidden_targets` with no
+reverted, 2026-12-16): `layered_in` with no move in (the body left past the jacket: [True, False, 0, ...]); the hood
+read as the body (`worn.lying_over` finding none lying: [False, True, 0, ...]); `hidden_targets` with no
 shoulder bound ([..., {}]). One field (#223 layer, 12-16: b's hoodie 1771 faces turned over at his hood's line, c's
 roll-neck's folds crushed, 49, and its collar pushed under her coat's against her photo; reverted after each, seen red
-2026-12-16): `lying_over` taking every piece joined to the band (the rise under it, standing past the jacket as b's
-hoodie over his shoulders, laid out over it: [..., False]); without the skin under the lying points (the drape's
-inner wall laid in: [False, ...]); the move met point by point (no
-`relief_smoothed`, no `layer_field`: the folds flattened, [..., 0, False, 0.0, ...]); `seen` moved in with the rest
-(-6.5).
+2026-12-16): the move met point by point (no `relief_smoothed`, no `layer_field`: the folds flattened); `seen` moved
+in with the rest (-5.1). Its hood alone (#223 sheets, 12-16: b's hoodie's back under the drape, standing past his
+jacket as carried, read as the hood and laid out over it, his sheets crossed 136 times round the band's edge; seen red
+2026-12-16, reverted): `layered_in` with the band's points not read over its own body (no worn.over_own: the rise
+under the drape laid out, [True, False, ...]).
 `folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
 `unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
 1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
@@ -7669,47 +7669,47 @@ def surface_carry_fitted():
 
 
 def surface_carry_layered_in():
-    """[a hoodie's model (one tube from 5 to 35 cm round the y axis: its body 10.15 cm round with folds 2.5 mm high
-    every 2 cm, from 22 to 25 cm rising to 12 cm round, its hood over 30 cm and its drape over the shoulders under
-    it, the drape's inner wall a tube 9.5 cm round under it, the hood's band, where a hood may lie, over 24 cm) under a
-    jacket's model of two walls 10 and 10.3 cm round over skin 7 cm round (`surface_carry.layered_in`): its drape and
-    the wall under it lie a layer over the jacket's outer wall (worn.lying_over: the band's points over it and the
-    skin under them), the body inside its inner wall, the hood a layer over its outer wall (to LAYER_MET_M); the faces
-    turned over; the body's folds keep 80% of their relief; the median move (mm) of its rows under 10 cm when the photo
-    sees them (`seen`, never moved in; -6.5 when moved in with the rest); a hidden garment's shoulder top and neck band
-    held a layer under the outer's (`hidden_targets`); its rise under the band, standing past the jacket's outer wall
-    and joined to the drape, inside the jacket's inner wall (b's photo: his jacket's body over his shoulders' tops
-    past 15 cm from his middle, his hood within 16.5)]."""
+    """[a hoodie's model (its body two walls 2.5 mm apart from 5 to 30 cm round the y axis, 10.15 cm round with folds
+    2.5 mm high every 2 cm, from 22 to 25 cm rising to 11 cm round, past the jacket's outer wall as b's back and
+    shoulder tops stood as carried; its hood's drape two walls 12.2 and 12.5 cm round from 25 to 30 cm over that rise;
+    the hood's band, where a hood may lie, over 20 cm) under a jacket's model of two walls 10 and 10.3 cm round over
+    skin 7 cm round (`surface_carry.layered_in`): its drape lies a layer over the jacket's outer wall (worn.lying_over
+    of its hood, the band's points over its own body, worn.over_own); its whole body, the rise under the drape too,
+    inside the jacket's inner wall; the faces turned over; the body's folds keep 80% of their relief; the median move
+    (mm) of its rows under 10 cm when the photo sees them (`seen`, never moved in; -5.1 when moved in with the rest);
+    a hidden garment's shoulder top and neck band held a layer under the outer's (`hidden_targets`)]."""
     skin, skin_faces = tube(0.07, 0.0, 0.4, count=64, rows=41)
     over = layered.joined([tube(0.10, 0.0, 0.4, count=64, rows=41), tube(0.103, 0.0, 0.4, count=64, rows=41)])
-    points, faces = tube(1.0, 0.05, 0.35, count=64, rows=121)
-    height = points[:, 1]
+    wall, wall_faces = tube(1.0, 0.05, 0.30, count=64, rows=101)
+    height = wall[:, 1]
     rise = np.clip((height - 0.22) / 0.03, 0.0, 1.0)
     rise = rise * rise * (3.0 - 2.0 * rise)
     fold = 0.0025 * np.sin(2.0 * np.pi * height / 0.02) * (1.0 - rise)
-    points[:, [0, 2]] *= (0.1015 + fold + rise * (0.12 - 0.1015))[:, None]
-    points, faces = layered.joined([(points, faces), tube(0.095, 0.255, 0.295, count=64, rows=9)])
-    under = np.arange(len(points)) >= len(height)
-    height = points[:, 1]
-    hood, drape = (height > 0.30) & ~under, (height > 0.25) & (height <= 0.30) & ~under
-    body, band = (height < 0.20) & ~under, height > 0.24
-    rising = (height > 0.215) & (height < 0.239) & ~under  # the row at the band's edge lies between the walls
+    radius = 0.1015 + fold + rise * (0.11 - 0.1015)
+    outer_wall, inner_wall = wall.copy(), wall.copy()
+    outer_wall[:, [0, 2]] *= radius[:, None]
+    inner_wall[:, [0, 2]] *= (radius - 0.0025)[:, None]
+    points, faces = layered.joined([(outer_wall, wall_faces), (inner_wall, wall_faces),
+                                    tube(0.122, 0.25, 0.30, count=64, rows=21), tube(0.125, 0.25, 0.30, count=64,
+                                                                                     rows=21)])
+    body = np.arange(len(points)) < 2 * len(wall)
+    drape, height = ~body, points[:, 1]
+    band = height > 0.20
     moved, record = surface_carry.layered_in(points, faces, over, skin, skin_faces, band, np.zeros(len(points), bool))
     radius = np.linalg.norm(moved[:, [0, 2]], axis=1)
-    seen = height < 0.1
+    seen = (height < 0.1) & body
     shown = surface_carry.layered_in(points, faces, over, skin, skin_faces, band, seen)[0]
-    rows = radius[body].reshape(-1, 64).mean(axis=1)
-    before = np.linalg.norm(points[body][:, [0, 2]], axis=1).reshape(-1, 64).mean(axis=1)
+    low = (height < 0.20) & (np.arange(len(points)) < len(wall))
+    rows = radius[low].reshape(-1, 64).mean(axis=1)
+    before = np.linalg.norm(points[low][:, [0, 2]], axis=1).reshape(-1, 64).mean(axis=1)
     laid_over = 0.103 + surface_carry.LAYER_ROOM_M - surface_carry.LAYER_MET_M
-    return [bool(min(radius[drape].min(), radius[under].min()) >= laid_over), bool(radius[body].max() <= 0.10),
-            bool(radius[hood].min() >= laid_over),
+    return [bool(radius[drape].min() >= laid_over), bool(radius[body].max() <= 0.10),
             surface_carry.folded(points, moved, faces),
             bool(np.ptp(rows[len(rows) // 3:]) >= 0.8 * np.ptp(before[len(before) // 3:])),
             round(float(np.median(np.linalg.norm(shown[seen][:, [0, 2]], axis=1) - np.linalg.norm(
                 points[seen][:, [0, 2]], axis=1))) * 1000, 1),
             {key: round(value, 4) for key, value in surface_carry.hidden_targets(
-                {"shoulder_m.Left": 0.03, "gap_m": 0.04}, {"shoulder_m.Left": 0.05, "gap_m": 0.02})[0].items()},
-            bool(radius[rising].max() <= 0.10)]
+                {"shoulder_m.Left": 0.03, "gap_m": 0.04}, {"shoulder_m.Left": 0.05, "gap_m": 0.02})[0].items()}]
 
 
 def surface_carry_sleeve_widths():
@@ -10156,7 +10156,7 @@ def sheet_bound_skirt_hem():
     ("a face the fit turns over by a crease's millimetre moved as one, a real fold left to count",
      surface_carry_unturned, [[1, 0, 1], [1, 1, 0]]),
     ("a hidden garment lies a layer inside the one over it, its hood lying out over it a layer over it",
-     surface_carry_layered_in, [True, True, True, 0, True, -2.1, {"shoulder_m.Left": 0.025}, True]),
+     surface_carry_layered_in, [True, True, 0, True, -1.7, {"shoulder_m.Left": 0.025}]),
     ("a sleeve's widths fitted to its photo's across its upper arm and its forearm, each its own",
      surface_carry_sleeve_widths, [{"Left.upper": 8.0, "Left.fore": 8.0}, {"Left.upper": 16.0, "Left.fore": 16.0},
                                    {"Left.upper": 15.0, "Left.fore": 13.0}]),
