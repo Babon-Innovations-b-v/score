@@ -65,8 +65,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   (marks.json's `beard`) on the head from the front as the skin step lays the photo (`skin.registered` on the `--raw`
   model's paint from the head step's pupils); the beard is what the head shows within the jaw line, carried down the
   head's own jaw front while the read holds (`jaw_front`: the generated jaw is 1 to 1.7 cm bigger than the photo's),
-  and the jaw's underside, facing down, within the read's depth under the jaw line (`neckline_depth`, some 1 cm on
-  him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The paint's dark under the jaw past
+  and the jaw's underside, facing down, within what is left of the read under that carried front (`underside_reach`,
+  `under_jaw`; the read under the jaw line is one band, laid once: read from the jaw line it was laid down his jaw
+  front and again under it, 10.2 mm median of it, 0.1 mm left after the carry, #223 face, 2026-12-16), never the
+  neck's front; its holes settled (`labels.settled`). The paint's dark under the jaw past
   that neckline is the skin's to paint, not the beard's. Its strands' colour is the photo beard's dense hairs
   (`beard.hairs_colour`: the darkest HAIR_SHARE of its pixels that are no grey hair's; #223 beard55: the darker half
   mixed in the lit skin between the hairs, CIELAB (23.1, 10.2, 11.3) for the hairs' (12.4, 4.9, 6.0), fitted melanin

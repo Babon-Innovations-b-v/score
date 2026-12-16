@@ -3731,6 +3731,27 @@ def beard_under_jaw():
             bool(carried[50:60].all()), bool(not carried[40:50].any()), under[1:].tolist()]
 
 
+def beard_underside_left():
+    """The jaw's underside reach (`beard.underside_reach`, mm) at two columns of a photo whose read goes 10 mm under its
+    jaw line (rows 40 to 59 under a front from row 60): one where the head's jaw front stands on (carried 5 mm down,
+    rows 50 to 59, to where it recedes 2 cm), one where it recedes at once (none carried)
+    (#223 face, 2026-12-16: the read under the jaw line was laid twice, down the hoodie man's jaw front and again on its
+    underside, his beard hanging some 1 cm under the photo's. Break, applied once, seen red, reverted: the reach read
+    from the jaw line, `neckline_depth` on the front, 10 mm at both)."""
+    rows = 100
+    front, whole = np.zeros((rows, 80)), np.zeros((rows, 80))
+    front[60:] = 1.0
+    whole[40:] = 1.0
+    depth = np.full((rows, 80), 0.1)
+    depth[:50, :40] = 0.08
+    depth[:60, 40:] = 0.08
+    grid = {"seen": np.ones((rows, 80), bool), "depth": depth, "xs": np.arange(80) * 0.0005}
+    carried = beard.jaw_front(grid, front, whole).astype(float)
+    reach = beard.underside_reach({"grid": grid, "front": front, "whole": whole}, carried,
+                                  np.array([[0.0, 0.0, 0.0], [0.0395, 0.0, 0.0]]))
+    return np.round(reach * 1000.0, 1).tolist()
+
+
 def beard_off_lips():
     """The photo's beard round a mouth (a ring of rows 40 to 69 with the lips' hole, rows 50 to 59, in columns 2 to
     3): [the jaw line's height in each column (`beard.jaw_line`, mm), which triangles are the jaw's underside (all
@@ -9683,6 +9704,8 @@ def sheet_bound_skirt_hem():
     ("a beard may lie on the cheek in front of the ears, never on an earlobe", beard_before_ears, [True, False]),
     ("a beard roots on the jaw's underside down to the photo's neckline, never on the neck's front", beard_under_jaw,
      [10.0, True, True, [True, False, False]]),
+    ("the photo's beard under its jaw line is laid once: down the head's jaw front, its rest on the underside",
+     beard_underside_left, [5.0, 10.0]),
     ("a beard's underside lies under the photo's jaw line, never on the lips that face down over it", beard_off_lips,
      [[-39.5, -39.5, -39.5, -39.5, -39.5, 0.0], [False, True, True]]),
     ("a beard strand is moved onto the skin along its root's way, never to a flap beside it; one meeting no skin, or "
