@@ -989,6 +989,9 @@ def rest_apart(rest, faces, distance, rounds=APART_ROUNDS, ease=APART_EASE, stif
     """A sheet's rest with its own pairs nearer than the run's self contact `distance` laid `ease` times it apart (the
     point moved off the triangle's closest place, along the triangle's normal where it touches it, the moves spread
     over the cloth at `stiffness`, `rounds` times at most): (rest, the near points before, the near points left).
+    Both sides of a pair move, the point half the way off and the triangle's corners half the way back: moved alone,
+    a fold's tip near a triangle of its own neighbours (c's seated coat's cuff, 2.95 mm off two such triangles) took
+    them with it in the spread, and 24 rounds left it there (#223 12-16).
     Kept in self contact (laying.self_contact, for b's lapel and c's waistband), such a pair is parted at the first
     substep while the rest pulls it back together every step after: a's 12-12 sheets held 140 such points (the puffer
     52, the tee 28, the jeans 60, nearly all on their rims, some 0.5 mm off their own face) and her puffer's top sank
@@ -1005,9 +1008,12 @@ def rest_apart(rest, faces, distance, rounds=APART_ROUNDS, ease=APART_EASE, stif
         length = np.linalg.norm(away, axis=1)
         side = np.where(np.einsum("ij,ij->i", away, normals) < 0, -1.0, 1.0)
         way = np.where((length > 1e-9)[:, None], away / np.maximum(length, 1e-12)[:, None], normals * side[:, None])
+        half = way * (0.5 * (ease * distance - length))[:, None]
+        corners = faces[triangle]
         moves = np.zeros_like(rest)
-        np.add.at(moves, point, way * (ease * distance - length)[:, None])
-        counts = np.bincount(point, minlength=len(rest))
+        np.add.at(moves, point, half)
+        np.add.at(moves, corners.ravel(), -np.repeat(half, 3, axis=0))
+        counts = np.bincount(np.concatenate([point, corners.ravel()]), minlength=len(rest))
         need = counts > 0
         moves[need] /= counts[need, None]
         rest = rest + worn.spread(moves, need, faces, stiffness=stiffness)

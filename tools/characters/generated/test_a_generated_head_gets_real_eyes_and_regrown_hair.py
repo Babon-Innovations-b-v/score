@@ -699,7 +699,10 @@ ring counted: [..., {"outer": [0.05, ...]}]); the rest read again (b's hoodie's 
 settled 2.5 cm over it, failed the walk, #223 12-16: every row a value longer, the low rest's first -0.03). A garment
 under the outermost is worn in as it settled (`layered.worn_in`, dressed in order, #223 12-16); breaks: each joint's
 move read from frame 0 to the clip's start rather than back (the arm's point carried a half turn round), or a run
-that slid before the clip's start worn in (refused False). A sheet's top records how it is held up
+that slid before the clip's start worn in (refused False). A rest's near pair is parted from both sides
+(`layered.rest_apart`; break: the point moved alone, its two ways off the triangles over and under it cancel: (3, 3);
+c's seated coat's cuff kept one point 2.95 mm off two triangles after 24 rounds, #223 12-16); the two plates 1 mm
+apart part with each side moved 1 mm at most (3 mm when the point moved alone). A sheet's top records how it is held up
 (`layered.support`, a measure, no gate): a point near it counted from above as well as below (the sheet hanging
 under the skin held up), or its median gap read off every point rather than its top's.
 A sheet's rest is never laid through the body (`worn.onto_model` given the skin, #223 rest223: c's trouser hems laid
@@ -6215,6 +6218,18 @@ def layered_walked():
     return [[bool(count) for count in found["with inner"]], max(found["self"]), found["stretch_p99"]]
 
 
+def layered_rest_parted():
+    """[a 1 mm triangle between two 10 cm ones 2.5 mm over and under it, inside the run's 3 mm self contact: how many
+    of its points `layered.rest_apart` finds near before and leaves near (pushed off both, a point's two ways cancel
+    unless the triangles move too)]."""
+    small = [[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, 0.001, 0.0]]
+    big = np.array([[-0.05, -0.05, 0.0], [0.05, -0.05, 0.0], [0.0, 0.05, 0.0]])
+    points = np.concatenate([small, big + [0.0, 0.0, 0.0025], big - [0.0, 0.0, 0.0025]])
+    faces = np.array([[0, 1, 2], [3, 4, 5], [6, 8, 7]])
+    _, before, left = layered.rest_apart(points, faces, 0.003)
+    return before, left
+
+
 def layered_worn_in():
     """[a body of two joints, its arm's joint turned a quarter round the up axis and lifted 1 m by the clip's start
     (frame 2), a shirt's two points worn there 1 cm off the arm's skin and 2 cm off the unturned trunk's: where
@@ -10354,6 +10369,8 @@ def sheet_bound_skirt_hem():
      [0, True, 1.0, False]),
     ("the walk's gate reads each frame's crossings between garments and its stretch", aside(layered_walked),
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
+    ("a rest's point caught between two of its triangles is parted from both, the triangles moved off it too",
+     layered_rest_parted, (3, 0)),
     ("a garment under the outermost is worn in on the pictured pose as it settled at the clip's start, carried back by "
      "the body's own skinning, never from a run that stopped before it", layered_worn_in,
      ([[1.01, 0.0, 0.0], [0.0, 0.0, 1.02]], True)),
@@ -10371,7 +10388,7 @@ def sheet_bound_skirt_hem():
      aside(layered_support),
      [[0.005, 1.0], [0.04, 0.0], [0.0137, 0.0]]),
     ("a sheet's rest keeps its own surfaces the run's contact apart, so contact never fights it",
-     aside(layered_rest_apart), [882, 0, True, 3, 0]),
+     aside(layered_rest_apart), [882, 0, True, 1, 0]),
     ("an outer garment's sheet is made outside the sheet under it, only where it is", aside(layered_outer_over_inner),
      [True, 0, True, True, 0, True]),
     ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", aside(layered_lining_dropped),
