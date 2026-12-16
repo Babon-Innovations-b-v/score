@@ -889,6 +889,9 @@ inner wall laid in: [False, ...]); the move met point by point (no
 A girth round the trunk (#223, 12-16: c's scarf's ends, hanging inside her open coat's front, read 0.36 m round and
 failed the fit gate as no layer over the coat's 1.096). Break (applied once, seen red, reverted, 2026-12-16):
 `round_levels` keeping every covered level (the strips' girths: [..., [chest, hip, waist]]).
+A thinned wall (#223, 12-16: c's coat's sheet failed the sheets gate on a 3 cm hole the thinning's cleaning opened
+on an edge three faces shared). Break (applied once, seen red, reverted, 2026-12-16): `worn.thinned` without
+`holes_closed` ([1, [1.6]]).
 `folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
 `unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
 1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
@@ -7935,6 +7938,19 @@ def surface_carry_round_levels():
     return found
 
 
+def worn_thinned_closed():
+    """[a flat sheet 40 cm square on a 1 cm grid with a third face on its middle cell's diagonal (an edge three share,
+    as quadric decimation leaves on a coat's wall) thinned to 3000 faces: its holes and openings (m)]."""
+    side = np.linspace(0.0, 0.4, 41)
+    grid = np.array([[x, y, 0.0] for y in side for x in side] + [[0.205, 0.205, 0.01]])
+    corner = (np.arange(40)[:, None] * 41 + np.arange(40)[None]).ravel()
+    middle = 20 * 41 + 20
+    faces = np.r_[np.c_[corner, corner + 1, corner + 42], np.c_[corner, corner + 42, corner + 41],
+                  [[middle, middle + 42, len(grid) - 1]]]
+    rims = layered.rims_of(*worn.thinned(grid, faces, 3000))
+    return [rims["holes"], rims["openings_m"]]
+
+
 def surface_carry_seam_welded():
     """[the most two copies of a seam's points lie apart (mm) after one step of averaging with their neighbours, run on
     a strip split down its middle as glTF splits a UV seam: on the split strip, then through `seam_welded`]."""
@@ -10182,6 +10198,7 @@ def sheet_bound_skirt_hem():
      "the body it was placed on, never on a body with level shoulders", surface_carry_yoke_levelled,
      [9.0, [6.0, 6.0], 0, 0.0]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
+    ("a thinned wall's holes its cleaning opens closed, its openings kept", worn_thinned_closed, [0, [1.6]]),
     ("a girth only where the cut goes round the trunk's middle: a tube's and an open coat's, never a strip's hanging "
      "over it", surface_carry_round_levels,
      [["girth_m.chest", "girth_m.hip", "girth_m.waist"], ["girth_m.chest", "girth_m.hip", "girth_m.waist"], []]),
