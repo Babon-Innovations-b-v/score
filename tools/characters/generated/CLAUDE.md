@@ -445,6 +445,15 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   mm shallower than the model's U; the coordinator's sheet, 2026-12-06). `neck.jaw_places` holds each jaw ring point
   the model's skin faces down under (within JAW_DROP_M) on that skin: a's outline a U at 231 mm under the crown, the
   model's 238.
+  **The field continues what the head wears** (#223, 12-16, owner on a's film: "her colour, broke here a bit", a
+  line across her throat under the chin, the same on b and c). Under the chin the photo never sees, so the head wears
+  its model's own paint lifted, and the field made from the photo alone met it where the kept share fades out (4 to
+  11 mm high) 5 L lighter on a and up to 15 L off on c (p90); on b the beard's even shade stopped at SOMA's beard
+  zone, 10 L under the skin beside it in one row. `body.worn_field` makes the field from what each point's bare skin
+  wears (the photo where it saw, the lifted paint where it did not; never hair, scalp or beard) by its kept share, and
+  the beard's paint eases in over BEARD_EDGE_M from the zone's edge (`body.eased_in`). Read the join's colour without
+  a render: raster the body's paint.png on its neck from the front and three-quarters, unlit, its difference from the
+  skin's median times five.
   **The likeness through the body** (#223 face, 2026-12-15, b; measured with the diagnosis' chain: head10 baked onto the
   body's texture or the body's own paint under the head model's non-skin pieces, one front camera and light, ArcFace
   buffalo_l against the close-up: the head model's own skin in that camera 0.377, SOMA and the bake 0.243, SOMA and the

@@ -1041,6 +1041,15 @@ smoothed over a metre (`FIELD_M`, SkinFill's broad colour: a step 4.2 times the 
 down onto the head model's skin facing down under it within JAW_DROP_M, never onto skin facing up or out of reach
 (`neck.jaw_places`: a's chin drawn to a point over a shelf while her ring was held 30 mm over the model's skin under
 it). Breaks: no facing asked (laid 20 mm onto the plate facing up); a reach of 10 cm (laid 60 mm).
+The join's colour (#223, 12-16, owner on a's film: "her colour, broke here a bit", a line across her throat under
+the chin): the skin field down the join was made from the photo alone, and under the chin, where the photo never saw,
+the head wears its model's own paint, 5 L darker on a and up to 15 L off on c (p90) across a kept fade 4 to 11 mm
+high; on b the beard's even shade stopped at SOMA's beard zone, 10 L under the skin beside it in one row. The field
+continues what each point's bare skin wears by its kept share (`body.worn_field`), and the beard's paint eases in
+over BEARD_EDGE_M from its zone's edge (`body.eased_in`). On a tube whose head wears the photo over the head model's
+paint 15% darker, the drawn colour's largest ring-to-ring step is 2.0 sRGB levels (5.9 from the photo alone). Breaks
+(each applied once, seen red, reverted, 2026-12-16): `worn_field` from the photo alone (5.9); `eased_in` the zone
+itself ([1.0, 1.0, 1.0, 0.0]).
 The chin and temple (#223 head34, 2026-12-05): SOMA's posed head stands 4.6 cm behind its neck against its mean (the
 dressed skeleton's Head joint), which crushed the skin under the chin and turned its faces over; the head is laid
 again from the mean and the band's move filled off the mean laid on the neck (`head_fit.unsheared`, `neck.joined`), a
@@ -9338,6 +9347,34 @@ def jaw_dropped():
     return np.round((points - neck.jaw_places(points, target, [0.0, 1.0, 0.0]))[:, 1] * 1000.0, 1).tolist()
 
 
+def join_continued():
+    """[the drawn colour's largest step from ring to ring, sRGB levels, with the skin field continued from what the
+    head wears (`body.worn_field`) and with it made from the photo alone, the beard's paint share eased in from its
+    zone's edge (`body.eased_in`, BEARD_EDGE_M) 0, 1 and 2 cm inside it, and outside]: a tube whose head wears the
+    photo over its top and, under it where the photo did not see, the head model's own paint 15% darker (as under
+    a's and c's chins), its paint laid by the head's share over the tone."""
+    points, faces = head_tube(height=0.12, rings=25)
+    heights = points[:, 1]
+    none = np.zeros(len(points), bool)
+    masks = {"head": heights > 0.09 - 1e-9, "held": heights <= 0.03 + 1e-9, "eye": none, "mouth": none}
+    share = neck.share(points, faces, masks)
+    kept = neck.photo_kept(share)
+    tone, light = np.array([0.5, 0.42, 0.38]), np.array([0.6, 0.45, 0.38])
+    seen = (heights > 0.105 - 1e-9).astype(float)
+    worn = np.where(seen[:, None] > 0, light, light * 0.85)
+
+    def step(field):
+        skin = kept[:, None] * worn + (1.0 - kept[:, None]) * field.at(points)
+        drawn = share[:, None] * skin + (1.0 - share[:, None]) * tone
+        rings = body.srgb_of_linear(drawn).reshape(25, 24, 3).mean(1)[:19] * 255.0  # under the photo's edge
+        return round(float(np.abs(np.diff(rings, axis=0)).max()), 1)
+
+    zone = heights > 0.06 - 1e-9
+    eased = body.eased_in(points, faces, zone, body.BEARD_EDGE_M).reshape(25, 24).mean(1)[[12, 14, 16, 10]]
+    return [step(body.worn_field(points, faces, worn, kept, share > 0, tone)),
+            step(neck.SkinField(points, faces, worn, seen * kept, share > 0, tone)), np.round(eased, 2).tolist()]
+
+
 def head_unsheared():
     """[faces the posed rest turned over against the mean (it must be folded), faces turned over against the mean once
     unsheared, the head laid from the mean as one similarity, the neck under the band unmoved]: a tube whose posed head
@@ -10490,6 +10527,8 @@ def sheet_bound_skirt_hem():
      head_registered, [0, True, True, True, True]),
     ("the head joins its neck with no gap, normal break or colour step: one smooth move and one skin field to the tone",
      neck_joined, [True, True, True, True, [0.0, 0.0, 0.5, 1.0, 1.0], [0.0, 0.5, 1.0], [20.0, 0.0, 0.0, 0.0]]),
+    ("the skin down the join continues what the head wears where the photo did not see, and a beard's paint eases in",
+     join_continued, [2.0, 5.9, [0.0, 0.5, 1.0, 0.0]]),
     ("SOMA's posed head is laid again from its mean and its folded band filled unfolded, the neck kept", head_unsheared,
      [True, 0, True, True]),
     ("a surface asked for no closest places answers none", surface_asked_nothing, [[0, 3], [0], [0, 3], [0]]),

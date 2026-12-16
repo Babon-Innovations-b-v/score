@@ -221,6 +221,8 @@ BEARD_SKIN_SHADE = 0.75  # the skin under a beard's strands: the face's own skin
 # (linear), the shade under the hair; the head model's speckled beard paint showed through as blotches, and at 0.5 a
 # trimmed beard's cheeks drew a dark mass, not skin with hair (2026-12-01)
 BEARD_FULL = 0.5  # a beard share (smoothed) from which the skin under it is all that shade, easing in under it
+BEARD_EDGE_M = 0.02  # m inside SOMA's beard zone over which the beard's paint eases in from its edge (`eased_in`): cut
+# at the zone, its even shade stood 10 L under the skin beside it in one row under the hoodie man's chin (#223, 12-16)
 BEARD_INSET_M = 0.004  # the skin under a beard set in this far where it faces away from the front (its sides and under
 # the jaw): the head model's beard is a shell at the beard's outer surface, and the strands grown on it stood a beard's
 # length further out, a heavy mass below the jaw (2026-12-01)
@@ -1039,6 +1041,29 @@ def head_kept(points, faces, share, paint, placement, bare=None, fade=KEPT_FADE)
     return np.where(blocked, 0.0, share * smoothstep(np.nan_to_num(distance, posinf=fade) / fade))
 
 
+def worn_field(points, faces, worn, kept, painted, tone):
+    """The skin down the join (`neck.SkinField`) continued from the colour each point's skin wears (`worn`, linear:
+    the photo where it saw, the head model's own paint lifted where it did not) by its `kept` share (the face's,
+    `neck.photo_kept`, on its bare skin: never its hair, scalp or beard), to the `tone` where the paint is not drawn
+    (not `painted`): the field meets the head's paint where the kept share fades out with no step (#223, 12-16: made
+    from the photo alone, it stood 5 L (a) to 15 L (c, p90) off the head model's paint under the chin, where the
+    photo never saw, across a fade 4 to 11 mm high: a line across the throat the owner saw on a)."""
+    return neck_join.SkinField(points, faces, worn, kept, painted, tone)
+
+
+def eased_in(points, faces, inside, fade):
+    """Each point's share easing in from the edge of the `inside` points: none outside, whole `fade` (m) inside along
+    the surface, smooth between."""
+    pairs = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    edge = np.unique(pairs[inside[pairs[:, 0]] & ~inside[pairs[:, 1]], 0])
+    within = pairs[inside[pairs[:, 0]] & inside[pairs[:, 1]]]
+    lengths = np.linalg.norm(points[within[:, 0]] - points[within[:, 1]], axis=1)
+    graph = sparse.csr_matrix((lengths, (within[:, 0], within[:, 1])), shape=(len(points), len(points)))
+    distance = csgraph.dijkstra(graph, directed=False, indices=edge, limit=fade, min_only=True) if len(edge) \
+        else np.full(len(points), np.inf)
+    return np.where(inside, smoothstep(np.nan_to_num(distance, posinf=fade) / fade), 0.0)
+
+
 def along_normals(mesh, points, normals, reach):
     """Each point's nearest place on `mesh` along its normal, out or in, within `reach` (a bake's cage): (places,
     triangles, found)."""
@@ -1347,7 +1372,9 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, ton
     bare = near & (marked < 0.1) & (point_hair < 0.5)
     skin = np.median(point_colour[bare], axis=0) if bare.any() else np.zeros(3)
     beard_colour = masked_smooth(point_colour, dark, faces, BEARD_ROUNDS)
-    beard = masked_smooth(beard, near, faces, BEARD_ROUNDS) * zone
+    beard = masked_smooth(beard, near, faces, BEARD_ROUNDS) * eased_in(points, faces, zone, BEARD_EDGE_M)
+    fill = worn_field(points, faces, point_colour,
+                      view.kept * (1.0 - point_hair) * (1.0 - point_scalp) * (1.0 - zone * has_beard), near, tone)
     point_lie = np.zeros(len(points))
     point_lie[near] = read[:, 6]
     low = masked_smooth(point_lie, near, faces)
