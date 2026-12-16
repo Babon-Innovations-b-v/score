@@ -998,6 +998,10 @@ gap at the knee held the middle column (`fronts_of` returning the mask: [71, 0.0
 `edge_finish` drawing the zip's tape and pull on a bare front ([..., [502, 66], ...]: a tape strip down a coat's
 faced edge).
 
+A lock's hair moves together (#223 hair, 2026-12-16, owner on a's film: "hair moves as individual strands", one lock
+bouncing alone). Breaks (each applied once, seen red, reverted): `swing.locked` returning the guides' own moves (the
+whipping guide's tip kept its 5 cm: [0.05, ...]); `swing.weights_of` following a strand's nearest guide alone (three
+within 2 mm: the two strands' tips 2 mm apart, 0.4 mm as a lock).
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
 first free point); a guide across a parting followed (`swing.PARTING_M` 0: the strand took the guide standing out
@@ -8788,12 +8792,34 @@ def swing_followed():
     guides = np.array([[[0.0, 0.0, 0.0], [0.0, 0.0, -0.1], [0.0, 0.0, -0.2]],
                        [[0.002, 0.0, 0.0], [0.1, 0.0, 0.0], [0.2, 0.0, 0.0]]])
     strand = np.array([[[0.0015, 0.0, 0.0], [0.0015, 0.0, -0.05], [0.0015, 0.0, -0.1], [0.0015, 0.0, -0.3]]])
-    indices, weights = swing.weights_of(strand[:, 0], swing.ways_of(strand), guides[:, 0], swing.ways_of(guides),
-                                        count=1)
+    indices, weights = swing.weights_of(strand, guides, count=1)
     moves = np.zeros_like(guides)
     moves[0] = [[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.03, 0.0, 0.0]]
     moved = swing.offsets_on(strand, moves, np.array([0.2, 0.2]), indices, weights)[0, :, 0]
     return int(indices[0, 0]), np.round(moved, 4).tolist()
+
+
+def swing_locks_held():
+    """A lock's guides move together and its strands with them (#223 hair, 2026-12-16): five guides hanging 5 mm apart
+    in one lock, one whipping its tip 5 cm alone, and a sixth across the parting whipping too; two strands of the lock
+    rooted 8 mm apart. [the whipping guide's tip move as locked (m), the lone guide's (m), the two strands' tips'
+    moves apart (m), a whipping strand's lock jump and a still one's (m), LOCK_M as hair.py's lock reach]."""
+    down = np.stack([np.zeros(8), np.zeros(8), -np.linspace(0.0, 0.2, 8)], axis=1)
+    guides = np.stack([down + [0.005 * step, 0.0, 0.0] for step in range(5)] + [down * [1, 1, -1] + [0.3, 0.0, 0.0]])
+    lengths = np.full(len(guides), 0.2)
+    offsets = np.zeros_like(guides)
+    offsets[1, :, 0] = np.linspace(0.0, 1.0, 8) ** 2 * 0.05
+    offsets[5, :, 0] = offsets[1, :, 0]
+    moves = swing.locked(guides, offsets, lengths, {})
+    strands = np.stack([down + [0.006, 0.0, 0.0], down + [0.014, 0.0, 0.0]])
+    tips = swing.offsets_on(strands, moves, lengths, *swing.weights_of(strands, guides))[:, -1]
+    steps = np.zeros((2, 5, 3))
+    steps[1, :, 0] = 0.001
+    steps[1, 1, 0] = 0.03
+    jumps = swing.lock_jumps(steps, guides[:5, 0])[0]
+    return (round(float(moves[1, -1, 0]), 4), round(float(moves[5, -1, 0]), 4),
+            round(float(np.linalg.norm(tips[0] - tips[1])), 4), np.round(jumps[[1, 4]], 4).tolist(),
+            swing.LOCK_M == hair.LOCK_REACH_M)
 
 
 def swing_faces_kept():
@@ -10448,6 +10474,8 @@ def sheet_bound_skirt_hem():
      (True, True, True, True)),
     ("a strand follows the guide by its root and way out, never across a parting, at its own arc length",
      swing_followed, (0, [0.0, 0.005, 0.01, 0.03])),
+    ("a lock's guides move together and its strands with them; a guide across the parting keeps its own whip",
+     swing_locks_held, (0.0116, 0.05, 0.0004, [0.0232, 0.0072], True)),
     ("a garment's faces are wound one way, its rims found, the longest strand of a cell its guide", swing_faces_kept,
      (True, [5, 4, 6], [1, 2])),
     ("the chin's underside is the lowest midline point just behind its most forward", body_menton, -0.112),

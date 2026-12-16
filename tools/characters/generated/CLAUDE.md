@@ -556,7 +556,17 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   offsets to swing.npz; a render follows them per drawn frame by
   `swing.strands_swung`. On the stairwell woman's 70 walk frames (every 4th guide): swing p95 1.9 cm, jitter p99
   6 mm, stretch p99 0.2%, 7 of 811 guides over 8 cm (the long locks on the puffer's shoulders), one 8 cm lock
-  held against the collar stretched 160%. Only the film swings: the stills still ride
+  held against the collar stretched 160%. **A lock's hair moves together** (#223 hair, 2026-12-16, owner on a's film:
+  "hair moves as individual strands", one lock bouncing alone): a render strand followed its three nearest guides by
+  inverse distance, most of its weight on the guide by its root, so neighbouring strands of one lock followed different
+  guides; and the rods meet each other only as capsules 7 mm apart, so a free tip at the hair's outside whipped alone
+  (a's guide tips up to 5 cm in a frame against their six nearest's 1 cm; at those whips the tip lay farther from every
+  other guide, 5.6 mm against 2.2, and from the puffer, 3% within 2 cm against 9% at random: no contact). Each strand
+  now follows its lock's guides (`swing.weights_of`, `lock_weights`: LOCK_GUIDES nearest by root and way out, weighed
+  by a Gaussian of hair.py's lock reach, LOCK_M) and each guide moves as its lock does (`swing.locked`, the same
+  weights among the guides: the hair-on-hair friction the rods lack, Petrovic et al. 2005's smoothed hair velocity),
+  at render time, so a kept swing.npz takes it with no new rods run. `swing.lock_jumps` measures it: a strand's tip's
+  step a frame past the mean step of the strands rooted within LOCK_M of it. Only the film swings: the stills still ride
   the Head (they have no history). Judge the hair at 256 samples undenoised: denoised at 16
   the strands read as clay. Quick look: `blender_body.py ... <garment folder | none> preview` with
   PREVIEW_CLOSE=face_front,face_three_quarter,face_side,face_back (PREVIEW_DENOISE=0 for strands as drawn).
