@@ -179,6 +179,8 @@ FOLD_MARGIN_DEG = 20.0  # the collar's turn eases to none this far past the hood
 FOLD_UNDER_M = 0.02  # the collar is turned this far under the hood's fold (the gap and the jacket's drawn depth)
 FOLD_BAND_M = 0.01  # the turning line is read off the collar within this much of the cap's height
 FOLD_OUT_M = 0.003  # a turned collar lies this far out over the cloth it comes down on (2 cm stood it out as a shelf)
+COLLAR_FLARE_M = 0.04  # the collar: the cloth no farther from the neck's axis than its top edge and this; past it the
+# shoulder lies flat and is never turned (b's collar flares 3.5 cm from its top edge to the neck joint behind)
 SPREAD_NEED = 10.0  # a point's pull toward its own move (`spread`)
 SPREAD_ANCHOR = 1.0  # every point's pull toward not moving
 ONTO_STEPS = 4  # a point's way to its model read at so many even steps for the skin under it (`onto_model`)
@@ -1222,10 +1224,13 @@ def around_neck(points, neck):
 
 def fold_line(lying_points, neck, angles):
     """The hood's fold over the collar at each of `angles` (degrees round the neck): the low edge (FOLD_LOW share) of
-    the points lying out over the outer cloth within FOLD_SPAN_DEG of it, its height over the neck joint, and how far
-    each angle lies inside the hood's reach (1 inside, falling to 0 FOLD_MARGIN_DEG past its last point): (heights,
-    shares)."""
+    the points lying out over the outer cloth within FOLD_SPAN_DEG of it and over the neck joint, its height over the
+    neck joint, and how far each angle lies inside the hood's reach (1 inside, falling to 0 FOLD_MARGIN_DEG past its
+    last point): (heights, shares). The hood folds over the collar from the neck's base; under the joint it is the
+    drape hanging down the back (#223, 12-16: with the band reaching the drape's foot, b's fold read 6.5 cm under the
+    joint behind and his jacket's whole upper back, 26043 points from 1.41 m up, was turned down to 1.16 m)."""
     angle, height, _ = around_neck(lying_points, neck)
+    angle, height = angle[height >= 0.0], height[height >= 0.0]
     heights = np.full(len(angles), np.nan)
     for number, at in enumerate(angles):
         near = np.abs((angle - at + 180.0) % 360.0 - 180.0) < FOLD_SPAN_DEG
@@ -1240,20 +1245,33 @@ def fold_line(lying_points, neck, angles):
     return heights[nearest], np.clip(1.0 - gap / FOLD_MARGIN_DEG, 0.0, 1.0)
 
 
+def collar_of(height, radius, slot, count):
+    """The outer cloth's collar round the neck: within HOOD_HALF_M of its axis and no farther from it than the collar's
+    top edge at its angle (the radius of the cloth within FOLD_BAND_M of the highest there, `slot` of `count` round the
+    neck) and COLLAR_FLARE_M; the cloth past it is the shoulder lying flat (#223, 12-16: turned with the collar, b's
+    shoulder tops 13 to 20 cm off the neck's axis, 4557 points, were pulled down 6.7 cm at the median, 13 at most)."""
+    band = radius < HOOD_HALF_M
+    reach = np.full(count, -np.inf)
+    for number in np.unique(slot[band]):
+        near = band & (np.abs(slot - number) % count <= 1)
+        reach[number] = np.median(radius[near & (height > height[near].max() - FOLD_BAND_M)]) + COLLAR_FLARE_M
+    return band & (radius <= reach[slot])
+
+
 def collar_turned(outer, lying_points, neck, under=FOLD_UNDER_M):
     """The outer garment's collar turned down outward under the hood (#223 step 2g, his photo: the hood lies over the
     jacket's collar and back): the hoodie leaves the jacket's neck inside the collar, so it can lie out over the collar
     only above the collar's top; TRELLIS.2's hood folds out 2.5 cm over the neck joint, half way up the jacket's 8 cm
     collar, and crossed it there at some 200 points. In the hood's reach round the neck (`fold_line`), the outer
-    cloth within HOOD_HALF_M of the neck's axis over the fold less `under` is turned down outward at the line where
+    cloth's collar (`collar_of`) over the fold less `under` is turned down outward at the line where
     it meets that height, as a shirt collar turns, each point as far down as it stood up and laid FOLD_OUT_M over the
     outermost cloth there (eased back to the collar as it stands past the hood's side; turned about its line alone,
     the collar's top, leaning in to the neck, stood out 4 cm as a shelf): (outer points, how many were turned)."""
     angles = np.arange(-180.0, 180.0, FOLD_STEP_DEG)
     heights, shares = fold_line(lying_points, neck, angles)
     angle, height, radius = around_neck(outer, neck)
-    band = radius < HOOD_HALF_M
     slot = np.round((angle + 180.0) / FOLD_STEP_DEG).astype(int) % len(angles)
+    band = collar_of(height, radius, slot, len(angles))
     cap = heights[slot] - under
     turned = band & (shares[slot] > 0) & np.isfinite(cap) & (height > cap)
     if not turned.any():

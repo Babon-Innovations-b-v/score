@@ -76,7 +76,10 @@ in).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the model left where it lies
-(`worn.drawn_out` returning it: moved 0 mm).
+(`worn.drawn_out` returning it: moved 0 mm). The collar turned alone (#223, 2026-12-16), each break applied once,
+seen red, reverted: the hood's fold read off its drape under the neck joint too (`worn.fold_line` unfiltered: the back
+under the joint turned down); the shoulders turned with the collar (`worn.collar_of` its band alone: the flat shoulders
+moved).
 Step 2h (2026-12-01), each break applied once, seen red, reverted: the fit's move left off the drawn model
 (`worn.averaged` zeroing moves: 0 mm for 1 cm); the outer cloth's offset taken however far (`outer_followed` reaching 1 m: 0.94 at 8 cm);
 the specks left (`worn.specks_lifted` passing the luminance through: the blotch 0.1); the arms drawn as the run turned
@@ -5123,6 +5126,27 @@ def worn_collar_turned():
             bool(radius[behind & (height < -0.015)].max() > 0.08), bool(np.allclose(made[front], collar[front]))]
 
 
+def worn_collar_turned_alone():
+    """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint and shoulders
+    lying flat 12 to 19 cm out, a hood lying out over them behind from 10 cm under the joint to 10 cm over it: the
+    collar is turned under the hood's fold, the back under the joint and the shoulders are not moved (the fold read off
+    the drape's foot, b's jacket's whole upper back was turned down 25 cm, #223 12-16; turned with the collar, his
+    shoulder tops were pulled down 6.7 cm at the median)]."""
+    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
+    ring = lambda radius, heights, spread: np.array([  # noqa: E731
+        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
+        for height in heights])
+    collar = ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi)
+    back = ring(0.08, np.arange(-0.2, -0.019, 0.01), np.pi)
+    shoulders = np.concatenate([ring(radius, [0.02], np.pi) for radius in np.arange(0.12, 0.191, 0.01)])
+    outer = np.concatenate([collar, back, shoulders])
+    hood = ring(0.15, np.arange(-0.1, 0.101, 0.01), np.radians(80.0))
+    made, count = worn.collar_turned(outer, hood, np.zeros(3))
+    angle, height, _ = worn.around_neck(made[:len(collar)], np.zeros(3))
+    rest = slice(len(collar), None)
+    return [count > 0, bool(height[np.abs(angle) < 60.0].max() < 0.0), bool(np.allclose(made[rest], outer[rest]))]
+
+
 def worn_main_cloth():
     """[of a 30 cm cloth and a 2 cm flap beside it, the cloth is kept, renumbered, and the flap dropped]."""
     cloth, cloth_faces = flat_grid(count=7, step=0.05)
@@ -9912,6 +9936,8 @@ def sheet_bound_skirt_hem():
      [True, False, False, False]),
     ("the jacket's collar is turned down under a hood lying out over it, in front it stands", worn_collar_turned,
      [True, True, True, True]),
+    ("a hood's drape under the neck joint turns no back down, and no shoulder is turned with the collar",
+     worn_collar_turned_alone, [True, True, True]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
