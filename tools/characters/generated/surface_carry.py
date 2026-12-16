@@ -596,11 +596,16 @@ LAYER_ROOM_M = 0.005  # a garment the photo hides is fitted this far inside the 
 # bind's 4 to 6 mm)
 LAYER_REACH_M = 0.015  # the outer model's walls over a point are read off its points over the skin within this of the
 # point's own skin point (the skin's points lie some 5 mm apart; `outer_walls`)
-LAYER_ROUNDS = 4  # the layer's needs read again and met this many times at most (`layered_in`: each move is along the
-# skin's way smoothed over the cloth, so it meets a point's need only nearly, and a moved point's skin point changes)
+LAYER_ROUNDS = 8  # the layer's needs read again and met this many times at most (`layered_in`: each round's field
+# meets its needs only nearly, and a moved point's skin point changes; at 4 rounds 36.5% of b's sleeves and 33.6% of
+# c's stood past their outer's inner wall less 2 mm, at 8 28.5% and 30.6%)
 LAYER_MET_M = 0.0005  # ... until no point needs more than this
-LAYER_SLOPE = 0.25  # the layer's move changes by at most this a metre between neighbours (`layered_in`; measured on
-# c's roll-neck under her coat: at layered.HANG_SLOPE, 0.5, it turned 1,188 faces over, at 0.25 119, at 0.15 186)
+LAYER_SMOOTH_M = 0.03  # the layer's needs are read on the garment's height off the skin smoothed over this
+# (`relief_smoothed`: a fold of c's roll-neck, 1 to 3 cm across, moves whole with its neighbours; read point by point
+# its folds were crushed into the layer, 49 faces turned over, the carry's 2)
+LAYER_SPREAD_M = 0.04  # ... and its move is one field over the garment smooth over this (`layer_field`; at 0.03 c's
+# roll-neck turned 8 faces over, the carry's 2; at 0.04 none)
+LAYER_FREE = 0.01  # ... a point needing nothing held toward no move this much against a needing one toward its need
 WAY_SMOOTH_M = 0.06  # a point's way out of the skin and its arms' share smoothed over this of the garment before
 # its way is scaled
 ARM_SMOOTH_M = 0.04  # a skin point's share of each arm, smoothed over this of the skin (the armpit's blend)
@@ -1084,36 +1089,62 @@ def skin_ways(points, faces, skin, skin_faces):
     return ways_smoothed(points, faces, normals[tree.query(points, workers=-1)[1]], np.zeros(len(points)))[0]
 
 
-def layered_in(points, faces, over, skin, skin_faces, hood, room=LAYER_ROOM_M, rounds=LAYER_ROUNDS, slope=LAYER_SLOPE):
+def layer_field(points, faces, needs, kept, spread=LAYER_SPREAD_M, free=LAYER_FREE):
+    """The smooth move (points x 3) meeting the `needs` (each point's signed way, points x 3) as soft targets: the
+    field least in its points' misses (a needing or `kept` point's in full, any other `free` toward no move) plus
+    its change over the garment's surface over `spread` (the cotangent Laplacian over the lumped mass,
+    prop_rig.cotangent_laplacian; one sparse solve), so neighbours move together across every line between needs.
+    Weighed by its edges' lengths alone (sheet_bound.surface_laplacian) a TRELLIS.2 model's long thin faces barely
+    held their far corners: c's roll-neck's move changed by up to 1.8 times an edge's length along it."""
+    held = np.where(kept | (np.linalg.norm(needs, axis=1) > 0.0), 1.0, free)
+    laplacian, mass = prop_rig.cotangent_laplacian(points, faces)
+    system = (sparse.diags(mass * held) - 0.5 * spread * spread * laplacian).tocsc()
+    return splu(system).solve((mass * held)[:, None] * needs)
+
+
+def relief_smoothed(points, faces, skin, skin_faces, smooth=LAYER_SMOOTH_M):
+    """The garment with its height off the skin (worn.signed_off) smoothed over `smooth` of its surface
+    (sheet_bound.smoothed), each point moved along its skin point's normal: its folds' relief taken off, its shape
+    kept (its points smoothed, a tube 10 cm round shrank some 5 mm at 3 cm)."""
+    heights, _, normals = worn.signed_off(points, skin, skin_faces)
+    flat = sheet_bound.smoothed(heights, sheet_bound.surface_laplacian(points, faces), smooth)
+    return points + (flat - heights)[:, None] * normals
+
+
+def layered_in(points, faces, over, skin, skin_faces, hood, seen, room=LAYER_ROOM_M, rounds=LAYER_ROUNDS,
+               smooth=LAYER_SMOOTH_M):
     """A garment the photo hides under another (`over`: that one's points and faces, as carried and fitted) laid a
-    layer's `room` inside it everywhere the outer model lies over the same skin (`outer_walls`, `layer_needs`), the
-    points of its `hood` (worn.hood_band's) that lie out over it as worn (worn.lying_over, its neighbours' vote) laid
-    `room` over its outer wall instead: each move one smooth field over the cloth (layered.envelope, the least field
-    meeting every need that changes by at most `slope` a metre between neighbours, so the two walls take
-    one move and keep their order) along the skin's way smoothed over the cloth (`skin_ways`), read again `rounds`
-    times. Each model was made
-    alone on the bare mannequin, so the two take the same room: b's hoodie stood past his jacket's inner wall over 92%
-    of his shoulders' tops (27 mm, median), 63% of his trunk and 73% of his sleeves, its hood draped over his
-    shoulders 50 to 112 mm past it, and the jacket's sheet, made over the two, stood 7 to 11 cm off his shoulders
-    where its model stands 2.4 to 3.3 cm (#223 layer, 12-16; the fit's levels held only its girths, spans, hem and
-    sleeves, and `layered.laid_inside`, deleted, squashed only the hood's band behind the neck, point by point):
-    (points, {lying, moved_in, moved_out, short: the points still needing over LAYER_MET_M, most_mm})."""
+    layer's `room` inside it everywhere the outer model lies over the same skin (`outer_walls`, `layer_needs`), its
+    hood lying out over it as worn (worn.lying_over: the hood's whole region, its drape over the shoulders too) laid
+    `room` over its outer wall instead, and the part the photo sees (`seen`) never moved in: the needs read on the
+    garment's height off the skin smoothed over `smooth` (`relief_smoothed`), so a fold moves with its neighbours,
+    and met by one smooth field over the whole garment (`layer_field`) along the skin's way smoothed over the cloth
+    (`skin_ways`), read again `rounds` times. Each model was made alone on the bare mannequin, so the two take the
+    same room: b's hoodie stood past his jacket's inner wall over 92% of his shoulders' tops (27 mm, median), 63% of
+    his trunk and 73% of his sleeves, its hood draped over his shoulders 50 to 112 mm past it, and the jacket's sheet,
+    made over the two, stood 7 to 11 cm off his shoulders where its model stands 2.4 to 3.3 cm (#223 layer, 12-16).
+    Met by two fields, one in and one out, each point by its own need, the move turned 1771 of b's faces over at his
+    neck and hood (the carry's 104) and crushed c's roll-neck's folds (49, the carry's 2); pushed in, c's roll-neck's
+    collar, which her photo shows standing 20.5 mm off her neck over her coat's, stood 9.6 mm off it inside the coat
+    model's collar hugging her neck: (points, {lying, moved_in, moved_out, short: the points still needing over
+    LAYER_MET_M, most_mm})."""
     lying = (worn.lying_over(points, faces, *over, skin, skin_faces, hood) if hood.any()
              else np.zeros(len(points), bool))
-    walls, moved = outer_walls(over[0], skin, skin_faces), np.array(points, float)
-    ways = skin_ways(moved, faces, skin, skin_faces)
+    walls, ways = outer_walls(over[0], skin, skin_faces), skin_ways(points, faces, skin, skin_faces)
+    smoothed = relief_smoothed(points, faces, skin, skin_faces, smooth)
+    move = np.zeros_like(points)
     for _ in range(rounds):
-        needs = layer_needs(moved, skin, skin_faces, walls, lying, room)
-        if max(need.max(initial=0.0) for need in needs) <= LAYER_MET_M:
+        inward, outward = layer_needs(smoothed + move, skin, skin_faces, walls, lying, room)
+        inward[seen] = 0.0
+        if max(inward.max(initial=0.0), outward.max(initial=0.0)) <= LAYER_MET_M:
             break
-        for part, need, sign in ((~lying, needs[0], -1.0), (lying, needs[1], 1.0)):
-            index = np.flatnonzero(part)
-            if need[index].max(initial=0.0) > 0.0:
-                moved[index] += sign * layered.envelope(moved[index], need[index], slope)[:, None] * ways[index]
-    left = layer_needs(moved, skin, skin_faces, walls, lying, room)
-    way = np.linalg.norm(moved - points, axis=1)
-    return moved, {"lying": int(lying.sum()), "moved_in": int((way[~lying] > 0.0).sum()),
-                   "moved_out": int((way[lying] > 0.0).sum()),
+        move += layer_field(points, faces, (outward - inward)[:, None] * ways, seen)
+    moved = points + move
+    left = layer_needs(smoothed + move, skin, skin_faces, walls, lying, room)
+    left[0][seen] = 0.0
+    way = np.linalg.norm(move, axis=1)
+    return moved, {"lying": int(lying.sum()), "moved_in": int((way[~lying] > LAYER_MET_M).sum()),
+                   "moved_out": int((way[lying] > LAYER_MET_M).sum()),
                    "short": int(((left[0] > LAYER_MET_M) | (left[1] > LAYER_MET_M)).sum()),
                    "most_mm": round(float(way.max(initial=0.0)) * 1000, 1)}
 
@@ -1125,8 +1156,9 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
     by its level (`scales_fitted`: the widths and the neck band's way, blended over height, the arms' points kept; a
     point inside the skin kept where it is, `scaled_off`). With no targets the points as carried. A garment the photo
     hides under another takes its targets from that one as carried and fitted (`over`: its points and faces, measured
-    in `hidden_kinds`; `hidden_targets`) and its own as carried, and is then laid a layer inside it everywhere, its hood
-    out over it when it is `hooded` (`layered_in`). Each point's share of the arms is read once, as carried: read
+    in `hidden_kinds`; `hidden_targets`) and its own as carried, and is then laid a layer inside it everywhere but its
+    neck band when its photo gives that band's way (`gap_m`: seen), its hood out over it when it is `hooded`
+    (`layered_in`). Each point's share of the arms is read once, as carried: read
     again after each pass, a's puffer's side pushed out under her arm was taken for her sleeve, which the fit had met,
     and measured 0.52 round against 0.40 (#223 fit, 12-14). (The points, {targets, unseen, before, after, scales,
     and under another its `layer`})."""
@@ -1145,7 +1177,7 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
 
     recorded = {f"{kind}.{level}" for kind in UNSHOWN for level in measure.GIRTH_LEVELS} | {
         f"sleeve_width_m.{side}.{part}" for side in SIDES for part, _, _ in ARM_PARTS}
-    state, unseen, kinds, layer = read(points), [], {*targets, *recorded}, {}
+    state, unseen, kinds, layer, shown = read(points), [], {*targets, *recorded}, {}, set(targets)
     if over is not None:
         over_state, kinds = read(over[0]), kinds | hidden_kinds()
         held = worn_measures(*over, over_state[3], joint, floor, levels, over_state[2], hidden_kinds(), ridges)
@@ -1159,7 +1191,8 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
         state = read(points, state[3])
     if over is not None:
         hood = worn.hood_band(points, posed, names) if hooded else np.zeros(len(points), bool)
-        points, layer = layered_in(points, faces, over, skin, skin_faces, hood)
+        seen = points[:, 1] >= levels["neck"] if "gap_m" in shown else np.zeros(len(points), bool)  # its neck band
+        points, layer = layered_in(points, faces, over, skin, skin_faces, hood, seen)
         state = read(points, state[3])
     rounded = lambda measures: {key: round(float(value), 4) for key, value in measures.items()}  # noqa: E731
     return points, {"targets": rounded(targets), "unseen": unseen, "before": rounded(before),
