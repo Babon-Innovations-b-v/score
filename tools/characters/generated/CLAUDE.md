@@ -445,6 +445,32 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   mm shallower than the model's U; the coordinator's sheet, 2026-12-06). `neck.jaw_places` holds each jaw ring point
   the model's skin faces down under (within JAW_DROP_M) on that skin: a's outline a U at 231 mm under the crown, the
   model's 238.
+  **The field continues what the head wears** (#223, 12-16, owner on a's film: "her colour, broke here a bit", a
+  line across her throat under the chin, the same on b and c). Under the chin the photo never sees, so the head wears
+  its model's own paint lifted, and the field made from the photo alone met it where the kept share fades out (4 to
+  11 mm high) 5 L lighter on a and up to 15 L off on c (p90); on b the beard's even shade stopped at SOMA's beard
+  zone, 10 L under the skin beside it in one row. `body.worn_field` makes the field from what each point's bare skin
+  wears (the photo where it saw, the lifted paint where it did not; never hair, scalp or beard) by its kept share, and
+  the beard's paint eases in over BEARD_EDGE_M from the zone's edge (`body.eased_in`). Read the join's colour without
+  a render: raster the body's paint.png on its neck from the front and three-quarters, unlit, its difference from the
+  skin's median times five.
+  **Under the mouth the person's own skin, on the smoothed head** (#223, 12-16, c's sheet: her chin's and jaw's
+  underside torn and blotchy, a pale nub under her jaw on her left, a dark ragged patch on her neck under the ear).
+  The close-up never sees the skin under the mouth it does not see (the chin's and jaw's undersides, the neck's sides
+  under the ears), and there the head wore TRELLIS.2's own paint lifted: lit from over the head and pressed by its
+  collar and scarf, c's ran L 58 to 81 (p10 to p90) against her own skin's 67 to 69, pale gloss and her scarf's green;
+  the nub is that gloss (no point there lies 1 mm off its smoothed surface), the side patch TRELLIS.2's skin there
+  edged in its hair's dark. The pull onto the head model's own skin laid her chin's underside on TRELLIS.2's folds
+  where its turtleneck pressed it, and her menton was found in the crease where her chin meets that collar: pinned
+  there, a pit 7.8 mm deep in her chin. Under the mouth (`body.under_mouth`, none over JAW_UNDER_EYES, eased in
+  over MOUTH_EASE_M under it) skin the photo did not see wears the person's own skin (`PhotoRead.jaw_at` in
+  `body.paint_read`); the jaw's underside (under the mouth and facing down, `head_fit.jaw_underside`) is pulled onto
+  the smoothed skin, the registration's target (`pulled_on`'s `jaw` and `smooth`), and the menton's place is laid on
+  that skin (`head_fit.menton_smoothed`). Withheld from the pull instead, the underside stood where the
+  registration left it, 3 to 8 mm off the head model, and the pinned menton hung under it as a drip. Over the mouth the
+  face keeps a28's reading (the head model's paint lifted under the photo): laid over the person's own skin there, a's
+  likeness fell from 0.46 to 0.30 (face68). Read it without a render: raster paint.png unlit from 60 degrees under the
+  chin, and each point's lie off its surface smoothed over 8 rounds.
   **The likeness through the body** (#223 face, 2026-12-15, b; measured with the diagnosis' chain: head10 baked onto the
   body's texture or the body's own paint under the head model's non-skin pieces, one front camera and light, ArcFace
   buffalo_l against the close-up: the head model's own skin in that camera 0.377, SOMA and the bake 0.243, SOMA and the
