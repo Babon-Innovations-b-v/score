@@ -20,7 +20,7 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    sheet_bound.py's.
 6. sheets: one clean sheet a garment, under to over (layered.py), and the sheets' gate (`sheet_faults`).
 7. job and newton: the Newton job (layered.py) with the record's own settings on it (`newton_set`: its substeps,
-   its contact friction; an outer garment built stiff in bending and damped), run by garments/inside/worn.py on a card.
+   a garment's bending times and damping), run by garments/inside/worn.py on a card.
 8. walk: the walk's measures and the walk gate (`walk_faults`).
 9. binds: each garment's model carried on its moving sheet in its fabric (sheet_bound draw), gathered under
    bound/all and gated (each kept off the sheets of the garments listed before it, `under=`, and out of them as drawn,
@@ -210,32 +210,20 @@ def inside_faults(inside):
     return faults
 
 
-# An outer garment (one another garment lies under, its `photo_fit` `under`) is built: interlined, lined and seamed
-# at its shoulders, never its face fabric's single measured layer (Wang 2011's rows), so its bending is BUILT_TIMES
-# its cloth's, damped at BUILT_DAMPING_SHARE of it. Measured, never fitted per person: a's puffer's run18 (b10, as
-# runs 21 to 28 wore it); held by contact alone as plain flannel b's open jacket crept 8 to 23 cm down his shoulders
-# over the 299-frame walk in four runs, and c's open coat as plain melton slid back off hers, its top 4.4 cm down
-# by frame 212 (#223, 12-16), where both records' own copies of the setting had left her coat out.
-BUILT_TIMES = 10.0
-BUILT_DAMPING_SHARE = 0.01
-
-
-def worn_over(person):
-    """The names of the record's outer garments: those another garment lies under (its `photo_fit` `under`)."""
-    return {garment["photo_fit"]["under"] for garment in person["garments"] if garment.get("photo_fit", {}).get("under")}
-
-
 def newton_set(job, person):
     """The Newton job with the record's settings on it: its substeps, its contact friction where the record gives one
-    (`contact_mu`), and each outer garment's (`worn_over`) bending BUILT_TIMES its cloth's, damped at
-    BUILT_DAMPING_SHARE of it."""
+    (`contact_mu`), and each garment's bending times its record's `bending_times`, damped at `bending_damping_share`
+    of it."""
     job["substeps"] = person["newton"]["substeps"]
     if "contact_mu" in person["newton"]:
         job["contact"]["mu"] = person["newton"]["contact_mu"]
-    outer = worn_over(person)
-    for material in (item["material"] for item in job["garments"] if item["name"] in outer):
-        material["bending"] *= BUILT_TIMES
-        material["bending_damping"] = BUILT_DAMPING_SHARE * material["bending"]
+    for garment in person["garments"]:
+        settings = garment.get("newton")
+        if not settings:
+            continue
+        material = next(item for item in job["garments"] if item["name"] == garment["name"])["material"]
+        material["bending"] *= settings["bending_times"]
+        material["bending_damping"] = settings["bending_damping_share"] * material["bending"]
     return job
 
 

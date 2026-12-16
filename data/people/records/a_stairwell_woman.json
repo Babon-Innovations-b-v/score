@@ -110,6 +110,11 @@
    "open": true,
    "quilt": true,
    "hair_clear_m": 0.015,
+   "newton": {
+    "bending_times": 10.0,
+    "bending_damping_share": 0.01,
+    "why": "run18's b10, as runs 21 to 28 wore it: the puffer's shell ten times as stiff in bending, damped at 0.01 of it"
+   },
    "front": {
     "open_drape": [
      0.6,

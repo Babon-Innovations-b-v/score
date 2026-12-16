@@ -4,14 +4,10 @@ A generated person's route as one runner (#223; a28's run28.sh, render_27.py and
 repo). Experimental, like `../generated/` whose steps it runs.
 
 - **The record is the person.** Her measures, her sources and her garments' own values (cuts, collar depth, hood, the
-  jeans' construction and thread, the puffer's front, the hair's clearances, the render's samples)
+  jeans' construction and thread, the puffer's front, its Newton bending, the hair's clearances, the render's samples)
   are one file, `data/people/records/<name>.json` (`record.py` documents it). Code reads them there; a value typed
   again in a module is a fault. `generated.person.PEOPLE` is the table of records; `sheet_bound`'s jeans and puffer
   constants are read off a's record until its steps take the garment from the route.
-- **An outer garment is built stiff by the route, not by its record** (`route.newton_set`, `worn_over`: each garment
-  another's `photo_fit.under` names, its bending BUILT_TIMES its cloth's, damped; #223 12-16). The setting lived in
-  a's and b's records alone, so c's open coat ran as plain melton and slid back off her shoulders (its top 4.4 cm
-  down by frame 212, starting as she stood); a setting every garment of a kind needs is never a record's.
 - **`route.py` runs the steps in order** (its docstring lists them): `python -m tools.characters.person.route <name>
   --sources <folder> [--home <folder>] [--cluster] [--only <step> | --from <step>] [--shots ...] [--twin <capture
   key>]`. A step is skipped when its outputs are there, newer than its inputs, under the same stamp
