@@ -862,7 +862,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   `Layer` projection) brings it from the clean start to the model's size (given its cloth, `name=glb=matrix=<FABRIC cloth>`, the rest lies
   that cloth's drawn build under the model, `layered.under_model`: the drawn model is laid out over its sheet by that
   build, so on a rest laid onto the model a's puffer's forearm drew 15.7 cm across at rest on a 13.2 cm model, #223
-  sleeve28); the run's body is led in from the pictured
+  sleeve28), never inside a sheet under it: where its start lies over one, the rest is lifted the run's room out of
+  it (`layered.out_of_under`; #223, 12-16: laid onto her coat's model alone, 66% of c's coat's rest over her wound
+  scarf lay under the scarf's top, the coat stood stretched over the held round band, the contact pushing it out each
+  substep and the rest pulling it back in, and it slid back off her shoulders in the walk, 4.4 cm by frame 212 plain
+  and 6.2 by 182 built stiff, as a's puffer slid on its rims before `rest_apart`); the run's body is led in from the pictured
   pose (`led_in`), so contact lowers the sleeves with the arms. A start crossing itself or one under it is refused and
   never run. A pair of trousers' shell is parted between the legs up to where the thighs touch (`legs_parted`):
   closed across the gap, the man's two legs were one tube from 16 cm under his crotch, a web his stride stretched to

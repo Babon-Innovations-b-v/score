@@ -680,6 +680,10 @@ A sheet's rest keeps its own surfaces the run's self contact apart (`layered.res
 rims lay 0.5 to 3 mm off its own faces, contact parted them every step and the rest pulled them back, and the puffer
 slid 46.7 cm down her). Break (applied once, seen red, reverted, 2026-12-15): `layered.APART_ROUNDS` 0 (the rest
 returned as it was: 882 near points left, [882, 882, False, 0, 0]).
+A sheet's rest never lies inside a sheet under it (`layered.out_of_under`, #223, 12-16: c's coat's rest, laid onto its
+model alone, lay inside her wound scarf over 66% of its points there, and the coat slid back off her shoulders in the
+walk). Break (applied once, seen red, reverted, 2026-12-16): its lift rounds 0 (the rest returned as laid: [False,
+True, False]).
 A garment round the neck is closed behind it (`layered.behind_neck`, #223 scarf: TRELLIS.2 left c's scarf open behind
 her neck, its sheet hung from the collar's top and slid off her whole in every walk) and the walk's gate reads whether
 each garment stays on (`layered.drops`, against the skin's own bob). Breaks (each applied once, seen red, reverted,
@@ -6445,6 +6449,23 @@ def layered_rest_outside_skin():
             bool((areas(rest.astype(np.float32)) > 0.0).all())]
 
 
+def layered_rest_outside_under():
+    """[a coat's sheet started 1 cm outside a scarf's band (a tube 12 cm round from 0.15 to 0.25 m) over a body, its
+    model drawn 5 mm inside the band, its own skirt 8 cm under the band over the body: the band's rest points each the
+    run's room (less half a millimetre) out of the band; the skirt's rest only carried by the cloth round it (less than
+    the room); the points lifted, more than none]."""
+    skin, skin_faces = tube(0.10, 0.0, 0.3, count=32, rows=16)
+    band = tube(0.12, 0.15, 0.25)
+    start, faces = tube(0.13, 0.05, 0.25)
+    model = tube(0.115, 0.05, 0.25)
+    laid = layered.rest_of(start, faces, *model, skin, skin_faces)
+    rest, lifted = layered.out_of_under(laid, start, faces, [band], layered.contact_distance())
+    radii = np.linalg.norm(rest[:, [0, 2]], axis=1)
+    over, skirt = start[:, 1] > 0.16, start[:, 1] < 0.12
+    return [bool(radii[over].min() >= 0.12 + layered.contact_distance() - 0.0005),
+            bool(np.linalg.norm(rest[skirt] - laid[skirt], axis=1).max() < layered.contact_distance()), lifted > 0]
+
+
 def layered_hood_over_outer():
     """[a hoodie's sheet (a body tube 8.5 cm round to 25 cm, its hood a tube 13 cm round from 26 to 34 cm) under a
     jacket's model 10 cm round to 35 cm: the hood lies out over the model (`layered.body_under`); the jacket's kept
@@ -10190,6 +10211,8 @@ def sheet_bound_skirt_hem():
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
+    ("a sheet's rest never lies inside a garment worn under it: lifted the run's room out of it where its start lies "
+     "over it, the rest carried with it", layered_rest_outside_under, [True, True, True]),
     ("a hood lying out over the model worn over it is no layer under that one's sheet, nor closed under behind the "
      "neck", layered_hood_over_outer, [True, True, True, 0]),
     ("an outer garment's sheet ends at its top edge round the neck, under a hood rising out of its collar",

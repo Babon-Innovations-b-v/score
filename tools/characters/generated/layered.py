@@ -118,6 +118,8 @@ SHOE_LIFT_STIFFNESS = 100.0  # ... spread this stiffly: at 1000 13 points were s
 UNDER_ROUNDS = 8  # a rest laid under its model (`laid_under`) is spread toward it so many times: a stiff spread holds a
 # thin tube's turning moves back (a's puffer's forearm, laid 9.5 mm under its model, 13.1 cm across after one round,
 # 11.8 after four, 11.3 after eight against 11.3 asked; its chest 1.285, 1.266, 1.266 m round)
+UNDER_REACH_M = 0.02  # a sheet's rest is kept out of a sheet under it only where its start lies this near that sheet
+# (`out_of_under`: its start is made clean outside them, so a point farther off is never read against one)
 TOP_UP_ROUNDS = 4  # a rest point still short after the lifts is topped up away from its closest skin point so many
 # times at most (`topped_up`)
 NECK_REACH_M = 0.15  # a shell face this near the neck's axis, across it, is round the neck (`behind_neck`)
@@ -976,6 +978,28 @@ def own_near(points, faces, distance):
     return point[near], triangle[near], closest[near]
 
 
+def out_of_under(rest, start, faces, under, room, reach=UNDER_REACH_M, rounds=LIFT_ROUNDS):
+    """A sheet's `rest` lifted `room` (m) out of each sheet `under` it ([(points, faces)], wound out: the starts its own
+    `start` was made over) along that sheet's normal at its nearest point, where its start lies within `reach` of it,
+    the lifts spread over the cloth (worn.spread, REST_STIFFNESS), so the size the solver brings it to never lies inside
+    a garment worn under it: (rest, the count of points lifted). Laid onto its model alone, c's coat's rest lay inside
+    the scarf wound under its collar and across her shoulders' tops (66% of its points over the scarf under the scarf's
+    top and the run's room, 0.4 mm over it at the median; 10% elsewhere), so the coat stood stretched over a held round
+    band and slid back off her shoulders in the walk (#223, 12-16: 4.4 cm by frame 212 plain, 6.2 by 182 built stiff)."""
+    rest, lifted = np.array(rest, float), np.zeros(len(rest), bool)
+    for points, low_faces in under:
+        near = cKDTree(points).query(start, workers=-1)[0] < reach
+        for _ in range(rounds if near.any() else 0):
+            height, _, normals = worn.signed_off(rest, points, low_faces)
+            short = near & (height < room)
+            if not short.any():
+                break
+            lifted |= short
+            moves = np.where(short[:, None], normals * (room - height)[:, None], 0.0)
+            rest = rest + worn.spread(moves, short, faces, stiffness=REST_STIFFNESS)
+    return rest, int(lifted.sum())
+
+
 def rest_apart(rest, faces, distance, rounds=APART_ROUNDS, ease=APART_EASE, stiffness=APART_STIFFNESS):
     """A sheet's rest with its own pairs nearer than the run's self contact `distance` laid `ease` times it apart (the
     point moved off the triangle's closest place, along the triangle's normal where it touches it, the moves spread
@@ -1096,8 +1120,9 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
 def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
     """Every garment's sheet (`given`: [(name, points, faces, depth)] of the placed models, innermost first), each
     outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
-    model, worn.onto_model, and `depth` under it: the size the solver brings it to; its own pairs nearer than the
-    run's self contact laid apart, `rest_apart`), and its record (the start's
+    model, worn.onto_model, and `depth` under it: the size the solver brings it to; lifted the run's room out of the
+    sheets under it, `out_of_under`; its own pairs nearer than the run's self contact laid apart, `rest_apart`), and
+    its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
     start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), a lower garment's model
     hemmed on them first (`hemmed_on_shoes`), the innermost lower
@@ -1133,6 +1158,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
         start = out_of_shoes(start, faces, shoes, shorter=not under)
         rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes,
                             shorter=not under)
+        rest, lifted_under = out_of_under(rest, start, faces, under, contact_distance())
         rest, near_before, near_left = rest_apart(rest, faces, contact_distance())
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
@@ -1143,6 +1169,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
                          "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
                          "rest_near_own_points": {"before": near_before, "left": near_left},
+                         "rest_lifted_out_of_under_points": lifted_under,
                          "support": support(start, rest, [skin, *(low for low, _ in under)]),
                          "hood_over_points": int(len(lying)), "collar_turned_points": turned,
                          "faces": int(len(faces))}
