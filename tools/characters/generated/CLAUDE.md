@@ -66,7 +66,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   model's paint from the head step's pupils); the beard is what the head shows within the jaw line, carried down the
   head's own jaw front while the read holds (`jaw_front`: the generated jaw is 1 to 1.7 cm bigger than the photo's),
   and the jaw's underside, facing down, within the read's depth under the jaw line (`neckline_depth`, some 1 cm on
-  him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The paint's dark under the jaw past
+  him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The same band of the read is laid
+  both ways: on b the carry takes 10.2 mm of it (median) down his jaw front, all but 0.1 mm. Tried, measured and
+  reverted (#223 face, 2026-12-16): the underside given only what the carry leaves, the strands 23895 to 18426, the
+  underside's roots 3013 to 588; the front close-up's beard edge did not move (it is the head's own chin, carried
+  11.5 mm under the photo's jaw line at its middle; the strands are the style's, 5.3 mm at the median and lying
+  0.5 mm off the skin), its ArcFace 0.283 to 0.265 (0.270 to 0.259 on the close-up),
+  and under the chin TRELLIS.2's blotchy beard paint stood bare where the strands had covered it. A real beard's
+  neckline lies under the jaw, so the underside stays the beard's. The paint's dark under the jaw past
   that neckline is the skin's to paint, not the beard's. Its strands' colour is the photo beard's dense hairs
   (`beard.hairs_colour`: the darkest HAIR_SHARE of its pixels that are no grey hair's; #223 beard55: the darker half
   mixed in the lit skin between the hairs, CIELAB (23.1, 10.2, 11.3) for the hairs' (12.4, 4.9, 6.0), fitted melanin
@@ -438,6 +445,62 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   mm shallower than the model's U; the coordinator's sheet, 2026-12-06). `neck.jaw_places` holds each jaw ring point
   the model's skin faces down under (within JAW_DROP_M) on that skin: a's outline a U at 231 mm under the crown, the
   model's 238.
+  **The likeness through the body** (#223 face, 2026-12-15, b; measured with the diagnosis' chain: head10 baked onto the
+  body's texture or the body's own paint under the head model's non-skin pieces, one front camera and light, ArcFace
+  buffalo_l against the close-up: the head model's own skin in that camera 0.377, SOMA and the bake 0.243, SOMA and the
+  body's paint 0.212). The head model's skin stood outside SOMA's by 5.2 mm (median, 8.1 at p90) over the chin band
+  (1.58 to 1.62 m) and 2.0 mm from 1.62 to 1.66 m, and the registration was not the cause: at `fine_laid`'s end the chin
+  lay 0.1 mm off it, the under-chin 0.2, the jaw's sides 0.0. `beard_inset` took it in: 150 rounds of neighbours' means
+  keep under 0.6% of a 5 cm wave and shrank the chin and jaw with the beard's lumps (4.5 of the 5.2 mm). It lays the
+  skin smooth by Taubin's filter now (`head_fit.smoothed`, the target's own): the chin band 0.9 mm, 1.62 to 1.66 m 0.3,
+  the shelf under the chin gone. What is left is the set-in itself (BEARD_INSET_M where the skin faces away from the
+  front: under the chin 2.5 mm, the jaw's sides 1.6), kept as the strands' room. The likeness did not move with the
+  shape (SOMA and the bake 0.242). Open: the ears. SOMA's lie on the head model's skin (0.1 mm at the median) but are
+  smaller, the head model's outer ears 1.5 cm past them (13.2 mm at p90). That is why the hair hides b's ears in
+  blender_body's renders (2026-12-16, in the body's metres, from 3 cm under the eyes to 1 cm over them): the
+  strands lie as on the head model (122 of 217106 within 6 mm of its ears), their widest 0.091 to 0.101 m off the
+  middle, the head model's ears 0.102, SOMA's 0.087 to 0.089. On the head model itself the ears clear the hair by 1 to
+  2 mm, where the photo's stand some 10% of their width past it. Tried, measured and reverted: the pull matched
+  both ways (each skin point within PULL_REACH counting toward its nearest SOMA point, the pair's middle the target):
+  the ears' p90 13.2 to 12.5 mm and the under-chin 0.2 to 0.0, but the join's turns rose from 13.2 and 30.1 degrees
+  (median, p90) to 16.9 and 35.0, the likeness 0.241. SOMA's eyes there read wide, white under the iris, and the
+  head model's skin kept within 2.7 cm of each eye lifted it to 0.279: the chain's own fault, not the body's (2026-12-16,
+  Blender's rays per pixel): it laid the head's pieces and baked its colour at the bind (head_to_rig) on a body Blender
+  had posed at the standing clip's first frame, its head 4.5 mm back and 4.8 mm down, so SOMA's lids sat under the eyes
+  (front rays at the bind: the openings match, 118 and 123 mm2 against the head's 131 and 144). With the body at its rest
+  as blender_body lays them (`pose_position` REST): SOMA and the bake 0.402, above the head model's own skin's 0.377; no
+  likeness is lost through SOMA's shape. A diagnosis chain sets the armature to its rest before laying anything by
+  head_to_rig. The
+  lips keep their paint under a beard (`beard_painted`, `beard_unseen`): the beard's share smoothed over BEARD_ROUNDS
+  reached across them and laid them in the even shade; the beard's paint is taken only where the photo's face texture
+  is not worn (by the lips alone, `mouth_held`, the skin under the lower lip wore the texture's pale fill where the
+  photo saw beard, a pale patch; and the photo's own beard lay in the even shade, below). SOMA and the body's paint 0.212 to 0.222, the join's turns
+  unchanged (13.2 and 30.1 degrees, the rest's 5.5 and 23.4), turned faces 3006 as before. At the rest SOMA and the body's
+  paint read 0.223: the chain draws no strands, so the paint's even shade under the beard stands bare (the open gap
+  is the beard and its strands, judged in blender_body's renders, never the chain's). **The paint loses no likeness**
+  (2026-12-16, each part of `painted_body` switched off alone on its captured arguments, rendered in the chain at the
+  rest, ArcFace against the photo and the close-up, CIELAB on the face against the bake): c (no beard, her hair step
+  run again) bake 0.413 and 0.467, the body's paint 0.419 and 0.449, under `one_skin` 0.454 and 0.481 (11-29's 0.484),
+  median dE 1.5; the hairline, the mirror reads and the kept share move it under 0.01. On b the whole gap is the
+  beard's: its paint off 0.223 to 0.334, and the photo by its alpha alone (not by skin.npz's front, as the head model's
+  own skin material wears it) 0.388; the mirror reads 0.02. **The beard in blender_body's
+  renders** (2026-12-16, b's face_front close-up from a body made at 4a2bd60f3, ArcFace against the photo and the
+  close-up; the route's 12-15 close_head 0.146 and 0.137, 11-29's 0.484 and 0.440): with its strands 0.160 and 0.158,
+  without 0.142 and 0.166. Two faults. The hair step rooted the beard over his mouth: `under_jaw` took every face
+  facing down near the beard as the jaw's underside, half his lumpy lips' faces among them, and `labels.settled` closed
+  the lips into the beard (96% of the faces the photo sees bare between them); the underside now lies under the jaw
+  line (`beard.jaw_line`, JAW_LINE_M), 0.3% of them stay, the strands 34332 to 23895 (11-29's 22669): 0.210 and 0.236.
+  And the paint laid the photo's own beard in the even shade (`under_beard`); worn as the photo (`beard_unseen`), the
+  even shade only where the photo is not worn: 0.283 and 0.270, without strands 0.290 (on 4a2bd60f3's strands). Open:
+  the strands draw the beard 5 b* yellower than the photo's (CIELAB on the photo's beard, median dE 19 under the park's
+  light), and the eyes and upper face (11-29's head model skin) are the rest of the gap. c's 12-15 route close-up (0.392) carried the scalp patch in her nose
+  below. c's flat brown patch on her nose
+  tip (12-15) was the hair step's scalp: directions from the head's middle through openings in her model's lower face (2 to 8 cm under the eyes) met nothing
+  and counted as the hair's hole, so the patch (and its seam) stood inside her nose, 1.5 mm under SOMA's skin there
+  (itself 3 mm inside the model's nose), and the paint's bake along the normal read the scalp's colour first
+  (`scalp.scalp_patch`: nothing in front, past BEHIND, is no hole, as for the roots; her patch 216 points in the face
+  to 0; as many roots, the scalp under the hair moved up to 7 mm, 3.8 at p99, b's 1.5, its skull fit no longer reading
+  the face). The hair step must be run again for a, b and c to take it.
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'
