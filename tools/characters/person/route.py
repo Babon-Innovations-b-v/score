@@ -106,7 +106,8 @@ def garment_models(person, home):
         name = garment["name"]
         seated = home / "seat" / f"{name}_seated.glb" if garment.get("seat") else carried_model(home, name)
         drawn = (home / "neck" / f"{name}_neck.glb" if garment.get("neck") else
-                 home / "open" / f"{name}_open.glb" if garment.get("open") else seated)
+                 home / "open" / f"{name}_open.glb" if garment.get("open") else
+                 home / "wound" / f"{name}.glb" if garment.get("wound") else seated)
         found[name] = (seated, drawn)
     return found
 
@@ -380,6 +381,13 @@ def cut_steps(person, sources, home):
             photo = records.source(person, "photo", sources)
             steps.append(python_step(f"quilt_{name}", bound, ["quilt", seated, placement, shod, photo, mask, out],
                                      [seated, placement, shod, photo, mask], [out], 15))
+    for garment in person["garments"]:  # after every other cut: it reads the collar's garment as cut
+        if garment.get("wound"):  # a scarf made again round the neck off its carried piece (generated.scarf)
+            name, out = garment["name"], home / "wound" / f"{garment['name']}.glb"
+            under, collar = models[garment["wound"]["under"]][1], models[garment["wound"]["collar"]][1]
+            reads = [carried_model(home, name), under, shod, collar]
+            steps.append(python_step(f"wound_{name}", "tools.characters.generated.scarf", [*reads, out, garment["drawn"]],
+                                     reads, [out, out.with_suffix(".json")], 15))
     return steps
 
 

@@ -718,7 +718,13 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   of these garments (cameras 28 to 40 px off), so each keeps its TRELLIS.2 paint; the scarf's own model made its
   loop a flat ring, so the scarf is cut out of her full-person model by its labels (`worn piece`, `piece_of`), its
   faces painted unlike the piece (PIECE_COLOUR_OFF in CIELAB a, b: the coat's camel on 5600 of them) left out: they
-  drew as orange flakes at the scarf's edge.
+  drew as orange flakes at the scarf's edge. **That piece is not worn as the scarf** (#223 scarf, 12-16): two strips
+  stopping under her hair, no wrap, its sheet closed behind the neck as a flange over the coat's collar and 3.2 cm off
+  it. `scarf.py` (the route's `wound_<name>` step, a record's `wound`: {under, collar}) makes it again as one closed
+  rounded band along one line, up each end as the piece's ends lie, round the back of the neck with its top at the
+  coat collar's, laid CLEAR_M on the roll-neck and skin and hung straight from the bust, the knit's build thick
+  (FABRIC's cloth plus relief), its paint the piece's outermost wall read along its normal. It is layered under the
+  coat (her record's garment order), so the coat's sheet is made over it: sheet to model 6.4 / 10.3 mm (p50, p90).
   Round 2 (#223 wdress2): **trouser legs are centred before the sim mesh is read** (`--centre-legs` moves the placed
   model itself): read 10 cm off her shins, the shins stood through each leg's inner side, `outer_side` took it inside
   out there and the sim had a 17 to 23 cm slit up each inner hem; welding it closed the sim, but the drawn model,

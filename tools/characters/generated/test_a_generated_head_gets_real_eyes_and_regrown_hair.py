@@ -1107,6 +1107,11 @@ c's scarf over the walk (#223 scarf): a wrapped garment is held at its wrap roun
 Breaks (each applied once, seen red, reverted, 2026-12-11): `wrap_of` without its height test, the ends under the
 neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]). Its ends left free
 (12-14, c's scarf ends whipped from the held wrap over her shoulder): [16, inf, True, True].
+c's scarf made again round her neck (#223 scarf, 12-16, `scarf.py`): a band's inner face is laid CLEAR_M on the
+surface under it by its most standing point, and a hanging end falls straight from its most forward point. Breaks
+(each applied once, seen red, reverted): `laid` moving a section by its least standing point (the band's edges on a
+ball, its middle 11.2 mm inside it: [-11.2, True]); `hung` taking no hold (the end drawn back in under the bust:
+[4.0, False]).
 """
 import ast
 import concurrent.futures
@@ -4986,6 +4991,27 @@ def worn_piece_painted():
     label[points[faces].mean(axis=1)[:, 0] > 0.088] = 5  # the coat's paint labelled scarf
     piece, left = worn.piece_of(person, label, {"scarf": 5, "coat body": 2}, ["scarf"])
     return [left, len(piece.faces)]
+
+
+def scarf_laid_and_hung():
+    """[the least gap (mm) of a band's inner face laid round a 5 cm ball, its width across the ball's equator, and
+    whether an end drawn back in under a bust falls straight from its most forward point]."""
+    from tools.characters.generated import scarf
+    ball = trimesh.creation.icosphere(subdivisions=5, radius=0.05)
+    turns = np.radians(np.linspace(-60.0, 60.0, 25))
+    line = np.c_[0.1 * np.cos(turns), np.zeros(len(turns)), 0.1 * np.sin(turns)]
+    normal = line / 0.1
+    across = np.tile([0.0, 1.0, 0.0], (len(line), 1))
+    shape, inner = scarf.section(0.06, 0.011)
+    for _ in range(3):
+        line = line + scarf.laid(line, normal, across, shape, inner, [ball])[:, None] * normal
+    inner_points = (line[:, None] + shape[inner][None, :, :1] * across[:, None]
+                    + shape[inner][None, :, 1:] * normal[:, None]).reshape(-1, 3)
+    gap = np.linalg.norm(inner_points, axis=1).min() - 0.05
+    end = np.c_[np.zeros(6), np.linspace(1.3, 0.8, 6), [0.10, 0.14, 0.12, 0.09, 0.09, 0.08]]
+    places = np.arange(6) * 0.1
+    hanging = scarf.hung(end[::-1], np.tile([0.0, 0.0, 1.0], (6, 1)), places, [0.5, 0.6])[::-1]
+    return [round(float(gap) * 1000, 1), bool(np.allclose(hanging[1:, 2], 0.14))]
 
 
 def worn_slits_welded():
@@ -9950,6 +9976,8 @@ def sheet_bound_skirt_hem():
     ("a paint's chroma spread is never wider than the photo's", worn_chroma_narrowed, [True, True]),
     ("a paint's hue patches the photo lacks are narrowed, a plaid's hues kept", worn_hue_narrowed, [True, True]),
     ("a piece cut out by its labels leaves out faces painted as another garment", worn_piece_painted, [20, 160]),
+    ("a scarf band lies on what is under it by its most standing point, its end hangs from the bust",
+     scarf_laid_and_hung, [4.0, True]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",
