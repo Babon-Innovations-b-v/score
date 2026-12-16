@@ -886,6 +886,9 @@ hoodie over his shoulders, laid out over it: [..., False]); without the skin und
 inner wall laid in: [False, ...]); the move met point by point (no
 `relief_smoothed`, no `layer_field`: the folds flattened, [..., 0, False, 0.0, ...]); `seen` moved in with the rest
 (-6.5).
+A girth round the trunk (#223, 12-16: c's scarf's ends, hanging inside her open coat's front, read 0.36 m round and
+failed the fit gate as no layer over the coat's 1.096). Break (applied once, seen red, reverted, 2026-12-16):
+`round_levels` keeping every covered level (the strips' girths: [..., [chest, hip, waist]]).
 `folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
 `unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
 1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
@@ -7627,7 +7630,8 @@ def surface_carry_fitted():
     levels = {"hip": 0.9, "waist": 1.0, "chest": 1.1, "neck": 1.4}
     read = (places[:-1], outward[:-1], signed[:-1], np.zeros((len(tube), 2)))
     target = {"girth_m.chest": 2.0 * np.pi * 0.17}
-    fitted_tube, _ = surface_carry.scales_fitted(tube, read, tube_faces, {}, 0.0, levels, target)
+    axis = {"Hips": np.array([0.0, 1.0, 0.0])}  # the trunk's middle the girths are measured round
+    fitted_tube, _ = surface_carry.scales_fitted(tube, read, tube_faces, axis, 0.0, levels, target)
     girth = garment_measure.covered_girths(fitted_tube, tube_faces, levels)["chest"]
     over = {"girth_m.chest": 1.30, "girth_m.hip": 1.30, "hem_m": 0.85, "sleeve_past_m.Left": 0.08}
     own = {"girth_m.chest": 1.31, "girth_m.hip": 1.00, "hem_m": 0.78, "sleeve_past_m.Left": 0.02}
@@ -7639,7 +7643,7 @@ def surface_carry_fitted():
     walls, wall_faces = np.vstack([tube, inner]), np.vstack([tube_faces, tube_faces[:, ::-1] + len(tube), rims])
     wall_places, _, _, wall_outward, wall_signed = surface_carry.skin_offsets(walls, surface, skin)
     wall_read = (wall_places, wall_outward, wall_signed, np.zeros((len(walls), 2)))
-    fitted_walls, _ = surface_carry.scales_fitted(walls, wall_read, wall_faces, {}, 0.0, levels, target)
+    fitted_walls, _ = surface_carry.scales_fitted(walls, wall_read, wall_faces, axis, 0.0, levels, target)
     wall_radius = np.hypot(fitted_walls[:, 0], fitted_walls[:, 2])
     legs = []
     for side in (-0.1, 0.1):
@@ -7813,8 +7817,9 @@ def surface_carry_spans_fitted():
                                                  {}, 0.0, levels, targets)
     spans = lambda points: {key: round(value * 100, 1)  # noqa: E731
                             for key, value in surface_carry.covered_spans(points, tube_faces, levels).items()}
-    lone, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces, {},
-                                          0.0, levels, {"girth_m.chest": 2.0 * np.pi * 0.17, "depth_m.chest": 0.36})
+    lone, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces,
+                                          {"Hips": np.zeros(3)}, 0.0, levels,  # the trunk's middle on the axis
+                                          {"girth_m.chest": 2.0 * np.pi * 0.17, "depth_m.chest": 0.36})
     return [spans(tube), spans(fitted_tube),
             round(garment_measure.covered_girths(lone, tube_faces, levels)["chest"] * 100, 1),
             surface_carry.hidden_targets({"width_m.chest": 0.5, "depth_m.chest": 0.30},
@@ -7851,7 +7856,7 @@ def surface_carry_armpit_fitted():
         cloth, body.Surface(np.asarray(trunk.vertices), np.asarray(trunk.faces)), trunk)
     targets = {"width_m.chest": 0.40, "depth_m.chest": 0.40, "girth_m.chest": 1.30}
     rounded, _ = surface_carry.scales_fitted(cloth, (places, outward, signed, np.zeros((len(cloth), 2))), cloth_faces,
-                                             {}, 0.0, levels, targets)
+                                             {"Hips": np.zeros(3)}, 0.0, levels, targets)
     spans = surface_carry.covered_spans(rounded, cloth_faces, levels)
     girth = garment_measure.covered_girths(rounded, cloth_faces, levels)["chest"]
     skin = trimesh.util.concatenate([skin_of(0.15, 0.0), skin_of(0.04, 0.25)])
@@ -7896,6 +7901,38 @@ def surface_carry_neck_outer():
     found = surface_carry.worn_measures(points, np.zeros((0, 3), int), np.zeros((100, 2)), {}, 0.0, {"neck": 1.4},
                                         gaps, {"gap_m"})
     return [round(found["gap_m"] * 1000, 2)]
+
+
+def surface_carry_round_levels():
+    """[the girths measured on a toy trunk 15 cm round (its Hips and Chest joints on its axis): of a tube 20 cm round
+    it, of the same tube open over a quarter of its front (an open coat), of two strips 6 cm wide hanging 2 cm in front
+    of it 5 cm either side of its middle (a scarf's ends inside the coat): each its sorted girth levels]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+    heights = np.linspace(0.85, 1.25, 21)
+
+    def sheet(columns, closed):
+        cols = len(columns)
+        points = np.array([[x, y, z] for y in heights for x, z in columns])
+        faces = [[row * cols + col, row * cols + (col + 1) % cols, (row + 1) * cols + col] for row in range(20)
+                 for col in range(cols if closed else cols - 1)]
+        faces += [[row * cols + (col + 1) % cols, (row + 1) * cols + (col + 1) % cols, (row + 1) * cols + col]
+                  for row in range(20) for col in range(cols if closed else cols - 1)]
+        return points, np.array(faces)
+
+    tube = [(0.2 * np.sin(angle), 0.2 * np.cos(angle)) for angle in angles]
+    coat = [place for place, angle in zip(tube, angles) if abs((angle + np.pi) % (2.0 * np.pi) - np.pi) > np.pi / 4.0]
+    ends = [sheet([(x, 0.17 + 2.0 * (x - side) ** 2) for x in np.linspace(side - 0.03, side + 0.03, 7)], False)
+            for side in (-0.05, 0.05)]  # each bowed 2 mm as a knit strip lies
+    strips = (np.vstack([ends[0][0], ends[1][0]]), np.vstack([ends[0][1], ends[1][1] + len(ends[0][0])]))
+    joint = {"Hips": np.array([0.0, 0.9, 0.0]), "Chest": np.array([0.0, 1.2, 0.0])}
+    levels = {"hip": 0.95, "waist": 1.05, "chest": 1.15, "neck": 1.4}
+    kinds = {f"girth_m.{level}" for level in ("hip", "waist", "chest")}
+    found = []
+    for points, faces in (sheet(tube, True), sheet(coat, False), strips):
+        measured = surface_carry.worn_measures(points, faces, np.zeros((len(points), 2)), joint, 0.0, levels,
+                                               np.zeros(len(points)), kinds)
+        found.append(sorted(measured))
+    return found
 
 
 def surface_carry_seam_welded():
@@ -10145,6 +10182,9 @@ def sheet_bound_skirt_hem():
      "the body it was placed on, never on a body with level shoulders", surface_carry_yoke_levelled,
      [9.0, [6.0, 6.0], 0, 0.0]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
+    ("a girth only where the cut goes round the trunk's middle: a tube's and an open coat's, never a strip's hanging "
+     "over it", surface_carry_round_levels,
+     [["girth_m.chest", "girth_m.hip", "girth_m.waist"], ["girth_m.chest", "girth_m.hip", "girth_m.waist"], []]),
     ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
     ("a trunk's width and depth fitted each to its photo's, never both by one girth", surface_carry_spans_fitted,
      [{"chest.width": 40.0, "chest.depth": 40.0}, {"chest.width": 36.0, "chest.depth": 44.0}, 107.2,
