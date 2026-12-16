@@ -54,11 +54,6 @@ repo). Experimental, like `../generated/` whose steps it runs.
   (`../CLAUDE.md`).
 - **The twin.** `--twin <capture key>` draws the stills in the photo twin's studio (`../whole/render.py`'s `studio`,
   `twin_framed`, `twin_exposed`), into `renders_twin/`; without it the park, into `renders/`.
-- **The arms are drawn as they were run** (#223 arms): `frames.cleared` turns each clip on its own, each frame only
-  as far out as its own gap needs (`frames.arms_clear`: the summed drawn builds of the layers on the sleeve and the
-  side, `route.arm_layers`), smoothed over time; the render poses the run's worlds and turns nothing back in (the
-  cloth was solved round those arms; turned in to the clip's own pose, b's 7.5 mm walk gap would put sleeve and side
-  through each other).
 - **The body step needs the person's own body** (`own_body.py`'s output, body.py's `<own.npz>` since a28): a record
   without an `own_body` source refuses the step and says so.
 - **The peel** (BREATH, #254): `peel.py` makes the inner layers' inputs off her walk and her own SOMA body (her SOMA

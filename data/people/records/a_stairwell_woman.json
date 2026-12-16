@@ -29,6 +29,10 @@
   "own_body": "own_body.py's read of her photo, refined on her model (core57's r1_a.npz: the body face68 and garm70 were made on)",
   "library_body": "the shod library body her garments' models were placed and fitted on: the carry's first body (garm70)"
  },
+ "walk": {
+  "arms_clear_m": 0.04,
+  "why": "two garments over the arms and trunk: four cloth layers between them and their margins (wdress's 4 cm)"
+ },
  "garments": [
   {
    "name": "tee",

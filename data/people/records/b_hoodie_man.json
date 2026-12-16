@@ -9,6 +9,10 @@
  "dressed": "character/dress_person_made_v2/2/body.glb",
  "dressed_why": "v2/1's walk is a 36-key cycle tiled (a jerk at every seam, the owner's peel draft); v2/2 is v2/1 with a's 240 keys of walk_b (Kimodo, the same 27-joint skeleton) in its walking clip, played on his own bones (2026-12-10)",
  "dressed_in": "props",
+ "walk": {
+  "arms_clear_m": 0.04,
+  "why": "two garments over the arms and trunk, as a's (wdress's 4 cm)"
+ },
  "newton": {
   "frames": 299,
   "contact_mu": 0.4,
