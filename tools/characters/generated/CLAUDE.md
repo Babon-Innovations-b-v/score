@@ -899,7 +899,12 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   the jacket's `neck_held` tether. The walk's gate reads each hidden garment's hem over its outer's (`layered.hems`,
   `--hems`), and refuses one within `surface_carry.LAYER_ROOM_M` of it from where it settled through the clip (b's 12-15
   hoodie 5.8 cm under his jacket in the walk); never at the rest, which no film draws (b's 12-16 hoodie's rest 1 cm
-  under his jacket's, 2.5 cm over it from where both settled). The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
+  under his jacket's, 2.5 cm over it from where both settled). **Dressed in order** (`layered dressed`, the route's `under` run, #223 12-16): the
+  garments under the outermost run alone through the lead-in and the still stand, are worn in as they stood at the
+  clip's start, carried back onto the pictured pose by the body's skinning (`worn_in`, `carried_back`) as their start
+  and rest, and the outermost's sheet is made over them (b's jacket was made over his hood's foot as drawn, 59 mm out
+  behind his neck: the settle swelled it toward that rest, the lead-in collapsed it to 27 mm, and the jacket sank
+  2.2 cm with it). One run more a person, not one a layer. The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
   `Layer` projection) brings it from the clean start to the model's size (given its cloth, `name=glb=matrix=<FABRIC cloth>`, the rest lies
   that cloth's drawn build under the model, `layered.under_model`: the drawn model is laid out over its sheet by that
   build, so on a rest laid onto the model a's puffer's forearm drew 15.7 cm across at rest on a 13.2 cm model, #223

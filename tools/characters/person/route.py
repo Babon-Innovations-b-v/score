@@ -18,7 +18,10 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    wrists when it says `cuffs_gathered`), neck (a top's neckline
    rounded on her neck), open (a front cut open at the photo's scale), quilt (its stitch lines off the photo);
    sheet_bound.py's.
-6. sheets: one clean sheet a garment, under to over (layered.py), and the sheets' gate (`sheet_faults`).
+6. sheets: one clean sheet a garment, under to over (layered.py), and the sheets' gate (`sheet_faults`); with more
+   than one garment into undressed/, then dressed in order (`dressed_steps`): under_job and under run the garments
+   under the outermost alone through the lead-in, and dressed makes the sheets again with them worn in as they
+   settled, the outermost's over them, into sheets/ and its gate.
 7. job and newton: the Newton job (layered.py) with the record's own settings on it (`newton_set`: its substeps,
    a garment's bending times and damping), run by garments/inside/worn.py on a card.
 8. walk: the walk's measures and the walk gate (`walk_faults`).
@@ -221,7 +224,10 @@ def newton_set(job, person):
         settings = garment.get("newton")
         if not settings:
             continue
-        material = next(item for item in job["garments"] if item["name"] == garment["name"])["material"]
+        worn = next((item for item in job["garments"] if item["name"] == garment["name"]), None)
+        if worn is None:  # the under run's job holds only the garments under the outermost
+            continue
+        material = worn["material"]
         material["bending"] *= settings["bending_times"]
         material["bending_damping"] = settings["bending_damping_share"] * material["bending"]
     return job
@@ -383,9 +389,9 @@ def cut_steps(person, sources, home):
     return steps
 
 
-def sheets_gated(home, person):
-    """The sheets' gate on <home>/sheets/sheets.json (each garment's `own_holes` from her record)."""
-    sheets = json.loads((home / "sheets/sheets.json").read_text())
+def sheets_gated(home, person, folder="sheets"):
+    """The sheets' gate on <home>/<folder>/sheets.json (each garment's `own_holes` from her record)."""
+    sheets = json.loads((home / folder / "sheets.json").read_text())
     for garment in person["garments"]:
         if garment["name"] in sheets["garments"]:
             sheets["garments"][garment["name"]]["own_holes"] = bool(garment.get("own_holes"))
@@ -404,7 +410,7 @@ def walk_gated(home, person):
 
 
 def cloth_steps(person, sources, home):
-    """The sheets, the Newton job and run, and the walk."""
+    """The sheets, dressed in order (`dressed_steps`), the Newton job and run, and the walk."""
     shod, models = home / "shoes/shod.npz", garment_models(person, home)
     sheets, run, placement = home / "sheets", home / "run", records.source(person, CARRIED, sources)
     names = [garment["name"] for garment in person["garments"]]
@@ -415,12 +421,16 @@ def cloth_steps(person, sources, home):
     wrapped = [garment["name"] for garment in person["garments"]
                if "scarf" in garment.get("rules", []) or garment.get("neck_held")]
     wrapped = ["--wrapped", ",".join(wrapped)] if wrapped else []  # layered.neck_held: a scarf at its wrap, a collar
-    sheeted = python_step("sheets", "tools.characters.generated.layered", ["sheets", shod, sheets, *given, *wrapped],
-                          inputs, sheet_files, 40, "40Gi", brought=[sheets],
-                          after=lambda log: sheets_gated(home, person))
+    cloths = [f"{garment['name']}={garment['sim']}" for garment in person["garments"]]
+    first = home / "undressed" if len(names) > 1 else sheets
+    first_files = [first / path.name for path in sheet_files]
+    sheeted = python_step("sheets", "tools.characters.generated.layered", ["sheets", shod, first, *given, *wrapped],
+                          inputs, first_files, 40, "40Gi", brought=[first],
+                          after=lambda log: sheets_gated(home, person, first.name))
     sheeted.spec["cpu"] = "6"
     steps = [sheeted]
-    cloths = [f"{garment['name']}={garment['sim']}" for garment in person["garments"]]
+    if len(names) > 1:
+        steps += dressed_steps(person, home, inputs, [*given, *wrapped], cloths[:-1])
     steps.append(Step("job", sheet_files, [run / "job.json"],
                       module("tools.characters.generated.layered", "job", sheets, run / "job.json", *cloths,
                              "--frames", person["newton"]["frames"]),
@@ -444,9 +454,46 @@ def cloth_steps(person, sources, home):
     return steps
 
 
+def dressed_steps(person, home, inputs, rows, under_cloths):
+    """Dressed in order, as a person dresses (#223 12-16): the garments under the outermost (`under_cloths`, their
+    job rows) run alone through the lead-in and the still stand from their undressed sheets (`under_job`, `under`),
+    then every sheet made again with those worn in as they settled there and the outermost's made over them
+    (`dressed`, `layered dressed`; `rows` the sheets' own). One run more a person, not one a layer: each would take a
+    lead-in's run (some 15 minutes on a card) and its sheets again."""
+    first, under, sheets = home / "undressed", home / "run_under", home / "sheets"
+    names = [garment["name"] for garment in person["garments"]]
+    under_sims = [first / f"{row.split('=')[0]}_sim.npz" for row in under_cloths]
+    worn = REPO / "tools/characters/garments/inside/worn.py"
+    newton_inputs = [under / "job.json", first / "led_in.npz", *under_sims]
+    dressed = python_step("dressed", "tools.characters.generated.layered",
+                          ["dressed", home / "shoes/shod.npz", sheets, under / "run.npz", first / "led_in.npz", *rows],
+                          [*inputs, under / "run.npz", first / "led_in.npz"],
+                          [sheets / "sheets.json", sheets / "led_in.npz", *(sheets / f"{name}_sim.npz" for name in names)],
+                          40, "40Gi", brought=[sheets], after=lambda log: sheets_gated(home, person))
+    dressed.spec["cpu"] = "6"
+    return [Step("under_job", [first / "sheets.json", first / "led_in.npz", *under_sims], [under / "job.json"],
+                 module("tools.characters.generated.layered", "job", first, under / "job.json", *under_cloths,
+                        "--frames", 1),
+                 after=lambda log: under_set(under / "job.json", person)),
+            Step("under", newton_inputs, [under / "run.npz"], [worn, under / "job.json", under / "run.npz"],
+                 kind="newton", spec={"engine": "newton", "script": worn, "args": [under / "job.json", under / "run.npz"],
+                                      "inputs": newton_inputs, "outputs": [under / "run.npz"],
+                                      "expect": [under / "run.npz"], "minutes": 60, "memory": "40Gi"}),
+            dressed]
+
+
 def job_set(path, person):
     """The record's Newton settings written onto the job at `path` (`newton_set`)."""
     path.write_text(json.dumps(newton_set(json.loads(path.read_text()), person), indent=1))
+
+
+def under_set(path, person):
+    """The under run's job at `path` (the garments under the outermost, `layered dressed`): the record's Newton
+    settings, run to the clip's first frame and never stopped as slid (the lead-in is what it is run for)."""
+    job = newton_set(json.loads(path.read_text()), person)
+    job.pop("slid_m", None)
+    job.pop("part_share", None)
+    path.write_text(json.dumps(job, indent=1))
 
 
 def bind_steps(person, sources, home):

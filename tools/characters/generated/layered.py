@@ -44,6 +44,12 @@ was made alone on the bare mannequin, so the two take the same room. So:
    nothing repairs it.
 5. `led_in`: the body for the run starts in the pictured pose and turns to its bind over LEAD_FRAMES before the
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
+6. Dressed in order (`dressed`, #223 12-16): the garments under the outermost are run alone through the lead-in and
+   the still stand (the person route's `under` run), each worn in as it stood at the clip's start, carried back onto
+   the pictured pose by the body's own skinning (`carried_back`) as its start and its rest, and the outermost's sheet
+   is made over them as they settled (`worn_in`). Made over them as drawn, b's jacket stood on his hood's foot, 59 mm
+   out behind his neck, which collapsed to 27 mm in the lead-in and took the jacket 2.2 cm down with it, and the
+   run's settle swelled the foot back to its drawn rest (43 to 72 mm).
 
     python -m tools.characters.generated.layered sheets <body.npz> <out> <name>=<placed glb>=<matrix npz | ->[=<cloth>]
         ... [--closing m] [--wrapped <name>,...] (innermost first; CLOSING_M by default; a
@@ -54,6 +60,9 @@ was made alone on the bare mannequin, so the two take the same room. So:
         for the run), <out>/sheets.json (each start's self-crossings, its crossings with every start under it, its rims,
         pieces and edge lengths; its rest's distance to its model both ways and girths against the model's; and the
         garments refused: a start crossing itself or one under it).
+    python -m tools.characters.generated.layered dressed <body.npz> <out> <under run.npz> <under led_in.npz>
+        <name>=<placed glb>=<matrix npz | ->[=<cloth>] ... [--closing m] [--wrapped <name>,...]: `sheets`, each
+        garment of the under run worn in as it settled there (step 6).
     python -m tools.characters.generated.layered job <out> <job.json> <name>=<cloth.json row> ... [--frames n]: the
         Newton job (`../garments/inside/worn.py`) with self contact on and no layer projection; refused when
         sheets.json refused a garment.
@@ -1093,7 +1102,31 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
     return points
 
 
-def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
+def carried_back(points, body, frame):
+    """Cloth `points` worn on the led-in `body` at `frame` carried onto its frame 0 (the pictured pose the sheets are
+    made in) by the skinning of the skin point nearest each: every joint's move from that frame back to frame 0,
+    blended by that skin point's weights: points."""
+    points = np.asarray(points, float)
+    nearest = cKDTree(np.asarray(body["frames"][frame], float)).query(points)[1]
+    worlds = np.asarray(body["worlds"], float)
+    moves = np.einsum("jab,jbc->jac", worlds[0], np.linalg.inv(worlds[frame]))
+    blended = np.einsum("pj,jab->pab", np.asarray(body["weights"], float)[nearest], moves)
+    return np.einsum("pab,pb->pa", blended[:, :3, :3], points) + blended[:, :3, 3]
+
+
+def worn_in(run, body):
+    """Each garment of the under `run` as it stood at the clip's start, after the lead-in and the still stand (its
+    first clip frame), carried back onto the led-in `body`'s pictured pose (`carried_back`): {name: (points, faces)};
+    refused when the run blew up or slid before it."""
+    if int(run["blown_at"]) != -1:
+        raise SystemExit(f"the under run stopped at frame {int(run['blown_at'])} ({run['blown_stage']}): nothing to wear in")
+    frame = int(body["clip_start"])
+    return {key[:-len("/faces")]: (carried_back(run[key[:-len("/faces")]][0], body, frame),
+                                   np.asarray(run[key], np.int64))
+            for key in run if key.endswith("/faces")}
+
+
+def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
     """Every garment's sheet (`given`: [(name, points, faces, depth)] of the placed models, innermost first), each
     outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
     model, worn.onto_model, and `depth` under it: the size the solver brings it to; its own pairs nearer than the
@@ -1105,7 +1138,8 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
     torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a hooded
     garment's hood lying out over a model worn over it no layer under that one's sheet (worn.hooded, `body_under`, the
     record's `hood_over_points`) and that one's collar turned down under it (`over_sheet`, the record's
-    `collar_turned_points`), a `wrapped` one held at its wrap round the neck (`neck_held`):
+    `collar_turned_points`), a `wrapped` one held at its wrap round the neck (`neck_held`); a garment in `worn_on`
+    ({name: (points, faces)}, `worn_in`) is no sheet made but that cloth as worn, its start and its rest:
     ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
@@ -1122,17 +1156,22 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=()):
             model, model_faces, _ = kept_part(model, model_faces, hemmed_on_shoes(model, model_faces, shoes,
                                                                                    float(skin[:, 1].min())))
         laid, lying, turned = (model, model_faces), np.zeros((0, 3)), 0
-        if under:
+        if worn_on and name in worn_on:
+            start, faces = (np.asarray(part) for part in worn_on[name])
+        elif under:
             hoods = [worn.hood_band(start, posed, names) if worn.hooded(low) else None for low, start, *_ in made]
             body_of, lying = body_under(under, model, model_faces, skin, skin_faces, hoods, neck[0])
             (start, faces), laid, turned = over_sheet(model, model_faces, body_of, skin, skin_faces, limbs, closing,
                                                       neck, lying)
         else:
             start, faces = sheet_of(model, model_faces, skin, skin_faces, limbs, closing, shoes)
-        faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
-        start = out_of_shoes(start, faces, shoes, shorter=not under)
-        rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes,
-                            shorter=not under)
+        if worn_on and name in worn_on:
+            rest = start.copy()
+        else:
+            faces = worn.outward(start, faces, skin, worn.skin_normals(skin, skin_faces))
+            start = out_of_shoes(start, faces, shoes, shorter=not under)
+            rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes,
+                                shorter=not under)
         rest, near_before, near_left = rest_apart(rest, faces, contact_distance())
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
@@ -1196,14 +1235,15 @@ def under_model(cloth=None):
     return sheet_bound.drawn_build(cloth)
 
 
-def sheets(body_path, out, rows, closing=CLOSING_M, wrapped=()):
-    """`sheets` (module docstring): writes each sheet, the led-in body and sheets.json; exits refused on a crossing."""
+def sheets(body_path, out, rows, closing=CLOSING_M, wrapped=(), worn_on=None):
+    """`sheets` (module docstring): writes each sheet (a garment in `worn_on` as worn there, `sheets_made`), the led-in
+    body and sheets.json; exits refused on a crossing."""
     body = np.load(body_path)
     given = []
     for row in rows:
         name, glb, matrix, *cloth = row.split("=")
         given.append((name, *placed_model(glb, matrix), under_model(*cloth)))
-    made, records = sheets_made(body, given, closing, wrapped)
+    made, records = sheets_made(body, given, closing, wrapped, worn_on)
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
         hold = {} if held is None else {"weights": held[0], "tether": held[1]}
@@ -1391,6 +1431,16 @@ def main():
             at = given.index("--closing")
             closing, given = float(given[at + 1]), given[:at] + given[at + 2:]
         return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[3:], closing, wrapped)
+    if len(given) >= 6 and given[0] == "dressed":
+        closing, wrapped = CLOSING_M, ()
+        if "--wrapped" in given:
+            at = given.index("--wrapped")
+            wrapped, given = tuple(given[at + 1].split(",")), given[:at] + given[at + 2:]
+        if "--closing" in given:
+            at = given.index("--closing")
+            closing, given = float(given[at + 1]), given[:at] + given[at + 2:]
+        worn_on = worn_in(np.load(given[3]), np.load(given[4]))
+        return sheets(pathlib.Path(given[1]), pathlib.Path(given[2]), given[5:], closing, wrapped, worn_on)
     if len(given) >= 4 and given[0] == "job":
         frames = None
         if "--frames" in given:

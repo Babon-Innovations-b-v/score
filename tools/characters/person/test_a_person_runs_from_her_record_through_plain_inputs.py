@@ -22,6 +22,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - the walk step back on `timed` (c's four-garment walk gate stopped at 63 minutes): the four garments' walk
   minutes row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
+- the route dressing a person at once again (the sheets straight into sheets/, no under run, no dressed step), or the
+  under run's job keeping the walk's slide stop (it would stop in the lead-in it is run for) or failing on the
+  outermost garment it leaves out: the dressed or the under job row turns red;
 - newton_set's `bending_times` multiply dropped, its friction typed rather than read off data/physics/cloth.json's
   `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
   cloth): the Newton or the friction row turns red;
@@ -229,6 +232,20 @@ def job():
                                          {"name": "puffer", "material": {"bending": 2.0}}]}
 
 
+def under_job(slid):
+    """The under run's job (`route.under_set`) of a's tee alone, her puffer over it left out, written with the walk's
+    slide stop when `slid`: (the garments it holds, whether it stops on a slide, the tee's bending)."""
+    import json
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        path = pathlib.Path(folder) / "job.json"
+        given = {**job(), "garments": job()["garments"][:1], **({"slid_m": 0.03, "part_share": 0.1} if slid else {})}
+        path.write_text(json.dumps(given))
+        route.under_set(path, A)
+        made = json.loads(path.read_text())
+    return [item["name"] for item in made["garments"]], "slid_m" in made, made["garments"][0]["material"]["bending"]
+
+
 A = record.read("a_stairwell_woman")
 SOURCES, A_HOME = pathlib.Path("/sources"), pathlib.Path("/people/a")
 A_STEPS, A_GIVEN = route.steps_of(A, SOURCES, A_HOME, [*render_input.SHOTS, "film"], pathlib.Path("/keys/twin.json"))
@@ -338,6 +355,9 @@ MEASURES = {
     "friction": lambda fibre: (lambda job: (job["contact"]["mu"], job["contact"]["skin_mu"]))(route.newton_set(
         job(), {**A, "newton": {**A["newton"], "skin_fibre": fibre}})),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
+    "under job": under_job,
+    "dressed": lambda last: [(step.name, pathlib.Path(step.outputs[0]).parent.name) for step in A_STEPS][
+        [step.name for step in A_STEPS].index("sheets"):[step.name for step in A_STEPS].index(last) + 1],
     "order": lambda last: [step.name for step in A_STEPS][:[step.name for step in A_STEPS].index(last) + 1],
     "carried": lambda models: [step.name for step in A_STEPS if not step.name.startswith("carry_")
                                and set(map(pathlib.Path, step.inputs)) & models],
@@ -466,6 +486,11 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a's garments carried onto her body after her shoes, before the cuts, her hidden tee after her puffer",
          "order", "sheets", ["body", "frames", "shoes", "carry_jeans", "carry_puffer", "carry_tee", "fit", "neck_tee", "seat_puffer",
           "open_puffer", "quilt_puffer", "sheets"]),
+        ("a dresses in order: her tee and jeans run through the lead-in alone, her puffer's sheet made over them as they "
+         "settled, then the job", "dressed", "job", [("sheets", "undressed"), ("under_job", "run_under"),
+                                                     ("under", "run_under"), ("dressed", "sheets"), ("job", "run")]),
+        ("the under run holds the garments under the outermost and never stops on a slide", "under job", True,
+         (["tee"], False, 1.0)),
         ("after the carry no step reads a garment as placed on the library body", "carried", PLACED_ON_LIBRARY, []),
         ("the render's shoes are the ones fitted to her feet", "shoes", A_GIVEN["shoes"], ["worn_shoes"]),
         ("her 299-frame jeans bind runs on one pod a 96 frames, each a 96-frame bind's size", "bind pods", "bind_jeans",
