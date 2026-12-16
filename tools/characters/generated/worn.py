@@ -85,7 +85,6 @@ import sys
 import numpy as np
 import trimesh
 from scipy.sparse import coo_matrix, diags
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import cloth_mesh
@@ -1169,11 +1168,12 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood):
     """The inner points that lie out over the outer cloth: over it on the skin's ray as worn, settled by a vote of
     their neighbours (OVER_ROUNDS; a point whose ray meets no outer cloth takes its neighbours' vote, never a no) so
     the hood is one piece over and the neckline under (read point by point every round, the hood was a patchwork
-    through the collar); of those the pieces joined to the hood's band (`hood`), with every point over the skin they
-    lie over: the hood's whole region, its drape over the shoulders and the wall under it too (#223 layer, 12-16:
-    read in the band alone, b's hood draped over his shoulders was laid inside his jacket, moved up to 175 mm, and
-    turned 1771 faces over at its line; a ray off his neck's front side passing the jacket collar's edge read no, and
-    the hood's side there was pulled 34 mm in through the collar)."""
+    through the collar); of those the hood's band's (`hood`, where a hood may lie), with every point of the band over
+    the skin they lie over: the wall under the hood too (#223 layer, 12-16: a ray off his neck's front side passing the
+    jacket collar's edge read no, and the hood's side there was pulled 34 mm in through the collar). Never past the
+    band: taken as every piece joined to it, b's hoodie standing past his jacket over his shoulders as carried read as
+    lying, and it was laid out over the jacket to 36 cm from his middle (on 82% of the skin his photo shows the
+    jacket's body over past 15 cm from it; his photo's hood reaches 16.5)."""
     height, place, normal = signed_off(inner, skin, skin_faces)
     outer_height, _ = first_hits(place + normal * 1e-4, normal, outer, outer_faces)
     read = np.isfinite(outer_height)
@@ -1181,14 +1181,9 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood):
     neighbours = adjacency(inner_faces, len(inner))
     for _ in range(OVER_ROUNDS):
         over, read = neighbours @ over, neighbours @ read
-    lying = over > 0.5 * read
-    edges = inner_faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
-    edges = edges[lying[edges].all(axis=1)]
-    joined = coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(len(inner), len(inner)))
-    piece = connected_components(joined, directed=False)[1]
-    lying &= np.isin(piece, piece[lying & hood])
+    lying = hood & (over > 0.5 * read)
     feet = skin_lookup(skin, skin_faces)[0].query(inner, workers=-1)[1]
-    return np.isin(feet, feet[lying])
+    return hood & np.isin(feet, feet[lying])
 
 
 def around_neck(points, neck):

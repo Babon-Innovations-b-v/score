@@ -1115,7 +1115,7 @@ def layered_in(points, faces, over, skin, skin_faces, hood, seen, room=LAYER_ROO
                smooth=LAYER_SMOOTH_M):
     """A garment the photo hides under another (`over`: that one's points and faces, as carried and fitted) laid a
     layer's `room` inside it everywhere the outer model lies over the same skin (`outer_walls`, `layer_needs`), its
-    hood lying out over it as worn (worn.lying_over: the hood's whole region, its drape over the shoulders too) laid
+    hood lying out over it as worn (worn.lying_over: its band's points over it and the wall under them) laid
     `room` over its outer wall instead, and the part the photo sees (`seen`) never moved in: the needs read on the
     garment's height off the skin smoothed over `smooth` (`relief_smoothed`), so a fold moves with its neighbours,
     and met by one smooth field over the whole garment (`layer_field`) along the skin's way smoothed over the cloth

@@ -770,7 +770,8 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   (#223 layer, 12-16): the carry lays it out over the jacket's model and the rest of the hoodie a layer inside it
   (`surface_carry.layered_in`: one smooth field over the whole garment, the cotangent Laplacian over the lumped mass,
   its needs soft targets read on the garment's height off the skin smoothed over 3 cm, so a fold moves whole with its
-  neighbours; the hood is its whole piece lying over, its drape over the shoulders and the walls under it too,
+  neighbours; the hood is its band's points lying over and the walls under them, never past the band (taken as
+  every piece joined to it, b's hoodie was laid out over his jacket's shoulders, which his photo shows over it),
   `worn.lying_over`; a neck band the photo sees is never moved in; two fields, one in and one out, turned 1771 of b's
   faces over at his hood's line and crushed c's roll-neck's folds), and the hood's faces lying over the jacket's
   model (worn.hooded, worn.lying_over) are no layer under the jacket's sheet, nor is it closed behind the neck under them (`layered.body_under`,
