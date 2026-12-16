@@ -19,7 +19,7 @@ room each point's cloth takes off the cloth beside it: the fabric's thickness, a
 given, it sets every `Layer` room and `thickness` is not read)>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
 "radius" m, "bending_damping" (optional, N m s, Newton's edge_kd; default 0), "stretch_damping" (optional, Newton's tri_kd;
 default 0)}}], innermost first,
-"contact": {"mu", "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
+"contact": {"mu" (cloth on cloth), "skin_mu" (optional, cloth on skin: `laying.skin_shape_mu`), "ke", "kd", "margin" (m)}, "self": {"margin", "gap" (m), "on"
 (optional, default true)}, "layer_gap" (optional, m, the room each garment keeps off the one under it, `Layer`; a job
 without it has no projection, its sheets made apart and kept so by self contact, generated/layered.py), "layers" (optional, "every": each
 garment kept under every one worn over it, not only the next),
@@ -98,7 +98,7 @@ class Worn:
         self.frames, self.bind = body["frames"].astype(np.float32), body["bind"].astype(np.float32)
         self.faces = body["faces"].astype(np.int32)
         contact = job["contact"]
-        shape = newton.ModelBuilder.ShapeConfig(mu=contact["mu"], ke=contact["ke"], kd=contact["kd"],
+        shape = newton.ModelBuilder.ShapeConfig(mu=laying.skin_shape_mu(contact), ke=contact["ke"], kd=contact["kd"],
                                                margin=contact["margin"])
         self.shapes = [newton.Mesh(self.bind, faces.astype(np.int32).ravel()) for faces in laying.collision_shapes(body)]
         for collider in self.shapes:  # the skin and each drawn shoe's hull, each closed (`laying.collision_shapes`)

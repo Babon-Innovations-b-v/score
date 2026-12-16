@@ -15,9 +15,9 @@
  },
  "newton": {
   "frames": 299,
-  "contact_mu": 0.4,
-  "contact_mu_why": "a's (garm80): at 0.2 her open puffer slid down her shoulders",
-  "substeps": 80
+  "substeps": 80,
+  "skin_fibre": "wool",
+  "skin_fibre_why": "her wool roll-neck and wool twill trousers lie on her skin (data/physics/cloth.json friction.skin; #223 12-16)"
  },
  "render": {
   "still_samples": 512,

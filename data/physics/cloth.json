@@ -137,5 +137,35 @@
    "thickness_m": 6e-05,
    "thickness_source": "the shell's and the lining's measured thickness together (each Ripstop by the Roll's MEMBRANE 10 sheet, 0.03 mm); the down's loft between them is not a fabric thickness and no measurement of it was found for a thickened product's fill: a gap named here."
   }
+ },
+ "friction": {
+  "about": "The worn run's friction (garments/inside/worn.py; route.newton_set sets it on the job). Newton 1.9's VBD has one friction for every cloth-on-cloth contact (model.soft_contact_mu) and averages it with the body shape's own (shape_material_mu) for cloth on skin, so a run holds one cloth_on_cloth value and one skin value per person: the shape's set 2 x skin - cloth_on_cloth. Each value static where the source measured one, with its source.",
+  "cloth_on_cloth": {
+   "static": 0.71,
+   "rule": "the lowest static fabric-to-fabric coefficient measured in the source (its 100% lyocell plain weave): the run has one value for every pair, and the source's fabrics range 0.71 to 0.96",
+   "measured_static": {
+    "lyocell plain": 0.71,
+    "micro lyocell plain": 0.74,
+    "micro polyester plain": 0.74,
+    "bamboo plain": 0.78,
+    "polyester plain": 0.8,
+    "bamboo/cotton plain": 0.92,
+    "bamboo/charcoal plain": 0.96
+   },
+   "source": "Rathina Moorthy R., Kandhavadivu P. (2015), Surface Friction Characteristics of Woven Fabrics with Nonconventional Fibers and their Blends, Journal of Textile and Apparel, Technology and Management 9(3), p. 5 (method: ASTM D1894, two plain-woven layers, 5 x 2.5 cm, 100 g normal load, 100 mm/min) and p. 8, Figure 4 (static frictional factor by fibre; the figure's values read with the text's stated order)",
+   "gap": "the run's own pairs (wool melton, nylon taffeta and cotton flannel over cotton jersey, cotton fleece, cable and rib knits) are unmeasured in open sources; Ajayi 1992 (Textile Research Journal 62(1):52-59 and 62(2):87-93, DOIs 10.1177/004051759206200108 and 10.1177/004051759206200205) is paywalled; a cotton-on-cotton 0.51 static seen quoted is a fibre value whose source could not be read",
+   "was": "0.4 tried on a's puffer (garm80: 0.2 slid 43 cm, 0.4 held within 1.5 cm, 0.6 crossed her jeans once); every outer garment's top bears on slopes of 27 to 51 degrees, past the 22 that 0.4 holds (#223 12-16)"
+  },
+  "skin": {
+   "wool": {
+    "sliding": 0.75,
+    "source": "Ramalho A. et al. (2013), Tribology International 63:29-33, DOI 10.1016/j.triboint.2012.08.018, as Vilhena L., Ramalho A. (2016), Friction of Human Skin against Different Fabrics for Medical Use, Lubricants 4(1):6, DOI 10.3390/lubricants4010006, Figure 2 (ventral forearm, 19 volunteers, about 0.75)"
+   },
+   "polyamide": {
+    "sliding": 0.55,
+    "source": "as wool's (about 0.55)"
+   },
+   "rule": "a person's skin value is her newton record's skin_fibre's row here; a fibre with no row (cotton: none measured in the source) takes cloth_on_cloth's, the gap named"
+  }
  }
 }

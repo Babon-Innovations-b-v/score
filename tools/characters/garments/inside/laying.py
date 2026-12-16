@@ -653,6 +653,18 @@ def top_sunk(points, skin, read):
     return (top - float(points[part, 1].mean())) - (low - float(skin[under, 1].mean()))
 
 
+def skin_shape_mu(contact):
+    """The body shapes' friction for a worn job's `contact` ({"mu": cloth on cloth, "skin_mu": cloth on skin, optional}):
+    Newton's VBD gives every cloth-on-cloth contact `soft_contact_mu` (the job's `mu`) and a cloth point on a shape the
+    mean of that and the shape's own, so the shape's is set 2 skin_mu - mu for the skin's contact to be skin_mu; the
+    job's `mu` when it gives none (data/physics/cloth.json `friction`; #223 12-16)."""
+    skin = contact.get("skin_mu", contact["mu"])
+    shape = 2.0 * skin - contact["mu"]
+    if shape < 0.0:
+        raise SystemExit(f"cloth on skin {skin} is under half of cloth on cloth {contact['mu']}: no shape friction gives it")
+    return shape
+
+
 def self_contact(settings):
     """SolverVBD's self contact for a worn run's `self` settings ({"margin", "gap" (m), "on"}): a point kept off every
     cloth triangle but its own, its neighbours' included (Newton's topological filter at 1 ring). Newton's default (2

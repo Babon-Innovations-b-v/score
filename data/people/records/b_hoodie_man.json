@@ -15,9 +15,9 @@
  },
  "newton": {
   "frames": 299,
-  "contact_mu": 0.4,
-  "contact_mu_why": "a's (garm80): at 0.2 her open puffer slid down her shoulders",
-  "substeps": 80
+  "substeps": 80,
+  "skin_fibre": "cotton",
+  "skin_fibre_why": "his cotton twill trousers and cotton fleece hoodie lie on his skin (data/physics/cloth.json friction.skin; #223 12-16)"
  },
  "render": {
   "still_samples": 512,

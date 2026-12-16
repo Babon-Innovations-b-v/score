@@ -22,7 +22,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - the walk step back on `timed` (c's four-garment walk gate stopped at 63 minutes): the four garments' walk
   minutes row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
-- newton_set's `bending_times` multiply or its `contact_mu` dropped: the Newton row turns red;
+- newton_set's `bending_times` multiply dropped, its friction typed rather than read off data/physics/cloth.json's
+  `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
+  cloth): the Newton or the friction row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red;
 - route.CODE without "tools/props" (garm74's miss) or "data/people" (garm75's): every python pod row turns red;
 - the body step's head/../hair input dropped: the body pod row turns red;
@@ -331,7 +333,10 @@ MEASURES = {
                                    if "--fit" in args else False)(
         next(step for step in A_STEPS if step.name == name).spec["args"]),
     "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
-                             + [job["substeps"], job["contact"]["mu"]])(route.newton_set(given, A)),
+                             + [job["substeps"], job["contact"]["mu"], job["contact"]["skin_mu"]])(
+                             route.newton_set(given, A)),
+    "friction": lambda fibre: (lambda job: (job["contact"]["mu"], job["contact"]["skin_mu"]))(route.newton_set(
+        job(), {**A, "newton": {**A["newton"], "skin_fibre": fibre}})),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
     "order": lambda last: [step.name for step in A_STEPS][:[step.name for step in A_STEPS].index(last) + 1],
     "carried": lambda models: [step.name for step in A_STEPS if not step.name.startswith("carry_")
@@ -454,7 +459,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          ["--fit", "a_stairwell_woman.glb", "labels.npz", "a_stairwell_woman.npz", "SOMA_neutral.npz",
           "a_stairwell_woman", "puffer"]),
         ("a's Newton settings", "newton", job(),
-         [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.4]),
+         [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.71, 0.71]),
+        ("wool on the skin is measured wool's, cloth on cloth the fabrics' measured", "friction", "wool", (0.71, 0.75)),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
         ("a's garments carried onto her body after her shoes, before the cuts, her hidden tee after her puffer",

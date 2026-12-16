@@ -68,6 +68,9 @@ than the top part (the hem's fall counted), or against the skin nearest the rest
 fold sharper than an edge closes through itself unseen, #223 fixself), or leaving out of it a pair near at rest that
 does not cross, two garments' (a jacket through the hoodie under it, #223) or one garment's own (b's lapel edge and c's
 waistband rim through their own cloth as the walk closed them, #223 fit);
+a worn run's shape friction set to cloth on skin itself (VBD averages it with cloth on cloth, so wool's 0.75 reached the
+skin as 0.73), or to cloth on cloth when the job names no cloth on skin wrongly, or a cloth on skin no shape gives
+passed;
 its rim edges left out of Newton's edge rows (`laying.contact_edges` returning the hinges alone: VBD's edge-edge
 contact never sees a rim, and two rim edges of a's tee's hole under her arm passed through each other at walk frame 69,
 #223 check25c), or a rim's missing far corner numbered from the garment's first particle rather than kept -1. In inside/pattern.py: a hood worn down left up, its neck edge folded with it, folded
@@ -1165,6 +1168,21 @@ def worn_run_self_contact():
             points_to, edges_to)
 
 
+def worn_run_skin_friction():
+    """A worn run's shape friction (`laying.skin_shape_mu`): Newton's VBD averages the cloth's and the shape's
+    friction at a body contact, so wool on skin 0.75 under cloth on cloth 0.71 asks the shape 0.79; a job with no
+    cloth on skin wears cloth on cloth, the shape's own the same; cloth on skin under half of cloth on cloth, which no
+    shape friction gives, is refused (None)."""
+    def refused(contact):
+        try:
+            return laying.skin_shape_mu(contact)
+        except SystemExit:
+            return None
+    wool = laying.skin_shape_mu({"mu": 0.71, "skin_mu": 0.75})
+    return (round((wool + 0.71) / 2.0 / 0.75, 6),
+            round(laying.skin_shape_mu({"mu": 0.71}), 6), refused({"mu": 0.71, "skin_mu": 0.3}))
+
+
 def worn_run_rim_edges():
     """A garment of two triangles (a square, one inner edge), numbered from particle 10 (`laying.contact_edges` on its
     one hinge): how many edge rows Newton gets, whether they are every edge of the garment, and each rim row's two far
@@ -1349,6 +1367,7 @@ def worn_run_fastest():
     (1.0, "a worn run's self contact keeps a point off its neighbours' triangles and every pair near at rest",
      (1, 0.0, True, {}, {})),
     (1.0, "a worn run's rim edges are in its self contact", (5, True, [(10, -1), (10, -1), (12, -1), (12, -1)])),
+    (1.0, "a worn run's skin friction is cloth on skin, never cloth on cloth", (1.0, 0.71, None)),
     (1.0, "a worn run's collider boxes round every frame", [([0.0, 0.0, -0.5], [1.0, 1.0, 0.0]),
                                                           ([2.0, 0.0, 0.0], [3.0, 0.5, 0.0])]),
     (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
@@ -1445,6 +1464,11 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # Newton's filter at 1 ring, not its default 2 (a fold sharper than an edge closed through itself unseen),
         # and no pair left out for lying near at rest, a garment's own or two garments'
         assert worn_run_self_contact() == failed
+        return
+    if wear.startswith("a worn run's skin friction"):
+        # the contact VBD averages comes out at the cloth on skin asked, cloth on cloth where none is, one past
+        # reach refused
+        assert worn_run_skin_friction() == failed
         return
     if wear.startswith("a worn run's rim edges"):
         # every rim edge in Newton's edge rows, its missing far corner -1: VBD's edge-edge contact reads only these

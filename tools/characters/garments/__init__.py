@@ -210,6 +210,16 @@ def fabric_thickness(recipe, table=CLOTH_TABLE):
     return float(thickness)
 
 
+def worn_friction(skin_fibre, table=CLOTH_TABLE):
+    """The worn run's friction for a person whose skin is mostly under `skin_fibre`: (cloth on cloth, cloth on skin),
+    data/physics/cloth.json's `friction` (each value with its source there): its cloth_on_cloth static, and its skin
+    row for the fibre, cloth_on_cloth's where the fibre has none (cotton: none measured in the source)."""
+    friction = json.loads(pathlib.Path(table).read_text())["friction"]
+    cloth = float(friction["cloth_on_cloth"]["static"])
+    row = friction["skin"].get(skin_fibre)
+    return cloth, float(row["sliding"]) if isinstance(row, dict) else cloth
+
+
 def environment(script, env):
     """An environment built by its script (once; the script's own mark)."""
     subprocess.run(["bash", str(script), str(env)], check=True, stdout=subprocess.DEVNULL)

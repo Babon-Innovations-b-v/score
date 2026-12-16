@@ -136,9 +136,9 @@
  ],
  "newton": {
   "frames": 299,
-  "contact_mu": 0.4,
-  "contact_mu_why": "the walk_b walk (garm80): at the job's 0.2 the open puffer slid 43 cm down her shoulders over 8 s; 0.4 kept it within 1.5 cm, 0.6 crossed the jeans once",
-  "substeps": 80
+  "substeps": 80,
+  "skin_fibre": "cotton",
+  "skin_fibre_why": "her cotton jersey tee and cotton denim jeans lie on her skin (data/physics/cloth.json friction.skin; #223 12-16)"
  },
  "render": {
   "still_samples": 512,
