@@ -61,7 +61,8 @@ HOLD_HZ = 1.5  # the style's hold: a free point's spring toward its groom place 
 HOLD_DAMPING = 0.5  # its damping, a share of critical: the lock swings and settles within a stride
 HOOK_DEG = 120.0  # a guide turning back by more than this is simulated only up to the turn (`unhooked`)
 HELD_RAD = 0.1  # the most a rod joint bends under the weight past it (the hair's mass carries a lock near the scalp)
-LOCK_GUIDES = 32  # a render strand and a guide are weighed against this many nearest guides
+LOCK_GUIDES = 16  # a render strand and a guide are weighed against this many nearest guides (32 drew a frame of a's
+# 246k strands in 16.6 s against 8.9, the old three 2.0)
 LOCK_M = 0.015  # a lock's reach: hair.py's LOCK_REACH_M (its strands drawn together within it), the weight's sigma
 PARTING_M = 0.02  # a guide whose way out differs counts this much farther per unit of (1 - cosine)
 

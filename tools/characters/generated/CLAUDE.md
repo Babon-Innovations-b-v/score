@@ -566,7 +566,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   by a Gaussian of hair.py's lock reach, LOCK_M) and each guide moves as its lock does (`swing.locked`, the same
   weights among the guides: the hair-on-hair friction the rods lack, Petrovic et al. 2005's smoothed hair velocity),
   at render time, so a kept swing.npz takes it with no new rods run. `swing.lock_jumps` measures it: a strand's tip's
-  step a frame past the mean step of the strands rooted within LOCK_M of it. Only the film swings: the stills still ride
+  step a frame past the mean step of the strands rooted within LOCK_M of it. On 20000 strands of each kept swing.npz
+  through the whole walk (p99, most, strands ever over 5 mm; before, then after): a 4.4 / 30.6 mm / 2159, then 2.2 /
+  11.0 / 320; b 4.5 / 22.5 / 3273, then 1.8 / 9.9 / 245; c 4.7 / 24.4 / 4632, then 2.2 / 9.1 / 414; the strands
+  following their lock without locking the guides kept two thirds more over 5 mm. It costs the render 7 s a frame on
+  a's 246k strands. Only the film swings: the stills still ride
   the Head (they have no history). Judge the hair at 256 samples undenoised: denoised at 16
   the strands read as clay. Quick look: `blender_body.py ... <garment folder | none> preview` with
   PREVIEW_CLOSE=face_front,face_three_quarter,face_side,face_back (PREVIEW_DENOISE=0 for strands as drawn).
