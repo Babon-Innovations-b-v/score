@@ -466,7 +466,15 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   pale fill where the photo saw beard, a pale patch). SOMA and the body's paint 0.212 to 0.222, the join's turns
   unchanged (13.2 and 30.1 degrees, the rest's 5.5 and 23.4), turned faces 3006 as before. At the rest SOMA and the body's
   paint read 0.223: the chain draws no strands, so the paint's even shade under the beard stands bare (the open gap
-  is the beard and its strands, judged in blender_body's renders, never the chain's). c's flat brown patch on her nose
+  is the beard and its strands, judged in blender_body's renders, never the chain's). **The paint loses no likeness**
+  (2026-12-16, each part of `painted_body` switched off alone on its captured arguments, rendered in the chain at the
+  rest, ArcFace against the photo and the close-up, CIELAB on the face against the bake): c (no beard, her hair step
+  run again) bake 0.413 and 0.467, the body's paint 0.419 and 0.449, under `one_skin` 0.454 and 0.481 (11-29's 0.484),
+  median dE 1.5; the hairline, the mirror reads and the kept share move it under 0.01. On b the whole gap is the
+  beard's: its paint off 0.223 to 0.334, and the photo by its alpha alone (not by skin.npz's front, as the head model's
+  own skin material wears it) 0.388; the mirror reads 0.02. Neither is a fault of the paint: the strands draw the
+  beard, and the front is the head's own rule. c's 12-15 route close-up (0.392) carried the scalp patch in her nose
+  below. c's flat brown patch on her nose
   tip (12-15) was the hair step's scalp: directions from the head's middle through openings in her model's lower face (2 to 8 cm under the eyes) met nothing
   and counted as the hair's hole, so the patch (and its seam) stood inside her nose, 1.5 mm under SOMA's skin there
   (itself 3 mm inside the model's nose), and the paint's bake along the normal read the scalp's colour first
