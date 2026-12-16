@@ -6,7 +6,7 @@
 The steps, each on what the ones before wrote under the person's home (<home>; default the store's
 $PROPS_HOME/people/<name>), every value from her record (`record.py`), every input a source under <sources>:
 1. body: body.py's one-skin body (body/), her face on it from her head and its hair step's folder beside it.
-2. frames: the walk's frame timeline, the arms turned out to the record's clearance (`frames.py`; frames/).
+2. frames: the walk's frame timeline, the arms turned out per frame to the layers' clearance (`frames.py`; frames/).
 3. shoes: her shoes fitted and drawn into the body the cloth meets (shoes.py; shoes/shod.npz).
 4. carry, per garment: its model, placed on the library body it was fitted on (the record's `library_body`) by its
    `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
