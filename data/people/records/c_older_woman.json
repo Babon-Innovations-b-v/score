@@ -15,9 +15,9 @@
  },
  "newton": {
   "frames": 299,
-  "contact_mu": 0.4,
-  "contact_mu_why": "a's (garm80): at 0.2 her open puffer slid down her shoulders",
-  "substeps": 80
+  "substeps": 80,
+  "skin_fibre": "wool",
+  "skin_fibre_why": "her wool roll-neck and wool twill trousers lie on her skin (data/physics/cloth.json friction.skin; #223 12-16)"
  },
  "render": {
   "still_samples": 512,
@@ -29,15 +29,15 @@
   "labels": "cleanscan/c/gate2/labels.npz",
   "photo": "cleanscan/c/gate1/src/photo.png",
   "cutout": "cleanscan/c/gate1/src/cutout.png",
-  "head": "foundation/head9/c_older_woman/made/head",
-  "hair": "foundation/head9/c_older_woman/made/hair",
+  "head": "foundation/head11/c_older_woman/made/head",
+  "hair": "foundation/head11/c_older_woman/made/hair",
   "closeup": "gen2/closeups/c_older_woman.png",
   "marks": "foundation/head9/c_older_woman/marks.json",
   "shoe_model": "foundation/wdress/c/shoes/glb/shoes.glb",
   "shoes_drawn": "foundation/wdress2/c/r3/garment",
   "top_fabrics": "foundation/tops_c/fabrics",
   "identity": "foundation/gf/clean/c/identity.npz",
-  "coat_matrix": "foundation/gf/clean/c_coat/coat_matrix_photo_length.npz",
+  "coat_matrix": "foundation/gf/clean/c_coat/coat_matrix.npz",
   "own_body": "own_body/c_older_woman.npz",
   "library_body": "foundation/gf/runclean/c/shod.npz"
  },
@@ -46,7 +46,7 @@
   "marks": "her close-up read again with face_oval (12-09; the 11-26 marks had none)",
   "top_fabrics": "sheet_bound tone on her photo's garment masks (wdress/c, 12-09): trousers twill_cotton_grey, roll-neck jersey_heather_grey (cloth.json's rib_knit tile), coat melton_wool_grey, scarf knit_chunky_grey",
   "library_body": "the shod library body her garments' models were placed and fitted on (runclean, 12-01)",
-  "coat_matrix": "the coat's length scaled to her photo (collar at 0.86, hem at 0.32 of her height: 1.0 up, 1.53 m collar on the library body) and its girth by 1.1, 3 cm over her shoulders; the 12-02 matrix scaled it by 1.205 every way and its hem fell to mid-calf, baggy (2026-12-12)"
+  "coat_matrix": "the coat's plain placing on the library body (12-02), only the fit's starting place: its girths, sleeves and hem are fitted to her photo after the carry (photo_fit; the photo-length matrix of 12-12 scaled it by hand and is dropped)"
  },
  "garments": [
   {
@@ -60,6 +60,15 @@
    "name": "rollneck",
    "model": "foundation/gf/hem/c2/c/fit/rollneck_render.glb",
    "placed_by": "identity",
+   "photo_fit": {
+    "trunk": [
+     "roll-neck"
+    ],
+    "neck": [
+     "roll-neck"
+    ],
+    "under": "coat"
+   },
    "sim": "rib_knit",
    "drawn": "rib",
    "rules": [
@@ -70,26 +79,64 @@
    "sleeves_laid_why": "its model is the worn fit's (hem/c2), whose sleeves hang down her sides (the fit turned only its sim's sleeves onto her arms): carried hanging, the empty sleeves stood 4 to 6 cm past her coat's sides and its sheet crossed itself behind the left one (#223)"
   },
   {
+   "name": "scarf",
+   "model": "foundation/gf/hem/c2/c/fit/scarf_render.glb",
+   "placed_by": "identity",
+   "photo_fit": {
+    "neck": [
+     "scarf"
+    ]
+   },
+   "sim": "cable_knit",
+   "drawn": "chunky_knit",
+   "paint_mask": "foundation/wdress/c/scarf/masks/photo_mask.png",
+   "paint_mask_why": "its cables are its wound paint's light and dark (generated.scarf), drawn as relief by chunky_knit's paint_bump; the paint read off her full-person model is grey (CIELAB L 71, b -0.5) and only 11 L light to dark, so it is toned onto the photo's scarf (L 84, 67 to 92 p10 to p90): the plain tile drew two flat cream bands, 81 to 85 (#223 12-17)",
+   "rules": [
+    "scarf"
+   ],
+   "hair_clear_m": 0.02,
+   "wound": {
+    "under": "rollneck",
+    "collar": "coat",
+    "why": "its model is the scarf piece cut out of her full-person model (two strips stopping at 1.47 m under her hair, no wrap round the neck, rim 9.96 m, 78 loose bits): its sheet closed it behind her neck as a flat flange over the coat's collar and lay 3.2 cm off it (p90 5.5), so it is made again round her neck on the roll-neck, its ends' outline and paint the piece's (generated.scarf, #223 12-16)"
+   }
+  },
+  {
    "name": "coat",
    "model": "foundation/gf/mannequin2/c/coat/glb/coat.glb",
    "placed_by": "coat_matrix",
+   "photo_fit": {
+    "trunk": [
+     "coat body",
+     "coat collar and lapels"
+    ],
+    "sleeves": [
+     "left sleeve",
+     "right sleeve"
+    ],
+    "neck": [
+     "coat collar and lapels"
+    ]
+   },
    "sim": "melton",
    "drawn": "melton",
    "rules": [
     "skirt"
    ],
-   "hair_clear_m": 0.015
-  },
-  {
-   "name": "scarf",
-   "model": "foundation/gf/hem/c2/c/fit/scarf_render.glb",
-   "placed_by": "identity",
-   "sim": "cable_knit",
-   "drawn": "chunky_knit",
-   "rules": [
-    "scarf"
-   ],
-   "hair_clear_m": 0.02
+   "hair_clear_m": 0.015,
+   "mask": "foundation/wdress/c/coat/masks/photo_mask.png",
+   "seat": true,
+   "seat_why": "unseated, her open coat's top slid 3.6 cm by walk frame 212 at friction 0.4 and stopped the run; seated (sheet_bound.seated, its shoulders laid onto hers), it held to frame 302 (#223 12-16 c_seated)",
+   "open": {
+    "drape": [
+     0.6,
+     0.8,
+     0.0
+    ],
+    "zip": false,
+    "why": "her photo's coat hangs open down the front over the roll-neck and scarf (#223 12-16; the 12-15 render drew it closed): cut as wide as the photo's gap between its fronts (its mask, the lining seen at the knee left out, sheet_bound.fronts_of), no drape allowance (a's 3.6 cm was read off her puffer's run; none is measured on this coat yet), and no zip: its faced edges finished in the melton's turned edge alone"
+   }
   }
- ]
+ ],
+ "garments_order_why": "innermost first: the scarf under the coat, as her photo wears it (its ends inside the open coat over the roll-neck, its wrap under the coat's collar at the back; worn.hooded: only a hood lies out over the garment over it), so the coat's sheet is made over the scarf's (#223 12-16)"
 }

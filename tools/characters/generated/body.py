@@ -54,15 +54,17 @@ The steps (plain numpy, scipy and trimesh on the processor; a few minutes, under
    (`soma_head`: HEAD_ROUNDS rounds of red-green splitting over the head and band, then the head; 4.7 mm edges to some
    1.2 mm on the face), each new point carrying the mean of its edge's ends' weights, texture places and marks, laid
    once more (`head_fit.fine_laid`, to its loose end, then pulled onto the head model's own skin as a28 did last,
-   `head_fit.pulled_on`), each bag carried by its rim (`rims_carried`), the eye bags laid on the balls
-   (`bags_in_balls`) and the mouth bag drawn in (`mouth_drawn_in`). SOMA's weights stay its own: the jaw, eyes and neck
-   move as SOMA's do. (Four rounds stitched the head model's own head onto SOMA at a cut, 2026-11-30: two meshes with
-   two paints met at a toothed line, flaps and colour steps however the edge was laid.)
+   `head_fit.pulled_on`, never its jaw's underside, `head_fit.jaw_underside`), each bag carried by its rim
+   (`rims_carried`), the eye bags laid on the balls (`bags_in_balls`) and the mouth bag drawn in (`mouth_drawn_in`).
+   SOMA's weights stay its own: the jaw, eyes and neck move as SOMA's do. (Four rounds stitched the head model's own
+   head onto SOMA at a cut, 2026-11-30: two meshes with two paints met at a toothed line, flaps and colour steps however
+   the edge was laid.)
 6. The paint (`painted_body`): one picture on SOMA's own texture places (its first tile, the head and neck; every
    other face on a clear texel, EMPTY_PLACE), baked along each texel's normal (`projected`: the nearest hit out or in
    within BAKE_CAGE, its closest place only where no ray meets the piece): where it meets skin (`HeadPaint.skin_on`)
    the photo's face texture at the place it meets (`PhotoRead`: by the texture's alpha and how squarely the texel
-   faces the head's front) over the person's own skin (`neck.SkinField`: continued from the photo to the tone),
+   faces the head's front) over the head model's own paint lifted, and under the mouth (`under_mouth`) over the
+   person's own skin (`neck.SkinField`: continued from the photo to the tone),
    elsewhere the head model's paint (`HeadPaint.colour_on`: its hair, its scalp); where the photo saw its mirror image
    across the face's midplane better, read there (`sides_read`), a pale blot in the beard taken to
    the beard's colour round it (`beard_darkened`), the beard read in SOMA's beard zone alone; its alpha SOMA's head
@@ -113,6 +115,11 @@ STANDING = "standing"  # the clip whose first frame the person stands in (blende
 # to stand level (its chin pressed 10 to 20 mm into the throat against the person's own model) and stood 2 to 3 cm
 # behind the model's face (#223 post38). The hips and legs keep the clips' own keys: the feet never move.
 POSTURE_JOINTS = ("Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head")
+# The clips whose Head looks ahead on average, its own bob kept (`gaze_levelled`): Kimodo's library walk (12-07)
+# carried the Head 16.6 degrees up of the standing frame at the median (13.4 to 18.8; the older v1 walk 3.6), so every
+# person walked gazing at the sky though her photo looks ahead (#223 12-17); levelled, c's walk 0.4 (-2.6 to 2.4),
+# its 10.4 degree range kept. The clips with work in front keep their own look (the bench's Head 36 degrees down).
+GAZE_LEVEL = ("walking",)
 # Each label's fit (own_refine.KINDS, its kind, ease and pull) and the matching's limits are the refine's: soft tissue
 # reads them as the refine does.
 KINDS, HAIR_LABELS, LEAST_CLEAR = own_refine.KINDS, own_refine.HAIR_LABELS, own_refine.LEAST_CLEAR
@@ -177,6 +184,8 @@ KEPT_FADE = 0.03  # m inside the edge of what the head's paint keeps it is whole
 # Hair grows on the scalp: on a person with no beard, the head's hair paint is never kept under the mouth in front of
 # the ears (a woman's hair hanging behind her jaw was baked onto its underside as torn dark streaks, 2026-12-01).
 JAW_UNDER_EYES = 0.065  # m under the eyes' middle: the mouth's level
+MOUTH_EASE_M = 0.01  # m under the mouth's level the jaw's share (`under_mouth`) eases in over, none at the level: eased
+# in over it, a's unseen lip corner wore her own skin, a pale streak at her mouth (#223, 2026-12-16)
 EAR_BEHIND_EYES = 0.10  # m behind the eyes' middle: behind the ears (at 0.06, the jaw's angle, the hair hanging
 # under the ears still left dark streaks down the neck's sides)
 # The ears' folds the skin step did not take for skin (TRELLIS.2's dark crease along the lobe and the notch, joined to
@@ -221,6 +230,8 @@ BEARD_SKIN_SHADE = 0.75  # the skin under a beard's strands: the face's own skin
 # (linear), the shade under the hair; the head model's speckled beard paint showed through as blotches, and at 0.5 a
 # trimmed beard's cheeks drew a dark mass, not skin with hair (2026-12-01)
 BEARD_FULL = 0.5  # a beard share (smoothed) from which the skin under it is all that shade, easing in under it
+BEARD_EDGE_M = 0.02  # m inside SOMA's beard zone over which the beard's paint eases in from its edge (`eased_in`): cut
+# at the zone, its even shade stood 10 L under the skin beside it in one row under the hoodie man's chin (#223, 12-16)
 BEARD_INSET_M = 0.004  # the skin under a beard set in this far where it faces away from the front (its sides and under
 # the jaw): the head model's beard is a shell at the beard's outer surface, and the strands grown on it stood a beard's
 # length further out, a heavy mass below the jaw (2026-12-01)
@@ -229,9 +240,12 @@ MOUTH_HELD_M = 0.007  # the skin this close to SOMA's mouth bag's rim (the lips 
 MOUTH_FADE_M = 0.014  # smooth or set in, the hold easing out over this past it: smoothed with the beard round them,
 # the hoodie man's lips parted (beard4's C, 2026-12-01); eased over 5 mm the skin moved 4.6 mm within 4 mm of the hold,
 # a soft ledge ringing the lips (beard5's H), over 14 mm 1.0 mm (beard6)
-BEARD_SMOOTH_ROUNDS = 150  # rounds of neighbours' means the skin under a beard is laid smooth over (by its share eased
+BEARD_SMOOTH_ROUNDS = 150  # rounds of Taubin's smoothing the skin under a beard is laid smooth over (by its share eased
 # to all of it at BEARD_FULL): the strands lie flat along the skin, and on the head model's beard lumps they went under
-# at each rise and out at each hollow, dark tufts on bare patches (2026-12-01)
+# at each rise and out at each hollow, dark tufts on bare patches (2026-12-01). Neighbours' means shrank the chin and
+# jaw with the lumps: 150 rounds of them keep under 0.6% of a 5 cm wave, and the hoodie man's chin stood 5.2 mm
+# (median) inside his head model's (#223 face, 2026-12-15); Taubin's keep a wave over 12 edges long (some 15 mm)
+# whole and take one under 6 edges (the lumps)
 # The face wears a28's paint (#223 face68, 2026-12-06): the skin step's face texture read at the head model's place
 # each body point reads (`projected`, the texture's planar box over the head's front, `HeadPaint.photo_at`), by its
 # alpha and by whether the close-up saw that place (skin.npz's front, `HeadPaint.seen_on`), over the head model's own
@@ -1013,6 +1027,15 @@ def bare_jaw(points, eyes, front, bearded):
     return zone & (not bearded)
 
 
+def under_mouth(points, eyes, ease=MOUTH_EASE_M):
+    """Each point's share of the jaw: none over the mouth's level (JAW_UNDER_EYES under the `eyes`' middle), whole
+    `ease` under it, smooth between. There the close-up never saw the skin it did not see (the chin's and the jaw's
+    undersides, the neck's sides under the ears): the head model's paint and shape there are TRELLIS.2's guess, lit
+    from over the head and pressed by its collar and scarf (#223, 2026-12-16: c's chin and jaw)."""
+    level = (np.asarray(eyes[0], float)[1] + np.asarray(eyes[1], float)[1]) / 2.0 - JAW_UNDER_EYES
+    return smoothstep((level - np.asarray(points, float)[:, 1]) / ease)
+
+
 def head_kept(points, faces, share, paint, placement, bare=None, fade=KEPT_FADE):
     """Each point's share of the head model's paint: `share` (whole over SOMA's jaw ring, eased out across the band
     to none at its neck ring: `neck.share`), none on the head's hair where the point is `bare` (`bare_jaw`),
@@ -1034,6 +1057,29 @@ def head_kept(points, faces, share, paint, placement, bare=None, fade=KEPT_FADE)
     distance = csgraph.dijkstra(graph, directed=False, indices=edge, limit=fade, min_only=True) if len(edge) \
         else np.full(len(points), np.inf)
     return np.where(blocked, 0.0, share * smoothstep(np.nan_to_num(distance, posinf=fade) / fade))
+
+
+def worn_field(points, faces, worn, kept, painted, tone):
+    """The skin down the join (`neck.SkinField`) continued from the colour each point's skin wears (`worn`, linear:
+    the photo where it saw, the head model's own paint lifted where it did not) by its `kept` share (the face's,
+    `neck.photo_kept`, on its bare skin: never its hair, scalp or beard), to the `tone` where the paint is not drawn
+    (not `painted`): the field meets the head's paint where the kept share fades out with no step (#223, 12-16: made
+    from the photo alone, it stood 5 L (a) to 15 L (c, p90) off the head model's paint under the chin, where the
+    photo never saw, across a fade 4 to 11 mm high: a line across the throat the owner saw on a)."""
+    return neck_join.SkinField(points, faces, worn, kept, painted, tone)
+
+
+def eased_in(points, faces, inside, fade):
+    """Each point's share easing in from the edge of the `inside` points: none outside, whole `fade` (m) inside along
+    the surface, smooth between."""
+    pairs = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    edge = np.unique(pairs[inside[pairs[:, 0]] & ~inside[pairs[:, 1]], 0])
+    within = pairs[inside[pairs[:, 0]] & inside[pairs[:, 1]]]
+    lengths = np.linalg.norm(points[within[:, 0]] - points[within[:, 1]], axis=1)
+    graph = sparse.csr_matrix((lengths, (within[:, 0], within[:, 1])), shape=(len(points), len(points)))
+    distance = csgraph.dijkstra(graph, directed=False, indices=edge, limit=fade, min_only=True) if len(edge) \
+        else np.full(len(points), np.inf)
+    return np.where(inside, smoothstep(np.nan_to_num(distance, posinf=fade) / fade), 0.0)
 
 
 def along_normals(mesh, points, normals, reach):
@@ -1097,11 +1143,13 @@ class PhotoRead:
     """The photo's face texture worn on the body (#223 face68: a28's reading): at the head model's place each body
     point reads along its normal (`projected`, a cage of BAKE_CAGE; `HeadPaint.photo_at`), by the texture's alpha there
     and how far the photo saw that place (`HeadPaint.seen_on`); and each body point's `kept` share of the head's face
-    (`neck.photo_kept`: whole over the jaw ring, none down the band), its nearest's."""
+    (`neck.photo_kept`: whole over the jaw ring, none down the band), its nearest's; and its share of the `jaw`
+    (`under_mouth`), its nearest's, none when not given."""
 
-    def __init__(self, paint, mesh, placement, points, kept):
+    def __init__(self, paint, mesh, placement, points, kept, jaw=None):
         self.paint, self.mesh, self.placement = paint, mesh, placement
         self.tree, self.kept = cKDTree(points), np.asarray(kept, float)
+        self.jaw = np.zeros(len(self.kept)) if jaw is None else np.asarray(jaw, float)
 
     def at(self, places, triangles, shares):
         """(the face texture, linear, at head-model `places` (on `triangles` at barycentric `shares`); its share)."""
@@ -1111,6 +1159,10 @@ class PhotoRead:
     def kept_at(self, points):
         """The head's face's share at body `points` (their nearest's `kept`)."""
         return self.kept[self.tree.query(points, workers=-1)[1]]
+
+    def jaw_at(self, points):
+        """The jaw's share at body `points` (their nearest's `jaw`, `under_mouth`; none when not given)."""
+        return self.jaw[self.tree.query(points, workers=-1)[1]]
 
     def photo_on(self, points, normals):
         """`at` the places body `points` read along their `normals`, by the face's share there (`kept_at`)."""
@@ -1126,7 +1178,9 @@ def paint_read(paint, mesh, points, normals, placement, view, fill):
     linear colour, how much hair, how much thin dark paint, how much the photo saw, how far the hit lies along the
     normal (m) and whether it is the bared head's scalp. Where the hit is skin (`HeadPaint.skin_on`) the colour is
     the photo's face texture at the place itself (`view`, `PhotoRead.at`) by its share over the head model's own paint
-    lifted (`HeadPaint.lifted_on`; the `fill`, `neck.SkinField`, on skin the head has no painted skin for), all of it
+    lifted (`HeadPaint.lifted_on`; the `fill`, `neck.SkinField`, on skin the head has no painted skin for, and by the
+    jaw's share, `PhotoRead.jaw_at`, under the mouth: c's chin's underside wore TRELLIS.2's pale gloss and its scarf's
+    green, a pale nub at her jaw and a torn patch on her neck under the ear, #223, 2026-12-16), all of it
     by the face's kept share (`PhotoRead.kept_at`) over the `fill` (a28's face, the person's own skin down the join);
     elsewhere (hair, the scalp) the head model's own colour, and the photo counts as
     whole. A point reading the scalp with no strand's root within ROOT_REACH of the place it reads (`HeadPaint.rootless`)
@@ -1141,7 +1195,9 @@ def paint_read(paint, mesh, points, normals, placement, view, fill):
     skin = paint.skin_on(triangles) | bald
     photo, share = view.at(places, triangles, on)
     own = fill.at(points)
-    under = np.where((paint.painted[triangles] & ~bald)[:, None], paint.lifted_on(triangles, on), own)
+    lifted = paint.lifted_on(triangles, on)
+    lifted = lifted + view.jaw_at(points)[:, None] * (own - lifted)
+    under = np.where((paint.painted[triangles] & ~bald)[:, None], lifted, own)
     kept = view.kept_at(points)[:, None]
     face = kept * (photo * share[:, None] + under * (1.0 - share[:, None])) + (1.0 - kept) * own
     colour = np.where(skin[:, None], face, colour)
@@ -1180,6 +1236,23 @@ def under_beard(colour, skin, share):
     return colour + taken[:, None] * (np.asarray(skin) * BEARD_SKIN_SHADE - colour)
 
 
+def beard_painted(colour, beard_colour, skin, share, unseen):
+    """The linear `colour` `beard_darkened` toward the `beard_colour` round it and laid `under_beard` on the even
+    `skin` shade, both by the beard's `share` times the `unseen` share (`beard_unseen`): where the photo's face texture
+    is worn (its beard, the lips) the paint is the photo's own."""
+    share = share * unseen
+    return under_beard(beard_darkened(colour, beard_colour, share), skin, share)
+
+
+def beard_unseen(seen):
+    """How much of the beard's paint each point may wear: where the photo's face texture is not worn (`seen`, its
+    share there), never where it is: the photo's own beard (skin.npz's face takes it in, `skin.photo_beard`) is the
+    skin the strands lie on, as the 11-29 head wore it (ArcFace 0.484); laid in the even shade, the hoodie man's face
+    read 0.21 against the photo with his strands, 0.28 on his own beard (#223 face, 2026-12-16). By the lips alone
+    (`mouth_held`, 12-15), a pale patch stood under his lower lip where the photo had left the beard out."""
+    return 1.0 - np.clip(seen, 0.0, 1.0)
+
+
 def mouth_held(points, mouth_rim):
     """How much each of the `points` may be laid under a beard: none within MOUTH_HELD_M of the `mouth_rim` points
     (SOMA's mouth bag's rim: the lips and their corners), all MOUTH_FADE_M past that, eased between."""
@@ -1188,12 +1261,14 @@ def mouth_held(points, mouth_rim):
 
 
 def beard_inset(points, faces, share, front, held):
-    """The `points` with the skin under a beard laid smooth (BEARD_SMOOTH_ROUNDS, by the beard `share` smoothed over
-    BEARD_ROUNDS eased to all of it at BEARD_FULL) and set in along its normals by BEARD_INSET_M times that share and
+    """The `points` with the skin under a beard laid smooth (BEARD_SMOOTH_ROUNDS of Taubin's smoothing,
+    `head_fit.smoothed`: the lumps go, the chin and jaw stay; by the beard `share` smoothed over BEARD_ROUNDS eased to
+    all of it at BEARD_FULL) and set in along its normals by BEARD_INSET_M times that share and
     how far it faces away from the face's `front` (none facing it: the chin's front stays), smoothed over
     INSET_ROUNDS; both by `held` (`mouth_held`: the lips and their corners never move)."""
     eased = smoothstep(np.clip(share / BEARD_FULL, 0.0, 1.0)) * held
-    smooth = masked_smooth(points, np.ones(len(points), bool), faces, BEARD_SMOOTH_ROUNDS)
+    mesh = trimesh.Trimesh(points, faces, process=False)
+    smooth = np.asarray(head_fit.smoothed(mesh, BEARD_SMOOTH_ROUNDS).vertices)
     points = points + eased[:, None] * (smooth - points)
     normals = vertex_normals(points, faces)
     depth = BEARD_INSET_M * eased * np.clip(1.0 - normals @ front, 0.0, 1.0)
@@ -1279,7 +1354,8 @@ def under_hair(colour, hair, facing):
     return colour + under[:, None] * (shade - colour), under
 
 
-def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, tone, has_beard=True, size=PAINT_SIZE):
+def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, tone, has_beard=True,
+                 size=PAINT_SIZE):
     """The body's paint and finish on its texture places (module step 6), baked from the head model's kept piece
     along each texel's normal (`sides_read`: its own reading, toward its mirror image's across the face's midplane
     between the `eyes` where the photo did not see it), as two pictures: the paint (sRGB RGBA, its alpha the points'
@@ -1287,10 +1363,14 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, ton
     beard, RELIEF_MOST either way of 0.5; how much is hair (or the bared scalp); how much beard). The islands' edges
     bled out PAINT_BLEED texels. The beard (`beard_of` in SOMA's beard `zone`, its share and its darker half's colour
     smoothed over BEARD_ROUNDS, never past the zone) is `beard_darkened`, laid `under_beard` on the face's bare skin tone (its median), and wears the
-    relief and the beard's finish (flat, a mirrored beard read as a shadow); a person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a woman's chin); her
-    hairline is drawn smooth (`hairline_even`) and her hair facing down is `under_hair`. Also each point's beard
-    share (smoothed over BEARD_ROUNDS), for `beard_inset`. Where the photo has no good view the skin is the person's
-    own continued from it to the body's `tone` (linear) wherever the paint is not drawn (`neck.SkinField`)."""
+    relief and the beard's finish (flat, a mirrored beard read as a shadow), only where the photo's face texture is not
+    worn (`beard_painted` by `beard_unseen`: the photo's beard and lips keep their own paint; smoothed over BEARD_ROUNDS
+    the beard's share reached across the lips and laid them in the even shade, the hoodie man's lips nearly gone, #223
+    face, 2026-12-15); a person with no beard (not `has_beard`) has none (its thin dark marks drew specks under a
+    woman's chin); her hairline is drawn smooth (`hairline_even`) and her hair facing down is `under_hair`. Also each
+    point's beard share (smoothed over BEARD_ROUNDS), for `beard_inset`. Where the photo has no good view the skin is
+    the person's own continued from it to the body's `tone` (linear) wherever the paint is not drawn
+    (`neck.SkinField`)."""
     scale, rotation, translation = placement
     on_tile = (places[..., 0] < 1.0).all(1)
     tile_faces = np.flatnonzero(on_tile)
@@ -1301,7 +1381,7 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, ton
     mesh = trimesh.Trimesh(paint.points, paint.faces, process=False)
     point_normals = vertex_normals(points, faces)
     near = alpha > 0
-    view = PhotoRead(paint, mesh, placement, points, neck_join.photo_kept(alpha))
+    view = PhotoRead(paint, mesh, placement, points, neck_join.photo_kept(alpha), under_mouth(points, eyes))
     photo, seen = np.zeros((len(points), 3)), np.zeros(len(points))
     photo[near], seen[near] = view.photo_on(points[near], point_normals[near])
     bare_seen = seen * (1.0 - zone * has_beard)  # the photo's beard is no skin tone
@@ -1320,7 +1400,9 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, ton
     bare = near & (marked < 0.1) & (point_hair < 0.5)
     skin = np.median(point_colour[bare], axis=0) if bare.any() else np.zeros(3)
     beard_colour = masked_smooth(point_colour, dark, faces, BEARD_ROUNDS)
-    beard = masked_smooth(beard, near, faces, BEARD_ROUNDS) * zone
+    beard = masked_smooth(beard, near, faces, BEARD_ROUNDS) * eased_in(points, faces, zone, BEARD_EDGE_M)
+    fill = worn_field(points, faces, point_colour,
+                      view.kept * (1.0 - point_hair) * (1.0 - point_scalp) * (1.0 - zone * has_beard), near, tone)
     point_lie = np.zeros(len(points))
     point_lie[near] = read[:, 6]
     low = masked_smooth(point_lie, near, faces)
@@ -1339,9 +1421,9 @@ def painted_body(points, faces, places, alpha, paint, placement, eyes, zone, ton
     picture, finish = np.zeros((size, size, 4)), np.zeros((size, size, 3))
     finish[..., 0] = 0.5
     filled = np.zeros((size, size), bool)
-    beard_share = np.einsum("pc,pc->p", shares, beard[corners])
-    colour = under_beard(beard_darkened(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]),
-                                        beard_share), skin, beard_share)
+    colour = beard_painted(read[:, :3], np.einsum("pc,pck->pk", shares, beard_colour[corners]), skin,
+                           np.einsum("pc,pc->p", shares, beard[corners]),
+                           np.einsum("pc,pc->p", shares, beard_unseen(point_seen)[corners]))
     if not has_beard:  # a beard's underside faces down too, and his short hair has no rim hanging off the skull
         kind = np.maximum(hair, scalp)
         colour, hair, relief = hairline_drawn(colour, hair, scalp, bool(paint.scalp.any()), relief, toward[:, 1],
@@ -1569,6 +1651,52 @@ def clips_on_rest(document, blob, names, parents, bind, joints=POSTURE_JOINTS):
             start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
             packed = keys.astype("<f4").tobytes()
             data[start:start + len(packed)] = packed
+    return gaze_levelled(document, bytes(data), names, parents) if "Head" in joints else bytes(data)
+
+
+def head_pitches(worlds, standing_first, names, parents):
+    """Each frame's Head pitch (radians, + = the face up) from the standing clip's first frame: its world turn from
+    there about the left-right axis of the way the Hips face that frame; and that axis in the Head's parent's frame,
+    each frame's. `worlds` and `standing_first` as `still_rig.clip_worlds` gives them."""
+    from scipy.spatial.transform import Rotation
+    head, hips = names.index("Head"), names.index("Hips")
+    hips_turns = worlds[:, hips, :3, :3] @ standing_first[hips, :3, :3].T
+    ahead = hips_turns[:, :, 2] * np.array([1.0, 0.0, 1.0])
+    across = np.cross([0.0, 1.0, 0.0], ahead / np.linalg.norm(ahead, axis=1, keepdims=True))
+    turns = Rotation.from_matrix(worlds[:, head, :3, :3] @ standing_first[head, :3, :3].T).as_rotvec()
+    in_parent = np.einsum("fji,fj->fi", worlds[:, parents[head], :3, :3], across)
+    return -np.einsum("fi,fi->f", turns, across), in_parent
+
+
+def gaze_levelled(document, blob, names, parents, walks=GAZE_LEVEL):
+    """Every clip named as one of `walks` with its Head's mean pitch from the standing clip's first frame taken out of
+    its Head keys, its bob about that mean kept (`head_pitches`); the new blob. One turn a clip, about the left-right
+    axis as the Head's parent holds it on average, so each key keeps its own time and the neck's own bob. Refused for
+    keys stored other than as floats."""
+    from scipy.spatial.transform import Rotation
+    node = document["skins"][0]["joints"][names.index("Head")]
+    standing = next(found for found in document["animations"] if found["name"].startswith(STANDING))
+    standing_first = still_rig.clip_worlds(document, blob, standing, names, parents)[0]
+    data, done = bytearray(blob), set()
+    for animation in document["animations"]:
+        outputs = [animation["samplers"][channel["sampler"]]["output"] for channel in animation["channels"]
+                   if channel["target"]["node"] == node and channel["target"]["path"] == "rotation"]
+        if not animation["name"].startswith(walks) or not outputs or outputs[0] in done:
+            continue
+        index = outputs[0]
+        done.add(index)
+        accessor = document["accessors"][index]
+        if accessor["componentType"] != 5126:
+            raise ValueError(f"accessor {index}: rotation keys not stored as floats")
+        pitches, axes = head_pitches(still_rig.clip_worlds(document, blob, animation, names, parents),
+                                     standing_first, names, parents)
+        axis = axes.mean(0) / np.linalg.norm(axes.mean(0))
+        keys = (Rotation.from_rotvec(axis * pitches.mean())
+                * Rotation.from_quat(still_rig.skel_usd.accessor(document, blob, index))).as_quat()
+        view = document["bufferViews"][accessor["bufferView"]]
+        start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        packed = keys.astype("<f4").tobytes()
+        data[start:start + len(packed)] = packed
     return bytes(data)
 
 
@@ -1866,11 +1994,12 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
     mean = np.asarray(own["rest_points"], float)
     clean, reference = head_fit.unsheared(tissue, mean, mid_faces, masks, soma)
     face = head_marks(laid_head, eye_mesh(head_out, placement), balls, frame, clean, soma, paint, placement)
+    face["menton"] = head_fit.menton_smoothed(target, face["menton"])
     laid, ids, pins, pulls = head_fit.mid_laid(clean, mid_faces, masks, soma, target, face, balls, frame, reference)
     points, faces, places, point_weights, masks, refining = soma_head(laid, mid_faces, corner_places(model), weights,
                                                                       masks)
     rest = refining @ clean
-    points = head_fit.fine_laid(rest, points, faces, masks, target, own_skin, ids, pins, pulls, balls, frame[2],
+    points = head_fit.fine_laid(rest, points, faces, masks, target, own_skin, ids, pins, pulls, balls, frame,
                                 refining @ reference)
     rims = sum(len(loop) for loop in soma["eye_rims"]) + len(soma["mouth_rim"])
     eyes = (balls[0][0], balls[1][0])
@@ -1880,14 +2009,16 @@ def made(name, model_path, labels_path, head_out, photo, marks, own_path, out):
                    "neck_lift_check_m": round(neck_lift(head, head_out, placement, points, masks["eye"]), 4),
                    "join_turns_deg_p50_p90": neck_join.join_turns(points, faces, masks),
                    "join_turns_rest_deg_p50_p90": neck_join.join_turns(rest, faces, masks)}
+    head_fit.nose_menton_checked(pull_record)
     head_share = neck_join.share(points, faces, masks)
     bearded = "beard" in {str(label) for label in labels["label_names"]}
     alpha = head_kept(points, faces, head_share, paint, placement, bare_jaw(points, eyes, frame[2], bearded))
     tone = photo_neck(photo, marks)
+    mouth_rim = np.concatenate([loop for loop in bag_margins(faces, masks["mouth"]) if len(loop) > 8])
+    held = mouth_held(points, mouth_rim)
     picture, finish, beard_share = painted_body(points, faces, places, alpha, paint, placement, eyes, masks["beard"],
                                                 linear_of(tone), bearded)
-    mouth_rim = np.concatenate([loop for loop in bag_margins(faces, masks["mouth"]) if len(loop) > 8])
-    points = beard_inset(points, faces, beard_share, frame[2], mouth_held(points, mouth_rim))
+    points = beard_inset(points, faces, beard_share, frame[2], held)
     padded = {joint: np.r_[share, np.zeros(len(points) - len(share))] for joint, share in hand_weights.items()}
     hand_points, hand_first, hand_second = hands.fields(points, padded, hand_joints, hand_moves)
     places = placed_on_tile(places)

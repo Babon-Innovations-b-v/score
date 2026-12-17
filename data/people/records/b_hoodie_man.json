@@ -15,9 +15,9 @@
  },
  "newton": {
   "frames": 299,
-  "contact_mu": 0.4,
-  "contact_mu_why": "a's (garm80): at 0.2 her open puffer slid down her shoulders",
-  "substeps": 80
+  "substeps": 80,
+  "skin_fibre": "cotton",
+  "skin_fibre_why": "his cotton twill trousers and cotton fleece hoodie lie on his skin (data/physics/cloth.json friction.skin; #223 12-16)"
  },
  "render": {
   "still_samples": 512,
@@ -29,8 +29,8 @@
   "labels": "cleanscan/gate2/labels.npz",
   "photo": "cleanscan/gate1/src/photo.png",
   "cutout": "cleanscan/gate1/src/cutout.png",
-  "head": "foundation/head9/b_hoodie_man/made/head",
-  "hair": "foundation/head9/b_hoodie_man/made/hair",
+  "head": "foundation/head11/b_hoodie_man/made/head",
+  "hair": "foundation/head11/b_hoodie_man/made/hair",
   "closeup": "gen2/closeups/b_hoodie_man.png",
   "marks": "gen3-lids/marks/b_hoodie_man.json",
   "shoe_model": "foundation/step3/shoes/glb/shoe.glb",
@@ -61,6 +61,12 @@
    "name": "hoodie",
    "model": "foundation/gf/mannequin2/man/hoodie/glb/hoodie.glb",
    "placed_by": "hoodie_matrix",
+   "photo_fit": {
+    "neck": [
+     "hood"
+    ],
+    "under": "jacket"
+   },
    "sim": "jersey",
    "drawn": "fleece",
    "rules": [
@@ -77,6 +83,15 @@
    "name": "jacket",
    "model": "foundation/gf/bind/man14/open/jacket_open.glb",
    "placed_by": "jacket_matrix",
+   "photo_fit": {
+    "trunk": [
+     "jacket body"
+    ],
+    "sleeves": [
+     "left sleeve",
+     "right sleeve"
+    ]
+   },
    "sim": "flannel",
    "drawn": "flannel",
    "seat": true,
@@ -90,12 +105,10 @@
    ],
    "hair_clear_m": 0.015,
    "paint": "jacket_paint_toned.png",
-   "neck_held": true,
-   "neck_held_why": "its top band crept down his shoulders over the walk, never off the skin or the hoodie (1.5 cm and 6 to 7 mm from them at every frame) but sliding along the shoulder slope: 3.4 cm at frame 223 against the 3 cm gate, five Newton settings tried (#223); a jacket's collar round the back of the neck holds it in life",
    "bind_memory": "12Gi",
    "bind_memory_why": "the hoodie's bind peaked at 3.8 GB on 4 frames on this PC once moved_together read its balls a chunk at a time (sheet_bound.BALL_CHUNK); read all at once its pods reached 31 GB and more on the cluster and took an L4 node down (2026-12-12); 12 GB gives its 75-frame share room, the jacket's bind reading the hoodie's drawn bind besides",
-   "bind_pods": 8,
-   "bind_pods_why": "on 4 pods its bind drew in 59 of the step's 60 minutes (2026-12-12), its keep-out of the hoodie read up to 32 times since (sheet_bound.DRAWN_ROUNDS); on 8 each draws 37 or 38 frames"
+   "bind_pods": 16,
+   "bind_pods_why": "on 4 pods its bind drew in 59 of the step's 60 minutes (2026-12-12), its keep-out of the hoodie read up to 32 times since (sheet_bound.DRAWN_ROUNDS); on 8, its fitted and seated jacket over the fitted hoodie, 3 of its pods passed the 60 minutes (2026-12-14); on 16 each draws 18 or 19 frames"
   }
  ]
 }

@@ -14,9 +14,11 @@ origin is an ellipsoid fitted to the skin at the seam (the skull's shape) plus t
 over the hole smoothly (harmonic, so the scalp meets the skin at the skin's own height all round), kept CLEAR_M inside
 the hair's shell; then smoothed SMOOTH times with the seam held. A seam direction whose skin stands more than
 EAR_OUT of the ellipsoid off it (an ear) is not held to its skin (nor fitted), unless it lies EAR_LOWEST_M under the
-eyes within JAW_OUT (the jaw's corner: held, not fitted). Roots grow only on its `rooted` points: under the
-shell's hair, or where nothing was met behind the head's middle (BEHIND: the neck the model never had); a
-direction meeting nothing in front is a bust's open cut under the chin, never scalp.
+eyes within JAW_OUT (the jaw's corner: held, not fitted). The hole, and the roots (`rooted`), are under the shell's
+hair, or where nothing was met behind the head's middle (BEHIND: the neck the model never had); a direction meeting
+nothing in front is a bust's open cut under the chin or an opening in the face, never scalp (#223 face, 2026-12-16:
+counted as hole there, the patch stood inside c's nose and the body's paint read it as a flat brown patch on her nose
+tip).
 
 The model's skin round the hole is then laid onto the scalp (`laid`): its points within LAY_M of the removed hair
 moved along their ray from the head's middle to the scalp's height (LIFT_M over it), all the way at the hole's edge
@@ -158,7 +160,7 @@ def scalp_patch(points, faces, hair, frame):
     hair_at = first_hit(points, faces[near & hair], start, directions)
     neighbours = sphere_neighbours(sphere)
     nothing = ~np.isfinite(hair_at) & ~np.isfinite(skin_at)
-    hole = (hair_at < skin_at) | (nothing & (directions[:, 1] >= NECK_LOWEST))
+    hole = (hair_at < skin_at) | (nothing & (directions[:, 1] >= NECK_LOWEST) & (directions[:, 2] < BEHIND))
     seam = grown_ring(hole, neighbours, RING) & ~hole & np.isfinite(skin_at)
     fit = ellipsoid_fit(directions[seam], skin_at[seam])
     skull = ellipsoid_at(fit, directions)
@@ -181,9 +183,8 @@ def scalp_patch(points, faces, hair, frame):
     seam_points = start + directions[held] * distance[held, None]
     depth = cKDTree(seam_points).query(placed)[0] * hole[corners]
     open_neck = int((nothing & (directions[:, 1] < 0.0)).sum()) > OPEN_NECK
-    rooted = (hair_at < skin_at) | (nothing & (directions[:, 1] >= NECK_LOWEST) & (directions[:, 2] < BEHIND))
     return {"points": placed, "triangles": renumber[kept_faces], "depth": depth, "hole": hole[corners],
-            "rooted": rooted[corners], "open_neck": open_neck, "directions": directions[corners],
+            "rooted": hole[corners], "open_neck": open_neck, "directions": directions[corners],
             "distance": distance[corners]}
 
 

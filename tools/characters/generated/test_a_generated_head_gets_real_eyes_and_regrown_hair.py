@@ -37,6 +37,10 @@ Round 4 of the hair (2026-11-27), each break applied once, seen red, reverted: t
 (`fibre.coloured_fit` giving redness 0: the warm dark head none); the neck's back not reaching the scalp's foot
 (`scalp.nape_of` ignored: the tube's back at z -0.029, not -0.079); the forehead's floor under every style
 (`strands.grows_here` always fringed: no roots 3 cm over the eyes with no fringe).
+The scalp in front of the face (#223 face, 2026-12-16): a direction meeting nothing in front (an open mouth or
+nostril of the head model) is no hole, so no scalp stands in the face to be read for the skin's paint (c's nose tip
+read it as a flat brown patch). Break seen red, reverted: `scalp.scalp_patch`'s hole taking nothing in front too
+(414 points in front of the face under the eyes).
 
 Round 13 of the hair (2026-11-28), the jaw's corner: the neck closed round a hole the hair step left in a neck's side
 40 to 80 degrees from its front, and the scalp held to a jaw's corner standing 20% out under the ear, never to an ear
@@ -72,7 +76,12 @@ in).
 Step 2g (2026-12-01), each break applied once, seen red, reverted: the drawn depth read as none (`worn.drawn_depth`
 zeros: 0 mm for 3 and 8); the cuff pressed with the sleeve (`sleeves_to_wrists` with no cuff band: its spacing under
 1 cm); the collar left standing under the hood (`worn.collar_turned` a no-op: 6 cm over the fold); the model left where it lies
-(`worn.drawn_out` returning it: moved 0 mm).
+(`worn.drawn_out` returning it: moved 0 mm). The collar turned alone (#223, 2026-12-16), each break applied once,
+seen red, reverted: the hood's fold read off its drape under the neck joint too (`worn.fold_line` unfiltered: the back
+under the joint turned down); the shoulders turned with the collar (`worn.collar_of` its band alone: the flat shoulders
+moved). The hood out over the turned collar's top alone (#223, 2026-12-16), each break applied once, seen red, reverted:
+`worn.over_collar` keeping every lying point (the drape out over the jacket down to its foot: -0.1); the jacket's sheet
+ended 5 cm over its top edge (`layered.over_top`: the near shell's faces over it from 0.067, not 0.017).
 Step 2h (2026-12-01), each break applied once, seen red, reverted: the fit's move left off the drawn model
 (`worn.averaged` zeroing moves: 0 mm for 1 cm); the outer cloth's offset taken however far (`outer_followed` reaching 1 m: 0.94 at 8 cm);
 the specks left (`worn.specks_lifted` passing the luminance through: the blotch 0.1); the arms drawn as the run turned
@@ -622,23 +631,9 @@ Round 5 (#223 t6, 2026-12-02): a top's seen hem is gated against the photo's own
 cut-out laid on the photo (`person_in_photo`, `photo_hem_m`): c's roll-neck's old model was placed to a span set by
 eye, 14 cm under its photo's hem. Break (applied once, seen red, reverted): the cut-out read where it lies in its own
 crop, not laid on the photo (both rows red).
-The face's proportions (#223 face, 2026-12-01: TRELLIS.2's close-up heads some 10% too wide for their height): a toy
-head whose face is 10% too wide comes back within 3% of the photo's width across the cheeks, its crown, the back of
-its head and its neck unmoved (`proportion.face_weight`, `proportion.narrowed`), and a head whose x over y stays
-outside 0.97 to 1.03 is refused (`proportion.refused`, `proportion.settled`). Breaks (each applied once, seen red,
-reverted, 2026-12-01): the depth's ease dropped (the back of the head moved); the oval's ease dropped (the neck moved);
-the limits read as 0.9 to 1.1 (a 0.95 head kept). Round 2 (#223 face2, 2026-12-01: the stairwell woman's head
-swung 1.033, 0.952, 1.041, 0.961 and was refused; narrowed about the pupils' middle, the older woman's eyes moved
-from 58 to 52 mm apart): the narrowing holds the pupils and what lies between them (`proportion.narrowed`,
-`proportion.held`) and the whole scale is searched with damped steps along the fitted response, a head inside the
-limits untouched (`proportion.searched`, `proportion.next_scale`). Breaks (each applied once, seen red, reverted,
-2026-12-01): narrowed about the middle again (the points between the pupils moved); each step the measure's whole ask
-on a slope of one (the steep response swung on, never settled); a head inside the limits searched anyway. Round 3
-(#223 face2, 2026-12-01: the older woman's 0.920 rose only to 0.961 at the 0.8 floor, refused): the narrowing outward
-of the pupils is stretched so the scale is the face's whole width at the oval's edge (`proportion.reach`). A head
-the stretch leaves short is searched again with the part outward of the pupils alone, a settled one never
-(`proportion.laws_searched`; break, applied once, seen red, reverted: the first law's search alone kept). Break
-(applied once, seen red, reverted, 2026-12-01): the stretch dropped (her response stops on the floor, refused).
+The face's proportions step (proportion.py, #223 face, 2026-12-01 to 12-13) was deleted: it narrowed the hoodie man's
+and the older woman's faces to its 0.8 floor and their ArcFace likeness to their photos fell from 0.48 (11-29, no
+such step) to 0.15 and 0.30 (#223 foundation review, 2026-12-13).
 The ears (#223 ears, 2026-12-01: black specks and a flat dark-brown lobe in the hoodie man's ears, read off his body's
 paint): a query none of its nearest triangles agrees with reads the agreeing one among more, or the closest of any
 way, never the first triangle with no share of its corners (`body.Surface.closest`); the ears' folds the skin step
@@ -681,12 +676,43 @@ parted between the legs (`layered.legs_parted` returning None: two trouser legs 
 as the man's were from 16 cm under his crotch, #223 rise); a shell without legs read against its outer side alone
 (`layered.outermost` given `outer` for a sleeve: the inner side of its turned-back cuff no layer, the sleeve under the
 cuff kept as a second wall, as the man's hoodie's cuff was and its sheet crossed itself, #223 legs).
+A sheet's rest keeps its own surfaces the run's self contact apart (`layered.rest_apart`, #223 asplit2: a's puffer's
+rims lay 0.5 to 3 mm off its own faces, contact parted them every step and the rest pulled them back, and the puffer
+slid 46.7 cm down her). Break (applied once, seen red, reverted, 2026-12-15): `layered.APART_ROUNDS` 0 (the rest
+returned as it was: 882 near points left, [882, 882, False, 0, 0]).
 A garment round the neck is closed behind it (`layered.behind_neck`, #223 scarf: TRELLIS.2 left c's scarf open behind
 her neck, its sheet hung from the collar's top and slid off her whole in every walk) and the walk's gate reads whether
 each garment stays on (`layered.drops`, against the skin's own bob). Breaks (each applied once, seen red, reverted,
 2026-12-03): the gap never read (`behind_neck` returning none: the scarf's back open, [False, False, ...]); the
 garment's own faces behind the neck never asked for (`behind_neck` without its gap: the coat, whole there, given 3253
 faces); the drops read on heights alone (the bob counted as a slide, the top's drops [0.0, 0.02, 0.05]).
+The walk's gate reads each top's sink from where it settled, through the turn's kept frames, to the clip's start
+(`layered.lead_drops`, #223: a's puffer slid in the turn, unseen by drops from the clip's start), and reads no crossing
+when a garment fails (34 to 60 minutes of crossings on a run that had slid). Breaks (each applied once, seen red,
+reverted, 2026-12-15): the turn's frames left out (the slid lead [0.0, 0.0] read as on); the lead read on heights
+alone (the bobbing skin's lead [0.0, 0.05, 0.0] failed); the crossings read whatever the drops (the slid run's self
+[0, 0]); a run with no turn frames refused (the older run's row raising). The walk's gate reads how far a hidden
+garment's hem stands over the hem of the one over it, from where it settled through the clip (`layered.hems`, #223
+layer: b's hoodie hung 5.8 cm under his jacket in the walk). Breaks (each applied once, seen red, reverted,
+2026-12-16): the clip's frames alone (settled left out: three values a row); the trunks not read (the outer's lowest
+ring counted: [..., {"outer": [0.05, ...]}]); the rest read again (b's hoodie's rest 1 cm under his jacket's, both
+settled 2.5 cm over it, failed the walk, #223 12-16: every row a value longer, the low rest's first -0.03). A garment
+under the outermost is worn in as it settled (`layered.worn_in`, dressed in order, #223 12-16); breaks: each joint's
+move read from frame 0 to the lead-in's end rather than back (the arm's point carried a half turn round), the clip's
+first frame worn in rather than the lead-in's end (b's trousers 243 and hoodie 273 crossings carried back from it; here
+the points 1 m off), the turn's first kept frame (the trunk's turn read), or a run that slid before it worn in
+(refused False); its drawn model bound on its worn-in rest rather than the rest it was made on (`layered.made_rest`,
+#223 12-17: a's jeans' model lay 51 mm off that rest, her shins drew crumpled and her hems split; here the made rest
+read as the worn points, 1.01 for 1.03). The walk's hem gate reads the drawn hems (`layered.drawn_hem_drop`, #223 12-16: a's tee's sheet
+hem 4.5 mm over her puffer's at 2 of 310 frames failed the walk while her tee's model hem stood 6.9 mm over its sheet's
+and her puffer's 8.8 mm under it); breaks: the drops left out ([0.0045, False] both: the hidden tee fails), or added
+the wrong way round (the hidden tee -0.0025 fails, the showing inner 0.0175 passes). A rest's near pair is parted
+from both sides
+(`layered.rest_apart`; break: the point moved alone, its two ways off the triangles over and under it cancel: (3, 3);
+c's seated coat's cuff kept one point 2.95 mm off two triangles after 24 rounds, #223 12-16); the two plates 1 mm
+apart part with each side moved 1 mm at most (3 mm when the point moved alone). A sheet's top records how it is held up
+(`layered.support`, a measure, no gate): a point near it counted from above as well as below (the sheet hanging
+under the skin held up), or its median gap read off every point rather than its top's.
 A sheet's rest is never laid through the body (`worn.onto_model` given the skin, #223 rest223: c's trouser hems laid
 onto their model up to 6 cm inside her feet, lifted out along normals turning half round between neighbours, crossed
 themselves 9 times at rest). Breaks (each applied once, seen red, reverted, 2026-12-03): `rest_of` laying onto the
@@ -707,6 +733,19 @@ point lies nearest under, not level from the spine ([True, True, True, False]).
 A top's detail is bound from the same hung model its sheet was made from (`sheet_bound.model_rest`, #223 tee30: bound
 from the model as drawn, a's tee lay 5 to 8 cm inside her bust under its hung sheet and drew torn open there). Break
 (applied once, seen red, reverted, 2026-12-05): the model bound unhung ([False, False, True]).
+A top's model is cut where it lies inside the neck (`layered.neck_cut`, #223 a's 12-17 film: TRELLIS.2's fill across
+her tee's neck opening, 5,514 points 3.5 cm inside her neck, hung out onto the torso's hull drew as a ribbon across her
+throat; folded down inside her, as shards and a crumpled wedge up her neck), its cut's edge laid its seat out of the
+skin, and the cut's open edge is a neckline, turned as a hem (`sheet_bound.neck_loops`), never an open front's zip.
+Breaks (each applied once, seen red, reverted, 2026-12-17): nothing read inside the neck, so nothing cut ([0, False,
+[False]]: no cut edge, no neckline); the edge left where it was cut ([2, False, [False, True]]); every open edge read
+as a front ([0, True, [False, False]]).
+A top whose neckline lies open on the skin (`neck`) is cut down to one line round the neck (`sheet_bound.neck_line_cut`,
+#223 12-17: a's tee's shoulder met its collar's front in a step whose edge crumpled into a tuft, her sheet ran up her
+neck over it and the bind stood it up as a flap seen at every walk frame). Breaks (each applied once, seen red,
+reverted, 2026-12-17): nothing cut over the line ([0, 20.0, 5.1, True]: the step left standing); the line not kept
+to its waves, so it follows the step ([0, 17.4, 17.4, True]); a neckline's points read on the neck only within 0.5 mm
+of it ([0, 4.1, 5.1, False]: its loop finished as an open front).
 A garment's detailed model is carried on its clean sheet (`sheet_bound.py`, #223 garment foundation, 2026-12-03:
 every earlier tie bound a point to whatever lay nearest, across the two legs). Breaks (each applied once, seen red,
 reverted, 2026-12-03): the regions ignored (`bound` given every triangle: the left leg's point between the legs moved
@@ -822,6 +861,12 @@ crossings). Breaks (each applied once, seen red, reverted): the shorter way take
 c's trouser hems on the floor (#223 hem, 2026-12-11: cut round her boots' hulls, the rims lay 5 to 9 mm over the floor
 and the walk held their front edges there under the rolling boot, stretched twice their length, 29 frames crossed).
 Break (applied once, seen red, reverted): `clear_of_floor` keeping every face ([[5.0, 40.0], 152, 722]).
+c's boots through her trouser hems (#223 hem, 2026-12-14: under 8 cm the trousers' model steps forward into a tube
+round her forefoot, wholly inside the boot; cut only from the sheet, the leg's front lost a notch 4 to 16 cm and its
+sides hung beside the boot to 4 cm): a lower garment's model is hemmed level on its shoes before its sheet is made and
+drawn (`layered.hemmed_on_shoes`), its covered skin none inside a hull. Breaks (each applied once, seen red, reverted):
+`under_hems` cutting nothing ([..., 0.0, ...]: the leg behind the heel kept to the floor); `covered_skin` ignoring
+`shoes` ([..., [612, 612]]).
 Run 25's puffer (#223, a's puffer placed on her earlier body slid off her new body's higher, steeper shoulders in
 the walk, its top 39 mm down). Breaks (each applied once, seen red, reverted, 2026-12-04): `seat_lift` returning 0
 ([0.0, 0.0, 0.0, ...]); read on every shoulder point, the collar front drawn into the throat too (SEAT_PAST_M 0:
@@ -833,6 +878,10 @@ turn left out of `surface_carry.carried` ([[0.0, 11.0, 0.0], ...]: the offset ca
 carrying (no `apart`: -0.98); `registered` with no pull (the ball's skin left 5 mm off); `drawn_inside.inside_body`
 reading the feet's hidden faces (642 inside); no contact (CONTACT_M 0: 7 under the inner garment); the open cut's middle read
 with the head (`headless` keeping all: 4.0, the chin's).
+The neck carried at its joints' height (#223 walk gate, 12-14: a's neck slid 4.1 cm down the library's in the
+registration and her puffer's collar stood 16.9 cm over her Neck1). Breaks (each applied once, seen red, reverted,
+2026-12-14): `joint_laid` returning the registration's laid skin ([[1.0, -4.0, 0.0], [2.0, -3.0, 0.0], ...]: the
+slide kept); the neck laid back wholly, never by height alone ([[0.0, 0.0, 0.0], ...]: its place across the neck lost).
 Hems (#223, 2026-12-10: two see-through holes 4 to 5 cm over a's jeans' hems, a slit TRELLIS.2's inner-hem fold left
 and a pit where worn.legs_rounded pushed the fold's walls through each other, mended before the carry). Breaks (each
 applied once, seen red, reverted, 2026-12-10): `open_through` never open ([[31, 31], ...]: the slit left); always open
@@ -840,6 +889,66 @@ applied once, seen red, reverted, 2026-12-10): `open_through` never open ([[31, 
 the skin met first counted as open ([..., [0.0, 3.97, 0.0], ...]: a crease whose floor lies inside the skin
 closed, a's tee's chest crease laid over itself, 2026-12-11); no `inside_out` ([..., [0.0, 0.0, 1.48], ...]: an
 inside-out piece's outside taken for crossed walls, c's roll-neck's 51,741 faces moved, 2026-12-11).
+Fit (#223 fit, the carried garment fitted to the photo's girths, sleeve ends, hem and neck band). Breaks (each applied
+once, seen red, reverted, 2026-12-13): `scaled_off` lifting a point inside the skin out onto 1 mm off it by the old
+softplus (the inside point moved 11 mm, the two-walled sheet's inner wall 11: b's hoodie's walls squashed through
+each other, 2994 faces turned over); `scaled_off` scaling an inside point's way too (moved 5 and 6 mm);
+`ways_smoothed` handing back each point's own way (the strip's halves crossed where its closest limb changes: 40
+faces turned over, b's jacket's 4,929 at its collar); `ways_smoothed` handing back each point's own arm share (50:
+c's coat's side under her arm, 348);
+`hidden_targets` laying a hidden garment out to the one over it whatever its own (c's roll-neck
+laid out to her coat's girth and hem); `level_scales` without the lone neck band's fade (c's roll-neck laid out whole
+by its collar's scale: [..., [1.5, 1.5, 1.5]]); a sleeve stretched from the shoulder rather than the elbow (its upper
+arm moved); a hem's stretch moving the arms' points too (the hanging cuff moved). People 12-14 (c's coat's upper
+sleeves carried 0.49 to 0.51 round against her photo's 0.35, the fit's girths only the trunk's): `scales_fitted`
+keeping the arms' points' way (`+ on_arm`, as before) leaves the toy sleeve at its own girths, 50.3 round both.
+`trunk_scales` taking one scale a level for every way (the across share held at a half): the toy trunk's width and
+depth are scaled alike, one of them missed (c's coat 5 cm too wide at the waist on her photo's girth). A lone depth
+dropping its level's girth scale (b's hoodie 13 cm in at the chest): the lone-depth girth stays the tube's.
+`hidden_targets` leaving a level's other span free (b's hoodie 7.7 cm deeper than his jacket): no width target.
+`hidden_kinds` holding a hidden garment by the photo's seen measures alone (b's hoodie 5.6 cm round outside his
+jacket at the chest, 12-15): no girths or depths.
+The layer (#223 layer, 12-16: b's hoodie past his jacket's inner wall over 92% of his shoulders' tops and 63% of his
+trunk, its hood squashed inside it by `layered.laid_inside`, now deleted). Breaks (each applied once, seen red,
+reverted, 2026-12-16): `layered_in` with no move in (the body left past the jacket: [True, False, 0, ...]); the hood
+read as the body (`worn.lying_over` finding none lying: [False, True, 0, ...]); `hidden_targets` with no
+shoulder bound ([..., {}]). One field (#223 layer, 12-16: b's hoodie 1771 faces turned over at his hood's line, c's
+roll-neck's folds crushed, 49, and its collar pushed under her coat's against her photo; reverted after each, seen red
+2026-12-16): the move met point by point (no `relief_smoothed`, no `layer_field`: the folds flattened); `seen` moved
+in with the rest (-5.1). Its hood alone (#223 sheets, 12-16: b's hoodie's back under the drape, standing past his
+jacket as carried, read as the hood and laid out over it, his sheets crossed 136 times round the band's edge; seen red
+2026-12-16, reverted): `layered_in` with the band's points not read over its own body (no worn.over_own: the rise
+under the drape laid out, [True, False, ...]).
+A girth round the trunk (#223, 12-16: c's scarf's ends, hanging inside her open coat's front, read 0.36 m round and
+failed the fit gate as no layer over the coat's 1.096). Break (applied once, seen red, reverted, 2026-12-16):
+`round_levels` keeping every covered level (the strips' girths: [..., [chest, hip, waist]]).
+The layer's field on a needle face (#223, 12-17: a's tee's fit, solved on a cloud pod, moved one point 23.7 mm in
+alone and turned 26 faces over, the carry's 7; the system's least eigenvalue -0.27). Break (applied once, seen red,
+reverted, 2026-12-17): `layer_field` on the cotangent weights as clipped, its needle faces kept (no
+`needle_faces`: 1.45).
+A thinned wall (#223, 12-16: c's coat's sheet failed the sheets gate on a 3 cm hole the thinning's cleaning opened
+on an edge three faces shared). Break (applied once, seen red, reverted, 2026-12-16): `worn.thinned` without
+`holes_closed` ([1, [1.6]]).
+`folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
+`unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
+1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
+large fan's turned face moved, 0 folded.
+People 12-14 (a's puffer, 843 faces turned over and her upper sleeves 0.53 and 0.50 round against 0.40; b's jacket's
+girths 5.2 cm over at the hip and 3.3 under at the waist with both spans met). Breaks (each applied once, seen red,
+reverted, 2026-12-14): `trunk_scales` without the round scale's corner share (the toy's girth 127.0, not 129.9);
+`scales_fitted` laying a sleeve's points along their smoothed way off the skin, as before (the inner side, nearer the
+trunk, moved toward it: the toy's upper girth 40.2, not 37.7).
+People 12-15 (c's coat fitted into a tent: its photo model's guessed depth and girths met by a chest round scale of
+1.83, her upper sleeves at 0.20 and 0.47 of their way off the arm, a lone chest width at 4.0). A photo's targets are
+only what a front picture shows, a sleeve's measure its width across the arm. Breaks (each applied once, seen red,
+reverted, 2026-12-15): `photo_measures` reading the trunk's girths again (girth keys among the targets);
+`photo_measures` reading the chest's width (`width_m.chest` among them); `photo_measures` reading the upper sleeve
+(`sleeve_width_m.<side>.upper` among them); `scales_fitted` giving a lone width no scale (the toy's width 40.0, not
+36.0); `sleeves_moved` laying a sleeve's points along their smoothed way off the skin (the toy's upper width 14.3,
+not 12.0).
+People 12-17 (c's roll-neck under her coat kept its picture's hem at 0.90 m against the photo's 0.83, her skin showing
+over her trousers at the front). Break (applied once, seen red, reverted, 2026-12-17): `photo_targets` reading only a
+hidden garment's neck band, as before ([{"gap_m": 0.02}, ...]: no `hem_m`).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -867,6 +976,8 @@ saved as float32, lay 2.1 mm in her roll-neck at walk frame 287).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
+People 12-14 (#223, the inside count shared over pods; owner: "why u not doing that parralel then"): `drawn_inside.joined`
+taking the parts' counts in file order ([[0, 4, 7], ...]; seen red, reverted).
 Garm71's run crashed in all three binds: `draw`'s parameter `under` was shadowed by its own under-sheet mask (a bool
 array unpacked as pairs); the parameter is `worn_under` and its reading `worn_under_of` and `unders_of` (the words
 read as one: [..., 11, [], []]).
@@ -877,18 +988,51 @@ the jeans' sheet).
 Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
 once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
 moved out of the skin carried out along its own line into the skin past it).
+The fit's torn seams (#223 fit, b's hoodie's 824 open edges, 271,142 finish points, its bind past its pods' 60
+minutes): break `seam_welded` running the fit on the split model ([7.45, 7.45]: a seam's copies smoothed over their own
+side's neighbours, the seam opened).
+B's torn hood (#223, b's hoodie bind: frame 0 46,461 edges over 3 times their rest, its hood moved up to 18 cm): break
+`kept_over_sheet` or `kept_within_build` moving a far point ([[5.0, 5.0], ...] or [..., [6.0, 6.0]]: the hood lying
+out over the back moved onto the sheet, its neighbours torn with it). Its walk (#223 b26, frames 36 to 270 torn, 162's
+p99 14.1): `facing_now` keeping the bound weights ([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]; seen red, reverted: a triangle folded
+over weighed as one facing, its point moved 11 to 14 cm by `kept_over_sheet`).
+C's scarf in her throat (#223, c's inside gate: 47 scarf points at walk frames 243 to 245 and 261, 7 mm deep): break
+`finish_kept` (or `drawn_kept`) keeping off the garments under after the skin ([-1.0]: kept off the roll-neck's collar,
+the point is pushed back into the throat).
+The roll-neck's unscaled collar (#223 fit, c's fit gate: gap -3 mm against the photo's 20.5, its scale left at 1): break
+`worn_measures` reading the neck band's gap over every point ([-3.0]: the inner wall inside the skin, which the fit keeps
+where it is, outvotes the outer wall).
+The fitted coat's level loop (#223 fit, c's coat bind stopped on numpy's gradient of a one-point line): break
+`running_up` keeping every loop ([2, 1]: a level ring finished as a front, its tangent unreadable).
+`running_up` without its taller-than-wide test (c's trousers' hem rings, cut level on her shoes, finished as fronts and
+her bind failed, 12-14): the tilted rings run up, [0, 1, 2].
 C's inside gate (#223, c's scarf, coat and trousers 395 drawn points over the walk). Breaks (each applied once, seen
 red, reverted, 2026-12-12): `finished_edges` finishing a scarf's ends as an open front ([2, 2, 2]: her scarf's turned
 edge, zip tape and pull drawn through its ends, 158 points in her coat at walk frame 262); DRAWN_ROUNDS 3 ([[3, 3],
 [-5.5, -5.5, -5.5]]: each read passes one wall, her coat's underlap left in her trousers' leg at walk frame 231);
 `wholly_hidden` its triangle's hidden alone ([True, True, True, False]: her trousers' hem points on the edge between her
 foot inside the boot and her drawn ankle, left by the keep-out and counted by the gate).
+B's inside gate (#223 12-14, his jacket 117 points in his hoodie's sleeve at walk frame 230, 4 to 8 at four more):
+break (applied once, seen red, reverted) DRAWN_ROUNDS 32 ([[3, 3], [-23.5, -23.5, -23.5]]: the reads ran out with the
+point still under eight of forty walls; his frames cleared in 35 to 45 reads).
 Run 25's silhouette (#223 sil26, a25's puffer boxy and padded up at the shoulders, wide sleeves, the chest opening
 fallen in). Breaks (each applied once, seen red, reverted, 2026-12-05): `seat_lift` read on every shoulder point past
 the neck, the arm's steep side too (no SEAT_UP: [4.0, 4.0]: a25's lift 4.6 cm set by 25 points on her deltoid's
 side); no finish in the open cut (OPEN_FINISH_M 0: [[5.0, 5.0, 5.0], 3.3]: the tape stood 1.7 cm into the photo's
 gap); the finish not eased under the collar's base ([[6.7, 6.7, 6.7], 5.0]).
+A's seated puffer (#223 seat, 2026-12-15: lifted 10 mm by a few points 4.8 mm inside the steep outer slope of each
+shoulder, skin there 0.53 to 0.59 up, where her tops asked 4 mm; it stood 16 and 18 mm over her shoulders' tops and
+slid off them on the walk). Break (applied once, seen red, reverted): SEAT_UP 0.5 ([1.0, 1.0]).
+C's open coat (#223 12-16: her photo's coat hangs open, her record cut none and the render drew it closed). Breaks
+(each applied once, seen red, reverted, 2026-12-16): `photo_gap` reading the mask whole, the lining seen through the
+gap at the knee held the middle column (`fronts_of` returning the mask: [71, 0.0, ...], the gap read closed there);
+`edge_finish` drawing the zip's tape and pull on a bare front ([..., [502, 66], ...]: a tape strip down a coat's
+faced edge).
 
+A lock's hair moves together (#223 hair, 2026-12-16, owner on a's film: "hair moves as individual strands", one lock
+bouncing alone). Breaks (each applied once, seen red, reverted): `swing.locked` returning the guides' own moves (the
+whipping guide's tip kept its 5 cm: [0.05, ...]); `swing.weights_of` following a strand's nearest guide alone (three
+within 2 mm: the two strands' tips 2 mm apart, 0.4 mm as a lock).
 The swinging hair (`swing.py`, #223 hairswing, 2026-12-02), each break applied once, seen red, reverted: the rest not
 sag-free (`swing.sag_free_rest` returning the groom's own second differences: the lock falls, 5.5e-4 N left on its
 first free point); a guide across a parting followed (`swing.PARTING_M` 0: the strand took the guide standing out
@@ -932,6 +1076,28 @@ smoothed over a metre (`FIELD_M`, SkinFill's broad colour: a step 4.2 times the 
 down onto the head model's skin facing down under it within JAW_DROP_M, never onto skin facing up or out of reach
 (`neck.jaw_places`: a's chin drawn to a point over a shelf while her ring was held 30 mm over the model's skin under
 it). Breaks: no facing asked (laid 20 mm onto the plate facing up); a reach of 10 cm (laid 60 mm).
+The join's colour (#223, 12-16, owner on a's film: "her colour, broke here a bit", a line across her throat under
+the chin): the skin field down the join was made from the photo alone, and under the chin, where the photo never saw,
+the head wears its model's own paint, 5 L darker on a and up to 15 L off on c (p90) across a kept fade 4 to 11 mm
+high; on b the beard's even shade stopped at SOMA's beard zone, 10 L under the skin beside it in one row. The field
+continues what each point's bare skin wears by its kept share (`body.worn_field`), and the beard's paint eases in
+over BEARD_EDGE_M from its zone's edge (`body.eased_in`). On a tube whose head wears the photo over the head model's
+paint 15% darker, the drawn colour's largest ring-to-ring step is 2.0 sRGB levels (5.9 from the photo alone). Breaks
+(each applied once, seen red, reverted, 2026-12-16): `worn_field` from the photo alone (5.9); `eased_in` the zone
+itself ([1.0, 1.0, 1.0, 0.0]).
+The jaw (#223, 12-16, c's sheet: her chin's and jaw's underside torn and blotchy, a pale nub under her jaw on her left,
+a dark ragged patch on her neck under the ear): under the mouth the close-up never saw the skin it did not see, and
+there the head wore TRELLIS.2's own paint lifted (c's L 58 to 81 at p10 to p90 against her own skin's 67 to 69, its
+pale gloss and her scarf's green; the nub is that gloss, no shape: no point there lies 1 mm off its smoothed surface)
+and the pull laid the skin on TRELLIS.2's own skin pressed by its collar (40% of c's chin's underside 0.5 mm off its
+smoothed surface, a's 9%, b's 4%), her menton pinned in the crease where her chin meets the collar (a pit 7.8 mm deep).
+Under the mouth (`body.under_mouth`) skin the photo did not see wears the person's own skin (`PhotoRead.jaw_at` in
+`body.paint_read`); the jaw's underside (`head_fit.jaw_underside`) is pulled onto the smoothed skin, the registration's
+target (`head_fit.pulled_on`'s `jaw` and `smooth`, `head_fit.either_surface`), and the menton's place laid on it
+(`head_fit.menton_smoothed`). Left where the registration laid it, the underside stood 3 to 8 mm off the head model
+and the pinned menton hung 6.9 mm under it. Breaks (each applied once, seen red, reverted, 2026-12-16): the jaw's
+share not read (worn [0.5, 0.5]); the jaw pulled onto the head model's own skin (ripple [0.39, 0.39]); no facing
+asked (shares [1.0, 1.0, 0.0]); the menton left off the smoothed skin ([20.0, 50.0, -4.0]).
 The chin and temple (#223 head34, 2026-12-05): SOMA's posed head stands 4.6 cm behind its neck against its mean (the
 dressed skeleton's Head joint), which crushed the skin under the chin and turned its faces over; the head is laid
 again from the mean and the band's move filled off the mean laid on the neck (`head_fit.unsheared`, `neck.joined`), a
@@ -950,6 +1116,11 @@ share eased across the band, the neck held, the turned faces relaxed with the li
 face68, a's ArcFace likeness 0.26 stopped at the stiff step). Breaks (each applied once, seen red, reverted): the
 share's easing dropped (the band point 0.5); the rims left where the pull put them; the lips not held (False); the
 untangling's move dropped (3 faces turned); the pull dropped (the face off the skin).
+The last pull holds the nose's tip and the menton on their places with the rims, never the jaw ring
+(`head_fit.pull_pins`), and the body step fails a nose tip or menton over NOSE_MENTON_MISS_MM off its place
+(`head_fit.nose_menton_checked`; #223: left to the skin's pull c's nose tip slid onto the nose's sides, a flat cap
+12.5 mm off). Breaks (each applied once, seen red, reverted): `pull_pins` keeping the rims alone (RIM_WEIGHT only);
+NOSE_MENTON_MISS_MM raised to 4 mm (a 3.5 mm miss passed).
 The photo is the face texture read at the head model's place the body point reads (`body.PhotoRead`, #223 face68:
 a28's face), by the texture's alpha and how far the photo saw that place (`HeadPaint.seen_on`, skin.npz's front: a
 fold's hidden side wore the photo of the place in front of it), over the head model's own paint lifted
@@ -981,9 +1152,14 @@ c's roll-neck (#223 rollneck): a model fitted with its sleeves hanging has them 
 before the carry. Breaks (each applied once, seen red, reverted, 2026-12-10): the pose left at the bind
 (`sleeves_held` reading nothing: [[0.0, 0.0], ..., 18.5, 0]); the model moved to the pose it holds, not the pictured
 one (`worn.pose_carried` to `posed`: [..., 25.0, 0]).
-The man's jacket over the walk (#223 bwalk2): a hooded garment's hood is laid inside the models over it before its
-sheet is made. Breaks (each applied once, seen red, reverted, 2026-12-11): `laid_inside` moving nothing ([0, False,
-True]); its band ignored, the whole model laid ([1440, True, False]).
+The hood as its hoodie's own sheet (#223 layer, 12-16): a hood lying out over the model worn over it is no layer
+under that one's sheet, and a garment is not closed behind the neck under it. Breaks (each applied once, seen red,
+reverted, 2026-12-16): `body_under` handing back the sheets as given, the hood kept (the jacket's shell grown over
+it: [True, False, True, 0]); `under_hood` marking nothing (the scarf closed under the hood: [True, True, True, 3244]).
+An outer garment's collar is turned down under a hood lying out over it before its sheet is made (`over_sheet`,
+worn.collar_turned; b's jacket's sheet stood its collar 12 cm up into the hood, a crease of 55.7 degrees p99 there,
+23.5 turned). Break (applied once, seen red, reverted, 2026-12-16): `over_sheet` without the turn (the collar left
+standing to 35 cm: [False, False, False, ...]).
 The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
@@ -995,7 +1171,16 @@ across shortened, not only its way beyond the skin (the inner wall drawn under t
 a's puffer 584 and 1,185 more points inside her wrists).
 c's scarf over the walk (#223 scarf): a wrapped garment is held at its wrap round the neck, its hanging ends free.
 Breaks (each applied once, seen red, reverted, 2026-12-11): `wrap_of` without its height test, the ends under the
-neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]).
+neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]). Its ends left free
+(12-14, c's scarf ends whipped from the held wrap over her shoulder): [16, inf, True, True].
+c's scarf made again round her neck (#223 scarf, 12-16, `scarf.py`): a band's inner face is laid CLEAR_M on the
+surface under it by its most standing point, and a hanging end falls straight from its most forward point. Breaks
+(each applied once, seen red, reverted): `laid` moving a section by its least standing point (the band's edges on a
+ball, its middle 11.2 mm inside it: [-11.2, True]); `hung` taking no hold (the end drawn back in under the bust:
+[4.0, False]).
+The walk looks ahead (#223 12-17, `body.gaze_levelled`: the library walk carried the Head 16.6 degrees up). Breaks
+(each applied once, seen red, reverted): the mean pitch left in (the walk's face [-10.0, -20.0, -30.0]); every clip
+levelled, the bench's work in front too (its Head keys not kept: [[10.0, 0.0, -10.0], True, False]).
 """
 import ast
 import concurrent.futures
@@ -1013,10 +1198,11 @@ from scipy.spatial import cKDTree
 
 from tools.characters.generated import (__main__, beard, beard_read, body, cloth, cloth_mesh, cloth_tether, colour, curl, denim_fit, eyes,
                                         fibre, flow, hands, head, head_fit, head_swap, labels, layered, lids, mannequin, neck, over_cloth, painted, person, scalp,
-                                        own_body, own_refine, patterned, projected, proportion, sheet_bound, shoes, skin, strands,
+                                        own_body, own_refine, patterned, projected, sheet_bound, shoes, skin, strands,
                                         soma_marks, surface_carry, drawn_inside, swing, volume, worn)
 from tools.characters.accessories import shoe_model
 from tools.characters.garments import fabrics
+from tools.characters.garments import measure as garment_measure
 from tools.characters.whole import hair
 
 NOSE_Y = 0.06
@@ -1292,6 +1478,18 @@ def scalp_closes():
     seam = patch["points"][~patch["hole"]]
     step = float(np.percentile(skin.nearest.on_surface(seam)[1], 95))
     return holes == 0 and through == 0 and step < 0.002, f"holes {holes}, through {through}, step {step * 1000:.2f} mm"
+
+
+def scalp_off_face_openings():
+    """The scalp patch's points in front of the toy face, under and between its eyes, with a mouth cut open through the head (an
+    open lip seam or nostril of a TRELLIS.2 head: the directions through it meet nothing)."""
+    points, faces, _, _, frame = toy()
+    hair_faces = labelled()
+    middles = points[faces].mean(axis=1) - HEAD
+    mouth = (np.abs(middles[:, 0]) < 0.02) & (np.abs(middles[:, 1] + 0.055) < 0.012) & (middles[:, 2] > 0.0)
+    patch = scalp.scalp_patch(points, faces[~mouth], hair_faces[~mouth], frame)
+    eyes, places = frame["eyes_middle"], patch["points"]
+    return int(((places[:, 2] > HEAD[2]) & (places[:, 1] < eyes[1]) & (np.abs(places[:, 0] - eyes[0]) < 0.03)).sum())
 
 
 def strands_fill():
@@ -2602,7 +2800,11 @@ def beard_hairs_read():
 def beard_trimmed():
     """A trimmed beard (beard5, 2026-12-01). The skin under a beard, a lumpy 6 cm square with a mouth's rim in its
     middle, laid smooth and set in (`body.beard_inset`) by its `body.mouth_held`: the most the lips (within
-    MOUTH_HELD_M of the rim) move, in mm, and whether the skin past the hold moves over a millimetre. The grey share
+    MOUTH_HELD_M of the rim) move, in mm, and whether the skin past the hold is laid smooth (its 2 mm lumps under a
+    tenth of that) while a round chin under a full beard (a 5 cm ball, its front facing the face's) keeps its front
+    within half a millimetre (#223 face, 2026-12-15: 150 rounds of neighbours' means set the hoodie man's chin 5.2 mm
+    inside his head model's. Break, applied once, seen red, reverted: `body.masked_smooth` for Taubin's in
+    `beard_inset`, the ball's front 17.5 mm in). The grey share
     under a mouth's corner (35 mm from the chin's point) and up a cheek (70 mm), for a chin's 35% over the beard's 5%
     (`beard.grey_weight`). On a beard square half grey, half under the moustache: whether a grey strand is thicker
     and a moustache strand thinner than a dark cheek strand."""
@@ -2620,6 +2822,11 @@ def beard_trimmed():
     near = np.linalg.norm(flat[:, None] - flat[rim][None], axis=2).min(axis=1)
     edge = np.abs(flat).max(axis=1) > 0.027
     past = (near > body.MOUTH_HELD_M + body.MOUTH_FADE_M) & ~edge
+    smooth = np.abs(body.beard_inset(points, faces, np.ones(len(points)), np.array([0.0, 0.0, 1.0]), held)[past, 2])
+    ball = trimesh.creation.icosphere(subdivisions=4, radius=0.05)
+    round_chin = body.beard_inset(np.asarray(ball.vertices), np.asarray(ball.faces), np.ones(len(ball.vertices)),
+                                  np.array([0.0, 0.0, 1.0]), np.ones(len(ball.vertices)))
+    chin_front = np.argmax(ball.vertices[:, 2])
     style = {"beard_white_share": 0.05, "beard_chin_white_share": 0.35}
     spots = np.repeat([[0.035, 0.0, 0.0], [0.07, 0.0, 0.0]], 4000, axis=0)
     white = beard.beard_white(spots, np.zeros(3), style, np.random.default_rng(5))
@@ -2632,7 +2839,8 @@ def beard_trimmed():
         {"beard_length_m": 0.006, "beard_stubble_m": 0.002, "beard_white_share": 0.5, "beard_density_m2": 0.4e6})
     roots, first = path[::beard.POINTS], radius[::beard.POINTS]
     mouth = beard.over_mouth(roots, frame)
-    return (round(float(moved[near < body.MOUTH_HELD_M].max() * 1000.0), 2), bool(moved[past].min() > 0.001),
+    return (round(float(moved[near < body.MOUTH_HELD_M].max() * 1000.0), 2),
+            bool(smooth.max() < 0.0002) and bool(abs(round_chin[chin_front, 2] - 0.05) < 0.0005),
             [round(float(white[:4000].mean()), 1), round(float(white[4000:].mean()), 2)],
             bool(first[grey].min() > first[~grey & ~mouth].max()),
             bool(first[~grey & mouth].max() < first[~grey & ~mouth].min()))
@@ -2640,14 +2848,23 @@ def beard_trimmed():
 
 def under_beard_even():
     """Three speckled points (light, dark, mid) under a full beard's share, half its BEARD_FULL and none: their
-    colour's spread under the full share (the shade even: none), and whether the bare one kept its paint."""
+    colour's spread under the full share (the shade even: none), and whether the bare one kept its paint; and whether
+    the same points on the lips (`body.beard_painted` with no `mouth_held` share) keep theirs under a full beard and
+    darker beard round them (#223 face, 2026-12-15: smoothed over BEARD_ROUNDS the beard's share laid the hoodie man's
+    lips in the even shade. Break, applied once, seen red, reverted: `beard_painted` ignoring `lips`); and the
+    beard's paint a point may wear where the photo's face texture is worn (its beard, the lips) and where it is not
+    (`body.beard_unseen`; breaks, each applied once, seen red, reverted: the photo's share ignored, a pale patch under
+    his lower lip; the share by the lips alone, `mouth_held` (12-15's), the photo's beard laid in the even shade, #223
+    face, 2026-12-16)."""
     speckled = np.array([[0.6, 0.4, 0.3], [0.05, 0.03, 0.02], [0.3, 0.2, 0.15]])
     skin = np.array([0.5, 0.35, 0.3])
     full = body.under_beard(speckled, skin, np.ones(3))
     some = body.under_beard(speckled, skin, np.full(3, body.BEARD_FULL / 2.0))
     bare = body.under_beard(speckled, skin, np.zeros(3))
+    lips = body.beard_painted(speckled, speckled * 0.5, skin, np.ones(3), np.zeros(3))
     return (round(float(np.ptp(full, axis=0).max()), 3), bool(np.allclose(full[0], skin * body.BEARD_SKIN_SHADE)),
-            bool(np.ptp(some, axis=0).max() < np.ptp(speckled, axis=0).max()), bool(np.allclose(bare, speckled)))
+            bool(np.ptp(some, axis=0).max() < np.ptp(speckled, axis=0).max()), bool(np.allclose(bare, speckled)),
+            bool(np.allclose(lips, speckled)), body.beard_unseen(np.array([1.0, 0.0])).tolist())
 
 
 def cloth_hem_found():
@@ -3614,9 +3831,32 @@ def beard_under_jaw():
     faces = np.arange(12).reshape(4, 3)
     frame = {"centre": np.zeros(3)}
     jaw_edge = np.array([True, False, False, False])
-    under = beard.under_jaw(points, faces, frame, jaw_edge, np.full(4, 0.01))
+    under = beard.under_jaw(points, faces, frame, jaw_edge, np.full(4, 0.01), np.full(4, np.inf))
     return [round(float(beard.neckline_depth(front, whole)[0]) * 1000.0, 1),
             bool(carried[50:60].all()), bool(not carried[40:50].any()), under[1:].tolist()]
+
+
+def beard_off_lips():
+    """The photo's beard round a mouth (a ring of rows 40 to 69 with the lips' hole, rows 50 to 59, in columns 2 to
+    3): [the jaw line's height in each column (`beard.jaw_line`, mm), which triangles are the jaw's underside (all
+    facing down, within the neckline's reach of the front beard): a lip's face 20 mm over the jaw line, one 5.5 mm
+    under it, one 1.5 mm over it]
+    (#223 face, 2026-12-16: half the hoodie man's lumpy lips face down, were read as the underside and settled into
+    the beard, his strands rooted over his mouth. Break, applied once, seen red, reverted: `under_jaw` ignoring the
+    line, the lip's face kept)."""
+    carried = np.zeros((100, 6))
+    carried[40:70] = 1.0
+    carried[50:60, 2:4] = 0.0
+    carried[:, 5] = 0.0
+    grid = {"ys": (np.arange(100) + 0.5) * 0.001 - 0.08, "xs": np.arange(6) * 0.001}
+    line = beard.jaw_line(grid, carried)
+    corners = np.array([[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, 0.0, -0.001]])
+    heights = np.array([-0.0195, -0.045, -0.038])
+    points = np.vstack([corners + [0.002, height, 0.1] for height in heights] + [corners + [0.002, -0.0395, 0.103]])
+    faces = np.arange(12).reshape(4, 3)
+    under = beard.under_jaw(points, faces, {"centre": np.zeros(3)}, np.array([False, False, False, True]),
+                            np.full(4, 0.05), np.full(4, line[2]))
+    return [np.round(np.where(np.isfinite(line), line, 0.0) * 1000.0, 1).tolist(), under[:3].tolist()]
 
 
 def beard_rooted_along():
@@ -3919,6 +4159,34 @@ def body_clips_on_rest():
     read = lambda index: body.still_rig.skel_usd.accessor(document, laid, index)
     degrees = lambda keys: [round(float(np.degrees(Rotation.from_quat(key).as_rotvec()[0])), 2) for key in keys]
     return [degrees(read(0)), degrees(read(1)), bool(np.allclose(read(2), arrays[2]))]
+
+
+def walk_gaze_levelled():
+    """[the walk's Head pitch in the world (degrees, + = the face up) at each key, its Neck's keys kept, the bench's
+    Head keys kept]: `body.gaze_levelled` on a toy Hips, Neck and Head whose standing clip stands at the rest, whose
+    walk turns the Neck 5 degrees down and the Head 5, 15 and 25 more (the face 10, 20 and 30 down: its mean 20 taken
+    out, its bob kept) and whose bench holds the Head 15 down (a clip with work in front keeps its own look)."""
+    from scipy.spatial.transform import Rotation
+    names, parents = ["Hips", "Neck", "Head"], np.array([-1, 0, 1])
+    down = lambda *degrees: np.array([Rotation.from_euler("x", each, degrees=True).as_quat() for each in degrees])
+    arrays = [down(0.0, 0.0), down(5.0, 5.0, 5.0), down(5.0, 15.0, 25.0), down(15.0, 15.0)]
+    blob = b"".join(array.astype("<f4").tobytes() for array in arrays)
+    offsets = np.cumsum([0] + [len(array) * 16 for array in arrays])
+    clip = lambda name, neck, head: {"name": name, "samplers": [{"output": neck}, {"output": head}],
+                                     "channels": [{"sampler": 0, "target": {"node": 1, "path": "rotation"}},
+                                                  {"sampler": 1, "target": {"node": 2, "path": "rotation"}}]}
+    document = {"skins": [{"joints": [0, 1, 2]}],
+                "nodes": [{"name": "Hips"}, {"name": "Neck", "translation": [0.0, 0.5, 0.0]},
+                          {"name": "Head", "translation": [0.0, 0.1, 0.0]}],
+                "bufferViews": [{"byteOffset": int(offset)} for offset in offsets[:4]],
+                "accessors": [{"bufferView": number, "componentType": 5126, "type": "VEC4", "count": len(array)}
+                              for number, array in enumerate(arrays)],
+                "animations": [clip("standing", 0, 0), clip("walking", 1, 2), clip("bench", 0, 3)]}
+    laid = body.gaze_levelled(document, blob, names, parents)
+    walk = body.still_rig.clip_worlds(document, laid, document["animations"][1], names, parents)
+    pitches = [round(float(-np.degrees(Rotation.from_matrix(world[2, :3, :3]).as_rotvec()[0])), 2) for world in walk]
+    read = lambda index: body.still_rig.skel_usd.accessor(document, laid, index)
+    return [pitches, bool(np.allclose(read(1), arrays[1])), bool(np.allclose(read(3), arrays[3]))]
 
 
 def face_marks_placed():
@@ -4236,6 +4504,10 @@ def beard_mirrored_unseen():
         @staticmethod
         def kept_at(points):
             return np.ones(len(points))
+
+        @staticmethod
+        def jaw_at(points):
+            return np.zeros(len(points))
 
     class Fill:
         @staticmethod
@@ -4822,6 +5094,27 @@ def worn_piece_painted():
     return [left, len(piece.faces)]
 
 
+def scarf_laid_and_hung():
+    """[the least gap (mm) of a band's inner face laid round a 5 cm ball, its width across the ball's equator, and
+    whether an end drawn back in under a bust falls straight from its most forward point]."""
+    from tools.characters.generated import scarf
+    ball = trimesh.creation.icosphere(subdivisions=5, radius=0.05)
+    turns = np.radians(np.linspace(-60.0, 60.0, 25))
+    line = np.c_[0.1 * np.cos(turns), np.zeros(len(turns)), 0.1 * np.sin(turns)]
+    normal = line / 0.1
+    across = np.tile([0.0, 1.0, 0.0], (len(line), 1))
+    shape, inner = scarf.section(0.06, 0.011)
+    for _ in range(3):
+        line = line + scarf.laid(line, normal, across, shape, inner, [ball])[:, None] * normal
+    inner_points = (line[:, None] + shape[inner][None, :, :1] * across[:, None]
+                    + shape[inner][None, :, 1:] * normal[:, None]).reshape(-1, 3)
+    gap = np.linalg.norm(inner_points, axis=1).min() - 0.05
+    end = np.c_[np.zeros(6), np.linspace(1.3, 0.8, 6), [0.10, 0.14, 0.12, 0.09, 0.09, 0.08]]
+    places = np.arange(6) * 0.1
+    hanging = scarf.hung(end[::-1], np.tile([0.0, 0.0, 1.0], (6, 1)), places, [0.5, 0.6])[::-1]
+    return [round(float(gap) * 1000, 1), bool(np.allclose(hanging[1:, 2], 0.14))]
+
+
 def worn_slits_welded():
     """[a sheet slit 15 cm up from its hem, the slit's sides 2 cm apart: welded, its rim is shorter by the slit's sides
     and each merged point lies at the middle; a sheet with no slit is left alone]."""
@@ -4968,6 +5261,46 @@ def worn_collar_turned():
             bool(radius[behind & (height < -0.015)].max() > 0.08), bool(np.allclose(made[front], collar[front]))]
 
 
+def worn_collar_turned_alone():
+    """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint and shoulders
+    lying flat 12 to 19 cm out, a hood lying out over them behind from 10 cm under the joint to 10 cm over it: the
+    collar is turned under the hood's fold, the back under the joint and the shoulders are not moved (the fold read off
+    the drape's foot, b's jacket's whole upper back was turned down 25 cm, #223 12-16; turned with the collar, his
+    shoulder tops were pulled down 6.7 cm at the median)]."""
+    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
+    ring = lambda radius, heights, spread: np.array([  # noqa: E731
+        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
+        for height in heights])
+    collar = ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi)
+    back = ring(0.08, np.arange(-0.2, -0.019, 0.01), np.pi)
+    shoulders = np.concatenate([ring(radius, [0.02], np.pi) for radius in np.arange(0.12, 0.191, 0.01)])
+    outer = np.concatenate([collar, back, shoulders])
+    hood = ring(0.15, np.arange(-0.1, 0.101, 0.01), np.radians(80.0))
+    made, count = worn.collar_turned(outer, hood, np.zeros(3))
+    angle, height, _ = worn.around_neck(made[:len(collar)], np.zeros(3))
+    rest = slice(len(collar), None)
+    return [count > 0, bool(height[np.abs(angle) < 60.0].max() < 0.0), bool(np.allclose(made[rest], outer[rest]))]
+
+
+def worn_over_collar():
+    """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint, a hood's drape
+    lying out over them behind from 10 cm under the joint to 10 cm over it (`worn.over_collar`): the lowest of it kept
+    out over the garment (m over the joint) and the highest left in it, every point over the joint kept (laid out down
+    to the drape's foot 8 cm under the joint, b's hood crossed his jacket's back and shoulders at 393 places, #223
+    12-16)]."""
+    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
+    ring = lambda radius, heights, spread: np.array([  # noqa: E731
+        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
+        for height in heights])
+    outer = np.concatenate([ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi), ring(0.08, np.arange(-0.2, -0.019, 0.01),
+                                                                                  np.pi)])
+    hood = ring(0.15, np.arange(-0.1, 0.101, 0.01), np.radians(80.0))
+    kept = worn.over_collar(hood, np.ones(len(hood), bool), outer, np.zeros(3))
+    height = hood[:, 1]
+    return [round(float(height[kept].min()), 3), round(float(height[~kept].max(initial=-1.0)), 3),
+            bool(kept[height > -1e-9].all())]
+
+
 def worn_main_cloth():
     """[of a 30 cm cloth and a 2 cm flap beside it, the cloth is kept, renumbered, and the flap dropped]."""
     cloth, cloth_faces = flat_grid(count=7, step=0.05)
@@ -5096,6 +5429,51 @@ def worn_hems_over_shoes():
     kept = worn.hems_over_shoes({"Left": 0.02, "Right": 0.02}, wide, wide_faces, body, names)[0]
     bare = worn.hems_over_shoes({"Left": 0.02}, narrow, narrow_faces, {"bind": skin, "joints": joints}, names)
     return [bool(0.079 <= raised["Left"] <= 0.09 and 0.079 <= raised["Right"] <= 0.09), kept, bare]
+
+
+def layered_legs_let_down():
+    """[a pair of trouser legs cut at a boot's top (18 cm; drawn to 2 cm, `whole`) let down round a shoe 68 cm round
+    under 8 cm and 31 cm round its shaft: legs 50 cm round stand on the shoe's foot, not at the drawn 2 cm (cm, both
+    legs), a leg's hip unmoved; legs 75 cm round go down to 2 cm; a leg drawn as two walls 35 cm round each stands
+    on the foot too; nothing moves without drawn shoes].
+    Breaks (2026-12-17, each seen red, reverted): the legs lowered to `worn.hem_target` alone (both 2 cm, into the
+    shoe); the round read by length off the hem's rim, not the convex girth (every leg held at 8 cm)."""
+    joints, names = leg_rig()
+    skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 46)])
+    weights = np.zeros((len(skin), len(names)))
+    weights[:46, 1], weights[46:, 5] = 1.0, 1.0
+    parts = []
+    for side in (0.1, -0.1):
+        foot = trimesh.creation.box(extents=[0.1, 0.08, 0.24])
+        foot.apply_translation([side, 0.04, 0.0])
+        shaft = trimesh.creation.cylinder(radius=0.05, height=0.1)
+        shaft.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]))
+        shaft.apply_translation([side, 0.13, 0.0])
+        parts += [foot, shaft]
+    shoe = trimesh.util.concatenate(parts)
+    body = {"bind": skin, "joints": joints, "weights": weights, "shoe/bind": np.asarray(shoe.vertices),
+            "shoe/faces": np.asarray(shoe.faces)}
+
+    def let_down(radii, given=body):
+        whole, cut, faces = [], [], []
+        for radius in radii:
+            drawn = leg_tubes(radius)[0]
+            points, tube_faces, _ = leg_tubes(radius, low=0.18)
+            faces.append(tube_faces + sum(len(part) for part in cut))
+            whole.append(drawn)
+            cut.append(points)
+        cut, faces = np.concatenate(cut), np.concatenate(faces)
+        moved, found = layered.legs_let_down(cut, faces, np.concatenate(whole), given, skin, joints, names)
+        return moved, found, cut
+
+    narrow, found, cut = let_down([0.08])
+    wide = let_down([0.12])[0]
+    walls = let_down([0.055, 0.057])[0]
+    bare = let_down([0.08], {"bind": skin, "joints": joints, "weights": weights})
+    hip = cut[:, 1] >= 0.9 - 1e-9
+    return [[round(float(found["hems"][side][1]) * 100, 1) for side in ("Left", "Right")],
+            bool(np.allclose(narrow[hip], cut[hip])), round(float(wide[:, 1].min()) * 100, 1),
+            round(float(walls[:, 1].min()) * 100, 1), bool(np.array_equal(bare[0], cut)) and bare[1] == {}]
 
 
 def worn_legs_lengthened():
@@ -5613,66 +5991,6 @@ def mannequin_worded():
             any("NOT shown" in text for text in texts)]
 
 
-def toy_wide_head():
-    """A toy head (metres, facing +z, the eyes' line at y 0): an ellipsoid 10% too wide across with a neck under it,
-    the photo's face oval round its front, and its nose tip's depth."""
-    turns, heights = np.meshgrid(np.linspace(0.0, 2.0 * np.pi, 120, endpoint=False), np.linspace(-0.99, 0.99, 80))
-    across = np.sqrt(1.0 - heights ** 2)
-    skull = np.column_stack([(0.075 * 1.1 * across * np.sin(turns)).ravel(), (0.15 * heights).ravel() - 0.02,
-                             (0.10 * across * np.cos(turns)).ravel()])
-    neck_turns, neck_heights = np.meshgrid(np.linspace(0.0, 2.0 * np.pi, 60, endpoint=False),
-                                           np.linspace(-0.22, -0.16, 7))
-    neck = np.column_stack([(0.06 * np.sin(neck_turns)).ravel(), neck_heights.ravel(),
-                            (0.06 * np.cos(neck_turns)).ravel()])
-    angle = np.linspace(0.0, 2.0 * np.pi, 36, endpoint=False)
-    oval = np.column_stack([0.075 * np.sin(angle), -0.02 + 0.09 * np.cos(angle)])
-    return np.vstack([skull, neck]), len(skull), oval, 0.10
-
-
-TOY_PUPILS_X = (-0.031, 0.031)
-OVAL_EDGE_RISE = 0.394  # the older woman's x over y for each share of her oval's edge moved in: 0.041 over 0.104
-
-
-def face_narrowed():
-    """The toy head narrowed outward of its pupils to 0.91 of its width at the oval's edge: whether its width across the cheeks lies within 3% of the
-    photo's, and how far (mm) its crown, the back of its head, its neck and its points between the pupils moved."""
-    points, skull, oval, tip_z = toy_wide_head()
-    moved = proportion.narrowed(points, TOY_PUPILS_X, 0.91, proportion.face_weight(points, oval, tip_z),
-                                proportion.reach(TOY_PUPILS_X, oval[:, 0]))
-    on_skull = np.arange(len(points)) < skull
-    cheeks = (np.abs(points[:, 1] + 0.02) < 0.01) & (points[:, 2] > 0.0) & on_skull
-    width = np.ptp(moved[cheeks, 0]) / (2.0 * 0.075)
-    shift = np.abs(moved - points).max(1) * 1000.0
-    parts = (points[:, 1] > 0.12, (points[:, 2] < -0.05) & on_skull, ~on_skull,
-             np.abs(points[:, 0]) <= TOY_PUPILS_X[1])
-    return [bool(abs(width - 1.0) < 0.03)] + [round(float(shift[part].max()), 2) for part in parts]
-
-
-def face_searched():
-    """The scale search on a straight response from the head's own x over y: whether a head inside the limits is taken
-    untouched (1.02), and whether the stairwell woman's steep one (1.033, falling 2.45 a unit of scale: laid whole it
-    swung 0.952, 1.041, 0.961) and the older woman's shallow one (0.92, rising 0.46) end settled within ROUNDS."""
-    def search(first, slope):
-        return proportion.searched(first, lambda scale: first - slope * (scale - 1.0))
-    return [len(search(1.02, 2.45)) == 1] + [proportion.settled(proportion.best(search(first, slope))[1])
-                                              for first, slope in ((1.033, 2.45), (0.92, 0.46))]
-
-
-def face_reached():
-    """Whether the older woman's measured response settles within ROUNDS, laid through `narrowed` on the toy's oval:
-    0.920 rising OVAL_EDGE_RISE for each share of the oval's edge moved in (on the cluster, the outer part alone scaled
-    by 0.8 moved 0.104 of it and reached only 0.961, refused), and whether it settles above the scale's floor."""
-    _, _, oval, _ = toy_wide_head()
-    edge = np.array([[oval[:, 0].max(), 0.0, 0.0]])
-    stretch = proportion.reach(TOY_PUPILS_X, oval[:, 0])
-
-    def shallow(scale):
-        moved = proportion.narrowed(edge, TOY_PUPILS_X, scale, np.ones(1), stretch)
-        return 0.92 + OVAL_EDGE_RISE * (1.0 - moved[0, 0] / edge[0, 0])
-    scale, measure = proportion.best(proportion.searched(0.92, shallow))
-    return [proportion.settled(measure), bool(scale > proportion.SCALE_RANGE[0])]
-
-
 def delit_face(light_from, albedo):
     """A toy face's front grid (a dome with a nose ridge, 12 cm), lit by a key `light_from` (unit, x y forward) with
     the shadow the nose casts marched toward it, and as much again as fill, over `albedo` (H x W x 3, linear); its light
@@ -5818,25 +6136,6 @@ def paint_delit_even():
     return [bool(before[away].mean() / before[toward].mean() < 0.5),
             bool(brightness[away].mean() / brightness[toward].mean() > 0.9), bool(np.array_equal(delit[hair],
                                                                                                     texture[hair]))]
-
-
-def face_laws_searched():
-    """Whether a head whose stretched narrowing peaks short of the limits (the hoodie man's: 0.892, 0.936 by 0.82,
-    0.903 at 0.8) settles under the next law that answers, and whether one settled under the first law is never
-    measured under the next."""
-    def peaked(law, scale):
-        if law == 2.0:
-            return 0.892 + 0.044 * np.sin(np.pi * min(1.0, (1.0 - scale) / 0.36))
-        return 0.892 + 0.54 * (1.0 - scale)
-    tried = proportion.laws_searched(0.892, (2.0, 1.0), peaked)
-    settled_first = proportion.laws_searched(0.92, (2.0, 1.0), lambda law, scale: 0.92 + 0.46 * (1.0 - scale) * law)
-    return [proportion.settled(min(tried, key=lambda row: abs(row[2] - 1.0))[2]),
-            all(law == 2.0 for law, scale, _ in settled_first if scale != 1.0)]
-
-
-def face_refused():
-    """Whether heads of x over y 0.95, 1.0 and 1.04 are refused, and whether 1.005 needs no more change."""
-    return [proportion.refused(0.95), proportion.refused(1.0), proportion.refused(1.04), proportion.settled(1.005)]
 
 
 def sewn_record():
@@ -6023,6 +6322,116 @@ def layered_walked():
     return [[bool(count) for count in found["with inner"]], max(found["self"]), found["stretch_p99"]]
 
 
+def layered_rest_parted():
+    """[a 1 mm triangle between two 10 cm ones 2.5 mm over and under it, inside the run's 3 mm self contact: how many
+    of its points `layered.rest_apart` finds near before and leaves near (pushed off both, a point's two ways cancel
+    unless the triangles move too)]."""
+    small = [[0.0, 0.0, 0.0], [0.001, 0.0, 0.0], [0.0, 0.001, 0.0]]
+    big = np.array([[-0.05, -0.05, 0.0], [0.05, -0.05, 0.0], [0.0, 0.05, 0.0]])
+    points = np.concatenate([small, big + [0.0, 0.0, 0.0025], big - [0.0, 0.0, 0.0025]])
+    faces = np.array([[0, 1, 2], [3, 4, 5], [6, 8, 7]])
+    _, before, left = layered.rest_apart(points, faces, 0.003)
+    return before, left
+
+
+def layered_worn_in():
+    """[a body of two joints, its arm's joint turned a quarter round the up axis and lifted 1 m by the lead-in's end
+    (the run's kept turn frame 31; frame 1 kept before it, the trunk turned away there), a shirt's two points worn
+    there 1 cm off the arm's skin and 2 cm off the unturned trunk's: where `layered.worn_in` wears them in on the
+    pictured pose (frame 0), and whether a run that slid before it is refused; the rest its drawn model is bound on
+    (`layered.made_rest`) read off a run whose rest is the drawn sheet's (the under run's: its own rest) and off one
+    whose rest is that worn shape and whose `made` the drawn sheet's (the main run's)]."""
+    turned = np.eye(4)
+    turned[:3, :3] = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+    turned[:3, 3] = [0.0, 1.0, 0.0]
+    worlds = np.repeat(np.eye(4)[None, None], 32, axis=0).repeat(2, axis=1)
+    worlds[31, 1] = turned
+    worlds[1, 0] = turned
+    skin = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    weights = np.array([[0.0, 1.0], [1.0, 0.0]])
+    at_start = np.array([turned[:3, :3] @ skin[0] + turned[:3, 3], skin[1]])
+    body = {"frames": np.stack([skin] * 31 + [at_start]), "worlds": worlds, "weights": weights, "clip_start": 40}
+    worn = np.array([turned[:3, :3] @ [1.01, 0.0, 0.0] + turned[:3, 3], [0.0, 0.0, 1.02]])
+    run = {"blown_at": -1, "blown_stage": "", "turn_frames": np.array([1, 31]), "shirt/turn": np.stack([worn, worn]),
+           "shirt": worn[None] + 1.0, "shirt/faces": np.array([[0, 1, 1]]), "shirt/rest": skin * 1.03}
+    try:
+        layered.worn_in({**run, "blown_at": 40, "blown_stage": "slid"}, body)
+        refused = False
+    except SystemExit:
+        refused = True
+    points, _, made = layered.worn_in(run, body)["shirt"]
+    main = {"shirt/rest": points, "shirt/made": made}
+    return (np.round(points, 6).tolist(), refused, np.round(made, 6).tolist(),
+            np.round(layered.made_rest(main, "shirt"), 6).tolist())
+
+
+def layered_hems_ordered():
+    """[a tube 10 cm round from 5 to 35 cm under one 12 cm round from 0 to 30 cm, settled where it rests, then slid
+    6 cm down in the clip's last frame: how far the inner's hem stands over the outer's where it settled and at each
+    clip frame (`layered.walked`'s `hem_over_m`), read on all their points, then on the outer's trunk alone (its
+    lowest ring off it), then with the inner's rest alone 8 cm lower (its hem under the outer's there, never drawn)]."""
+    inner, outer = tube(0.10, 0.05, 0.35, 32, 7), tube(0.12, 0.0, 0.30, 32, 7)
+    run = {"inner": np.stack([inner[0], inner[0], inner[0] - [0.0, 0.06, 0.0]]), "inner/faces": inner[1],
+           "inner/rest": inner[0], "inner/settled": inner[0], "outer": np.repeat(outer[0][None], 3, axis=0),
+           "outer/faces": outer[1], "outer/rest": outer[0], "outer/settled": outer[0]}
+    trunk = {"outer": outer[0][:, 1] > 0.01}
+    low_rest = {**run, "inner/rest": inner[0] - [0.0, 0.08, 0.0]}
+    return [layered.walked(ran, ["inner", "outer"], hemmed=[("inner", "outer")], trunks=given)["inner"]["hem_over_m"]
+            for ran, given in ((run, None), (run, trunk), (low_rest, None))]
+
+
+def layered_drawn_hems():
+    """[a thin inner tube's sheet 4.5 mm over a thick outer's, its model on its sheet, the outer's model hanging 7 mm
+    under its sheet (a puffer's finished hem); the same with the inner's model hanging 2 cm under its sheet (an inner
+    whose drawn hem shows under the outer's): each run's least `hem_over_m`, as `layered.walked` reads it with the
+    drops `layered.drawn_hem_drop` measures off the models, and whether it keeps surface_carry.LAYER_ROOM_M;
+    `layered.hem_pairs` of two pairs]."""
+    from tools.characters.generated.surface_carry import LAYER_ROOM_M
+    inner, outer = tube(0.10, 0.0045, 0.3045, 32, 7), tube(0.12, 0.0, 0.30, 32, 7)
+    run = {"inner": np.stack([inner[0]] * 2), "inner/faces": inner[1], "inner/rest": inner[0],
+           "inner/settled": inner[0], "outer": np.stack([outer[0]] * 2), "outer/faces": outer[1],
+           "outer/rest": outer[0], "outer/settled": outer[0]}
+    hung = outer[0] - [0.0, 0.007, 0.0]
+    found = []
+    for inner_model in (inner[0], inner[0] - [0.0, 0.02, 0.0]):
+        drops = (layered.drawn_hem_drop(inner[0], inner_model), layered.drawn_hem_drop(outer[0], hung))
+        least = min(layered.walked(run, ["inner", "outer"], hemmed=[("inner", "outer", *drops)])["inner"]
+                    ["hem_over_m"]["outer"])
+        found.append([least, bool(least >= LAYER_ROOM_M)])
+    return found, [list(pair) for pair in layered.hem_pairs("tee:puffer,hood:jacket")]
+
+
+def layered_lead_drops():
+    """[a tube over a still skin: settled, its top 5 cm down in the turn's kept frame and back at the clip's start:
+    the lead's drops, lead_stays_on, stays_on, crossings_read, its self-crossings read; the same with the skin sunk
+    5 cm under it in the turn: the lead's drops, crossings_read, self-crossing frames read; a run with no turn frames:
+    the lead's drops; a run with no settled points: whether a lead is read]."""
+    points, faces = tube(0.12, 0.0, 0.3, 32, 20)
+    skin = tube(0.10, 0.0, 0.3, 32, 20)[0]
+    slid = points.copy()
+    slid[points[:, 1] > 0.27, 1] -= 0.05  # its two top rows: the top part
+    run = {"cloth": np.stack([points, points]), "cloth/faces": faces, "cloth/rest": points, "cloth/settled": points,
+           "cloth/turn": slid[None], "turn_frames": np.array([1])}
+    lead = np.stack([skin, skin, skin])
+    found = layered.walked(run, ["cloth"], np.stack([skin, skin]), lead)["cloth"]
+    bobbing = layered.walked(run, ["cloth"], np.stack([skin, skin]),
+                             np.stack([skin, skin - [0.0, 0.05, 0.0], skin]))["cloth"]
+    older = {key: value for key, value in run.items() if key not in ("cloth/turn", "turn_frames")}
+    old = layered.walked(older, ["cloth"], np.stack([skin, skin]), lead)["cloth"]
+    unsettled = layered.walked({key: value for key, value in older.items() if key != "cloth/settled"}, ["cloth"])
+    return [found["lead_drop_m"], found["lead_stays_on"], found["stays_on"], found["crossings_read"], found["self"],
+            bobbing["lead_drop_m"], bobbing["crossings_read"], len(bobbing["self"]), old["lead_drop_m"],
+            "lead_drop_m" in unsettled["cloth"]]
+
+
+def layered_support():
+    """[a tube sheet 5 mm over a skin tube, 4 cm off it, and hanging under it (the skin above its top): each one's
+    `layered.support` (its top's median gap to what is under it, the share with something within 1 cm below it)]."""
+    skin = tube(0.10, 0.0, 0.3)[0]
+    sheets = [tube(0.105, 0.0, 0.3)[0], tube(0.14, 0.0, 0.3)[0], tube(0.105, -0.3, 0.0)[0]]
+    return [list(layered.support(sheet, sheet, [skin]).values()) for sheet in sheets]
+
+
 def layered_closed_behind_neck():
     """[a scarf's model round a neck over a collar, open 90 degrees behind it (c's scarf, #223 scarf): its kept faces
     reach the back of the neck with the neck given, not without; a coat round the same collar open 60 degrees in front
@@ -6064,6 +6473,26 @@ def layered_stays_on():
     bobbing = layered.walked({**run, "cloth": np.stack([points, points + [0.0, -0.02, 0.0], points])}, ["cloth"],
                              skins)["cloth"]
     return [found["top_drop_m"], found["low_drop_m"], found["stays_on"], heights["top_drop_m"], bobbing["stays_on"]]
+
+
+def layered_rest_apart():
+    """[one sheet of two 10 cm plates 1 mm apart (a hem lying on its own panel): the points near their own sheet before,
+    those left after `rest_apart`, whether every pair then stands the contact distance apart, how far it moved a
+    point at most (mm, rounded); one plate alone: the points it moved]."""
+    rows = np.arange(21) * 0.005
+    grid = np.stack(np.meshgrid(rows, rows, indexing="ij"), axis=-1).reshape(-1, 2)
+    plate = np.c_[grid, np.zeros(len(grid))]
+    cells = np.array([[row * 21 + column, row * 21 + column + 1, (row + 1) * 21 + column]
+                      for row in range(20) for column in range(20)]
+                     + [[row * 21 + column + 1, (row + 1) * 21 + column + 1, (row + 1) * 21 + column]
+                        for row in range(20) for column in range(20)])
+    points = np.r_[plate, plate + [0.0, 0.0, 0.001]]
+    faces = np.r_[cells, cells + len(plate)]
+    moved, before, left = layered.rest_apart(points, faces, 0.003)
+    alone = layered.rest_apart(plate, cells, 0.003)[0]
+    return [before, left, len(layered.own_near(moved, faces, 0.003)[0]) == 0,
+            round(float(1000 * np.linalg.norm(moved - points, axis=1).max())),
+            int((np.linalg.norm(alone - plate, axis=1) > 0).sum())]
 
 
 def layered_outer_over_inner():
@@ -6222,21 +6651,61 @@ def layered_rest_outside_skin():
             bool((areas(rest.astype(np.float32)) > 0.0).all())]
 
 
-def layered_hood_laid_inside():
-    """[a hood, a tube 15 cm round from 5 to 35 cm whose top half is its band, over skin 10 cm round under an outer
-    model 11.5 cm round (the man's hood stood 4 to 11 cm off his shoulders where his jacket's model lies 1 to 2 cm off
-    them, and the jacket slid off his shoulders over the walk, #223 bwalk2), laid inside it (`layered.laid_inside`):
-    how many points moved; the band's radii the outer model's less the cloth's thickness, to 0.1 mm; the rest of the
-    model where it was]."""
-    from tools.characters import garments
-    skin, skin_faces = tube(0.10, 0.0, 0.4, count=48, rows=40)
-    outer = tube(0.115, 0.0, 0.4, count=48, rows=40)[0]
-    model = tube(0.15, 0.05, 0.35, count=48, rows=30)[0]
-    band = model[:, 1] > 0.2
-    laid, count = layered.laid_inside(model, [outer], skin, skin_faces, band)
-    radii = np.linalg.norm(laid[band][:, [0, 2]], axis=1)
-    return [count, bool(np.abs(radii - (0.115 - garments.THICKNESS_M)).max() < 1e-4),
-            bool(np.array_equal(laid[~band], model[~band]))]
+def layered_hood_over_outer():
+    """[a hoodie's sheet (a body tube 8.5 cm round to 25 cm, its hood a tube 13 cm round from 26 to 34 cm) under a
+    jacket's model 10 cm round to 35 cm: the hood lies out over the model (`layered.body_under`); the jacket's kept
+    shell, made over the hoodie's body alone, stands nowhere past the model's shell (made over the hood the man's
+    jacket's sheet stood 7 to 11 cm off his shoulders, #223 layer); a scarf open behind the neck over a collar is
+    closed there (`behind_neck`) when no hood lies out over it there, and not where one does (`under_hood`)]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.4)
+    outer = tube(0.10, 0.05, 0.35)
+    inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
+    body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255],
+                                        np.array([0.0, 0.25, 0.0]))
+    shell, kept, _ = layered.outer_kept(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"))
+    radius = np.linalg.norm(shell[kept].mean(axis=1)[:, [0, 2]], axis=1)
+    neck_skin, neck_faces = tube(0.05, 0.0, 0.3)
+    collar, neck = tube(0.08, 0.0, 0.2), (np.zeros(3), np.array([0.0, 0.3, 0.0]))
+    points, faces = tube(0.10, 0.12, 0.18)
+    turns = np.degrees(np.arctan2(points[faces].mean(axis=1)[:, 2], points[faces].mean(axis=1)[:, 0]))
+    scarf = (points, faces[np.abs(turns + 90.0) > 45.0])
+    hood = np.array([[0.12 * np.cos(np.radians(turn)), height, 0.12 * np.sin(np.radians(turn))]
+                     for turn in np.arange(-180.0, 1.0, 5.0) for height in (0.13, 0.15, 0.17)])
+    bands = [len(layered.outer_kept(*scarf, [collar], neck_skin, neck_faces, np.full(len(neck_skin), "trunk"),
+                                    neck=neck, lying=given)[2]) for given in (None, hood)]
+    return [bool(len(lying) > 0), bool(radius.max() <= 0.10 + worn.SHELL_REACH_M + worn.SHELL_VOXEL_M),
+            bands[0] > 0, bands[1]]
+
+
+def layered_over_top():
+    """[a shell 9 cm round the neck from 10 cm under its joint to 10 cm over it, and one 25 cm round, over a jacket's
+    model reaching 2 cm over the joint (`layered.over_top`): the lowest and highest heights (m over the joint) of the
+    near shell's faces over the model's top edge less a grid step, and how many of the far shell's (the jacket ends at
+    its top edge, never climbing over a hood rising out of its collar: b's sheets crossed 312 times there, #223
+    12-16)]."""
+    near, far, model = tube(0.09, -0.1, 0.1, rows=41), tube(0.25, -0.1, 0.1, rows=41), tube(0.06, -0.1, 0.02)[0]
+    flagged = layered.over_top(*near, model, np.zeros(3))
+    heights = near[0][near[1]].mean(axis=1)[:, 1]
+    return [round(float(heights[flagged].min()), 3), round(float(heights[~flagged].max()), 3),
+            int(layered.over_top(*far, model, np.zeros(3)).sum())]
+
+
+def layered_collar_turned_under_hood():
+    """[a jacket's model 10 cm round to 35 cm over a hoodie's sheet whose hood (13 cm round, 26 to 34 cm) lies out
+    over it, the neck joint at 20 cm: its collar's points turned (`layered.over_sheet`, worn.collar_turned) and the
+    sheet's and laid model's tops (m), under the hood's lowest; with no hood lying over it: none turned, its tops as
+    the model stands]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.4)
+    outer = tube(0.10, 0.05, 0.35)
+    inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
+    neck = (np.array([0.0, 0.2, 0.0]), np.array([0.0, 0.4, 0.0]))
+    body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255], neck[0])
+    found = []
+    for given in (lying, np.zeros((0, 3))):
+        (start, _), laid, turned = layered.over_sheet(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"),
+                                                      neck=neck, lying=given)
+        found += [turned > 0, bool(start[:, 1].max() < 0.26), bool(laid[0][:len(outer[0]), 1].max() < 0.26)]
+    return found
 
 
 def layered_hung_over_torso():
@@ -6297,6 +6766,88 @@ def sheet_bound_rest_hung():
     lower_rest, _, lower_count = sheet_bound.model_rest(torso, torso_faces, body, weights, names, joints)
     return [bool(len(under_bust) and rest[under_bust, 2].min() - 0.12 > 0.03), hung_count > 0,
             bool(lower_count == 0 and np.abs(lower_rest - sheet_bound.welded(torso, torso_faces)[0]).max() < 0.002)]
+
+
+def layered_neck_cut():
+    """[a top (a tube 13 cm round up to 50 cm, closed there by a lid across the inside of a neck 5.5 cm round, as a's
+    TRELLIS.2 tee's collar fill ran across her neck) cut by `layered.neck_cut`: how many of its points still lie inside
+    the neck (hung out over the torso's hull they drew as a ribbon across her throat; folded down inside her, as
+    shards and a crumpled wedge up her neck), whether the cut's edge lies its seat out of the skin (a clean line, as
+    `sheet_bound.cut_snapped` lays an open front's), and which open edges are read as necklines
+    (`sheet_bound.neck_loops`: the cut, never the tube's hem; a neckline read as an open front draws a zip tape round
+    the neck)]."""
+    profile = np.array([[0.0, 0.0], [0.12, 0.0], [0.12, 0.44], [0.055, 0.47], [0.055, 0.7], [0.0, 0.7]])
+    trunk = trimesh.creation.revolve(profile, sections=48)
+    trunk.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))  # its axis up y
+    arm = trimesh.creation.icosphere(2, 0.03).apply_translation([0.3, 0.45, 0.0])
+    skin_mesh = trimesh.util.concatenate([trunk, arm])
+    skin, skin_faces = np.asarray(skin_mesh.vertices), np.asarray(skin_mesh.faces)
+    names = ["Spine2", "Neck1", "LeftArm"]
+    weights = np.zeros((len(skin), len(names)))
+    weights[:len(trunk.vertices), 0] = 1.0
+    weights[:len(trunk.vertices)][skin[:len(trunk.vertices), 1] > 0.45, :] = [0.0, 1.0, 0.0]
+    weights[len(trunk.vertices):, 2] = 1.0
+    count = 48
+    turns = np.linspace(0.0, 2 * np.pi, count, endpoint=False)
+    rings = [(0.13, height) for height in np.linspace(0.10, 0.50, 21)] + [(radius, 0.50) for radius in
+                                                                          np.linspace(0.13, 0.005, 26)[1:]]
+    points = np.array([[radius * np.cos(turn), height, radius * np.sin(turn)] for radius, height in rings
+                       for turn in turns])
+    faces = []
+    for ring in range(len(rings) - 1):
+        for turn in range(count):
+            a, b = ring * count + turn, ring * count + (turn + 1) % count
+            faces += [[a, b + count, b], [a, a + count, b + count]]
+    sleeve = trimesh.creation.icosphere(2, 0.04).apply_translation([0.3, 0.45, 0.0])
+    faces = np.vstack([faces, np.asarray(sleeve.faces) + len(points)])
+    points = np.vstack([points, sleeve.vertices])
+    kept, kept_faces, _, _, edge = layered.neck_cut(points, faces, skin, skin_faces, weights, names)
+    left = int(layered.neck_inside(kept, skin, skin_faces, weights, names).sum())
+    seat = trimesh.proximity.closest_point(skin_mesh, kept[edge])[1] if edge.any() else np.zeros(0)
+    welded, welded_faces, index = sheet_bound.welded(kept, kept_faces)
+    on_cut = np.zeros(len(welded), bool)
+    on_cut[index[edge]] = True
+    necklines = sheet_bound.neck_loops(sheet_bound.open_edges(welded, welded_faces), on_cut)
+    return [left, bool(edge.any() and np.abs(seat - layered.NECK_CUT_SEAT_M).max() < 1e-4), sorted(necklines)]
+
+
+def sheet_bound_neck_line_cut():
+    """[a top (a tube 13 cm round up to 50 cm, closed there by a lid across a neck 5.5 cm round, as a's TRELLIS.2
+    tee's collar fill ran across her neck; over two of its 48 turns the lid's ring by the neck stands 2 cm up, as her
+    tee's shoulder met its collar's front in a step) cut by `sheet_bound.neck_line_cut`: how many of its points still
+    lie inside the neck, the most a kept point by the neck stands over the neckline's line (mm, the step cut down when
+    under NECK_LINE_OVER_M; left, it crumpled into a tuft her sheet ran up her neck over, and the bind stood it up as a
+    flap), the cut's edge's height range (mm: one line round the neck) and whether its edge is read as lying on the
+    neck (`on_neck`, more than NECK_LOOP_SHARE of it, so its loop is a neckline)]."""
+    profile = np.array([[0.0, 0.0], [0.12, 0.0], [0.12, 0.44], [0.055, 0.47], [0.055, 0.7], [0.0, 0.7]])
+    trunk = trimesh.creation.revolve(profile, sections=48)
+    trunk.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))  # its axis up y
+    skin, skin_faces = np.asarray(trunk.vertices), np.asarray(trunk.faces)
+    names = ["Spine2", "Neck1"]
+    weights = np.zeros((len(skin), len(names)))
+    weights[:, 0] = 1.0
+    weights[skin[:, 1] > 0.45] = [0.0, 1.0]
+    count = 48
+    turns = np.linspace(0.0, 2 * np.pi, count, endpoint=False)
+    rings = [(0.13, height) for height in np.linspace(0.10, 0.50, 21)] + [(radius, 0.50) for radius in
+                                                                          np.linspace(0.13, 0.005, 26)[1:]]
+    points = np.array([[radius * np.cos(turn), height + (0.02 if 0.055 < radius < 0.075 and turn < np.pi / 12
+                                                           else 0.0), radius * np.sin(turn)]
+                       for radius, height in rings for turn in turns])
+    faces = []
+    for ring in range(len(rings) - 1):
+        for turn in range(count):
+            a, b = ring * count + turn, ring * count + (turn + 1) % count
+            faces += [[a, b + count, b], [a, a + count, b + count]]
+    faces = np.asarray(faces)
+    laid, keep, _, _ = sheet_bound.neck_line_cut(points, faces, skin, skin_faces, weights, names)
+    kept = np.unique(faces[keep])
+    left = int(layered.neck_inside(laid[kept], skin, skin_faces, weights, names).sum())
+    near = kept[sheet_bound.on_neck(laid[kept], skin, skin_faces, weights, names, sheet_bound.NECK_LINE_REACH_M)]
+    edge = sheet_bound.cut_edge(faces, keep, len(points))
+    return [left, round(float(laid[near, 1].max() - 0.50) * 1000, 1), round(float(np.ptp(laid[edge, 1])) * 1000, 1),
+            bool(sheet_bound.on_neck(laid[edge], skin, skin_faces, weights, names).mean()
+                 > sheet_bound.NECK_LOOP_SHARE)]
 
 
 def layered_rest_keeps_edges():
@@ -6410,6 +6961,45 @@ def layered_out_of_shoes():
             [int(layered.clear_of_shoes(hem, faces, planes).sum()), len(faces)]]
 
 
+def layered_hemmed_on_shoes():
+    """[a trouser leg seen from the side (an upright grid) run down into a box shoe's hull 6 cm tall and on behind
+    its heel to the floor, with a strip along the floor out past the shoe's toe (joined to the leg only through the
+    hull, as c's forefoot tube) and a loose patch over the toe: its kept faces with a corner within the cloth's
+    thickness of the hull, the toe strip's faces kept, the loose patch's faces kept and its own, the lowest kept
+    point (mm: the leg's hem level on the shoe's top, behind the heel too); the floor 5 cm up, the lowest kept point
+    over it (mm, at least layered.HEM_FLOOR_M); a skin box half in the hull with a model 5 mm under it: its covered
+    skin points in the hull without the shoes given and with them]."""
+    from tools.characters import garments
+    shoe = trimesh.creation.box(extents=[0.1, 0.06, 0.24])
+    shoe.apply_translation([0.0, 0.03, 0.0])
+    skin = trimesh.creation.box(extents=[0.05, 0.05, 0.05])
+    skin.apply_translation([0.0, 0.3, 0.0])
+    planes = layered.shoe_planes({"bind": np.asarray(skin.vertices), "faces": np.asarray(skin.faces),
+                                  "frames": np.asarray(skin.vertices)[None], "shoe/bind": np.asarray(shoe.vertices),
+                                  "shoe/faces": np.asarray(shoe.faces), "shoe/frames": np.asarray(shoe.vertices)[None]})
+    grid, faces = flat_grid(count=41, step=0.01)
+    side = np.c_[np.zeros(len(grid)), grid[:, 1], grid[:, 0] - 0.2]  # z -0.2 to 0.2, the shoe's heel at -0.12
+    middles = side[faces].mean(axis=1)
+    toe = (middles[:, 1] < 0.03) & (middles[:, 2] > 0.13)
+    loose = (middles[:, 1] > 0.25) & (middles[:, 2] > 0.1)
+    shape = (middles[:, 2] < 0.0) | (middles[:, 1] < 0.03) | loose  # the leg, its floor strip and the loose patch
+    model_faces, toe, loose = faces[shape], toe[shape], loose[shape]
+    kept = layered.hemmed_on_shoes(side, model_faces, planes, -1.0)
+    heights = (side @ planes[0][:, :3].T + planes[0][:, 3]).max(axis=1)
+    floored = layered.hemmed_on_shoes(side, model_faces, planes, 0.05)
+    body, body_faces = trimesh.remesh.subdivide_to_size(*(lambda box: (box.vertices, box.faces))(
+        trimesh.creation.box(extents=[0.06, 0.2, 0.06], transform=trimesh.transformations.translation_matrix(
+            [0.0, 0.1, 0.0]))), 0.01)
+    inner = trimesh.creation.box(extents=[0.05, 0.19, 0.05])
+    inner.apply_translation([0.0, 0.1, 0.0])
+    covered = [layered.covered_skin(np.asarray(inner.vertices), np.asarray(inner.faces), body, body_faces,
+                                    shoes=given)[0] for given in ((), planes)]
+    return [int((heights[model_faces[kept]] < garments.THICKNESS_M).any(axis=1).sum()), int((kept & toe).sum()),
+            [int((kept & loose).sum()), int(loose.sum())], round(float(side[model_faces[kept], 1].min()) * 1000, 1),
+            round(float(side[model_faces[floored], 1].min() - 0.05) * 1000, 1),
+            [int(((points @ planes[0][:, :3].T + planes[0][:, 3]).max(axis=1) < 0.0).sum()) for points in covered]]
+
+
 def layered_clear_of_floor():
     """[an upright hem patch hanging to 5 mm over the floor: the lowest kept point's height over the floor and the
     floor's clearance (mm), how many kept faces reach under it, how many faces it keeps]."""
@@ -6472,8 +7062,8 @@ def layered_waist_held():
 def layered_neck_held():
     """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
     hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
-    alone held, each within its start's distance from its rest and the slack, the ends free; its weights its nearest
-    skin points' (rows summing to 1)]."""
+    held within its start's distance from its rest and the band's slack, the ends' most slack (mm);
+    its weights its nearest skin points' (rows summing to 1)]."""
     turns = np.linspace(0.0, 2.0 * np.pi, 16, endpoint=False)
     ring = np.stack([0.10 * np.cos(turns), np.full(16, 1.45), 0.10 * np.sin(turns)], axis=1)
     rest = np.vstack([ring, [[0.0, 1.20, 0.05], [0.0, 1.30, 0.05]]])
@@ -6482,9 +7072,8 @@ def layered_neck_held():
     skin_weights = np.array([[1.0, 0.0], [0.5, 0.5], [0.0, 1.0]])
     neck = (np.array([0.0, 1.40, 0.0]), np.array([0.0, 1.50, 0.0]))
     weights, tether = layered.neck_held(start, rest, np.zeros((0, 3), int), skin, skin_weights, neck)
-    held = np.isfinite(tether)
-    return [int(held[:16].sum()), int(held[16:].sum()),
-            bool(np.allclose(tether[held], 0.002 + layered.BAND_SLACK_M, atol=1e-6)),
+    return [int(np.isclose(tether[:16], 0.002 + layered.BAND_SLACK_M, atol=1e-6).sum()),
+            round(float(tether[16:].max()) * 1000, 1), True,
             bool(np.allclose(weights.sum(axis=1), 1.0))]
 
 
@@ -7196,23 +7785,27 @@ def sheet_bound_cuffs_gathered():
 
 def sheet_bound_uncarried_laid():
     """[a flat sheet 10 cm square (its normal +z) and model points bound to it: one 3 cm past its rim inside the body
-    (a box under the sheet's far side), one 3 cm past it outside the body, one 3 cm under the sheet's middle and far,
-    one 3 cm over it and far, one 2 mm over it: which its sheet cannot carry; the first and third drawn (mm: their way
-    across from their sheet place, their height over the sheet)]."""
+    (a box under the sheet's far side), one 3 cm past it outside the body, one 3 cm under the sheet's middle and far
+    but 4 cm off the body (a fold's valley on the outer wall), one 3 cm over it and far, one 2 mm over it, one 3 cm
+    under the sheet's side and far inside the body (a facing): which its sheet cannot carry; the first and last drawn
+    (mm: their way across from their sheet place, their height over the sheet)]. Break (2026-12-17, seen red,
+    reverted): `uncarried_of` laying every far point under the sheet, off the skin or not, takes the fold's valley
+    (the third True), as c's trousers' 20,784 points were laid flat and crushed."""
     import trimesh
     sheet, faces = flat_grid(21, 0.005)
     front = sheet_bound.REGIONS.index("torso_front")
     points = np.array([[0.13, 0.05, -0.001], [-0.03, 0.05, 0.0], [0.05, 0.05, -0.03], [0.05, 0.05, 0.03],
-                       [0.05, 0.05, 0.002]])
+                       [0.05, 0.05, 0.002], [0.095, 0.05, -0.03]])
     binding = sheet_bound.bound(points, np.full(len(points), front), sheet, faces, np.full(len(sheet), front))
-    body = trimesh.creation.box(extents=[0.1, 0.1, 0.1])
-    body.apply_translation([0.15, 0.05, -0.0505])
-    far = np.array([False, False, True, True, False])
+    body = trimesh.creation.box(extents=[0.12, 0.1, 0.12])
+    body.apply_translation([0.15, 0.05, -0.0605])
+    body = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(body.vertices, body.faces, 0.005)[:2])  # a skin's density
+    far = np.array([False, False, True, True, False, True])
     uncarried = sheet_bound.uncarried_of(binding, points, far, faces, np.asarray(body.vertices),
                                          np.asarray(body.faces), 0.007)
     drawn = sheet_bound.drawn(sheet_bound.laid_on_sheet(binding, uncarried), sheet, faces)
     return [uncarried.tolist(), [round(float(drawn[0, 0] - 0.1) * 1000, 2), round(float(drawn[0, 2]) * 1000, 2)],
-            [round(float(drawn[2, 0] - 0.05) * 1000, 2), round(float(drawn[2, 2]) * 1000, 2)]]
+            [round(float(drawn[5, 0] - 0.095) * 1000, 2), round(float(drawn[5, 2]) * 1000, 2)]]
 
 
 def sheet_bound_seated():
@@ -7253,6 +7846,24 @@ def sheet_bound_seated_on_tops():
     regions = np.full(len(model), sheet_bound.REGIONS.index("left_shoulder"))
     return [round(sheet_bound.seat_lift(model, np.asarray(skin.vertices), np.asarray(skin.faces), regions, 0.0,
                                         up=up) * 100, 1) for up in (sheet_bound.SEAT_UP, -1.0)]
+
+
+def sheet_bound_seated_off_slopes():
+    """[how far (cm) an outer garment's model is lifted onto a shoulder's prism (its top level at 1.5 m out to 10 cm
+    across, then a slope down at 56 degrees, its skin 0.56 up): its top's points 0.3 cm inside the top and three points
+    0.5 cm inside the slope, read on SEAT_UP's tops, then from 0.5 up]."""
+    drop = 0.1 * np.tan(np.radians(56.0))
+    section = [[0.0, 1.2], [0.0, 1.5], [0.1, 1.5], [0.2, 1.5 - drop], [0.2, 1.2]]
+    skin = trimesh.convex.convex_hull([[x, y, z] for x, y in section for z in (-0.1, 0.1)])
+    skin = skin.subdivide_to_size(0.01)
+    across, deep = np.meshgrid(np.linspace(0.085, 0.095, 3), np.linspace(-0.04, 0.04, 5))
+    normal = np.array([np.sin(np.radians(56.0)), np.cos(np.radians(56.0)), 0.0])
+    slope = np.array([[0.15, 1.5 - drop / 2, z] for z in (-0.03, 0.0, 0.03)]) - 0.005 * normal
+    model = np.r_[np.c_[across.ravel(), np.full(across.size, 1.5 - 0.003), deep.ravel()], slope]
+    regions = np.full(len(model), sheet_bound.REGIONS.index("left_shoulder"))
+    points, faces = np.asarray(skin.vertices), np.asarray(skin.faces)
+    return [round(sheet_bound.seat_lift(model, points, faces, regions, 0.0, up=up) * 100, 1)
+            for up in (sheet_bound.SEAT_UP, 0.5)]
 
 
 def surface_carry_mended():
@@ -7316,6 +7927,505 @@ def surface_carry_mended():
             [inward_first(model), inward_first(mended)]]
 
 
+def surface_carry_stub_cut():
+    """[a cloth sheet 1 cm over a skin slab with a column 1.3 cm across standing 3.5 cm out of its face (c's coat's
+    top button as TRELLIS.2 made it), the same column at the sheet's edge (c's roll-neck's rim drawn up by the fit)
+    and a ridge as tall, 7 cm long (a collar, a hood's edge): the column's top over the sheet before and after the
+    mend (mm); the most a ridge point and an edge column point moved (mm)]. Breaks that turn it red (each applied
+    once, seen red, reverted, 2026-12-14): no stub ever narrow (`surface_carry.STUB_NECK_M` 0: the column stands
+    35 mm after); a stub read off the cloth's edge (`surface_carry.STUB_ROUND` 0: the edge column moved 35 mm)."""
+    from tools.characters.generated import surface_carry
+
+    skin_box = trimesh.creation.box(extents=[0.4, 0.3, 0.04]).subdivide_to_size(0.004)
+    skin, skin_faces = np.asarray(skin_box.vertices) + [0.0, 0.0, -0.03], np.asarray(skin_box.faces)
+    across, along = np.meshgrid(np.linspace(-0.1, 0.1, 201), np.linspace(-0.08, 0.08, 161))
+
+    def column(off_across, off_along):
+        return 0.035 * np.clip((0.0065 - np.hypot(off_across, off_along)) / 0.0005, 0.0, 1.0)
+
+    stub = column(across + 0.05, along)
+    edge = column(across - 0.1, along - 0.04)
+    ridge = column(across - 0.04, np.maximum(np.abs(along + 0.02) - 0.03, 0.0))
+    model = np.c_[across.ravel(), along.ravel(), (stub + edge + ridge).ravel()]
+    rows, cols = across.shape
+    corner = (np.arange(rows - 1)[:, None] * cols + np.arange(cols - 1)[None]).ravel()
+    faces = np.r_[np.c_[corner, corner + 1, corner + cols + 1], np.c_[corner, corner + cols + 1, corner + cols]]
+    mended, _ = surface_carry.mended(model, faces, skin, skin_faces)
+    moved = np.linalg.norm(mended - model, axis=1)
+    return [[round(float(points[stub.ravel() > 0, 2].max()) * 1000, 1) for points in (model, mended)],
+            round(float(moved[ridge.ravel() > 0].max()) * 1000, 1),
+            round(float(moved[edge.ravel() > 0].max()) * 1000, 1)]
+
+
+def surface_carry_yoke_levelled():
+    """[a trunk's top as a box 44 cm across, a yoke sheet over it 6 mm over its left ridge and 15 mm over its right
+    (as a's puffer stood over the library body's lower right shoulder): how much lower the right ridge of the body it
+    was placed on lies (mm, its right top sheared 9 mm down), the yoke's air over the left and right ridges after it
+    is levelled (mm) and the faces it turned over; placed on a body with level shoulders (a scarf wrapped thicker on
+    one side), its right ridge's drop (mm)]. Break that turns it red (applied once, seen red, reverted, 2026-12-15):
+    the drop not held to how much lower the placed-on body's ridge lay (`yoke_levelled` taking the whole difference:
+    the level body's drop 9.0 mm)."""
+    from tools.characters.generated import surface_carry
+
+    box = trimesh.creation.box(extents=[0.44, 0.2, 0.2]).subdivide_to_size(0.01)
+    skin, skin_faces = np.asarray(box.vertices), np.asarray(box.faces)
+    names = ["Spine2", "LeftShoulder", "RightShoulder"]
+    weights = np.eye(3)[np.where(skin[:, 0] > 0.06, 1, np.where(skin[:, 0] < -0.06, 2, 0))]
+    sheared = skin.copy()
+    sheared[:, 1] -= 0.009 * np.clip((-skin[:, 0] - 0.06) / 0.04, 0.0, 1.0) * (skin[:, 1] + 0.1) / 0.2
+    across, deep = np.meshgrid(np.linspace(-0.2, 0.2, 101), np.linspace(-0.08, 0.08, 41))
+    air = 0.006 + 0.009 * np.clip(-across / 0.1, 0.0, 1.0)
+    yoke = np.c_[across.ravel(), (0.1 + air).ravel(), deep.ravel()]
+    rows, cols = across.shape
+    corner = (np.arange(rows - 1)[:, None] * cols + np.arange(cols - 1)[None]).ravel()
+    faces = np.r_[np.c_[corner, corner + cols + 1, corner + 1], np.c_[corner, corner + cols, corner + cols + 1]]
+    lower = surface_carry.ridges_lower(*surface_carry.ridges_of(sheared, skin_faces, weights, names))
+    levelled, found = surface_carry.yoke_levelled(yoke, skin, skin_faces, weights, names, lower)
+    level = surface_carry.ridges_lower(*surface_carry.ridges_of(skin, skin_faces, weights, names))
+    kept = surface_carry.yoke_levelled(yoke, skin, skin_faces, weights, names, level)[1]
+    return [round(lower["right"] * 1000, 1), [found["left"][1], found["right"][1]],
+            surface_carry.folded(yoke, levelled, faces), kept["right"][2]]
+
+
+def surface_carry_fitted():
+    """[a toy garment tube 5 cm round a toy trunk's skin (a closed cylinder 15 cm round) laid at half its way off the
+    skin: its radius (mm), and how far a point 1 cm inside the skin moved (mm); the tube fitted to a chest girth of
+    2 pi 0.17 m: its girth then (cm); a hidden garment's targets kept a layer's room inside those over it, only where
+    its own are past them; a lone neck band's scale at the band, half way down its fade and under it; a two-walled toy
+    sheet (TRELLIS.2's: its outer wall 5 cm out of the skin, its inner wall 1 cm inside it, joined at its rims) fitted
+    to that chest girth: whether every outer point still lies farther out than its inner one, the faces the fit turned
+    over and the inner wall's most move (mm); a strip 10 cm in front of two toy limbs 4 cm apart, the right one an
+    arm, its way off them scaled 3 times off the arm (as `scales_fitted` lays it) along its ways and arm share
+    smoothed: the faces turned over; the girths and depths a hidden garment is held inside the one over it by]."""
+    skin = trimesh.creation.cylinder(radius=0.15, height=0.8, sections=96)  # along z: stood up along y, at 1 m
+    skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+    skin_points, skin_faces = trimesh.remesh.subdivide_to_size(skin.vertices + [0.0, 1.0, 0.0], skin.faces, 0.02)
+    skin = trimesh.Trimesh(skin_points, skin_faces)
+    surface = body.Surface(skin_points, skin_faces)
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+    heights = np.linspace(0.7, 1.3, 31)
+    tube = np.array([[0.2 * np.cos(angle), height, 0.2 * np.sin(angle)] for height in heights for angle in angles])
+    tube_faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col] for row in range(30)
+                           for col in range(96)] + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96,
+                                                     (row + 1) * 96 + col] for row in range(30) for col in range(96)])
+    laid = np.vstack([tube, [[0.14, 1.0, 0.0]]])
+    places, triangles, shares, outward, signed = surface_carry.skin_offsets(laid, surface, skin)
+    halved = surface_carry.offsets_scaled(laid, outward, signed, 0.5)
+    radius = np.hypot(halved[:, 0], halved[:, 2])
+    levels = {"hip": 0.9, "waist": 1.0, "chest": 1.1, "neck": 1.4}
+    read = (places[:-1], outward[:-1], signed[:-1], np.zeros((len(tube), 2)))
+    target = {"girth_m.chest": 2.0 * np.pi * 0.17}
+    axis = {"Hips": np.array([0.0, 1.0, 0.0])}  # the trunk's middle the girths are measured round
+    fitted_tube, _ = surface_carry.scales_fitted(tube, read, tube_faces, axis, 0.0, levels, target)
+    girth = garment_measure.covered_girths(fitted_tube, tube_faces, levels)["chest"]
+    over = {"girth_m.chest": 1.30, "girth_m.hip": 1.30, "hem_m": 0.85, "sleeve_past_m.Left": 0.08}
+    own = {"girth_m.chest": 1.31, "girth_m.hip": 1.00, "hem_m": 0.78, "sleeve_past_m.Left": 0.02}
+    hidden, unseen = surface_carry.hidden_targets(over, own)
+    scales = surface_carry.level_scales(np.array([1.4, 1.37, 1.2]), levels, {"neck": 1.5})
+    inner = tube * [0.7, 1.0, 0.7]  # 14 cm round: inside the skin
+    rims = [[row * 96 + col, row * 96 + (col + 1) % 96, len(tube) + row * 96 + col] for row in (0, 30)
+            for col in range(96)]
+    walls, wall_faces = np.vstack([tube, inner]), np.vstack([tube_faces, tube_faces[:, ::-1] + len(tube), rims])
+    wall_places, _, _, wall_outward, wall_signed = surface_carry.skin_offsets(walls, surface, skin)
+    wall_read = (wall_places, wall_outward, wall_signed, np.zeros((len(walls), 2)))
+    fitted_walls, _ = surface_carry.scales_fitted(walls, wall_read, wall_faces, axis, 0.0, levels, target)
+    wall_radius = np.hypot(fitted_walls[:, 0], fitted_walls[:, 2])
+    legs = []
+    for side in (-0.1, 0.1):
+        leg = trimesh.creation.cylinder(radius=0.08, height=0.8, sections=96)
+        leg.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+        legs.append(trimesh.Trimesh(leg.vertices + [side, 1.0, 0.0], leg.faces))
+    legs = trimesh.util.concatenate(legs)
+    across = np.linspace(-0.15, 0.15, 61)
+    strip = np.array([[x, y, 0.1] for y in np.linspace(0.9, 1.1, 21) for x in across])
+    corners = [(row * 61 + col, row * 61 + col + 1, (row + 1) * 61 + col, (row + 1) * 61 + col + 1)
+               for row in range(20) for col in range(60)]
+    strip_faces = np.array([[low, right, up] for low, right, up, _ in corners]
+                           + [[right, high, up] for _, right, up, high in corners])
+    _, _, _, strip_outward, strip_signed = surface_carry.skin_offsets(
+        strip, body.Surface(np.asarray(legs.vertices), np.asarray(legs.faces)), legs)
+    strip_ways, strip_arm = surface_carry.ways_smoothed(strip, strip_faces, strip_outward,
+                                                        (strip[:, 0] > 0.0).astype(float))
+    spread = surface_carry.offsets_scaled(strip, strip_ways, strip_signed, 3.0 * (1.0 - strip_arm) + strip_arm)
+    kept = round(float(np.linalg.norm(halved[-1] - [0.14, 1.0, 0.0])) * 1000, 1)
+    return [round(float(np.median(radius[:-1])) * 1000, 1), kept, round(girth * 100, 1),
+            {key: round(value, 4) for key, value in hidden.items()}, unseen, np.round(scales, 3).tolist(),
+            [bool((wall_radius[:len(tube)] > wall_radius[len(tube):]).all()),
+             surface_carry.folded(walls, fitted_walls, wall_faces),
+             round(float(np.linalg.norm(fitted_walls[len(tube):] - inner, axis=1).max()) * 1000, 1),
+             surface_carry.folded(strip, spread, strip_faces)],
+            sorted(key for key in surface_carry.hidden_kinds() if key.split("_m.")[0] in ("girth", "depth"))]
+
+
+def surface_carry_layered_in():
+    """[a hoodie's model (its body two walls 2.5 mm apart from 5 to 30 cm round the y axis, 10.15 cm round with folds
+    2.5 mm high every 2 cm, from 22 to 25 cm rising to 11 cm round, past the jacket's outer wall as b's back and
+    shoulder tops stood as carried; its hood's drape two walls 12.2 and 12.5 cm round from 25 to 30 cm over that rise;
+    the hood's band, where a hood may lie, over 20 cm) under a jacket's model of two walls 10 and 10.3 cm round over
+    skin 7 cm round (`surface_carry.layered_in`): its drape lies a layer over the jacket's outer wall (worn.lying_over
+    of its hood, the band's points over its own body, worn.over_own); its whole body, the rise under the drape too,
+    inside the jacket's inner wall; the faces turned over; the body's folds keep 80% of their relief; the median move
+    (mm) of its rows under 10 cm when the photo sees them (`seen`, never moved in; -5.1 when moved in with the rest);
+    a hidden garment's shoulder top and neck band held a layer under the outer's (`hidden_targets`)]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.4, count=64, rows=41)
+    over = layered.joined([tube(0.10, 0.0, 0.4, count=64, rows=41), tube(0.103, 0.0, 0.4, count=64, rows=41)])
+    wall, wall_faces = tube(1.0, 0.05, 0.30, count=64, rows=101)
+    height = wall[:, 1]
+    rise = np.clip((height - 0.22) / 0.03, 0.0, 1.0)
+    rise = rise * rise * (3.0 - 2.0 * rise)
+    fold = 0.0025 * np.sin(2.0 * np.pi * height / 0.02) * (1.0 - rise)
+    radius = 0.1015 + fold + rise * (0.11 - 0.1015)
+    outer_wall, inner_wall = wall.copy(), wall.copy()
+    outer_wall[:, [0, 2]] *= radius[:, None]
+    inner_wall[:, [0, 2]] *= (radius - 0.0025)[:, None]
+    points, faces = layered.joined([(outer_wall, wall_faces), (inner_wall, wall_faces),
+                                    tube(0.122, 0.25, 0.30, count=64, rows=21), tube(0.125, 0.25, 0.30, count=64,
+                                                                                     rows=21)])
+    body = np.arange(len(points)) < 2 * len(wall)
+    drape, height = ~body, points[:, 1]
+    band = height > 0.20
+    neck = np.array([0.0, 0.25, 0.0])
+    moved, record = surface_carry.layered_in(points, faces, over, skin, skin_faces, band, np.zeros(len(points), bool),
+                                             neck)
+    radius = np.linalg.norm(moved[:, [0, 2]], axis=1)
+    seen = (height < 0.1) & body
+    shown = surface_carry.layered_in(points, faces, over, skin, skin_faces, band, seen, neck)[0]
+    low = (height < 0.20) & (np.arange(len(points)) < len(wall))
+    rows = radius[low].reshape(-1, 64).mean(axis=1)
+    before = np.linalg.norm(points[low][:, [0, 2]], axis=1).reshape(-1, 64).mean(axis=1)
+    laid_over = 0.103 + surface_carry.LAYER_ROOM_M - surface_carry.LAYER_MET_M
+    return [bool(radius[drape].min() >= laid_over), bool(radius[body].max() <= 0.10),
+            surface_carry.folded(points, moved, faces),
+            bool(np.ptp(rows[len(rows) // 3:]) >= 0.8 * np.ptp(before[len(before) // 3:])),
+            round(float(np.median(np.linalg.norm(shown[seen][:, [0, 2]], axis=1) - np.linalg.norm(
+                points[seen][:, [0, 2]], axis=1))) * 1000, 1),
+            {key: round(value, 4) for key, value in surface_carry.hidden_targets(
+                {"shoulder_m.Left": 0.03, "gap_m": 0.04}, {"shoulder_m.Left": 0.05, "gap_m": 0.02})[0].items()}]
+
+
+def surface_carry_sleeve_widths():
+    """[a toy left arm (a tube 4 cm round, hanging from its shoulder joint at 1.4 m down to its wrist at 0.8) in a
+    sleeve 8 cm round over it, its upper part fitted to a width of 15 cm and its forearm to 13: the arm's widths (cm)
+    across it at its bones' middles, the sleeve's before and after the fit]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+
+    def tube(radius, heights):
+        points = np.array([[0.3 + radius * np.cos(angle), height, radius * np.sin(angle)] for height in heights
+                           for angle in angles])
+        faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                          for row in range(len(heights) - 1) for col in range(96)]
+                         + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                            for row in range(len(heights) - 1) for col in range(96)])
+        return points, faces
+
+    arm, arm_faces = tube(0.04, np.linspace(1.45, 0.75, 71))
+    arm_mesh = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(arm, arm_faces, 0.01), process=False)
+    arm_mesh.fill_holes()
+    sleeve, sleeve_faces = tube(0.08, np.linspace(1.38, 0.82, 57))
+    joint = {"LeftArm": np.array([0.3, 1.4, 0.0]), "LeftForeArm": np.array([0.3, 1.1, 0.0]),
+             "LeftHand": np.array([0.3, 0.8, 0.0])}
+    places, _, _, outward, signed = surface_carry.skin_offsets(
+        sleeve, body.Surface(np.asarray(arm_mesh.vertices), np.asarray(arm_mesh.faces)), arm_mesh)
+    shares = np.column_stack([np.ones(len(sleeve)), np.zeros(len(sleeve))])
+    skin = surface_carry.sleeve_widths(arm, arm_faces, joint, "Left")
+    targets = {"sleeve_width_m.Left.upper": 0.15, "sleeve_width_m.Left.fore": 0.13}
+    levels = {"neck": 2.0}
+    fitted_sleeve, _ = surface_carry.scales_fitted(sleeve, (places, outward, signed, shares), sleeve_faces, joint,
+                                                   0.0, levels, targets)
+    widths = lambda points: surface_carry.sleeve_widths(points, sleeve_faces, joint, "Left")  # noqa: E731
+    return [{key: round(value * 100, 1) for key, value in measures.items()}
+            for measures in (skin, widths(sleeve), widths(fitted_sleeve))]
+
+
+def surface_carry_photo_shown():
+    """[a toy labelled whole model (a trunk tube 20 cm round from 0.7 to 1.5 m over a body 15 cm round, each arm's
+    sleeve a tube 6 cm round hanging 30 cm out from 1.4 to 0.8 m) read by `photo_measures`: its targets' keys; a tube
+    20 cm round on a skin 15 cm round (at 1 m, the chest level) fitted to a lone width of 36 cm: its width and depth
+    (cm) after]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+
+    def tube(radius, heights, middle=0.0):
+        points = np.array([[middle + radius * np.cos(angle), height, radius * np.sin(angle)] for height in heights
+                           for angle in angles])
+        faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                          for row in range(len(heights) - 1) for col in range(96)]
+                         + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                            for row in range(len(heights) - 1) for col in range(96)])
+        return points, faces
+
+    pieces = [tube(0.2, np.linspace(0.7, 1.5, 41)), tube(0.06, np.linspace(1.4, 0.8, 31), 0.3),
+              tube(0.06, np.linspace(1.4, 0.8, 31), -0.3)]
+    points = np.vstack([piece[0] for piece in pieces])
+    starts = np.cumsum([0] + [len(piece[0]) for piece in pieces])
+    faces = np.vstack([piece[1] + start for piece, start in zip(pieces, starts)])
+    face_label = np.concatenate([np.full(len(piece[1]), number + 1) for number, piece in enumerate(pieces)])
+    joint = {"Hips": np.array([0.0, 1.0, 0.0]), "Spine1": np.array([0.0, 1.0, 0.0]),
+             "Spine2": np.array([0.0, 1.1, 0.0]), "Neck1": np.array([0.0, 1.6, 0.0])}
+    for side, x in (("Left", 0.3), ("Right", -0.3)):
+        joint.update({side + "Arm": np.array([x, 1.4, 0.0]), side + "ForeArm": np.array([x, 1.1, 0.0]),
+                      side + "Hand": np.array([x, 0.8, 0.0])})
+    skin = trimesh.creation.cylinder(radius=0.15, height=1.6, sections=96)
+    skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+    skin.apply_translation([0.0, 0.8, 0.0])
+    shown = surface_carry.photo_measures(points, faces, face_label, ["coat", "left sleeve", "right sleeve"],
+                                         {"trunk": ["coat"], "sleeves": ["left sleeve", "right sleeve"]},
+                                         np.asarray(skin.vertices), np.asarray(skin.faces), joint)
+    cloth, cloth_faces = tube(0.2, np.linspace(0.7, 1.3, 31))
+    skin_points, skin_faces = trimesh.remesh.subdivide_to_size(
+        skin.vertices, skin.faces, 0.02)
+    near = trimesh.Trimesh(skin_points, skin_faces)
+    places, _, _, outward, signed = surface_carry.skin_offsets(cloth, body.Surface(skin_points, skin_faces), near)
+    levels = {"chest": 1.0, "neck": 1.4}
+    fitted_cloth, _ = surface_carry.scales_fitted(cloth, (places, outward, signed, np.zeros((len(cloth), 2))),
+                                                  cloth_faces, {}, 0.0, levels, {"width_m.chest": 0.36})
+    return [sorted(shown), {key: round(value * 100, 1)
+                            for key, value in surface_carry.covered_spans(fitted_cloth, cloth_faces, levels).items()}]
+
+
+def surface_carry_hidden_hem():
+    """[the photo targets (`photo_targets`) of a garment hidden under another with its trunk shown (c's roll-neck),
+    of one hidden with only its neck band labelled (b's hoodie), and of a seen one, each by a reader giving every
+    measure its labels name]."""
+    def read(fit):
+        return {**({"width_m.waist": 0.03, "hem_m": 0.827} if fit.get("trunk") else {}),
+                **({"gap_m": 0.02} if fit.get("neck") else {}),
+                **({"sleeve_past_m.Left": 0.01} if fit.get("sleeves") else {})}
+    fits = ({"trunk": ["roll-neck"], "neck": ["roll-neck"], "under": "coat"}, {"neck": ["hood"], "under": "jacket"},
+            {"trunk": ["coat"], "sleeves": ["left sleeve"]})
+    return [surface_carry.photo_targets(read, fit) for fit in fits]
+
+
+def surface_carry_spans_fitted():
+    """[a tube 20 cm round on a skin 15 cm round (both at 1 m, the chest level), fitted to a width of 36 cm and a
+    depth of 44: its width and depth (cm) before and after; fitted to a girth 17 cm round and a lone depth (a hidden
+    garment's, only its depth past the one over it): its girth (cm) after; a hidden garment's targets with only its
+    depth past the one over it: its width kept as carried]."""
+    skin = trimesh.creation.cylinder(radius=0.15, height=0.8, sections=96)
+    skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+    skin_points, skin_faces = trimesh.remesh.subdivide_to_size(skin.vertices + [0.0, 1.0, 0.0], skin.faces, 0.02)
+    skin = trimesh.Trimesh(skin_points, skin_faces)
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+    tube = np.array([[0.2 * np.cos(angle), height, 0.2 * np.sin(angle)] for height in np.linspace(0.7, 1.3, 31)
+                     for angle in angles])
+    tube_faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col] for row in range(30)
+                           for col in range(96)] + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96,
+                                                     (row + 1) * 96 + col] for row in range(30) for col in range(96)])
+    places, _, _, outward, signed = surface_carry.skin_offsets(tube, body.Surface(skin_points, skin_faces), skin)
+    levels = {"chest": 1.0, "neck": 1.4}
+    targets = {"width_m.chest": 0.36, "depth_m.chest": 0.44}
+    fitted_tube, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces,
+                                                 {}, 0.0, levels, targets)
+    spans = lambda points: {key: round(value * 100, 1)  # noqa: E731
+                            for key, value in surface_carry.covered_spans(points, tube_faces, levels).items()}
+    lone, _ = surface_carry.scales_fitted(tube, (places, outward, signed, np.zeros((len(tube), 2))), tube_faces,
+                                          {"Hips": np.zeros(3)}, 0.0, levels,  # the trunk's middle on the axis
+                                          {"girth_m.chest": 2.0 * np.pi * 0.17, "depth_m.chest": 0.36})
+    return [spans(tube), spans(fitted_tube),
+            round(garment_measure.covered_girths(lone, tube_faces, levels)["chest"] * 100, 1),
+            surface_carry.hidden_targets({"width_m.chest": 0.5, "depth_m.chest": 0.30},
+                                         {"width_m.chest": 0.45, "depth_m.chest": 0.34})[0]]
+
+
+def surface_carry_armpit_fitted():
+    """[a tube 20 cm round on a skin 15 cm round (at 1 m, the chest level) fitted to a width and depth of 40 cm and a
+    girth of 130 (b's jacket's: its cut's shape not the photo's): its width, depth and girth (cm) after; a toy left
+    arm (a tube 4 cm round, its shoulder at 1.4 m, its wrist at 0.8) 6 cm off a toy trunk's side (a skin 15 cm round)
+    in a sleeve 8 cm round, all of it the arm's, whose inner side lies nearer the trunk's skin than the arm's (a's
+    puffer's under her arm), fitted to an upper width of 12 cm: its upper width (cm) after]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+
+    def tube(radius, heights, middle=0.0):
+        points = np.array([[middle + radius * np.cos(angle), height, radius * np.sin(angle)] for height in heights
+                           for angle in angles])
+        faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                          for row in range(len(heights) - 1) for col in range(96)]
+                         + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                            for row in range(len(heights) - 1) for col in range(96)])
+        return points, faces
+
+    def skin_of(radius, middle):
+        cylinder = trimesh.creation.cylinder(radius=radius, height=0.8, sections=96)
+        cylinder.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+        return trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(cylinder.vertices + [middle, 1.0, 0.0],
+                                                                 cylinder.faces, 0.02))
+
+    trunk = skin_of(0.15, 0.0)
+    cloth, cloth_faces = tube(0.2, np.linspace(0.7, 1.3, 31))
+    levels = {"chest": 1.0, "neck": 1.4}
+    places, _, _, outward, signed = surface_carry.skin_offsets(
+        cloth, body.Surface(np.asarray(trunk.vertices), np.asarray(trunk.faces)), trunk)
+    targets = {"width_m.chest": 0.40, "depth_m.chest": 0.40, "girth_m.chest": 1.30}
+    rounded, _ = surface_carry.scales_fitted(cloth, (places, outward, signed, np.zeros((len(cloth), 2))), cloth_faces,
+                                             {"Hips": np.zeros(3)}, 0.0, levels, targets)
+    spans = surface_carry.covered_spans(rounded, cloth_faces, levels)
+    girth = garment_measure.covered_girths(rounded, cloth_faces, levels)["chest"]
+    skin = trimesh.util.concatenate([skin_of(0.15, 0.0), skin_of(0.04, 0.25)])
+    sleeve, sleeve_faces = tube(0.08, np.linspace(1.38, 0.82, 57), 0.25)
+    joint = {"LeftArm": np.array([0.25, 1.4, 0.0]), "LeftForeArm": np.array([0.25, 1.1, 0.0]),
+             "LeftHand": np.array([0.25, 0.8, 0.0])}
+    places, _, _, outward, signed = surface_carry.skin_offsets(
+        sleeve, body.Surface(np.asarray(skin.vertices), np.asarray(skin.faces)), skin)
+    shares = np.column_stack([np.ones(len(sleeve)), np.zeros(len(sleeve))])
+    fitted_sleeve, _ = surface_carry.scales_fitted(sleeve, (places, outward, signed, shares), sleeve_faces, joint,
+                                                   0.0, {"chest": 1.0, "neck": 2.0},
+                                                   {"sleeve_width_m.Left.upper": 0.12})
+    upper = surface_carry.sleeve_widths(fitted_sleeve, sleeve_faces, joint, "Left")["Left.upper"]
+    return [{key: round(value * 100, 1) for key, value in spans.items()}, round(girth * 100, 1), round(upper * 100, 1)]
+
+
+def surface_carry_layer_field_needle():
+    """[a flat grid of 1 cm squares whose middle edge carries a needle face, its third corner 4.9 to 5.1 um off the
+    edge's middle (where the clipped cotangents' least eigenvalue crosses zero), one end of that edge needing 1 cm:
+    the most `surface_carry.layer_field` moves any point, a share of that need]."""
+    count, step = 11, 0.01
+    across, up = np.meshgrid(np.arange(count) * step, np.arange(count) * step)
+    grid = np.column_stack([across.ravel(), up.ravel(), np.zeros(count * count)])
+    squares = [(row * count + col, row * count + col + 1, (row + 1) * count + col + 1, (row + 1) * count + col)
+               for row in range(count - 1) for col in range(count - 1)]
+    faces = np.array([face for first, second, third, fourth in squares
+                      for face in ([first, second, third], [first, third, fourth])])
+    start, end = 5 * count + 5, 5 * count + 6
+    above = next(number for number, face in enumerate(faces) if start in face and end in face
+                 and grid[face, 1].mean() > grid[start, 1])
+    third = next(corner for corner in faces[above] if corner not in (start, end))
+    needle = len(grid)
+    laid = np.vstack([np.delete(faces, above, axis=0), [[start, needle, third], [needle, end, third],
+                                                        [start, end, needle]]])
+    most = 0.0
+    for off in np.linspace(4.9e-6, 5.1e-6, 21):
+        points = np.vstack([grid, (grid[start] + grid[end]) / 2.0 + [0.0, off, 0.0]])
+        needs = np.zeros_like(points)
+        needs[start, 2] = 0.01
+        move = surface_carry.layer_field(points, laid, needs, np.zeros(len(points), bool))
+        most = max(most, float(np.abs(move).max()) / 0.01)
+    return round(most, 2)
+
+
+def surface_carry_needles_not_folded():
+    """[two faces turned over, one 1 cm high and one a needle 0.1 mm high: the faces `folded` counts]."""
+    before = np.array([[0.0, 0.0, 0.0], [0.02, 0.0, 0.0], [0.0, 0.01, 0.0], [0.0, 0.0001, 0.0]])
+    after = before * [1.0, -1.0, 1.0]
+    return surface_carry.folded(before, after, np.array([[0, 1, 2], [0, 1, 3]]))
+
+
+def surface_carry_unturned():
+    """[a square fan whose centre the fit moves past an edge, 0.5 mm in a 4 mm square and 3 cm in a 10 cm one: each
+    one's faces `folded` as fitted, after `unturned`, and the faces it moved]."""
+    def fan(side, past):
+        before = np.array([[0, 0, 0], [side, 0, 0], [side, side, 0], [0, side, 0], [side / 2, side / 2, 0]], float)
+        faces = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
+        after = before.copy()
+        after[4, 1] = -past
+        fixed, moved = surface_carry.unturned(before, after, faces)
+        return [surface_carry.folded(before, after, faces), surface_carry.folded(before, fixed, faces), moved]
+    return [fan(0.004, 0.0005), fan(0.1, 0.03)]
+
+
+def surface_carry_neck_outer():
+    """[a two-walled toy neck band (TRELLIS.2's: 30 outer points 20 mm off the skin, 70 inner ones 3 mm inside it),
+    over the neck level: its measured `gap_m` (mm)]."""
+    points = np.column_stack([np.zeros(100), np.full(100, 1.5), np.zeros(100)])
+    gaps = np.r_[np.full(30, 0.02), np.full(70, -0.003)]
+    found = surface_carry.worn_measures(points, np.zeros((0, 3), int), np.zeros((100, 2)), {}, 0.0, {"neck": 1.4},
+                                        gaps, {"gap_m"})
+    return [round(found["gap_m"] * 1000, 2)]
+
+
+def surface_carry_round_levels():
+    """[the girths measured on a toy trunk 15 cm round (its Hips and Chest joints on its axis): of a tube 20 cm round
+    it, of the same tube open over a quarter of its front (an open coat), of two strips 6 cm wide hanging 2 cm in front
+    of it 5 cm either side of its middle (a scarf's ends inside the coat): each its sorted girth levels]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+    heights = np.linspace(0.85, 1.25, 21)
+
+    def sheet(columns, closed):
+        cols = len(columns)
+        points = np.array([[x, y, z] for y in heights for x, z in columns])
+        faces = [[row * cols + col, row * cols + (col + 1) % cols, (row + 1) * cols + col] for row in range(20)
+                 for col in range(cols if closed else cols - 1)]
+        faces += [[row * cols + (col + 1) % cols, (row + 1) * cols + (col + 1) % cols, (row + 1) * cols + col]
+                  for row in range(20) for col in range(cols if closed else cols - 1)]
+        return points, np.array(faces)
+
+    tube = [(0.2 * np.sin(angle), 0.2 * np.cos(angle)) for angle in angles]
+    coat = [place for place, angle in zip(tube, angles) if abs((angle + np.pi) % (2.0 * np.pi) - np.pi) > np.pi / 4.0]
+    ends = [sheet([(x, 0.17 + 2.0 * (x - side) ** 2) for x in np.linspace(side - 0.03, side + 0.03, 7)], False)
+            for side in (-0.05, 0.05)]  # each bowed 2 mm as a knit strip lies
+    strips = (np.vstack([ends[0][0], ends[1][0]]), np.vstack([ends[0][1], ends[1][1] + len(ends[0][0])]))
+    joint = {"Hips": np.array([0.0, 0.9, 0.0]), "Chest": np.array([0.0, 1.2, 0.0])}
+    levels = {"hip": 0.95, "waist": 1.05, "chest": 1.15, "neck": 1.4}
+    kinds = {f"girth_m.{level}" for level in ("hip", "waist", "chest")}
+    found = []
+    for points, faces in (sheet(tube, True), sheet(coat, False), strips):
+        measured = surface_carry.worn_measures(points, faces, np.zeros((len(points), 2)), joint, 0.0, levels,
+                                               np.zeros(len(points)), kinds)
+        found.append(sorted(measured))
+    return found
+
+
+def worn_thinned_closed():
+    """[a flat sheet 40 cm square on a 1 cm grid with a third face on its middle cell's diagonal (an edge three share,
+    as quadric decimation leaves on a coat's wall) thinned to 3000 faces: its holes and openings (m)]."""
+    side = np.linspace(0.0, 0.4, 41)
+    grid = np.array([[x, y, 0.0] for y in side for x in side] + [[0.205, 0.205, 0.01]])
+    corner = (np.arange(40)[:, None] * 41 + np.arange(40)[None]).ravel()
+    middle = 20 * 41 + 20
+    faces = np.r_[np.c_[corner, corner + 1, corner + 42], np.c_[corner, corner + 42, corner + 41],
+                  [[middle, middle + 42, len(grid) - 1]]]
+    rims = layered.rims_of(*worn.thinned(grid, faces, 3000))
+    return [rims["holes"], rims["openings_m"]]
+
+
+def surface_carry_seam_welded():
+    """[the most two copies of a seam's points lie apart (mm) after one step of averaging with their neighbours, run on
+    a strip split down its middle as glTF splits a UV seam: on the split strip, then through `seam_welded`]."""
+    across = np.linspace(-0.1, 0.1, 21)
+    grid = np.array([[x, y, 0.0] for y in np.linspace(0.0, 0.1, 11) for x in across])
+    seam = np.flatnonzero(np.isclose(grid[:, 0], 0.0))
+    points = np.concatenate([grid, grid[seam]])  # the seam's right copies
+    copy = dict(zip(seam.tolist(), range(len(grid), len(grid) + len(seam))))
+    faces = []
+    for row in range(10):
+        for col in range(20):
+            low, right, up, high = row * 21 + col, row * 21 + col + 1, (row + 1) * 21 + col, (row + 1) * 21 + col + 1
+            if col >= 10:  # the right half takes the seam's own copies
+                low, up = copy.get(low, low), copy.get(up, up)
+            faces += [[low, right, up], [right, high, up]]
+    faces = np.array(faces)
+
+    def averaged(places, triangles):
+        sums, counts = np.zeros_like(places), np.zeros(len(places))
+        for corner in range(3):
+            for other in (1, 2):
+                np.add.at(sums, triangles[:, corner], places[triangles[:, (corner + other) % 3]])
+                np.add.at(counts, triangles[:, corner], 1.0)
+        return places + 0.5 * (sums / np.maximum(counts, 1.0)[:, None] - places), {}
+
+    split = averaged(points, faces)[0]
+    welded = surface_carry.seam_welded(points, faces, averaged)[0]
+    return [round(float(np.linalg.norm(found[seam] - found[len(grid):], axis=1).max()) * 1000, 2)
+            for found in (split, welded)]
+
+
+def surface_carry_stretched():
+    """[a toy sleeve hanging straight down an arm (shoulder 1.4 m, elbow 1.12, wrist 0.85) 10 cm past the wrist,
+    stretched to end 5 cm past it: its end past the wrist then (cm, its 99.5th centile, so 4.7) and the most its points over the elbow's ease moved
+    (mm); a toy trunk's hem at 0.6 m stretched up from the waist (1.0) to 0.75: its hem then (m), the most a point over
+    the waist's ease moved (mm), and how far a hanging cuff of no trunk share moved (mm)]."""
+    shoulder, elbow, wrist = np.array([0.0, 1.4, 0.0]), np.array([0.0, 1.12, 0.0]), np.array([0.0, 0.85, 0.0])
+    sleeve = np.array([[0.05, height, 0.0] for height in np.linspace(1.4, 0.75, 66)])
+    stretched = surface_carry.sleeve_stretched(sleeve, np.ones(len(sleeve)), shoulder, elbow, wrist, 0.10, 0.05)
+    over_elbow = sleeve[:, 1] > 1.12 + surface_carry.STRETCH_EASE_M
+    trunk = np.array([[0.1, height, 0.0] for height in np.linspace(1.3, 0.6, 71)] + [[0.3, 0.8, 0.0]])
+    share = np.r_[np.ones(71), 0.0]
+    hemmed = surface_carry.hem_stretched(trunk, share, 1.0, 0.6, 0.75)
+    over_waist = trunk[:, 1] > 1.0 + surface_carry.STRETCH_EASE_M
+    return [round(float(garment_measure.sleeve_past(stretched, shoulder, wrist)) * 100, 1),
+            round(float(np.abs(stretched - sleeve)[over_elbow].max()) * 1000, 3),
+            round(float(hemmed[:71, 1].min()), 3), round(float(np.abs(hemmed - trunk)[:71][over_waist[:71]].max()) * 1000, 3),
+            round(float(np.abs(hemmed[71] - trunk[71]).max()) * 1000, 3)]
+
+
 def surface_carried():
     """[a point 1 cm over a skin patch, and one 1 cm inside it, carried onto the patch turned a quarter about z and
     moved 10 cm up (cm); a point 1 cm over the left leg's patch 1 cm from the gap to the right leg's (the legs moved
@@ -7351,6 +8461,19 @@ def surface_carried():
             bool(off < 0.0005)]
 
 
+def joint_laid_kept():
+    """[a neck point, a head point and a chest point registered 1 to 2 cm across and 3 to 4 cm down off their
+    joints' place on a neck standing straight up, each one's laid place after `surface_carry.joint_laid` less its
+    joints' place (cm)]: the neck's height its joints', its place across the registration's; the head wholly its joints'
+    place; the chest the registration's."""
+    names = ["Chest", "Neck1", "Neck2", "Head", "HeadEnd"]
+    weights = np.eye(5)[[1, 3, 0]]
+    start = np.array([[0.0, 1.45, 0.05], [0.0, 1.6, 0.0], [0.0, 1.3, 0.08]])
+    laid = start + np.array([[0.01, -0.04, 0.0], [0.02, -0.03, 0.0], [0.01, -0.03, 0.0]])
+    kept = surface_carry.joint_laid(laid, start, weights, names, np.array([0.0, 0.14, 0.0]))
+    return np.round((kept - start) * 100, 2).tolist()
+
+
 def drawn_inside_counted():
     """[a ball of skin under a garment 5 mm out and one 10 mm out: the outer garment's points inside the skin and
     inside the garment under, with 3 of its points laid 3 mm under the inner garment, 2 4 mm inside the skin (under the
@@ -7369,6 +8492,30 @@ def drawn_inside_counted():
     hidden, _ = drawn_inside.frame_counts({"inner": skin * 0.97}, {"inner": faces}, skin, faces,
                                           np.ones(len(faces), bool), ["inner"])
     return [counts, hidden]
+
+
+def drawn_inside_joined():
+    """[the counts of three frames counted on two pods (frames 0 and 2 on part 0, frame 1 on part 1) joined: each
+    garment's counts in run order, its standing and most, the worst frame, the total, and whether the parts are gone;
+    the join refused when a frame is missing]."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        out = pathlib.Path(folder) / "inside" / "inside.json"
+        drawn_inside.summed({"tee": {"skin": [0, 4]}}, {"frame": 2, "points": 4}, [0, 2],
+                            out.with_name("inside_part0.json"))
+        drawn_inside.summed({"tee": {"skin": [7]}}, {"frame": 1, "points": 7}, [1], out.with_name("inside_part1.json"))
+        total = drawn_inside.joined(out, 2)
+        record = json.loads(out.read_text())
+        gone = not any(out.parent.glob("inside_part*"))
+        drawn_inside.summed({"tee": {"skin": [0]}}, {}, [0], out.with_name("inside_part0.json"))
+        drawn_inside.summed({"tee": {"skin": [0]}}, {}, [2], out.with_name("inside_part1.json"))
+        try:
+            drawn_inside.joined(out, 2)
+            refused = False
+        except SystemExit:
+            refused = True
+    return [record["garments"]["tee"]["skin"], record["standing"], record["most"], record["worst"]["frame"], total,
+            gone, refused]
 
 
 def drawn_inside_beside():
@@ -7447,7 +8594,7 @@ def sheet_bound_kept_over_and_out():
     binding = sheet_bound.bound(points, np.full(len(points), front), sheet, faces, np.full(len(sheet), front))
     placed = sheet_bound.drawn(binding, sheet, faces) + np.array([[0.0, 0.0, -0.003], [0.0, 0.0, 0.003],
                                                                   [0.0, 0.0, -0.003]])
-    kept = sheet_bound.kept_over_sheet(placed, binding, sheet, faces)
+    kept = sheet_bound.kept_over_sheet(placed, binding, sheet, faces, np.zeros(len(points), bool))
     box = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.01)
     skin, skin_faces = np.asarray(box.vertices), np.asarray(box.faces)
     hidden = skin[skin_faces].mean(axis=1)[:, 0] > 0.0
@@ -7461,12 +8608,42 @@ def sheet_bound_kept_over_and_out():
     turned = sheet_bound.kept_out_of_skin(np.array([[0.0, 0.0, 0.053], [0.01, 0.0, 0.048], [0.0105, 0.0, 0.0505]]), skin,
                                           skin_faces[:, ::-1], np.zeros(len(skin_faces), bool))
     within = sheet_bound.kept_within_build(np.array([[0.03, 0.05, 0.002], [0.07, 0.05, 0.01], [0.13, 0.05, 0.01]]),
-                                           sheet, faces, 0.006)
+                                           sheet, faces, 0.006, np.zeros(3, bool))
     return [np.round(kept[:, 2] * 1000, 2).tolist(), np.round((out[:3, 2] - 0.05) * 1000, 2).tolist(),
             round(float(out[4, 2] - out[3, 2]) * 1000, 2), round(float(far[0, 2] - 0.05) * 1000, 2),
             np.round((turned[:, 2] - 0.05) * 1000, 2).tolist(), np.round(within[:, 2] * 1000, 2).tolist(),
             [list(map(bool, pair)) for pair in zip(*sheet_bound.far_split(*np.array(
                 [[far, past, laid] for far in (False, True) for past in (False, True) for laid in (False, True)]).T))]]
+
+
+def sheet_bound_facing_now():
+    """[a point bound evenly to two separate sheet triangles, its nearest first, the second lying flat beside it,
+    turned 75.5 degrees (cosine 0.25) and folded right over: each case's weights as the sheet now lies
+    (`sheet_bound.facing_now`), rounded to 3 places]."""
+    def weights(degrees):
+        turn = np.radians(degrees)
+        second = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, np.cos(turn), np.sin(turn)]]) + [2.0, 0.0, 0.0]
+        sheet = np.r_[[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], second]
+        binding = {"triangles": np.array([[0, 1]]), "bary": np.full((1, 2, 3), 1.0 / 3.0),
+                   "offsets": np.zeros((1, 2, 3)), "weights": np.array([[0.5, 0.5]])}
+        now = sheet_bound.facing_now(binding, sheet, np.array([[0, 1, 2], [3, 4, 5]]))
+        return np.round(now["weights"][0], 3).tolist()
+    return [weights(0.0), weights(float(np.degrees(np.arccos(0.25)))), weights(180.0)]
+
+
+def sheet_bound_far_left():
+    """[on a flat sheet (normal +z), a point bound 5 mm over it drawn 3 mm low and a point 10 mm up, each once near and
+    once far (`fill_of`'s far, which follow their near neighbours): their heights after `kept_over_sheet` and after
+    `kept_within_build` to 6 mm (mm)]."""
+    sheet, faces = flat_grid(21, 0.005)
+    front = sheet_bound.REGIONS.index("torso_front")
+    points = np.array([[0.05, 0.05, 0.005], [0.03, 0.05, 0.005]])
+    binding = sheet_bound.bound(points, np.full(2, front), sheet, faces, np.full(len(sheet), front))
+    low = sheet_bound.drawn(binding, sheet, faces) - np.array([0.0, 0.0, 0.003])
+    over = sheet_bound.kept_over_sheet(low, binding, sheet, faces, np.array([False, True]))
+    up = np.array([[0.05, 0.05, 0.01], [0.03, 0.05, 0.01]])
+    within = sheet_bound.kept_within_build(up, sheet, faces, 0.006, np.array([False, True]))
+    return [np.round(over[:, 2] * 1000, 2).tolist(), np.round(within[:, 2] * 1000, 2).tolist()]
 
 
 def sheet_bound_kept_out_in_rounds():
@@ -7551,6 +8728,28 @@ def sheet_bound_kept_out_of_walls():
     return [counted, np.round((np.linalg.norm(kept[:3], axis=1) - 0.115) * 1000, 2).tolist()]
 
 
+def sheet_bound_kept_out_of_forty_walls():
+    """[a ball of skin under a garment of 40 walls 3 mm apart (103 to 220 mm out, each its outer wall: a read passes one)
+    and an outer garment 223 mm out but 3 points laid 100.5 mm out, under them all: those 3 the inside gate counts inside
+    the walls before and after `kept_out_of_drawn`, their height over the outermost wall after (mm)]."""
+    ball = trimesh.creation.icosphere(subdivisions=2, radius=0.1)
+    skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    scales = 1.03 + 0.03 * np.arange(40)
+    walls = np.concatenate([skin * scale for scale in scales])
+    wall_faces = np.concatenate([faces + number * len(skin) for number in range(len(scales))])
+    outer = skin * 2.23
+    outer[:3] = skin[:3] * 1.005
+    bone, one = np.zeros(len(skin), np.int64), np.array([0])
+    under = [(walls, wall_faces, np.zeros(len(walls), np.int64), np.ones(len(wall_faces), bool))]
+    gate = {"walls": np.zeros(len(walls), np.int64), "outer": bone, "parents": one, "limbs": one, "skin": bone}
+    kept = sheet_bound.kept_out_of_drawn(outer, skin, faces, (bone, one, one, bone), under)
+    counted = [drawn_inside.frame_counts({"walls": walls, "outer": points}, {"walls": wall_faces, "outer": faces}, skin,
+                                         faces, np.zeros(len(faces), bool), ["walls", "outer"], gate,
+                                         {"walls": under[0][3], "outer": np.ones(len(faces), bool)})[0]["outer"]["under walls"]
+               for points in (outer, kept)]
+    return [counted, np.round((np.linalg.norm(kept[:3], axis=1) - 0.1 * scales[-1]) * 1000, 2).tolist()]
+
+
 def sheet_bound_wholly_hidden():
     """[two skin triangles on one edge, the first hidden (inside a shoe), the second drawn: places inside the first, on
     the shared edge (named by the first), on the first's own corner, inside the second, each on hidden skin alone]."""
@@ -7558,6 +8757,17 @@ def sheet_bound_wholly_hidden():
     hidden = np.array([True, False])
     shares = np.array([[0.4, 0.3, 0.3], [0.0, 0.5, 0.5], [1.0, 0.0, 0.0], [0.3, 0.3, 0.4]])
     return sheet_bound.wholly_hidden(np.array([0, 0, 0, 1]), shares, faces, hidden).tolist()
+
+
+def sheet_bound_fronts_run_up():
+    """[how many of an open tube's loops run up the body: its two level end rings, then a slit's loop 20 cm tall, then
+    the end rings tilted 6 mm across the tube's 30 cm (a hem cut level on a shoe)]."""
+    model, faces = tube(0.15, 1.0, 1.5, count=96, rows=40)
+    rings = sheet_bound.open_edges(model, faces)
+    slit = np.flatnonzero((np.abs(model[:, 0] - 0.15) < 1e-6) & (model[:, 1] > 1.1) & (model[:, 1] < 1.3))
+    tilted = model + np.outer(model[:, 0] * 0.02, [0.0, 1.0, 0.0])
+    return [len(sheet_bound.running_up(model, rings)), len(sheet_bound.running_up(model, [slit])),
+            len(sheet_bound.running_up(tilted, rings))]
 
 
 def sheet_bound_scarf_unfinished():
@@ -7593,6 +8803,20 @@ def sheet_bound_kept_off_under():
                                        np.zeros(len(box.faces), bool), [(sheet[None], faces, 0.004)])
     return [np.round(kept[:, 2] * 1000, 2).tolist(), len(words), pairs, rooms,
             np.round(finished["frames"][0, :, 2] * 1000, 2).tolist(), bump]
+
+
+def sheet_bound_skin_last():
+    """[a box of skin (its top at 0) under a garment's flat sheet 3 mm over it whose normal faces the skin (a roll-neck's
+    collar seen from the scarf over it), its room 4 mm: the height (mm) of a finish point 2 mm over the skin after
+    `finish_kept`: kept off the sheet, then out of the skin]."""
+    sheet, faces = flat_grid(21, 0.005)
+    sheet = sheet + np.array([0.0, 0.0, 0.003])
+    box = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.01)
+    box.apply_translation([0.05, 0.05, -0.05])
+    kept = sheet_bound.finish_kept({"frames": np.array([[[0.05, 0.05, 0.002]]])}, 0, [np.asarray(box.vertices)],
+                                   np.asarray(box.faces), np.zeros(len(box.faces), bool),
+                                   [(sheet[None], faces[:, ::-1], 0.004)])
+    return [round(float(kept["frames"][0, 0, 2]) * 1000, 2)]
 
 
 def sheet_bound_quilt_risen():
@@ -7876,12 +9100,34 @@ def swing_followed():
     guides = np.array([[[0.0, 0.0, 0.0], [0.0, 0.0, -0.1], [0.0, 0.0, -0.2]],
                        [[0.002, 0.0, 0.0], [0.1, 0.0, 0.0], [0.2, 0.0, 0.0]]])
     strand = np.array([[[0.0015, 0.0, 0.0], [0.0015, 0.0, -0.05], [0.0015, 0.0, -0.1], [0.0015, 0.0, -0.3]]])
-    indices, weights = swing.weights_of(strand[:, 0], swing.ways_of(strand), guides[:, 0], swing.ways_of(guides),
-                                        count=1)
+    indices, weights = swing.weights_of(strand, guides, count=1)
     moves = np.zeros_like(guides)
     moves[0] = [[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.03, 0.0, 0.0]]
     moved = swing.offsets_on(strand, moves, np.array([0.2, 0.2]), indices, weights)[0, :, 0]
     return int(indices[0, 0]), np.round(moved, 4).tolist()
+
+
+def swing_locks_held():
+    """A lock's guides move together and its strands with them (#223 hair, 2026-12-16): five guides hanging 5 mm apart
+    in one lock, one whipping its tip 5 cm alone, and a sixth across the parting whipping too; two strands of the lock
+    rooted 8 mm apart. [the whipping guide's tip move as locked (m), the lone guide's (m), the two strands' tips'
+    moves apart (m), a whipping strand's lock jump and a still one's (m), LOCK_M as hair.py's lock reach]."""
+    down = np.stack([np.zeros(8), np.zeros(8), -np.linspace(0.0, 0.2, 8)], axis=1)
+    guides = np.stack([down + [0.005 * step, 0.0, 0.0] for step in range(5)] + [down * [1, 1, -1] + [0.3, 0.0, 0.0]])
+    lengths = np.full(len(guides), 0.2)
+    offsets = np.zeros_like(guides)
+    offsets[1, :, 0] = np.linspace(0.0, 1.0, 8) ** 2 * 0.05
+    offsets[5, :, 0] = offsets[1, :, 0]
+    moves = swing.locked(guides, offsets, lengths, {})
+    strands = np.stack([down + [0.006, 0.0, 0.0], down + [0.014, 0.0, 0.0]])
+    tips = swing.offsets_on(strands, moves, lengths, *swing.weights_of(strands, guides))[:, -1]
+    steps = np.zeros((2, 5, 3))
+    steps[1, :, 0] = 0.001
+    steps[1, 1, 0] = 0.03
+    jumps = swing.lock_jumps(steps, guides[:5, 0])[0]
+    return (round(float(moves[1, -1, 0]), 4), round(float(moves[5, -1, 0]), 4),
+            round(float(np.linalg.norm(tips[0] - tips[1])), 4), np.round(jumps[[1, 4]], 4).tolist(),
+            swing.LOCK_M == hair.LOCK_REACH_M)
 
 
 def swing_faces_kept():
@@ -8196,6 +9442,24 @@ def sheet_bound_open_finished():
     return [[round(float(value) * 100, 2) for value in halves], round(float(points[kinds == 2, 0].min()) * 100, 2)]
 
 
+def sheet_bound_bare_open():
+    """[the photo's gap rows read and its gap (px) at the knee, where the garment's lining shows between its fronts (a
+    patch a fourteenth of a front's size on the middle column); a bare front's finish (its fabric's turned edge alone)
+    with its pull asked: its tape's and pull's points; the open step's words read: the rest, the drape, the finish (m)]:
+    a coat hanging open is read and cut as wide as its fronts stand apart, and finished with no zip."""
+    mask = np.zeros((100, 60), bool)
+    mask[10:81, 5:25] = mask[10:81, 36:56] = True
+    mask[60:75, 27:34] = True  # the lining seen through the gap
+    shares, gaps = sheet_bound.photo_gap(mask)
+    line = np.c_[np.zeros(50), np.linspace(1.0, 1.5, 50), np.full(50, 0.15)]
+    cloth = np.c_[np.full(200, 0.03), np.linspace(1.0, 1.5, 200), np.full(200, 0.15)]
+    kinds = sheet_bound.edge_finish(line, cloth, np.tile([0.0, 0.0, 1.0], (50, 1)), 0.0055, line, tape=None,
+                                    pull=True)[2]
+    words, given = sheet_bound.open_words_of(["open", "a.glb", "drape=0.6,0.8,0.0", "bare=melton"])
+    return [len(gaps), float(gaps[55]), [int((kinds == 2).sum()), int((kinds == 3).sum())],
+            [words, list(given["drape"]), round(given["finish"], 4)]]
+
+
 def whiskers_faint():
     """[the whiskers mark's mean cover over its patch, its most]: the creases alone, no soft fade under them."""
     mark = fabrics.whiskers_mark()
@@ -8408,6 +9672,112 @@ def jaw_dropped():
     return np.round((points - neck.jaw_places(points, target, [0.0, 1.0, 0.0]))[:, 1] * 1000.0, 1).tolist()
 
 
+def join_continued():
+    """[the drawn colour's largest step from ring to ring, sRGB levels, with the skin field continued from what the
+    head wears (`body.worn_field`) and with it made from the photo alone, the beard's paint share eased in from its
+    zone's edge (`body.eased_in`, BEARD_EDGE_M) 0, 1 and 2 cm inside it, and outside]: a tube whose head wears the
+    photo over its top and, under it where the photo did not see, the head model's own paint 15% darker (as under
+    a's and c's chins), its paint laid by the head's share over the tone."""
+    points, faces = head_tube(height=0.12, rings=25)
+    heights = points[:, 1]
+    none = np.zeros(len(points), bool)
+    masks = {"head": heights > 0.09 - 1e-9, "held": heights <= 0.03 + 1e-9, "eye": none, "mouth": none}
+    share = neck.share(points, faces, masks)
+    kept = neck.photo_kept(share)
+    tone, light = np.array([0.5, 0.42, 0.38]), np.array([0.6, 0.45, 0.38])
+    seen = (heights > 0.105 - 1e-9).astype(float)
+    worn = np.where(seen[:, None] > 0, light, light * 0.85)
+
+    def step(field):
+        skin = kept[:, None] * worn + (1.0 - kept[:, None]) * field.at(points)
+        drawn = share[:, None] * skin + (1.0 - share[:, None]) * tone
+        rings = body.srgb_of_linear(drawn).reshape(25, 24, 3).mean(1)[:19] * 255.0  # under the photo's edge
+        return round(float(np.abs(np.diff(rings, axis=0)).max()), 1)
+
+    zone = heights > 0.06 - 1e-9
+    eased = body.eased_in(points, faces, zone, body.BEARD_EDGE_M).reshape(25, 24).mean(1)[[12, 14, 16, 10]]
+    return [step(body.worn_field(points, faces, worn, kept, share > 0, tone)),
+            step(neck.SkinField(points, faces, worn, seen * kept, share > 0, tone)), np.round(eased, 2).tolist()]
+
+
+def jaw_own_skin():
+    """[the jaw's share (`body.under_mouth`) 6, 6.5, 7 and 8 cm under the eyes' middle; the share of the jaw's
+    underside (`head_fit.jaw_underside`) of a grid under the mouth facing down, one under it facing front and one over
+    it facing down; the ripple (mm, standard deviation along z) the top of a 10 cm grid takes pulled onto a skin
+    sheet rippled 1.5 mm 3 mm in front of it (`head_fit.pulled_on`), and with its top the jaw's, pulled onto the
+    sheet smoothed flat (its `jaw`, `smooth`); a menton 7 mm behind the flat sheet laid on it (mm,
+    `head_fit.menton_smoothed`); the blue worn
+    at a point reading painted skin the photo did not see, with no jaw share and under the mouth (`body.paint_read`:
+    the head model's own paint lifted, 0.5, or the person's own skin, 0)]: c's chin and jaw (#223, 2026-12-16)."""
+    eyes = (np.zeros(3), np.zeros(3))
+    levels = np.c_[np.zeros(4), [-0.06, -0.065, -0.07, -0.08], np.zeros(4)]
+    grid, faces = flat_grid(count=11, step=0.005)
+    down = np.c_[grid[:, 0], -grid[:, 2], grid[:, 1]]  # turned a quarter about x: its faces wound toward -y
+    shares = [float(np.median(head_fit.jaw_underside(placed, faces, eyes, [0.0, 1.0, 0.0])))
+              for placed in (down + [0.0, -0.1, 0.0], grid + [0.0, -0.2, 0.0], down)]
+    points, faces = flat_grid(count=21, step=0.005)
+    none = np.zeros(len(points), bool)
+    masks = {"head": points[:, 1] > 0.06, "held": points[:, 1] < 0.03, "eye": none, "mouth": none}
+    sheet_points, sheet_faces = flat_grid(count=41, step=0.003)
+    sheet_points = sheet_points - [0.01, 0.01, 0.0]
+    sheet_points[:, 2] = 0.003 + 0.0015 * np.sin(2.0 * np.pi * sheet_points[:, 1] / 0.02)
+    sheet = trimesh.Trimesh(sheet_points, sheet_faces, process=False)
+    flat = trimesh.Trimesh(sheet_points * [1.0, 1.0, 0.0] + [0.0, 0.0, 0.003], sheet_faces, process=False)
+    rim, top = np.array([0]), points[:, 1] > 0.075
+    ripples = [round(float(np.std(head_fit.pulled_on(points, faces, masks, sheet, rim, points[rim], none, jaw,
+                                                     flat)[top, 2])) * 1000.0, 2)
+               for jaw in (None, (points[:, 1] > 0.07).astype(float))]
+    menton = head_fit.menton_smoothed(flat, [0.02, 0.05, -0.004])
+    head_points, head_faces = flat_grid(count=21, step=0.002)
+    head_points = head_points - [0.02, 0.02, 0.0]
+
+    class Paint:
+        surface, points, faces = body.Surface(head_points, head_faces), head_points, head_faces
+        front, painted = (head_points[:, 0] > -0.008).astype(float), np.ones(len(head_faces), bool)
+        scalp = np.zeros(len(head_faces), bool)
+
+        @staticmethod
+        def photo_at(places):
+            return np.ones((len(places), 3)), np.ones(len(places))
+
+        @classmethod
+        def seen_on(cls, triangles, shares):
+            return np.einsum("pc,pc->p", shares, cls.front[cls.faces[triangles]])
+
+        @staticmethod
+        def colour_on(triangles, shares):
+            return np.full((len(triangles), 3), 0.3)
+
+        @staticmethod
+        def lifted_on(triangles, shares):
+            return np.full((len(triangles), 3), 0.5)
+
+        @staticmethod
+        def hair_on(triangles, shares):
+            return np.zeros(len(triangles)), np.zeros(len(triangles))
+
+        @staticmethod
+        def rootless(queries, reach):
+            return np.zeros(len(queries), bool)
+
+        @staticmethod
+        def skin_on(triangles):
+            return np.ones(len(triangles), bool)
+
+    class Own:
+        @staticmethod
+        def at(queries):
+            return np.zeros((len(queries), 3))
+    mesh = trimesh.Trimesh(head_points, head_faces, process=False)
+    unseen, normal = np.array([[-0.014, 0.0, 0.002]]), np.array([[0.0, 0.0, 1.0]])
+    placement = (1.0, np.eye(3), np.zeros(3))
+    worn = [round(float(body.paint_read(Paint, mesh, unseen, normal, placement,
+                                        body.PhotoRead(Paint, mesh, placement, unseen, [1.0], jaw), Own)[0, 2]), 3)
+            for jaw in (None, [1.0])]
+    return [np.round(body.under_mouth(levels, eyes), 2).tolist(), np.round(shares, 2).tolist(), ripples,
+            np.round(menton * 1000.0, 1).tolist(), worn]
+
+
 def head_unsheared():
     """[faces the posed rest turned over against the mean (it must be folded), faces turned over against the mean once
     unsheared, the head laid from the mean as one similarity, the neck under the band unmoved]: a tube whose posed head
@@ -8466,6 +9836,10 @@ def scalp_rooted_where_read():
         @staticmethod
         def kept_at(points):
             return np.ones(len(points))
+
+        @staticmethod
+        def jaw_at(points):
+            return np.zeros(len(points))
     Paint.points, Paint.faces, Paint.scalp = points, faces, np.ones(len(faces), bool)
     Paint.painted = np.zeros(len(faces), bool)
     Paint.lifted_on = Paint.colour_on
@@ -8699,6 +10073,21 @@ def head_marks_masked():
         refused = True
     return [masks["held"].tolist(), weights.tolist(), round(ratio, 3), refused]
 
+
+def nose_menton_held():
+    """[the ids the last pull holds of two rim points, a nose tip, a menton and two jaw ring points, whether a 2.9 mm
+    nose tip and menton pass, whether a 3.5 mm nose tip fails naming both values]: `head_fit.pull_pins` and
+    `head_fit.nose_menton_checked` (#223: c's nose tip slid onto the nose's sides, 12.5 mm off)."""
+    weights = np.r_[np.full(2, head_fit.RIM_WEIGHT), np.full(2, head_fit.POINT_WEIGHT), np.full(2, head_fit.JAW_WEIGHT)]
+    ids, _ = head_fit.pull_pins(np.arange(6), np.zeros((6, 3)), weights)
+    head_fit.nose_menton_checked({"nose_menton_mm": [2.9, 2.9]})
+    try:
+        head_fit.nose_menton_checked({"nose_menton_mm": [3.5, 1.2]})
+        message = ""
+    except SystemExit as refused:
+        message = str(refused)
+    return [ids.tolist(), True, "3.5" in message and "1.2" in message]
+
 WORKERS = 6  # the forked workers making the slow rows; more only fight the quick rows for the processor
 ASIDE = []  # the slow rows' made values (each 0.4 s or more alone), made in forked workers beside the other rows
 
@@ -8832,6 +10221,7 @@ def sheet_bound_skirt_hem():
     ("an eye with no lid over or under it is refused", lidless_refused, "refused"),
     ("the hair's labels cover the painted top and nothing else", lambda: bool(labels_hold()[0]), True),
     ("the scalp closes the hair's hole under its shell, flush with the skin", lambda: bool(scalp_closes()[0]), True),
+    ("no scalp stands in front of the face where a mouth opening meets nothing", scalp_off_face_openings, 0),
     ("the strands root on the scalp, stay out of the head and reach into the shell",
      aside(lambda: bool(strands_fill()[0])), True),
     ("the hair's skin is laid onto the scalp at the hole's edge, no lip standing", lambda: skin_laid() < 0.002, True),
@@ -8883,10 +10273,12 @@ def sheet_bound_skirt_hem():
      (True, [0.012, 0.007], [0.25, 0.05], True, True)),
     ("a beard's colour is its dense hairs', never the skin between them, and its hairs are full a few mm in from "
      "its edge", beard_hairs_read, (True, [0.0045, 0.007])),
-    ("a trimmed beard's skin is laid smooth but never the lips, its grey reaches under the mouth's corners, its "
-     "grey hairs thicker and its moustache's finer", beard_trimmed, (0.0, True, [0.3, 0.05], True, True)),
-    ("the skin under a beard is one even shade of the face's own tone, a bare place keeps its paint",
-     under_beard_even, (0.0, True, True, True)),
+    ("a trimmed beard's skin is laid smooth but never the lips nor its chin shrunk, its grey reaches under the "
+     "mouth's corners, its grey hairs thicker and its moustache's finer", beard_trimmed,
+     (0.0, True, [0.3, 0.05], True, True)),
+    ("the skin under a beard is one even shade of the face's own tone where the photo is not worn, a bare place, the "
+     "lips and the photo's own beard keep their paint",
+     under_beard_even, (0.0, True, True, True, True, [0.0, 1.0])),
     ("a face no kind's place allows takes the nearest paint's kind, never the head", cloth_nowhere_kind,
      ["jeans", "jeans", "jeans"]),
     ("under a hood open in front (a hoodie's) the head keeps its whole front, chin and beard, down to the cut",
@@ -9023,6 +10415,8 @@ def sheet_bound_skirt_hem():
     ("a beard may lie on the cheek in front of the ears, never on an earlobe", beard_before_ears, [True, False]),
     ("a beard roots on the jaw's underside down to the photo's neckline, never on the neck's front", beard_under_jaw,
      [10.0, True, True, [True, False, False]]),
+    ("a beard's underside lies under the photo's jaw line, never on the lips that face down over it", beard_off_lips,
+     [[-39.5, -39.5, -39.5, -39.5, -39.5, 0.0], [False, True, True]]),
     ("a beard strand is moved onto the skin along its root's way, never to a flap beside it; one meeting no skin, or "
      "skin edge-on, is dropped", beard_rooted_along, [[True, False, True, False], True, True, True]),
     ("the refine pulls a body point to the nearest surface that pulls, past a nearer garment that only bounds",
@@ -9054,6 +10448,8 @@ def sheet_bound_skirt_hem():
     ("the head model's face is laid level at the rest, never at the trimmed ICP's pitch", head_laid_level, 0.0),
     ("the clips' trunk, neck and head play as turns from their standing frame laid on the bind", body_clips_on_rest,
      [[-3.0], [-3.0, 2.0, -8.0], True]),
+    ("the walk's Head looks ahead on average, its bob kept; a clip with work in front keeps its look",
+     walk_gaze_levelled, [[10.0, 0.0, -10.0], True, True]),
     ("SOMA's lid rims land on the fitted margins at their turn, both lips on the fitted seam, nose and menton the face's",
      face_marks_placed, [True, True, True, True]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",
@@ -9108,6 +10504,8 @@ def sheet_bound_skirt_hem():
     ("a paint's chroma spread is never wider than the photo's", worn_chroma_narrowed, [True, True]),
     ("a paint's hue patches the photo lacks are narrowed, a plaid's hues kept", worn_hue_narrowed, [True, True]),
     ("a piece cut out by its labels leaves out faces painted as another garment", worn_piece_painted, [20, 160]),
+    ("a scarf band lies on what is under it by its most standing point, its end hangs from the bust",
+     scarf_laid_and_hung, [4.0, True]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",
@@ -9146,6 +10544,10 @@ def sheet_bound_skirt_hem():
      [True, False, False, False]),
     ("the jacket's collar is turned down under a hood lying out over it, in front it stands", worn_collar_turned,
      [True, True, True, True]),
+    ("a hood's drape under the neck joint turns no back down, and no shoulder is turned with the collar",
+     worn_collar_turned_alone, [True, True, True]),
+    ("a hood lies out over the garment over it only over its turned collar's top, its drape under that inside it",
+     worn_over_collar, [0.0, -0.01, True]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
@@ -9155,6 +10557,8 @@ def sheet_bound_skirt_hem():
      [{"Left": 0.1, "Right": 0.1}, 0.1, 2, True]),
     ("a trouser hem is raised to where the leg goes over the drawn shoe", worn_hems_over_shoes,
      [True, {"Left": 0.02, "Right": 0.02}, ({"Left": 0.02}, {})]),
+    ("a trouser leg cut at a boot's top is let down round the shoe, never into it", layered_legs_let_down,
+     [[6.5, 6.5], True, 2.0, 6.5, True]),
     ("a trouser leg's length comes out between the hip and over the knee, the lower leg moved up whole",
      worn_legs_lengthened, [0.03, True, True, True, [-0.05, 0.03]]),
     ("a hem run into a drawn shoe is laid onto it the short way, never down through its sole", worn_hem_on_shoe,
@@ -9208,14 +10612,6 @@ def sheet_bound_skirt_hem():
      [True, True, True, True]),
     ("a scarf drawn off its mannequin's framing is laid back by the whole dressed figure", aside(mannequin_scarf_laid),
      [True, False]),
-    ("a face 10% too wide comes back within 3% of the photo's, its crown, back, neck and eyes' distance unmoved",
-     face_narrowed, [True, 0.0, 0.0, 0.0, 0.0]),
-    ("a head inside the limits is untouched, a steep and a shallow response both settle", face_searched,
-     [True, True, True]),
-    ("the older woman's shallow response reaches the limits above the scale's floor", face_reached, [True, True]),
-    ("a head whose stretched narrowing peaks short settles under the next law, a settled one is not measured again",
-     face_laws_searched, [True, True]),
-    ("a head whose face stays outside 0.97 to 1.03 is refused", face_refused, [True, False, True, True]),
     ("the close-up's side key and its nose's shadow come off the face, a mole, freckles and a red cheek kept",
      aside(face_delit), [True, True, True, True, True, True]),
     ("the light from above stays on the face, the light from one side comes off", delit_keeps_even, [True, True]),
@@ -9236,10 +10632,32 @@ def sheet_bound_skirt_hem():
      [0, True, 1.0, False]),
     ("the walk's gate reads each frame's crossings between garments and its stretch", aside(layered_walked),
      [[False, True, False], 0, [1.0, 1.0, 1.1]]),
+    ("a rest's point caught between two of its triangles is parted from both, the triangles moved off it too",
+     layered_rest_parted, (3, 0)),
+    ("a garment under the outermost is worn in on the pictured pose as it settled at the lead-in's end, carried back by "
+     "the body's own skinning, never from a run that stopped before it; its drawn model stays bound on the rest it was "
+     "made on, never on the shape it settled to", layered_worn_in,
+     ([[1.01, 0.0, 0.0], [0.0, 0.0, 1.02]], True, [[1.03, 0.0, 0.0], [0.0, 0.0, 1.03]],
+      [[1.03, 0.0, 0.0], [0.0, 0.0, 1.03]])),
+    ("the walk's gate reads how far a hidden garment's hem stands over its outer's from where it settled through the clip, "
+     "on their trunks, its rest never read", layered_hems_ordered,
+     [{"outer": [0.05, 0.05, 0.05, -0.01]}, {"outer": [0.0, 0.0, 0.0, -0.06]}, {"outer": [0.05, 0.05, 0.05, -0.01]}]),
+    ("the walk's gate reads the drawn hems, each sheet's moved by how far its drawn model hangs under it: a thin inner "
+     "4.5 mm over a thick outer's finished hem is hidden, an inner whose drawn hem hangs under the outer's is not",
+     layered_drawn_hems, ([[0.0115, True], [-0.0085, False]],
+                          [["tee", "puffer"], ["hood", "jacket"]])),
     ("a garment round the neck is closed behind it, never across a front opening", aside(layered_closed_behind_neck),
      [True, False, 0, True, 0]),
     ("the walk's gate reads whether each garment's top stays where it stood, the body's bob aside", aside(layered_stays_on),
      [[0.0, 0.0, 0.05], [0.0, 0.0, 0.0], False, [0.0, 0.02, 0.05], True]),
+    ("the walk's gate reads a top's sink from where it settled through the turn, and no crossings once one fails",
+     aside(layered_lead_drops), [[0.0, 0.05, 0.0], False, True, False, [], [0.0, 0.0, 0.0], True, 2, [0.0, 0.0],
+                                 False]),
+    ("a sheet's top records how far it stands off what is under it and how much of it is held up",
+     aside(layered_support),
+     [[0.005, 1.0], [0.04, 0.0], [0.0137, 0.0]]),
+    ("a sheet's rest keeps its own surfaces the run's contact apart, so contact never fights it",
+     aside(layered_rest_apart), [882, 0, True, 1, 0]),
     ("an outer garment's sheet is made outside the sheet under it, only where it is", aside(layered_outer_over_inner),
      [True, 0, True, True, 0, True]),
     ("a garment's sheet keeps only its shell's outermost wall, never a lining inside it", aside(layered_lining_dropped),
@@ -9252,12 +10670,20 @@ def sheet_bound_skirt_hem():
      [1, True, True, True]),
     ("a sheet's rest never lies inside the body, its ease over the skin kept, no triangle of it collapsed",
      layered_rest_outside_skin, [True, True, True]),
-    ("a hood is laid inside the model worn over it before its sheet is made, the rest of its garment kept",
-     layered_hood_laid_inside, [720, True, True]),
+    ("a hood lying out over the model worn over it is no layer under that one's sheet, nor closed under behind the "
+     "neck", layered_hood_over_outer, [True, True, True, 0]),
+    ("an outer garment's sheet ends at its top edge round the neck, under a hood rising out of its collar",
+     layered_over_top, [0.017, 0.013, 0]),
+    ("an outer garment's collar is turned down under a hood lying out over it before its sheet is made, and stands "
+     "where none does", aside(layered_collar_turned_under_hood), [True, True, True, False, False, False]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
      sheet_bound_rest_hung, [True, True, True]),
+    ("a top's model is cut where it lies inside the neck, its cut's edge on a clean line and finished as a neckline",
+     layered_neck_cut, [0, True, [False, True]]),
+    ("a top's neckline is cut down to one line round the neck, its step cut off and its edge read as a neckline",
+     sheet_bound_neck_line_cut, [0, 4.1, 5.1, True]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
      [True, True]),
     ("a sheet given its cloth rests that cloth's drawn build under its model, so the drawn garment is its model's size",
@@ -9270,14 +10696,16 @@ def sheet_bound_skirt_hem():
      layered_topped_up_off_folded_skin, [0.0, True]),
     ("a pair of trousers' slot under the crotch is closed between its lips, no other rim", layered_crotch_closed,
      [2, 1, True, True, True]),
+    ("a lower garment's model is hemmed on the drawn shoes: nothing in a hull, near the floor or left hanging off the "
+     "cut", layered_hemmed_on_shoes, [0, 0, [300, 300], 60.0, 40.0, [612, 0]]),
     ("an innermost sheet keeps no face near the floor, so a hem never drags under a shoe", layered_clear_of_floor,
      [[45.0, 40.0], 0, 551]),
     ("a sheet standing in a drawn shoe's hull is lifted straight up out of it, its edges kept", layered_out_of_shoes,
      [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
-    ("a scarf is held at its wrap round the neck alone, its hanging ends free", layered_neck_held,
-     [16, 0, True, True]),
+    ("a scarf is held at its wrap round the neck, its hanging ends within a hand's slack", layered_neck_held,
+     [16, 42.0, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
     ("a garment's model is rebuilt at rest on its sheet and turns and moves with it", sheet_bound_carried,
@@ -9344,20 +10772,72 @@ def sheet_bound_skirt_hem():
      "unmoved, none drawn under the skin", sheet_bound_cuffs_gathered, [7.0, 4.2, 3.1, 0.0, 0.0]),
     ("a model's sleeves hanging by its trunk are read at the pose they hold and laid onto the pictured pose's arms",
      surface_carry_sleeves_laid, [[-20.0, 0.0], [-20.0, 0.0], 4.5, 0]),
-    ("a model part its sheet cannot carry (far under it, or past its rim inside the body) is laid on the sheet",
-     sheet_bound_uncarried_laid, [[True, False, True, False, False], [0.0, 0.25], [0.0, 0.25]]),
+    ("a model part its sheet cannot carry (far under it on the skin, or past its rim inside the body) is laid on the "
+     "sheet; a fold's valley off the skin is not", sheet_bound_uncarried_laid,
+     [[True, False, False, False, False, True], [0.0, 0.25], [0.0, 0.25]]),
     ("an outer garment's model is lifted onto its wearer's shoulders, never into them, read past the neck",
      sheet_bound_seated, [3.0, 0.0, 9.0, [3.0, 1.33, 0.0]]),
     ("an outer garment's model is lifted by what its shoulders' tops ask, never by the arm's steep side",
      sheet_bound_seated_on_tops, [1.0, 4.0]),
+    ("an outer garment's model is lifted by what its shoulders' tops ask, never by a point inside a shoulder's steep "
+     "outer slope", sheet_bound_seated_off_slopes, [0.4, 1.0]),
     ("a garment is carried from one body onto another by their surfaces: a rigid move kept, the other leg never "
      "carrying, a skin registered onto another's surface", surface_carried,
      [[[-1.0, 10.0, 0.0], [1.0, 11.0, 0.0]], -1.0, [0.0, 0.0, 1.0], 200, True]),
+    ("the neck is carried at its joints' height, its place across the neck kept, the head at its joints' place",
+     joint_laid_kept, [[1.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, -3.0, 0.0]]),
     ("a garment model's slit that lets the eye through to the skin is closed and a wall pushed through the one over it "
      "laid back under, a crease's valley left as it is, its floor inside the skin or not", surface_carry_mended,
      [[31, 0], [0.0, 0.0, 0.0], [121, 0]]),
+    ("a stub standing out of a garment model's face through a narrow neck is cut off and its place closed flat, a "
+     "ridge and a stub off the cloth's edge left as they are", surface_carry_stub_cut, [[35.0, 0.0], 0.0, 0.0]),
+    ("a carried garment's way off the skin scaled to its photo's girth, never into the skin, a point inside it kept, "
+     "a two-walled sheet's walls kept in order and a sheet over two limbs scaled with no face turned over, a hidden "
+     "one kept inside the one over it and a lone neck band's scale faded out under it", surface_carry_fitted,
+     [175.0, 0.0, 107.2, {"girth_m.chest": 1.2686, "hem_m": 0.855}, ["girth_m.chest", "hem_m"], [1.5, 1.25, 1.0],
+      [True, 0, 0.0, 0], ["depth_m.chest", "depth_m.hip", "depth_m.waist", "girth_m.chest", "girth_m.hip",
+                          "girth_m.waist"]]),
+    ("a carried top's yoke laid down on the shoulder it stands further off, by as much as that shoulder lay lower on "
+     "the body it was placed on, never on a body with level shoulders", surface_carry_yoke_levelled,
+     [9.0, [6.0, 6.0], 0, 0.0]),
+    ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
+    ("a thinned wall's holes its cleaning opens closed, its openings kept", worn_thinned_closed, [0, [1.6]]),
+    ("a girth only where the cut goes round the trunk's middle: a tube's and an open coat's, never a strip's hanging "
+     "over it", surface_carry_round_levels,
+     [["girth_m.chest", "girth_m.hip", "girth_m.waist"], ["girth_m.chest", "girth_m.hip", "girth_m.waist"], []]),
+    ("a neck band's gap read off its outer wall, never its inner wall inside the skin", surface_carry_neck_outer, [20.0]),
+    ("a trunk's width and depth fitted each to its photo's, never both by one girth", surface_carry_spans_fitted,
+     [{"chest.width": 40.0, "chest.depth": 40.0}, {"chest.width": 36.0, "chest.depth": 44.0}, 107.2,
+      {"depth_m.chest": 0.29, "width_m.chest": 0.45}]),
+    ("a trunk's girth fitted with its width and depth by its corners, and a sleeve's inner side between the arm and "
+     "the trunk brought in toward the arm", surface_carry_armpit_fitted,
+     [{"chest.width": 40.0, "chest.depth": 40.0}, 129.9, 12.0]),
+    ("a needle face turned over is not counted as folded, a real one is", surface_carry_needles_not_folded, 1),
+    ("the layer's field moves no point past the needs round it, a needle face in the garment too",
+     surface_carry_layer_field_needle, 0.49),
+    ("a face the fit turns over by a crease's millimetre moved as one, a real fold left to count",
+     surface_carry_unturned, [[1, 0, 1], [1, 1, 0]]),
+    ("a hidden garment lies a layer inside the one over it, its hood lying out over it a layer over it",
+     surface_carry_layered_in, [True, True, 0, True, -1.7, {"shoulder_m.Left": 0.025}]),
+    ("a sleeve's widths fitted to its photo's across its upper arm and its forearm, each its own",
+     surface_carry_sleeve_widths, [{"Left.upper": 8.0, "Left.fore": 8.0}, {"Left.upper": 16.0, "Left.fore": 16.0},
+                                   {"Left.upper": 15.0, "Left.fore": 13.0}]),
+    ("a photo's targets only what a front picture shows (a trunk's widths under the arms, never its depths or "
+     "girths; a sleeve's forearm, never its upper sleeve against the trunk), and a lone width fitted with its depth "
+     "kept as carried",
+     surface_carry_photo_shown, [["hem_m", "sleeve_past_m.Left", "sleeve_past_m.Right", "sleeve_width_m.Left.fore",
+                                  "sleeve_width_m.Right.fore", "width_m.hip", "width_m.waist"],
+                                 {"chest.width": 36.0, "chest.depth": 40.0}]),
+    ("a garment the photo hides under another fitted to its neck band and, where the photo shows it, its hem, never "
+     "its hidden trunk's widths", surface_carry_hidden_hem,
+     [{"gap_m": 0.02, "hem_m": 0.827}, {"gap_m": 0.02}, {"width_m.waist": 0.03, "hem_m": 0.827,
+                                                         "sleeve_past_m.Left": 0.01}]),
+    ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
+     surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
      drawn_inside_counted, [{"inner": {"skin": 0}, "outer": {"skin": 2, "under inner": 5}}, {"inner": {"skin": 0}}]),
+    ("an inside count shared over pods is joined in run order, its worst frame of all, never with a frame missing",
+     drawn_inside_joined, [[0, 7, 4], {"tee": {"skin": 0}}, {"tee": {"skin": 7}}, 1, 11, True, True]),
     ("a garment beside on another body part counts as passed through only where a point lies within its cloth",
      drawn_inside_beside, [5, 2, 2, 2]),
     ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",
@@ -9366,6 +10846,11 @@ def sheet_bound_skirt_hem():
      sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0, 10.0],
      [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],
       [True, False]]]),
+    ("a drawn point is kept off the garments under it and then, last, out of the skin", sheet_bound_skin_last, [0.0]),
+    ("a bound triangle counts as it still faces its point's nearest one as the sheet now lies, none folded over",
+     sheet_bound_facing_now, [[0.5, 0.5], [0.667, 0.333], [1.0, 0.0]]),
+    ("a far point follows its neighbours, never kept over its sheet or within its build", sheet_bound_far_left,
+     [[5.0, 2.0], [6.0, 10.0]]),
     ("a point carried out of the skin beside one moved out never ends in the skin past it",
      sheet_bound_kept_out_in_rounds, [[0.0, 4.0], 0]),
     ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",
@@ -9376,7 +10861,11 @@ def sheet_bound_skirt_hem():
                                      [["draw", "run.npz", "under=tee:jersey"], ["/a/tee_bound.npz", "/b/x.npz"]], True]),
     ("a drawn point through a garment under of several walls is moved out past them all",
      sheet_bound_kept_out_of_walls, [[3, 0], [0.5, 0.5, 0.5]]),
+    ("a drawn point under forty walls of a garment under is read until it is out past them all",
+     sheet_bound_kept_out_of_forty_walls, [[3, 0], [0.5, 0.5, 0.5]]),
     ("a scarf's ends are no open front: never turned, taped or zipped", sheet_bound_scarf_unfinished, [2, 2, 0]),
+    ("an open edge lying level or tilted round the body is no front to finish along", sheet_bound_fronts_run_up,
+     [0, 1, 0]),
     ("a place on the edge between hidden and drawn skin is drawn skin, whichever face the read names",
      sheet_bound_wholly_hidden, [True, False, True, False]),
     ("a drawn point is kept its room off the sheet of a garment worn under it, never past that sheet's rim",
@@ -9409,6 +10898,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_open_draped, [7.0, 7.9, 8.8]),
     ("an open front's cut leaves room for its drawn finish, so its zip tape's edge stands at the photo's gap",
      sheet_bound_open_finished, [[6.7, 5.85, 5.0], 5.0]),
+    ("an open coat's gap is read past its lining showing between its fronts, its faced edge finished with no zip",
+     sheet_bound_bare_open, [71, 12.0, [0, 0], [["open", "a.glb"], [0.6, 0.8, 0.0], 0.0055]]),
     ("a puffer's cloth is its shell, lining and down as one layered row, each layer sourced", aside(puffer_down_layered),
      [True, ["down", "lining", "shell"], True, 0.315]),
     ("an open front's photo is scaled by her height in it over the body's standing height", sheet_bound_photo_scale,
@@ -9425,6 +10916,8 @@ def sheet_bound_skirt_hem():
      (True, True, True, True)),
     ("a strand follows the guide by its root and way out, never across a parting, at its own arc length",
      swing_followed, (0, [0.0, 0.005, 0.01, 0.03])),
+    ("a lock's guides move together and its strands with them; a guide across the parting keeps its own whip",
+     swing_locks_held, (0.0116, 0.05, 0.0004, [0.0232, 0.0072], True)),
     ("a garment's faces are wound one way, its rims found, the longest strand of a cell its guide", swing_faces_kept,
      (True, [5, 4, 6], [1, 2])),
     ("the chin's underside is the lowest midline point just behind its most forward", body_menton, -0.112),
@@ -9467,6 +10960,11 @@ def sheet_bound_skirt_hem():
      head_registered, [0, True, True, True, True]),
     ("the head joins its neck with no gap, normal break or colour step: one smooth move and one skin field to the tone",
      neck_joined, [True, True, True, True, [0.0, 0.0, 0.5, 1.0, 1.0], [0.0, 0.5, 1.0], [20.0, 0.0, 0.0, 0.0]]),
+    ("the skin down the join continues what the head wears where the photo did not see, and a beard's paint eases in",
+     join_continued, [2.0, 5.9, [0.0, 0.5, 1.0, 0.0]]),
+    ("under the mouth, skin the photo did not see wears the person's own skin and lies on the smoothed head, never "
+     "TRELLIS.2's paint or folds", jaw_own_skin,
+     [[0.0, 0.0, 0.5, 1.0], [1.0, 0.0, 0.0], [0.39, 0.02], [20.0, 50.0, 3.0], [0.5, 0.0]]),
     ("SOMA's posed head is laid again from its mean and its folded band filled unfolded, the neck kept", head_unsheared,
      [True, 0, True, True]),
     ("a surface asked for no closest places answers none", surface_asked_nothing, [[0, 3], [0], [0, 3], [0]]),
@@ -9486,6 +10984,8 @@ def sheet_bound_skirt_hem():
      soma_head_marked, [True, True, True, True, True]),
     ("SOMA's marks become masks, the rims weigh most, the neck's ratio is read and a landmark off the head refused",
      head_marks_masked, [[False, False, False, True], [50, 50, 10, 10], 0.6, True]),
+    ("the face's last pull holds the nose tip and menton with the rims, and a miss over 3 mm fails the body step",
+     nose_menton_held, [[0, 1, 2, 3], True, True]),
     ("a hood, a skirt and a scarf's ends are read as their own regions", sheet_bound_ruled,
      [["hood", "left_sleeve"], ["skirt"], ["scarf_left", "scarf_right", "left_shoulder", "torso_front"],
       ["torso_back", "left_sleeve", "left_leg", "torso_front", "pelvis", "left_sleeve", "torso_front"]]),

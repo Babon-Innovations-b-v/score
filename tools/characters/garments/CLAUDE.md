@@ -15,6 +15,11 @@ runs them (an outfit file per look in `data/people/outfits/`).
   sews whole garments. The people_cloth overlay's "never sew" is that stage's rule.
 - **Cloth values are the library recipe's row** of `data/physics/cloth.json` (`cloth_material`, the people cloth
   stage's own conversion), never typed here. Solver and contact numbers name their source in `DRAPE`.
+- **Friction is measured, read off `data/physics/cloth.json`'s `friction`** (`garments.worn_friction`, #223): cloth on
+  cloth the lowest fabric-to-fabric static value measured (JTATM 2015, ASTM D1894), cloth on skin by the record's
+  `skin_fibre` (wool 0.75, Ramalho et al. 2013), a fibre with no measured row wearing cloth on cloth (the gap is named
+  there). Newton's VBD averages the cloth's and the shape's friction at a body contact, so the shape gets 2 x skin -
+  cloth (`laying.skin_shape_mu`). The record's 0.4 held only 22 degrees; outer tops rest on 27 to 51 degree slopes.
 - **GarmentCode's own steps, Newton's solver**: the box mesh's triangles rest at their flat panels (going over to them
   from as laid while the gravity-free fifth of sewing runs: rested flat at once, the seam triangles laid 15 to 50 times
   their panel overran Newton's float32 membrane), seams sewn by shared points, a waistband's box mesh laid with its top at the level its rise and band are cut for

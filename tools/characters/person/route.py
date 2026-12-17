@@ -6,17 +6,22 @@
 The steps, each on what the ones before wrote under the person's home (<home>; default the store's
 $PROPS_HOME/people/<name>), every value from her record (`record.py`), every input a source under <sources>:
 1. body: body.py's one-skin body (body/), her face on it from her head and its hair step's folder beside it.
-2. frames: the walk's frame timeline, the arms turned out to the record's clearance (`frames.py`; frames/).
+2. frames: the walk's frame timeline, the arms turned out per frame to the layers' clearance (`frames.py`; frames/).
 3. shoes: her shoes fitted and drawn into the body the cloth meets (shoes.py; shoes/shod.npz).
 4. carry, per garment: its model, placed on the library body it was fitted on (the record's `library_body`) by its
    `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
-   her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb). From
-   here on a garment is in her body's frame, placed by the record's `identity` (CARRIED).
+   her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb), and fitted to her photo's
+   measures of it (its `photo_fit`; a point inside her skin kept where it is). From here on a garment is in her body's
+   frame, placed by the record's `identity` (CARRIED).
+   fit: the carried garments' measures gathered (fit.json) and the fit's gate (`fit_faults`).
 5. per garment, as its record asks: seat (an outer garment lifted onto her shoulders, its cuffs gathered round her
    wrists when it says `cuffs_gathered`), neck (a top's neckline
    rounded on her neck), open (a front cut open at the photo's scale), quilt (its stitch lines off the photo);
    sheet_bound.py's.
-6. sheets: one clean sheet a garment, under to over (layered.py), and the sheets' gate (`sheet_faults`).
+6. sheets: one clean sheet a garment, under to over (layered.py), and the sheets' gate (`sheet_faults`); with more
+   than one garment into undressed/, then dressed in order (`dressed_steps`): under_job and under run the garments
+   under the outermost alone through the lead-in, and dressed makes the sheets again with them worn in as they
+   stood at its end, the outermost's over them, into sheets/ and its gate.
 7. job and newton: the Newton job (layered.py) with the record's own settings on it (`newton_set`: its substeps,
    a garment's bending times and damping), run by garments/inside/worn.py on a card.
 8. walk: the walk's measures and the walk gate (`walk_faults`).
@@ -25,7 +30,9 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    `drawn=`, so after them; a denim garment
    carries its whiskers mark, an open garment its trims); hair: the hair's guides as Newton rods (hair_swing.py);
    fabrics: the denim and its construction marks with her thread; tops: the tops' fabrics and the zip's marks;
-   worn_shoes: her fitted shoes in the drawn shoes' look.
+   paint, per garment whose record names its photo `paint_mask`: its drawn model's own paint toned to the photo
+   (paint/<name>_paint.png, drawn by the render with its fabric's `paint_bump` relief); worn_shoes: her fitted
+   shoes in the drawn shoes' look.
 10. inside: every drawn garment's points inside the skin or the garment under it, standing and at every walk frame
    (drawn_inside.py), and its gate (`inside_faults`: none past the contact depth, or the render is refused).
 11. render: the render input (`render_input.py`) and the renderer (`blender_render.py`) on a card; the film's frames
@@ -37,7 +44,7 @@ A step is skipped when it is up to date: every output there, newer than every in
 every one after. A step's output goes to <home>/logs/<step>.log, one line printed; a step that leaves one of its outputs
 unwritten fails. With --cluster every step that computes runs on the cluster (tools/cloud/people_cloud.py, its
 SCORE_K8S_* and SCORE_SPEND_TICKET from the caller), side by side where the route allows, and never here: only the job's
-settings, the fabrics', tops' and shoes' copies and the gates' reads run on this PC. Without it a card step goes through this
+settings, the fabrics', tops' and shoes' copies, a garment's paint toned and the gates' reads run on this PC. Without it a card step goes through this
 PC's card queue (tools/cloud/backends/card_queue.py). Last line ROUTE DONE, or ROUTE FAILED <step>: <why>.
 """
 import argparse
@@ -104,14 +111,16 @@ def garment_models(person, home):
         name = garment["name"]
         seated = home / "seat" / f"{name}_seated.glb" if garment.get("seat") else carried_model(home, name)
         drawn = (home / "neck" / f"{name}_neck.glb" if garment.get("neck") else
-                 home / "open" / f"{name}_open.glb" if garment.get("open") else seated)
+                 home / "open" / f"{name}_open.glb" if garment.get("open") else
+                 home / "wound" / f"{name}.glb" if garment.get("wound") else seated)
         found[name] = (seated, drawn)
     return found
 
 
 def sheet_faults(sheets):
     """The sheets' gate (run23's): none refused, no crossings of a sheet with itself or the sheets under it, one piece
-    each, no holes but a garment's own (its record's `own_holes`): the faults."""
+    each, no holes but a garment's own (its record's `own_holes`), no rest with its own pairs nearer than the run's
+    self contact (`layered.rest_apart`'s left, its record's `rest_near_own_points`): the faults."""
     faults = [f"sheets refused {sheets['refused']}"] if sheets.get("refused") else []
     for name, garment in sheets["garments"].items():
         if garment["self_crossings"] or any(garment["crossings_with_under"].values()):
@@ -120,20 +129,78 @@ def sheet_faults(sheets):
             faults.append(f"{name} pieces {garment['pieces']}")
         if not garment.get("own_holes") and garment["holes"]:
             faults.append(f"{name} holes {garment['holes']}")
+        if garment.get("rest_near_own_points", {"left": 1})["left"]:
+            faults.append(f"{name} rest near itself {garment.get('rest_near_own_points')}")
     return faults
 
 
 def walk_faults(walk):
-    """The walk's gate: nothing blown, no garment crossing itself or another at any frame, every garment staying on:
-    the faults."""
-    faults = [f"blown at {walk['blown_at']}"] if walk.get("blown_at", -1) != -1 else []
+    """The walk's gate: nothing blown or slid (the run stopped, its `blown_stage`), no garment crossing itself or
+    another at any frame, every garment staying on through the clip and from where it settled to the clip's start
+    (`lead_stays_on`, layered.TOP_DROP_M as the clip's; a walk read before 2026-12-15 has none), and a hidden
+    garment's drawn hem at least surface_carry.LAYER_ROOM_M over the drawn hem of the one over it from where it settled
+    through the clip (`hem_over_m`, each sheet's hem moved to its drawn model's, layered.drawn_hem_drop: what the
+    film draws; the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): the faults."""
+    from tools.characters.generated.surface_carry import LAYER_ROOM_M
+    stage = f" ({walk['blown_stage']})" if walk.get("blown_stage") else ""
+    faults = [f"blown at {walk['blown_at']}{stage}"] if walk.get("blown_at", -1) != -1 else []
     for name, garment in walk["garments"].items():
         for key, values in garment.items():
             if (key == "self" or key.startswith("with ")) and any(values):
                 faults.append(f"{name} {key}: {sum(1 for value in values if value)} frames, most {max(values)}")
         if not garment["stays_on"]:
             faults.append(f"{name} does not stay on")
+        if garment.get("lead_stays_on") is False:
+            faults.append(f"{name} sinks {garment['lead_drop_most_m']} m from where it settled to the clip's start")
+        for outer, over in garment.get("hem_over_m", {}).items():
+            if min(over) < LAYER_ROOM_M:
+                faults.append(f"{name} hem {min(over)} m over {outer}'s, under {LAYER_ROOM_M}")
     return faults
+
+
+FIT_TOLERANCES_M = {"girth_m": 0.03, "width_m": 0.02, "depth_m": 0.02, "sleeve_girth_m": 0.02, "sleeve_width_m": 0.02, "sleeve_past_m": 0.02,
+                    "hem_m": 0.02, "gap_m": 0.01}
+# a fitted garment's seen measure within this of the photo's (#223 fit)
+LAYER_GIRTH_M = 0.025  # an outer garment's girth at least this over the one under it at every level both cover
+
+
+def fit_faults(fits):
+    """The fit's gate (#223 fit) on each garment's carry `fit` (by name, under to over): every seen target met
+    within its kind's FIT_TOLERANCES_M (an unseen one is not gated), no more faces turned over by the fit than the
+    carry turned (`folded` against `carry_folded`), and at every level each garment's girth LAYER_GIRTH_M over the girth
+    of the one under it nearest there: the faults. A point inside the skin is not gated here: a TRELLIS.2 model's inner
+    wall lies inside it, and the drawn garment is gated by the `inside` step."""
+    faults = []
+    for name, fit in fits.items():
+        if fit["folded"] > fit["carry_folded"]:
+            faults.append(f"{name} {fit['folded']} faces turned over by the fit, the carry's {fit['carry_folded']}")
+        for key, target in fit["targets"].items():
+            if key in fit["unseen"]:
+                continue
+            after = fit["after"].get(key)
+            if after is None or abs(after - target) > FIT_TOLERANCES_M[key.split(".")[0]]:
+                faults.append(f"{name} {key} {after} against the photo's {target}")
+    levels = {key for fit in fits.values() for key in fit["after"] if key.startswith("girth_m.")}
+    for key in sorted(levels):
+        worn = [(name, fit["after"][key]) for name, fit in fits.items() if key in fit["after"]]
+        for (inner, under), (outer, over) in zip(worn, worn[1:]):
+            if over - under < LAYER_GIRTH_M:
+                faults.append(f"{outer} {key} {over} not {LAYER_GIRTH_M} over {inner}'s {under}")
+    return faults
+
+
+def fits_gathered(home, names):
+    """Each garment's carry `fit` (carry/<name>.json), under to over, written to <home>/fit.json."""
+    fits = {name: json.loads(carried_model(home, name).with_suffix(".json").read_text())["fit"] for name in names}
+    (home / "fit.json").write_text(json.dumps(fits, indent=1))
+    return fits
+
+
+def fit_gated(home):
+    """The fit's gate (`fit_faults`) on <home>/fit.json."""
+    faults = fit_faults(json.loads((home / "fit.json").read_text()))
+    if faults:
+        raise Failed("fit gate: " + "; ".join(faults))
 
 
 def inside_faults(inside):
@@ -150,17 +217,20 @@ def inside_faults(inside):
 
 
 def newton_set(job, person):
-    """The Newton job with the record's settings on it: its substeps, its contact friction where the record gives one
-    (`contact_mu`), and each garment's bending times its record's `bending_times`, damped at `bending_damping_share`
-    of it."""
+    """The Newton job with the record's settings on it: its substeps, its friction measured (`garments.worn_friction`:
+    cloth on cloth, and on the skin by her record's `skin_fibre`, `skin_mu`), and each garment's bending times its
+    record's `bending_times`, damped at `bending_damping_share` of it."""
+    from tools.characters import garments
     job["substeps"] = person["newton"]["substeps"]
-    if "contact_mu" in person["newton"]:
-        job["contact"]["mu"] = person["newton"]["contact_mu"]
+    job["contact"]["mu"], job["contact"]["skin_mu"] = garments.worn_friction(person["newton"]["skin_fibre"])
     for garment in person["garments"]:
         settings = garment.get("newton")
         if not settings:
             continue
-        material = next(item for item in job["garments"] if item["name"] == garment["name"])["material"]
+        worn = next((item for item in job["garments"] if item["name"] == garment["name"]), None)
+        if worn is None:  # the under run's job holds only the garments under the outermost
+            continue
+        material = worn["material"]
         material["bending"] *= settings["bending_times"]
         material["bending_damping"] = settings["bending_damping_share"] * material["bending"]
     return job
@@ -246,19 +316,45 @@ def after_body(person, sources, home):
 
 
 def carry_steps(person, sources, home):
-    """Each garment carried from the library body it was placed on onto her own shod body (surface_carry.py), side by
-    side on the cluster."""
+    """Each garment carried from the library body it was placed on onto her own shod body and fitted to her photo
+    (surface_carry.py), side by side on the cluster; one the photo hides under another after it, held inside it as
+    carried (`--over`); then the fit's gate."""
+    from tools.characters.generated import body as body_module
     shod, library_body = home / "shoes/shod.npz", records.source(person, "library_body", sources)
-    names = {f"carry_{garment['name']}" for garment in person["garments"]}
+    photo = [records.source(person, key, sources) for key in ("person_model", "labels", "own_body")]
+    under = lambda garment: garment.get("photo_fit", {}).get("under")  # noqa: E731
+    seen = [garment for garment in person["garments"] if not under(garment)]
+    names = {f"carry_{garment['name']}" for garment in seen}
     steps = []
-    for garment in person["garments"]:
+    for garment in seen + [garment for garment in person["garments"] if under(garment)]:
         model, out = sources / garment["model"], carried_model(home, garment["name"])
         placement = records.source(person, garment["placed_by"], sources)
         laid = ["--sleeves-laid"] if garment.get("sleeves_laid") else []  # surface_carry.sleeves_laid
+        fit = ["--fit", *photo, body_module.SOMA, person["name"], garment["name"]]  # surface_carry.fitted
+        over = [carried_model(home, under(garment))] if under(garment) else []  # carried before it, its bound
         steps.append(python_step(f"carry_{garment['name']}", "tools.characters.generated.surface_carry",
-                                 [model, placement, library_body, shod, out, *laid], [model, placement, library_body, shod],
-                                 [out, out.with_suffix(".json")], 20, "24Gi", beside=names))
+                                 [model, placement, library_body, shod, out, *laid, *fit, *(["--over"] + over if over else [])],
+                                 [model, placement, library_body, shod, *photo, body_module.SOMA, *over],
+                                 [out, out.with_suffix(".json")], 20, "24Gi", beside=None if over else names))
+    gathered = [garment["name"] for garment in person["garments"]]
+    steps.append(Step("fit", [carried_model(home, name).with_suffix(".json") for name in gathered], [home / "fit.json"],
+                      module("tools.characters.person.route", person["name"], "--fit-gathered", home, *gathered),
+                      after=lambda log: fit_gated(home)))
     return steps
+
+
+def opening_of(garment):
+    """A garment's own open front (its record's `open` given as {`drape`: [from share, to share, m], `zip`: false}),
+    or {} for one cut as a's puffer is (`open`: true, sheet_bound's OPEN_DRAPE and zipped finish)."""
+    return garment["open"] if isinstance(garment.get("open"), dict) else {}
+
+
+def open_words(garment):
+    """The open step's words for a garment's own open front (`opening_of`): its drape allowance and, with no zip,
+    its fabric's turned edge alone (`sheet_bound.open_words_of`)."""
+    opening = opening_of(garment)
+    drape = [f"drape={','.join(str(value) for value in opening['drape'])}"] if "drape" in opening else []
+    return drape + ([f"bare={garment['drawn']}"] if opening.get("zip") is False else [])
 
 
 def cut_steps(person, sources, home):
@@ -278,19 +374,27 @@ def cut_steps(person, sources, home):
         if garment.get("open"):
             out, mask = home / "open" / f"{name}_open.glb", sources / garment["mask"]
             cutout = records.source(person, "cutout", sources)
-            steps.append(python_step(f"open_{name}", bound, ["open", seated, placement, shod, mask, cutout, out],
+            steps.append(python_step(f"open_{name}", bound, ["open", seated, placement, shod, mask, cutout, out,
+                                                            *open_words(garment)],
                                      [seated, placement, shod, mask, cutout], [out, out.with_suffix(".json")], 15))
         if garment.get("quilt"):
             out, mask = home / "quilt" / f"{name}.json", sources / garment["mask"]
             photo = records.source(person, "photo", sources)
             steps.append(python_step(f"quilt_{name}", bound, ["quilt", seated, placement, shod, photo, mask, out],
                                      [seated, placement, shod, photo, mask], [out], 15))
+    for garment in person["garments"]:  # after every other cut: it reads the collar's garment as cut
+        if garment.get("wound"):  # a scarf made again round the neck off its carried piece (generated.scarf)
+            name, out = garment["name"], home / "wound" / f"{garment['name']}.glb"
+            under, collar = models[garment["wound"]["under"]][1], models[garment["wound"]["collar"]][1]
+            reads = [carried_model(home, name), under, shod, collar]
+            steps.append(python_step(f"wound_{name}", "tools.characters.generated.scarf", [*reads, out, garment["drawn"]],
+                                     reads, [out, out.with_suffix(".json")], 15))
     return steps
 
 
-def sheets_gated(home, person):
-    """The sheets' gate on <home>/sheets/sheets.json (each garment's `own_holes` from her record)."""
-    sheets = json.loads((home / "sheets/sheets.json").read_text())
+def sheets_gated(home, person, folder="sheets"):
+    """The sheets' gate on <home>/<folder>/sheets.json (each garment's `own_holes` from her record)."""
+    sheets = json.loads((home / folder / "sheets.json").read_text())
     for garment in person["garments"]:
         if garment["name"] in sheets["garments"]:
             sheets["garments"][garment["name"]]["own_holes"] = bool(garment.get("own_holes"))
@@ -309,7 +413,7 @@ def walk_gated(home, person):
 
 
 def cloth_steps(person, sources, home):
-    """The sheets, the Newton job and run, and the walk."""
+    """The sheets, dressed in order (`dressed_steps`), the Newton job and run, and the walk."""
     shod, models = home / "shoes/shod.npz", garment_models(person, home)
     sheets, run, placement = home / "sheets", home / "run", records.source(person, CARRIED, sources)
     names = [garment["name"] for garment in person["garments"]]
@@ -317,17 +421,19 @@ def cloth_steps(person, sources, home):
              + (f"={garment['sheet_rest']}" if garment.get("sheet_rest") else "") for garment in person["garments"]]
     inputs = [shod, *(models[name][1] for name in names), placement]
     sheet_files = [sheets / "sheets.json", sheets / "led_in.npz", *(sheets / f"{name}_sim.npz" for name in names)]
-    hooded = [garment["name"] for garment in person["garments"] if "hood" in garment.get("rules", [])]
-    hooded = ["--hooded", ",".join(hooded)] if hooded else []  # layered.laid_inside: a hood laid inside what is over it
     wrapped = [garment["name"] for garment in person["garments"]
                if "scarf" in garment.get("rules", []) or garment.get("neck_held")]
     wrapped = ["--wrapped", ",".join(wrapped)] if wrapped else []  # layered.neck_held: a scarf at its wrap, a collar
-    sheeted = python_step("sheets", "tools.characters.generated.layered", ["sheets", shod, sheets, *given, *hooded, *wrapped],
-                          inputs, sheet_files, 40, "40Gi", brought=[sheets],
-                          after=lambda log: sheets_gated(home, person))
+    cloths = [f"{garment['name']}={garment['sim']}" for garment in person["garments"]]
+    first = home / "undressed" if len(names) > 1 else sheets
+    first_files = [first / path.name for path in sheet_files]
+    sheeted = python_step("sheets", "tools.characters.generated.layered", ["sheets", shod, first, *given, *wrapped],
+                          inputs, first_files, 40, "40Gi", brought=[first],
+                          after=lambda log: sheets_gated(home, person, first.name))
     sheeted.spec["cpu"] = "6"
     steps = [sheeted]
-    cloths = [f"{garment['name']}={garment['sim']}" for garment in person["garments"]]
+    if len(names) > 1:
+        steps += dressed_steps(person, home, inputs, [*given, *wrapped], cloths[:-1])
     steps.append(Step("job", sheet_files, [run / "job.json"],
                       module("tools.characters.generated.layered", "job", sheets, run / "job.json", *cloths,
                              "--frames", person["newton"]["frames"]),
@@ -340,16 +446,62 @@ def cloth_steps(person, sources, home):
                                            "inputs": newton_inputs, "outputs": [run / "run.npz"],
                                            "expect": [run / "run.npz"], "minutes": timed(120, person),
                                            "memory": "40Gi"}))
+    drawn = {name: model for name, (_, model) in garment_models(person, home).items()}  # the models the bind lays
+    pairs = [(garment["name"], garment["photo_fit"]["under"]) for garment in person["garments"]
+             if garment.get("photo_fit", {}).get("under")]  # each hidden garment's drawn hem over its outer's
+    hemmed = (["--hems", ",".join(f"{inner}:{outer}" for inner, outer in pairs)] +
+              [word for name in dict.fromkeys(name for pair in pairs for name in pair)
+               for word in ("--drawn", f"{name}={drawn[name]}")]) if pairs else []
     steps.append(python_step("walk", "tools.characters.generated.layered",
-                             ["walk", run / "run.npz", home / "walk.json", *names, "--body", sheets / "led_in.npz"],
-                             [run / "run.npz", sheets / "led_in.npz"], [home / "walk.json"], compared(20, person), "24Gi",
+                             ["walk", run / "run.npz", home / "walk.json", *names, "--body", sheets / "led_in.npz",
+                              *hemmed],
+                             [run / "run.npz", sheets / "led_in.npz",
+                              *(drawn[name] for pair in pairs for name in pair)],
+                             [home / "walk.json"], compared(20, person), "24Gi",
                              after=lambda log: walk_gated(home, person)))
     return steps
+
+
+def dressed_steps(person, home, inputs, rows, under_cloths):
+    """Dressed in order, as a person dresses (#223 12-16): the garments under the outermost (`under_cloths`, their
+    job rows) run alone through the lead-in from their undressed sheets (`under_job`, `under`), then every sheet made
+    again with those worn in as they stood at its end (`layered.worn_in`) and the outermost's made over them
+    (`dressed`, `layered dressed`; `rows` the sheets' own). One run more a person, not one a layer: each would take a
+    lead-in's run (some 15 minutes on a card) and its sheets again."""
+    first, under, sheets = home / "undressed", home / "run_under", home / "sheets"
+    names = [garment["name"] for garment in person["garments"]]
+    under_sims = [first / f"{row.split('=')[0]}_sim.npz" for row in under_cloths]
+    worn = REPO / "tools/characters/garments/inside/worn.py"
+    newton_inputs = [under / "job.json", first / "led_in.npz", *under_sims]
+    dressed = python_step("dressed", "tools.characters.generated.layered",
+                          ["dressed", home / "shoes/shod.npz", sheets, under / "run.npz", first / "led_in.npz", *rows],
+                          [*inputs, under / "run.npz", first / "led_in.npz"],
+                          [sheets / "sheets.json", sheets / "led_in.npz", *(sheets / f"{name}_sim.npz" for name in names)],
+                          40, "40Gi", brought=[sheets], after=lambda log: sheets_gated(home, person))
+    dressed.spec["cpu"] = "6"
+    return [Step("under_job", [first / "sheets.json", first / "led_in.npz", *under_sims], [under / "job.json"],
+                 module("tools.characters.generated.layered", "job", first, under / "job.json", *under_cloths,
+                        "--frames", 1),
+                 after=lambda log: under_set(under / "job.json", person)),
+            Step("under", newton_inputs, [under / "run.npz"], [worn, under / "job.json", under / "run.npz"],
+                 kind="newton", spec={"engine": "newton", "script": worn, "args": [under / "job.json", under / "run.npz"],
+                                      "inputs": newton_inputs, "outputs": [under / "run.npz"],
+                                      "expect": [under / "run.npz"], "minutes": 60, "memory": "40Gi"}),
+            dressed]
 
 
 def job_set(path, person):
     """The record's Newton settings written onto the job at `path` (`newton_set`)."""
     path.write_text(json.dumps(newton_set(json.loads(path.read_text()), person), indent=1))
+
+
+def under_set(path, person):
+    """The under run's job at `path` (the garments under the outermost, `layered dressed`): the record's Newton
+    settings, run to the clip's first frame and never stopped as slid (the lead-in is what it is run for)."""
+    job = newton_set(json.loads(path.read_text()), person)
+    job.pop("slid_m", None)
+    job.pop("part_share", None)
+    path.write_text(json.dumps(job, indent=1))
 
 
 def bind_steps(person, sources, home):
@@ -363,8 +515,9 @@ def bind_steps(person, sources, home):
         unders = [f"under={low['name']}:{low['drawn']}" for low in person["garments"][:number]]  # innermost first
         drawn = [home / "bound/all" / f"{low['name']}_bound.npz" for low in person["garments"][:number]]
         rules = ["--rules", ",".join(garment["rules"])] if garment.get("rules") else []  # sheet_bound.RULES
+        bare = ["bare"] if opening_of(garment).get("zip") is False else []  # a front with no zip: no tape or pull
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders,
-                     *(f"drawn={path}" for path in drawn), *rules]
+                     *(f"drawn={path}" for path in drawn), *rules, *bare]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         pods = garment.get("bind_pods", bind_pods(person))  # a garment's own when its frames draw slower (record)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
@@ -396,6 +549,7 @@ def bind_steps(person, sources, home):
     tops = records.source(person, "top_fabrics", sources)
     steps.append(Step("tops", [tops], tops_expected(person, home),
                       module("tools.characters.person.route", "--tops", tops, home / "tops", person["name"])))
+    steps += paint_steps(person, sources, home)
     drawn = records.source(person, "shoes_drawn", sources)
     steps.append(Step("worn_shoes", [home / "shoes/shod.npz", drawn], [home / "worn_shoes/worn.json"],
                       module("tools.characters.person.route", "--worn-shoes", home / "shoes", drawn,
@@ -403,20 +557,30 @@ def bind_steps(person, sources, home):
     return steps
 
 
-def inside_gated(home):
-    """The drawn garments' gate (`inside_faults`) on <home>/inside.json."""
-    faults = inside_faults(json.loads((home / "inside.json").read_text()))
+def inside_gated(home, pods):
+    """The inside count's pods' parts joined (`drawn_inside.joined`), then the drawn garments' gate (`inside_faults`)
+    on <home>/inside/inside.json."""
+    from tools.characters.generated import drawn_inside
+    out = home / "inside/inside.json"
+    if out.with_name("inside_part0.json").exists():  # run here, unshared, it wrote the whole count
+        drawn_inside.joined(out, pods)
+    faults = inside_faults(json.loads(out.read_text()))
     if faults:
         raise Failed("inside gate: " + "; ".join(faults))
 
 
 def inside_step(person, home):
-    """The drawn garments' points inside the skin or the garment under, counted at every frame and gated."""
+    """The drawn garments' points inside the skin or the garment under, counted at every frame on the bind's pods
+    (each its share of the frames: on one pod c's 299-frame walk took 48 minutes) and gated."""
     names = [garment["name"] for garment in person["garments"]]
-    led_in, bound = home / "sheets/led_in.npz", home / "bound/all"
-    return python_step("inside", "tools.characters.generated.drawn_inside",
-                       [led_in, bound, home / "inside.json", *names], [led_in, bound], [home / "inside.json"],
-                       timed(30, person), INSIDE_MEMORY, after=lambda log: inside_gated(home))
+    led_in, bound, out = home / "sheets/led_in.npz", home / "bound/all", home / "inside/inside.json"
+    pods = bind_pods(person)
+    step = python_step("inside", "tools.characters.generated.drawn_inside", [led_in, bound, out, *names],
+                       [led_in, bound], [out], timed(30, person) // pods + 10, INSIDE_MEMORY, brought=[out.parent],
+                       after=lambda log: inside_gated(home, pods))
+    step.spec["pods"] = pods
+    step.spec["expect"] = [out.with_name(f"inside_part{part}.json") for part in range(pods)]
+    return step
 
 
 def bind_pods(person):
@@ -454,6 +618,38 @@ def bound_gathered(home, garment):
 def denim_garment(person):
     """The person's garment drawn in denim (one at most, render_input), or None."""
     return next((garment for garment in person["garments"] if garment["drawn"] == "denim"), None)
+
+
+def paint_of(home, name):
+    """Where the paint step leaves the garment `name`'s own paint toned to her photo (`paint_toned_written`)."""
+    return home / "paint" / f"{name}_paint.png"
+
+
+def paint_steps(person, sources, home):
+    """For each garment whose record names its photo `paint_mask`: its drawn model's own paint (the one the bind lays,
+    `garment_models`; c's wound scarf's cables) toned onto the photo's pixels of it (`paint_toned_written`), for the
+    render to draw with its fabric's relief. Run here: one picture's toning, seconds."""
+    photo, models = records.source(person, "photo", sources), garment_models(person, home)
+    steps = []
+    for garment in person["garments"]:
+        if garment.get("paint_mask"):
+            name, mask, out = garment["name"], sources / garment["paint_mask"], paint_of(home, garment["name"])
+            steps.append(Step(f"paint_{name}", [models[name][1], photo, mask], [out, out.with_suffix(".json")],
+                              module("tools.characters.person.route", "--paint", models[name][1], photo, mask, out,
+                                     person["name"])))
+    return steps
+
+
+def paint_toned_written(model, photo, mask, out):
+    """The model's own paint toned onto the photo garment its `mask` holds (worn.model_paint_toned) written to `out`,
+    the toning's record beside it (<out>.json): the record."""
+    import trimesh
+    from tools.characters.generated import worn
+    picture, record = worn.model_paint_toned(trimesh.load(model, force="mesh", process=False), photo, mask)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    picture.save(out)
+    out.with_suffix(".json").write_text(json.dumps(record, indent=1, default=float))
+    return record
 
 
 def tops_expected(person, home):
@@ -521,7 +717,8 @@ def render_given(person, sources, home, shots, twin=None):
             "hair": str(records.source(person, "hair", sources)), "library": str(generated.LIBRARY),
             "run_body": str(home / "sheets/led_in.npz"), "bound": str(home / "bound/all"),
             "garments": [{"name": garment["name"], "drawn": garment["drawn"],
-                          **({"paint": str(home / "tops" / garment["paint"])} if garment.get("paint") else {})}
+                          **({"paint": str(paint_of(home, garment["name"]))} if garment.get("paint_mask") else
+                             {"paint": str(home / "tops" / garment["paint"])} if garment.get("paint") else {})}
                          for garment in person["garments"]],
             **({"denim_fabrics": str(home / "fabrics"), "tones": str(records.source(person, "tones", sources))}
                if denim_garment(person) else {}),
@@ -546,6 +743,8 @@ def render_step(person, sources, home, shots, twin=None):
     expected = render_input.expected(given, person["newton"]["frames"])
     keys = render_input.paths_of(given)
     inputs = [pathlib.Path(given[key]) for key in keys] + [pathlib.Path(given["swing"])] + ([twin] if twin else [])
+    paints = [pathlib.Path(item["paint"]) for item in given["garments"] if item.get("paint")]
+    inputs += [paint for paint in paints if not any(folder in paint.parents for folder in inputs)]  # the paint step's
     renders = pathlib.Path(given["out"])
     film = [renders / "walk.mp4"] if "film" in shots else []
 
@@ -700,13 +899,16 @@ def ran(step, home, cluster):
     print(f"{step.name}: done in {(time.time() - began) / 60:.1f} min ({last_line(log)})", flush=True)
 
 
-def chosen(steps, home, only=None, start=None):
+def chosen(steps, home, only=None, start=None, end=None):
     """The steps to run: `only` that one, from `start` on all, else those not up to date and every one after that
-    reads what one of those makes (`reads_made`)."""
+    reads what one of those makes (`reads_made`); none after `end` (a run stopped before its render while a fault
+    another step makes is still open, #223 12-14)."""
     names = [step.name for step in steps]
-    for name in filter(None, (only, start)):
+    for name in filter(None, (only, start, end)):
         if name not in names:
             raise SystemExit(f"no step {name!r}: the steps are {', '.join(names)}")
+    if end:
+        return [step for step in chosen(steps, home, only, start) if names.index(step.name) <= names.index(end)]
     if only:
         return [step for step in steps if step.name == only]
     if start:
@@ -727,20 +929,27 @@ def reads_made(step, earlier):
 
 
 def run_steps(steps, home, cluster):
-    """The steps in order; on the cluster a step's `beside` steps next to it run side by side."""
-    index = 0
-    while index < len(steps):
-        group = [steps[index]]
-        while (cluster and group[0].beside and index + len(group) < len(steps)
-               and steps[index + len(group)].name in group[0].beside):
-            group.append(steps[index + len(group)])
-        if len(group) == 1:
-            ran(group[0], home, cluster)
-        else:
-            with concurrent.futures.ThreadPoolExecutor(len(group)) as pool:
-                for future in [pool.submit(ran, step, home, cluster) for step in group]:
-                    future.result()
-        index += len(group)
+    """The steps in order; on the cluster a step's `beside` steps next to it start side by side, and a later step
+    waits only on those of them whose outputs it reads (`reads_made`), so the hair's pod (its rods read by the render
+    alone) no longer holds back the binds after it; a side step that ended is joined at the next step, so its failure
+    stops the route there, and every one is joined before this returns (#223)."""
+    index, running = 0, {}
+    with concurrent.futures.ThreadPoolExecutor(max(len(steps), 1)) as pool:
+        while index < len(steps):
+            group = [steps[index]]
+            while (cluster and group[0].beside and index + len(group) < len(steps)
+                   and steps[index + len(group)].name in group[0].beside):
+                group.append(steps[index + len(group)])
+            for step in [step for step, future in running.items()
+                         if future.done() or any(reads_made(member, [step]) for member in group)]:
+                running.pop(step).result()
+            if len(group) == 1:
+                ran(group[0], home, cluster)
+            else:
+                running.update((step, pool.submit(ran, step, home, cluster)) for step in group)
+            index += len(group)
+        for step in list(running):
+            running.pop(step).result()
 
 
 def main():
@@ -751,12 +960,19 @@ def main():
     parser.add_argument("--cluster", action="store_true")
     parser.add_argument("--only")
     parser.add_argument("--from", dest="start")
+    parser.add_argument("--to", dest="end")
     parser.add_argument("--shots", default=",".join((*render_input.SHOTS, "film")))
     parser.add_argument("--twin", type=pathlib.Path, help="a capture key: the stills in the photo twin's studio")
     parser.add_argument("--fabrics", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the fabrics step's own
     parser.add_argument("--tops", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the tops step's own
     parser.add_argument("--worn-shoes", nargs=3, type=pathlib.Path, help=argparse.SUPPRESS)  # the worn_shoes step's
+    parser.add_argument("--paint", nargs=4, type=pathlib.Path, help=argparse.SUPPRESS)  # a paint_<name> step's own
+    parser.add_argument("--fit-gathered", nargs="+", help=argparse.SUPPRESS)  # the fit step's own: <home> <names>
     given = parser.parse_args()
+    if given.fit_gathered:
+        home, *names = given.fit_gathered
+        print(json.dumps({name: fit["after"] for name, fit in fits_gathered(pathlib.Path(home), names).items()}))
+        return
     if given.fabrics:
         print(json.dumps(fabrics_made(*given.fabrics, given.name)))
         return
@@ -766,13 +982,16 @@ def main():
     if given.worn_shoes:
         print(json.dumps(worn_shoes_made(*given.worn_shoes)))
         return
+    if given.paint:
+        print(json.dumps(paint_toned_written(*given.paint), default=float))
+        return
     if not given.sources:
         parser.error("--sources is needed")
     person = records.read(given.name)
     home = given.home or home_of(given.name)
     steps, render = steps_of(person, given.sources, home, given.shots.split(","), given.twin)
     try:
-        todo = chosen(steps, home, given.only, given.start)
+        todo = chosen(steps, home, given.only, given.start, given.end)
         print(f"{person['name']}: {len(todo)} of {len(steps)} steps to run ({', '.join(step.name for step in todo)})",
               flush=True)
         # the render input is checked whole, so it is written only once the steps that make its inputs have run

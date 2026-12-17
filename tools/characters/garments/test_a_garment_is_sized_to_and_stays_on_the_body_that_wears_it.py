@@ -62,9 +62,15 @@ faces not moved past the skin's points or a bare body changed, a sleeve read off
 face's mean, or a layer's room read off the drawn depth where both garments carry a standoff, or kept on a side not
 asked for; a layer's room left past its reach (a hood point put where the next look cannot see it) or cut on the
 points without the widest face's room taken off, a room within the reach cut; a blown run's fastest points read off
-their places rather than their moves, or slowest first. A worn run's self contact left at Newton's default 2-ring filter (a
-fold sharper than an edge closes through itself unseen, #223 fixself), leaving out a garment's own pairs farther at
-rest than its margin, or leaving out two garments' pairs near at rest (a jacket through the hoodie under it, #223);
+their places rather than their moves, or slowest first; a worn run's top sink (`laying.top_read`, `top_sunk`: the run
+stops as "slid" on it, #223) read on heights alone (the skin's own sink counted as a slide), off every point rather
+than the top part (the hem's fall counted), or against the skin nearest the rest rather than the settled points. A worn run's self contact left at Newton's default 2-ring filter (a
+fold sharper than an edge closes through itself unseen, #223 fixself), or leaving out of it a pair near at rest that
+does not cross, two garments' (a jacket through the hoodie under it, #223) or one garment's own (b's lapel edge and c's
+waistband rim through their own cloth as the walk closed them, #223 fit);
+a worn run's shape friction set to cloth on skin itself (VBD averages it with cloth on cloth, so wool's 0.75 reached the
+skin as 0.73), or to cloth on cloth when the job names no cloth on skin wrongly, or a cloth on skin no shape gives
+passed;
 its rim edges left out of Newton's edge rows (`laying.contact_edges` returning the hinges alone: VBD's edge-edge
 contact never sees a rim, and two rim edges of a's tee's hole under her arm passed through each other at walk frame 69,
 #223 check25c), or a rim's missing far corner numbered from the garment's first particle rather than kept -1. In inside/pattern.py: a hood worn down left up, its neck edge folded with it, folded
@@ -95,7 +101,9 @@ lowest or longest piece of rows standing apart whatever its side (c's coat's fro
 sleeve, or a front read for a sleeve that never stands apart), its width off the whole half rather than its outermost run, a sleeve against the body read at all, or a
 read's set paths taken out for keys it does not hold (seen red 2026-12-06). In inside/drape.py and inside/worn.py: a projection after the solver's step (the tether, a layer's
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
-four of them, seen red 2026-12-02, #223 fixturn); a worn run's collider left unclosed (the drawn shoes joined into
+four of them, seen red 2026-12-02, #223 fixturn); the tether moving a point's position after the step, past VBD's
+contact, rather than aiming its velocity before it (the hoodie man's held jacket collar put through the hood lying over
+it at walk frame 130: seen red 2026-12-13, #223); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
 fixcontact) or a shoe's piece with no volume taken for a hull (qhull refuses it: b's 3-point sliver stopped his
 sheets, #223), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
@@ -104,6 +112,10 @@ inside/quilting.py (#223 garm51): a channel's loft drawn as a parabola rather th
 toward the body rather than out, its lining's normals turned toward the body, or a hinge's second normal wound the other way from Newton's (each seen red
 2026-12-05); a panel's outside read off its box mesh as laid rather than where its pattern places it (garm51: a's collar
 fronts' shells held on the body's side of her lining). In measure.py: a photo's scale read off the head's top rather than the nose's tip (seen red 2026-12-05).
+A worn garment's measures (measure.py, #223 fit): a girth taken at a level the garment's cut does not reach past
+(`covered_girths` without its COVER_M test: a jacket ending at the hip read a hip girth off its hem's last ring), a
+sleeve's end read along the arm from the wrist rather than past it (`sleeve_past` without the arm's length taken off),
+or the chest level read at the shoulder joints (each seen red 2026-12-13).
 """
 import json
 import math
@@ -910,6 +922,22 @@ def photo_scale():
     return round(height, 6), round(measure.cm_per_pixel(height, 400, 2400), 6)
 
 
+def worn_measured():
+    """[the levels a toy skeleton sets (chest, waist, hip, neck; m), a toy jacket tube's girths (cm) at the levels it
+    covers, its hem over the floor (cm) and a toy sleeve's end past its wrist (cm)]."""
+    joint = {"LeftArm": (0.18, 1.40, 0.0), "RightArm": (-0.18, 1.40, 0.0), "Spine1": (0.0, 1.05, 0.0),
+             "Spine2": (0.0, 1.15, 0.0), "Hips": (0.0, 0.95, 0.0), "Neck1": (0.0, 1.45, 0.0)}
+    levels = measure.fit_levels({name: np.asarray(place) for name, place in joint.items()})
+    jacket, faces, _ = tube([[0.0, height, 0.0] for height in np.linspace(0.88, 1.40, 27)], [0.2] * 27, [0, 1, 0],
+                            lambda ring: 0)
+    girths = measure.covered_girths(jacket, faces, levels)
+    sleeve = np.array([[0.18 + way, 1.40 - way, 0.0] for way in np.linspace(0.0, 0.40, 41)])
+    past = measure.sleeve_past(sleeve, np.array(joint["LeftArm"]), np.array([0.18 + 0.25, 1.40 - 0.25, 0.0]))
+    return ([round(levels[level], 3) for level in ("chest", "waist", "hip", "neck")],
+            {level: round(value * 100, 1) for level, value in girths.items()},
+            round(measure.hem_height(jacket[:, 1], 0.0) * 100, 1), round(past * 100, 1))
+
+
 def band_lowered(top):
     """The toy waistband's box mesh (cm) laid by pattern.py at the level `top` its top is cut for: (its worn top's
     levels, each point's and each copy's move, cm), and a tee's record (no worn top) and the band with no cut level
@@ -1063,6 +1091,22 @@ def projections_unmoved():
     return sorted(found)
 
 
+def tether_aimed(source=None):
+    """Whether worn.py's tether moves no position (`tethered` stores its velocity only) and is aimed before the
+    solver's step in `Worn.frame`, so VBD's contact and truncation keep its move off other cloth: (stores positions,
+    stores velocities, aimed before the step). Read off the source (Newton and Warp are not in the test's venv)."""
+    import ast
+    tree = ast.parse(source or (pathlib.Path(__file__).parent / "inside" / "worn.py").read_text())
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    stores = {target.value.id for node in ast.walk(functions["tethered"]) if isinstance(node, ast.Assign)
+              for target in node.targets if isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name)}
+    calls = {}
+    for node in ast.walk(functions["frame"]):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            calls.setdefault(node.func.attr, node.lineno)
+    return "positions" in stores, "velocities" in stores, calls["held"] < calls["step"]
+
+
 def worn_run_floor():
     """A walking body's lowest point 1 cm under the floor at every frame but one, where the foot dips 3 cm through it:
     the floor `laying.floor_of` reads (m)."""
@@ -1109,24 +1153,34 @@ def worn_run_colliders():
 
 
 def worn_run_self_contact():
-    """A worn run's self contact for 3 mm margin and gap (`laying.self_contact`, `laying.rest_near_filters`): a
-    garment of two 1 cm triangles 2 mm apart, a second garment's triangle 2 mm over its top one. The ring distance
-    under which Newton leaves a pair out, its rest distance (none: Newton reads it over every pair, garments not told
-    apart), whether self contact is on, the triangles each point is left out against, the edge pairs left out, and how
-    many of them join two garments."""
+    """A worn run's self contact for 3 mm margin and gap (`laying.self_contact`): a garment of two 1 cm triangles
+    2 mm apart, a second garment's triangle 2 mm over its top one, none crossing. The ring distance under which Newton
+    leaves a pair out, its rest distance (none: Newton reads it over every pair, garments not told apart), whether self
+    contact is on, and the triangles each point and the edges each edge is left out against (`laying.crossing_filters`,
+    what a worn run leaves out: only pairs crossing as laid)."""
     settings = laying.self_contact({"margin": 0.003, "gap": 0.003})
     corners = np.array([[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.01, 0.0]])
     points = np.concatenate([corners, corners + [0.0, 0.0, 0.002], corners + [0.0, 0.0, 0.004]])
     triangles = np.array([[0, 1, 2], [3, 4, 5], [6, 7, 8]])
-    edges = laying.edges_of(triangles)
-    owners = np.array([0, 0, 0, 0, 0, 0, 1, 1, 1])
-    points_to, edges_to = laying.rest_near_filters(points, triangles, edges, owners, 0.003)
-    across = sum(owners[edges[mine][0]] != owners[edges[theirs][0]] for mine, others in edges_to.items()
-                 for theirs in others)
+    points_to, edges_to = laying.crossing_filters(points, triangles, laying.edges_of(triangles))
     return (settings["particle_topological_contact_filter_threshold"],
             settings.get("particle_rest_shape_contact_exclusion_radius", 0.0), settings["particle_enable_self_contact"],
-            {point: sorted(found) for point, found in sorted(points_to.items())},
-            sum(len(others) for others in edges_to.values()), int(across))
+            points_to, edges_to)
+
+
+def worn_run_skin_friction():
+    """A worn run's shape friction (`laying.skin_shape_mu`): Newton's VBD averages the cloth's and the shape's
+    friction at a body contact, so wool on skin 0.75 under cloth on cloth 0.71 asks the shape 0.79; a job with no
+    cloth on skin wears cloth on cloth, the shape's own the same; cloth on skin under half of cloth on cloth, which no
+    shape friction gives, is refused (None)."""
+    def refused(contact):
+        try:
+            return laying.skin_shape_mu(contact)
+        except SystemExit:
+            return None
+    wool = laying.skin_shape_mu({"mu": 0.71, "skin_mu": 0.75})
+    return (round((wool + 0.71) / 2.0 / 0.75, 6),
+            round(laying.skin_shape_mu({"mu": 0.71}), 6), refused({"mu": 0.71, "skin_mu": 0.3}))
 
 
 def worn_run_rim_edges():
@@ -1181,6 +1235,23 @@ def worn_run_reach():
     faces, points = laying.rooms_within(np.array([0.25, 3.0]) / 1000.0, np.array([2.0, 9.0, 15.0]) / 1000.0,
                                         0.004, 0.016)
     return np.round(faces * 1000, 4).tolist(), np.round(points * 1000, 4).tolist()
+
+
+def worn_run_top_sink():
+    """A column of ten cloth points 1 cm off a column of skin points, its two top ones settled 6 cm down from their
+    rest: [the top part read, its sink with its top 4 cm down and its lowest 50 cm down over a still skin, the same
+    over the skin sunk 1 cm, the skin points read under the top]."""
+    heights = np.linspace(0.0, 0.9, 10)
+    rest = np.stack([np.full(10, 0.01), heights, np.zeros(10)], axis=1)
+    skin = np.stack([np.zeros(10), heights, np.zeros(10)], axis=1)
+    settled = rest.copy()
+    settled[8:, 1] -= 0.06  # settled lower than its rest: the skin under it is read off where it settled
+    read = laying.top_read(settled, rest, skin, 0.2)
+    now = settled.copy()
+    now[8:, 1] -= 0.04
+    now[0, 1] -= 0.5
+    return [sorted(read[0].tolist()), round(laying.top_sunk(now, skin, read), 6),
+            round(laying.top_sunk(now, skin - [0.0, 0.01, 0.0], read), 6), sorted(read[1].tolist())]
 
 
 def worn_run_fastest():
@@ -1288,12 +1359,15 @@ def worn_run_fastest():
     (1.0, "woven rows' membranes within a real woven swatch's measured range",
      {"twill": True, "flannel": True, "melton": True, "puffer_shell": True}),
     (1.0, "projections after the solver's step carry their move into the velocity", []),
+    (1.0, "a worn run's tether aims a point's velocity before the solver's step, never moves it past its contact",
+     (False, True, True)),
     (1.0, "a worn run's floor where its planted foot stands", -0.01),
     (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
     (1.0, "a worn run's colliders each closed, the shoes as their hulls", ([(True, True)] * 3, True)),
-    (1.0, "a worn run's self contact keeps a point off its neighbours' triangles and other garments'",
-     (1, 0.0, True, {0: [1], 1: [1], 2: [1], 3: [0], 4: [0], 5: [0]}, 18, 0)),
+    (1.0, "a worn run's self contact keeps a point off its neighbours' triangles and every pair near at rest",
+     (1, 0.0, True, {}, {})),
     (1.0, "a worn run's rim edges are in its self contact", (5, True, [(10, -1), (10, -1), (12, -1), (12, -1)])),
+    (1.0, "a worn run's skin friction is cloth on skin, never cloth on cloth", (1.0, 0.71, None)),
     (1.0, "a worn run's collider boxes round every frame", [([0.0, 0.0, -0.5], [1.0, 1.0, 0.0]),
                                                           ([2.0, 0.0, 0.0], [3.0, 0.5, 0.0])]),
     (1.0, "a ready-made garment's sleeves read off its arms' weights", [False, False, True]),
@@ -1303,6 +1377,7 @@ def worn_run_fastest():
      {(True, True): ([4.0], [8.0, 8.0]), (True, False): ([4.0], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
     (1.0, "a worn layer's rooms within its reach", ([0.25, 3.0], [2.0, 8.0, 8.0])),
     (1.0, "a blown worn run's fastest points", [3, 1]),
+    (1.0, "a worn run's top sink, the skin's own aside", [[8, 9], 0.04, 0.03, [7, 8]]),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
     (1.0, "a quilted panel lofted between its stitch lines, eased in at its edges",
@@ -1312,6 +1387,8 @@ def worn_run_fastest():
      (6, [0.12], [0.02], True, [1.0])),
     (1.0, "a quilted shell's side where its pattern places its panel, not off its box mesh as laid", ([-0.08], [1.0])),
     (1.0, "a photo's scale from the nose's tip, not the crown", (1.55, 0.0775)),
+    (1.0, "a worn garment measured at the levels it covers, its hem and its sleeve's end past the wrist",
+     ([1.3, 1.1, 0.87, 1.46], {"waist": 125.6, "chest": 125.6}, 88.0, 20.9)),
 ])
 def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, failed, tmp_path):
     points, faces, weights, bind, built = toy_body(scale)
@@ -1385,8 +1462,13 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         return
     if wear.startswith("a worn run's self contact"):
         # Newton's filter at 1 ring, not its default 2 (a fold sharper than an edge closed through itself unseen),
-        # and only a garment's own pairs nearer than the contact margin at rest left out, never two garments' pairs
+        # and no pair left out for lying near at rest, a garment's own or two garments'
         assert worn_run_self_contact() == failed
+        return
+    if wear.startswith("a worn run's skin friction"):
+        # the contact VBD averages comes out at the cloth on skin asked, cloth on cloth where none is, one past
+        # reach refused
+        assert worn_run_skin_friction() == failed
         return
     if wear.startswith("a worn run's rim edges"):
         # every rim edge in Newton's edge rows, its missing far corner -1: VBD's edge-edge contact reads only these
@@ -1412,6 +1494,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # gap plus the widest face's room plus a point's never past the reach less 1 mm; rooms within it kept
         assert worn_run_reach() == failed
         return
+    if wear.startswith("a worn run's top sink"):
+        # the top part's mean fall from settled less the skin's under it; the hem's fall never read
+        assert worn_run_top_sink() == failed
+        return
     if wear.startswith("a blown worn run's"):
         # the points that moved most between the last two finite states, fastest first
         assert worn_run_fastest() == failed
@@ -1427,6 +1513,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("woven rows"):
         # every woven row's young within the measured wovens' range (Wang 2011's origin values read 20 times softer)
         assert woven_membranes() == failed
+        return
+    if wear.startswith("a worn run's tether"):
+        # drawn back after the step, the jacket collar went past VBD's contact through the hood lying over it (#223)
+        assert tether_aimed() == failed
         return
     if wear.startswith("projections after"):
         # the tether, the layers' order, the holds and the belt each set the velocity with the position they move
@@ -1465,6 +1555,11 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # laid under the skin, the shell is still laid on the panel's own outside (+z, where its pattern places it
         # over the skin), 2 cm over the lining's -10 cm, not 2 cm under it
         assert quilt_shell(laid_under=True) == failed
+        return
+    if wear.startswith("a worn garment measured"):
+        # the tube (0.88 to 1.40 m, 20 cm round) covers the waist and the chest but not the hip (0.87), its hem at
+        # 0.88 (its lowest ring), the sleeve 0.40 * sqrt(2) along (its 99.5th centile) against an arm of 0.25 * sqrt(2)
+        assert worn_measured() == failed
         return
     if wear.startswith("a photo's scale"):
         # the nose's tip at 1.55 m (not the chin under the window, the cheek off the midline or the crown at 1.70)

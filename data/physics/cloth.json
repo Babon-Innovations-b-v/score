@@ -80,12 +80,13 @@
   },
   "cable_knit": {
    "is": "a chunky cable-knit wool scarf (fabrics.py's knit_chunky_grey tile)",
-   "density": 0.224,
+   "density": 1.011,
+   "density_source": "Park S. Y., Lee J., Lee S. 2025, Structural influence of knitting patterns on mechanical, electrical and durability characteristics of conductive fabrics, Scientific Reports 15:36945, DOI 10.1038/s41598-025-20780-6 (PMC12546620, read 2026-12-16), Table 1: CB, a cable stitch knitted on a 7-gauge flat machine of three-ply cotton (2/67 Ne) with one silver-plated nylon strand, 1011 g/m2 by ISO 3801-1977 (its plain knit 822, its miss stitch 1127). The one measured cable knit found; the polyester sweatshirt's 0.224 below (Wang 2011) weighed a quarter of it and the scarf's ends billowed (#223 12-16). No wool cable knit's measured weight was found: a gap named here. The elastic and bending numbers stay the sweatshirt's.",
    "young": 137.7,
    "shear": 57.5,
    "poisson": 0.1976,
    "bending": 8.38e-05,
-   "source": "Wang H., O'Brien J. F., Ramamoorthi R. 2011, Data-Driven Elastic Models for Cloth: Modeling and Measurement, ACM TOG 30(4) 71: the authors' supplemental document (graphics.berkeley.edu/papers/Wang-DDE-2011-08/material_parameters.pdf, read 2026-12-01), 'Navy Sparkle Sweat' (sweater, 96% polyester 4% spandex): the database holds no wool and no cable knit; this is its one sweater knit. Density 0.224 kg/m2; c11 at 0 degrees 32.17, c22 at 90 degrees 243.26, c12 and c22 at 0 degrees 56.01 and 283.47 N/m; bending b0 59.47, 40.07, 45.63 e-6. A chunky hand knit weighs and bends more (some 0.5 to 0.8 kg/m2): a gap named here. Read as the jersey row's: young the mean of c11 along 0 degrees and c22 along 90 degrees (a knit's origin is its toe region), poisson c12 / c22 at 0 degrees, shear E / (2 (1 + nu)), bending 2 sqrt(3) B with B = k / 2, k the mean of the three biases. Licence as the flannel row's.",
+   "source": "Wang H., O'Brien J. F., Ramamoorthi R. 2011, Data-Driven Elastic Models for Cloth: Modeling and Measurement, ACM TOG 30(4) 71: the authors' supplemental document (graphics.berkeley.edu/papers/Wang-DDE-2011-08/material_parameters.pdf, read 2026-12-01), 'Navy Sparkle Sweat' (sweater, 96% polyester 4% spandex): the database holds no wool and no cable knit; this is its one sweater knit, read for the elastic and bending numbers (its density 0.224 kg/m2 replaced by density_source's); c11 at 0 degrees 32.17, c22 at 90 degrees 243.26, c12 and c22 at 0 degrees 56.01 and 283.47 N/m; bending b0 59.47, 40.07, 45.63 e-6. A chunky hand knit weighs and bends more (some 0.5 to 0.8 kg/m2): a gap named here. Read as the jersey row's: young the mean of c11 along 0 degrees and c22 along 90 degrees (a knit's origin is its toe region), poisson c12 / c22 at 0 degrees, shear E / (2 (1 + nu)), bending 2 sqrt(3) B with B = k / 2, k the mean of the three biases. Licence as the flannel row's.",
    "thickness_m": 0.0018,
    "thickness_source": "Park S. Y., Lee J., Lee S. 2025, Structural influence of knitting patterns on mechanical, electrical and durability characteristics of conductive fabrics, Scientific Reports 15:36945, DOI 10.1038/s41598-025-20780-6 (read 2026-12-01), its physical-properties table, thickness by ISO 5084-1996: CB, a cable stitch knitted on a 7-gauge flat machine of three-ply cotton with one silver-plated nylon strand, 1011 g/m2, 1.8 mm. No wool cable knit's measured thickness was found; a chunky hand knit stands thicker; a gap named here, not made up."
   },
@@ -135,6 +136,36 @@
    },
    "thickness_m": 6e-05,
    "thickness_source": "the shell's and the lining's measured thickness together (each Ripstop by the Roll's MEMBRANE 10 sheet, 0.03 mm); the down's loft between them is not a fabric thickness and no measurement of it was found for a thickened product's fill: a gap named here."
+  }
+ },
+ "friction": {
+  "about": "The worn run's friction (garments/inside/worn.py; route.newton_set sets it on the job). Newton 1.9's VBD has one friction for every cloth-on-cloth contact (model.soft_contact_mu) and averages it with the body shape's own (shape_material_mu) for cloth on skin, so a run holds one cloth_on_cloth value and one skin value per person: the shape's set 2 x skin - cloth_on_cloth. Each value static where the source measured one, with its source.",
+  "cloth_on_cloth": {
+   "static": 0.71,
+   "rule": "the lowest static fabric-to-fabric coefficient measured in the source (its 100% lyocell plain weave): the run has one value for every pair, and the source's fabrics range 0.71 to 0.96",
+   "measured_static": {
+    "lyocell plain": 0.71,
+    "micro lyocell plain": 0.74,
+    "micro polyester plain": 0.74,
+    "bamboo plain": 0.78,
+    "polyester plain": 0.8,
+    "bamboo/cotton plain": 0.92,
+    "bamboo/charcoal plain": 0.96
+   },
+   "source": "Rathina Moorthy R., Kandhavadivu P. (2015), Surface Friction Characteristics of Woven Fabrics with Nonconventional Fibers and their Blends, Journal of Textile and Apparel, Technology and Management 9(3), p. 5 (method: ASTM D1894, two plain-woven layers, 5 x 2.5 cm, 100 g normal load, 100 mm/min) and p. 8, Figure 4 (static frictional factor by fibre; the figure's values read with the text's stated order)",
+   "gap": "the run's own pairs (wool melton, nylon taffeta and cotton flannel over cotton jersey, cotton fleece, cable and rib knits) are unmeasured in open sources; Ajayi 1992 (Textile Research Journal 62(1):52-59 and 62(2):87-93, DOIs 10.1177/004051759206200108 and 10.1177/004051759206200205) is paywalled; a cotton-on-cotton 0.51 static seen quoted is a fibre value whose source could not be read",
+   "was": "0.4 tried on a's puffer (garm80: 0.2 slid 43 cm, 0.4 held within 1.5 cm, 0.6 crossed her jeans once); every outer garment's top bears on slopes of 27 to 51 degrees, past the 22 that 0.4 holds (#223 12-16)"
+  },
+  "skin": {
+   "wool": {
+    "sliding": 0.75,
+    "source": "Ramalho A. et al. (2013), Tribology International 63:29-33, DOI 10.1016/j.triboint.2012.08.018, as Vilhena L., Ramalho A. (2016), Friction of Human Skin against Different Fabrics for Medical Use, Lubricants 4(1):6, DOI 10.3390/lubricants4010006, Figure 2 (ventral forearm, 19 volunteers, about 0.75)"
+   },
+   "polyamide": {
+    "sliding": 0.55,
+    "source": "as wool's (about 0.55)"
+   },
+   "rule": "a person's skin value is her newton record's skin_fibre's row here; a fibre with no row (cotton: none measured in the source) takes cloth_on_cloth's, the gap named"
   }
  }
 }

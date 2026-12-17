@@ -5,8 +5,18 @@ Guide strands are chosen from the hair step's strands (`guides_of`: the longest 
 of the roots), each made a chain of GUIDE_POINTS particles even in arc (`arc_resampled`) and simulated on Newton
 (numpy here, `swung`; Newton rods in `hair_swing.py`): its root and the point after it ride the head (the follicle clamps the
 strand's way out of the scalp), the links are stretch-stiff, the chain bends with a hair fibre's stiffness and the air
-drags it. Every render strand then follows the guides nearest its root (`weights_of`, `offsets_on`): their move off
-the head-carried rest, in the head's own frame, at the strand's own arc length.
+drags it. Every render strand then follows the guides of its lock (`weights_of`, `offsets_on`): the guides rooted
+nearest it, weighed over a lock's reach (LOCK_M), their move off the head-carried rest, in the
+head's own frame, at the strand's own arc length; and each guide moves as its lock does (`locked`: its neighbours'
+moves weighed the same way), the hair-on-hair friction and cohesion that hold a lock's fibres together (Petrovic,
+Henne and Anderson, Volumetric Methods for Simulation and Rendering of Hair, Pixar 2005: the hair's velocities
+smoothed over its neighbours). #223 hair, 2026-12-16 (owner on a's film: "hair moves as individual strands", one lock
+bouncing alone): the rods meet each other only as capsules 7 mm apart, so a free tip at the hair's outside whipped
+alone (a's guide tips up to 5 cm in one frame against their six nearest's 1 cm; at those whips the tip lay farther
+from every other guide, 5.6 mm against 2.2 mm, and from the puffer, 3% within 2 cm against 9%: no contact), and each
+strand followed its three nearest guides by inverse distance, most of its weight on the guide by its root, so the
+strands of one groomed lock followed different guides and parted (`lock_jumps`: a strand's tip's step a frame past
+its lock's mean step).
 
 The fibre: Young's modulus HAIR_YOUNG_PA, radius HAIR_RADIUS_M, density HAIR_DENSITY (Robbins, Chemical and Physical
 Behavior of Human Hair, 5th ed., 2012: some 3.9 GPa at 65% humidity, 50 to 100 micrometre fibres, 1.32 g/cm3); a guide
@@ -51,7 +61,9 @@ HOLD_HZ = 1.5  # the style's hold: a free point's spring toward its groom place 
 HOLD_DAMPING = 0.5  # its damping, a share of critical: the lock swings and settles within a stride
 HOOK_DEG = 120.0  # a guide turning back by more than this is simulated only up to the turn (`unhooked`)
 HELD_RAD = 0.1  # the most a rod joint bends under the weight past it (the hair's mass carries a lock near the scalp)
-NEIGHBOURS = 3  # a render strand follows this many guides
+LOCK_GUIDES = 16  # a render strand and a guide are weighed against this many nearest guides (32 drew a frame of a's
+# 246k strands in 16.6 s against 8.9, the old three 2.0)
+LOCK_M = 0.015  # a lock's reach: hair.py's LOCK_REACH_M (its strands drawn together within it), the weight's sigma
 PARTING_M = 0.02  # a guide whose way out differs counts this much farther per unit of (1 - cosine)
 
 
@@ -281,10 +293,12 @@ def substeps_for(frame_seconds, frequency):
     return int(np.ceil(frame_seconds / (STABLE_SHARE * 2.0 / float(np.max(frequency)))))
 
 
-def weights_of(roots, ways, guide_roots, guide_ways, count=NEIGHBOURS, chunk=8192):
-    """The guides each strand follows: its `count` nearest by root, a guide whose way out (unit) differs counted
-    PARTING_M farther per unit of (1 - cosine), so a strand never follows a guide across a parting. (indices S x count,
-    weights S x count summing to 1, inverse distance)."""
+def lock_weights(roots, ways, guide_roots, guide_ways, count=LOCK_GUIDES, reach=LOCK_M, chunk=2048):
+    """The guides each root (with its way out, unit) moves with: its `count` nearest guides by root, a guide whose way
+    out differs counted PARTING_M farther per unit of (1 - cosine), so a strand never follows a guide across a
+    parting, weighed by a Gaussian of `reach`, a lock's (indices N x count, weights N x count summing to 1, the
+    nearest first)."""
+    count = min(count, len(guide_roots))
     indices = np.empty((len(roots), count), np.int64)
     weights = np.empty((len(roots), count))
     for start in range(0, len(roots), chunk):
@@ -293,9 +307,18 @@ def weights_of(roots, ways, guide_roots, guide_ways, count=NEIGHBOURS, chunk=819
         distance += PARTING_M * (1.0 - ways[part] @ guide_ways.T)
         near = np.argpartition(distance, count - 1, axis=1)[:, :count]
         found = np.take_along_axis(distance, near, axis=1)
-        inverse = 1.0 / np.maximum(found, 1e-4)
-        indices[part], weights[part] = near, inverse / inverse.sum(axis=1, keepdims=True)
+        order = np.argsort(found, axis=1)
+        near, found = np.take_along_axis(near, order, axis=1), np.take_along_axis(found, order, axis=1)
+        weight = np.exp(-0.5 * (found ** 2 - found[:, :1] ** 2) / reach ** 2)
+        indices[part], weights[part] = near, weight / weight.sum(axis=1, keepdims=True)
     return indices, weights
+
+
+def weights_of(strands, guides, count=LOCK_GUIDES, reach=LOCK_M):
+    """The guides each strand (S x P x 3) follows: the guides (G x K x 3) of its lock (`lock_weights`). Its three
+    nearest by inverse distance put most of a strand's weight on the guide by its root, so neighbouring strands of
+    one lock followed different guides and parted as those swung (#223 hair, 2026-12-16)."""
+    return lock_weights(strands[:, 0], ways_of(strands), guides[:, 0], ways_of(guides), count, reach)
 
 
 def ways_of(strands):
@@ -323,16 +346,43 @@ def offsets_on(strands, guide_offsets, guide_lengths, indices, weights):
     return moves
 
 
+def locked(guides, offsets, lengths, follow):
+    """The guides' moves (`offsets`: G x K x 3, one frame) as their locks move: each guide's move the mean of its
+    lock's (`lock_weights` among the guides, itself the nearest, worked once into `follow` under "locks"), each read
+    at the guide's own arc length (`offsets_on`). A guide alone (none within its reach) keeps its own move."""
+    if "locks" not in follow:
+        follow["locks"] = lock_weights(guides[:, 0], ways_of(guides), guides[:, 0], ways_of(guides))
+    indices, weights = follow["locks"]
+    return offsets_on(guides, offsets, lengths, indices, weights)
+
+
 def strands_swung(strands, record, frame, follow):
-    """The strands (S x P x 3 in the groom's Blender space) moved as their guides swung at `frame` (swing.npz's
-    `record`: offsets, guides, lengths), each following its guides by root and way out (`weights_of`, worked once into
-    the dict `follow` under the key "weights")."""
+    """The strands (S x P x 3 in the groom's Blender space) moved as their locks swung at `frame` (swing.npz's
+    `record`: offsets, guides, lengths): the guides moved as their locks (`locked`), each strand following its lock's
+    guides (`weights_of`), both worked once into the dict `follow`."""
+    guides = record["guides"].astype(np.float64)
+    lengths = record["lengths"].astype(np.float64)
     if "weights" not in follow:
-        guides = record["guides"].astype(np.float64)
-        follow["weights"] = weights_of(strands[:, 0], ways_of(strands), guides[:, 0], ways_of(guides))
+        follow["weights"] = weights_of(strands, guides)
     indices, weights = follow["weights"]
-    return strands + offsets_on(strands, record["offsets"][frame].astype(np.float64),
-                                record["lengths"].astype(np.float64), indices, weights)
+    moves = locked(guides, record["offsets"][frame].astype(np.float64), lengths, follow)
+    return strands + offsets_on(strands, moves, lengths, indices, weights)
+
+
+def lock_jumps(tips, roots, reach=LOCK_M):
+    """How far each strand's tip steps a frame past its lock's mean step (`tips`: F x N x 3 over frames; its lock
+    every strand rooted within `reach` of its `roots`, itself too): F-1 x N, in metres. A lock swinging moves its
+    strands together and reads near 0; a strand or a guide whipping alone reads its own step."""
+    from scipy.sparse import csr_matrix  # here alone: the Newton pod runs this module without scipy's sparse use
+    from scipy.spatial import cKDTree
+    pairs = cKDTree(roots).query_pairs(reach, output_type="ndarray")
+    rows = np.concatenate([pairs[:, 0], pairs[:, 1], np.arange(len(roots))])
+    columns = np.concatenate([pairs[:, 1], pairs[:, 0], np.arange(len(roots))])
+    near = csr_matrix((np.ones(len(rows)), (rows, columns)), shape=(len(roots), len(roots)))
+    counts = np.asarray(near.sum(axis=1)).ravel()
+    steps = np.diff(tips, axis=0)
+    mean = np.stack([near @ step / counts[:, None] for step in steps])
+    return np.linalg.norm(steps - mean, axis=2)
 
 
 def oriented(triangles):

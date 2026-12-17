@@ -14,7 +14,8 @@ repo). Experimental, like `../generated/` whose steps it runs.
   (`<home>/stamps/<step>.json`), and fails when it leaves one unwritten. Each step logs to `<home>/logs/<step>.log`; the
   run ends `ROUTE DONE` or `ROUTE FAILED <step>: <why>`. Run it detached: it takes hours from the body.
 - **The gates are a28's, no looser.** The sheets: nothing refused, no crossings, one piece, no holes but a garment's own
-  (`own_holes` in its record); the walk: not blown, no crossings at any frame, every garment on; a denim bind carries
+  (`own_holes` in its record); the walk: not blown, no crossings at any frame, every garment on, a hidden garment's
+  hem (its `photo_fit.under`) a layer's room over its outer's (`hem_over_m`); a denim bind carries
   its whiskers mark, an open garment's its trims; the render writes every picture `render_input.expected` names. The drawn
   garments (#223 garm70): no drawn point inside the skin or the garment under it past `drawn_inside.CONTACT_M`,
   standing or at any walk frame (`inside_faults`, the `inside` step before the render: the render is refused otherwise). The
@@ -33,6 +34,20 @@ repo). Experimental, like `../generated/` whose steps it runs.
   is closed and a wall pushed out through the one over it laid back (a piece wound inside out is left as it is). A
   model's fault the library body's pose hid is turned toward the eye by her own body (a's jeans' inner-hem slit, 13
   degrees, #223 hems): judge a carried garment from several turns, never the front alone.
+- **Garments are fitted to the photo after the carry** (#223 fit, `surface_carry.fitted`): each garment with a
+  `photo_fit` is brought to the girths, sleeve ends, hem and neck-band gap her labelled whole model shows (a garment the
+  photo hides kept a layer's room inside the one over it, then laid a layer inside it point by point, its hood out
+  over it, `surface_carry.layered_in`; of its own measures only its neck band's gap and, when its record's `photo_fit`
+  labels its `trunk` because the photo shows its hem past the one over it, that hem, never the hidden trunk's widths,
+  `surface_carry.photo_targets`: c's roll-neck kept its picture's hem at 0.90 m against the photo's 0.83 and her skin
+  showed over her trousers at the front, 12-17); only a point outside her skin has its way off it scaled
+  (along the ways out and with the arms' share smoothed over the garment: read at each point's own closest
+  place they jump, and turned b's jacket's collar and c's coat's side under her arm over), a point inside keeps its
+  place (a TRELLIS.2 model's inner wall lies inside the skin: lifted out it squashed the walls through each other,
+  2,500 to 5,300 faces turned over and the sheets in pieces), and the `fit` step's gate
+  (`fit_faults`: girths within 3 cm, sleeve ends and hems 2 cm, neck gaps 1 cm, each layer 2.5 cm round the one under
+  it, no more faces turned over by the fit than by the carry) stops the route before the cuts. The drawn garment is
+  kept out of the skin by the bind and gated by the `inside` step.
 - **With `--cluster` nothing that computes runs on this PC** (owner, garm74: "why u using my card"): every such step is a
   `people_cloud.py` spec, waiting for its pod however long; only the Newton job's settings, the fabrics' and tops'
   copies and the gates' reads run here. A pod is sent everything it reads: its module's imports and module-level paths
@@ -40,6 +55,12 @@ repo). Experimental, like `../generated/` whose steps it runs.
   and derived folders such as a head's `../hair` (body.py's `groom_of`). The test follows each pod step's imports and
   fails one that misses a folder. Without `--cluster`, card work goes through the card queue, one Blender at a time
   (`../CLAUDE.md`).
+- **A garment's own paint is toned, then drawn with its relief** (#223 12-17). A garment whose record names its photo
+  `paint_mask` gets a `paint_<name>` step (run here, seconds): its drawn model's paint (the one the bind lays: c's wound
+  scarf's) toned onto the photo's pixels of it (`worn.model_paint_toned`) into `paint/<name>_paint.png`; the render
+  draws it through the model's UVs, and a fabric naming `paint_bump` turns its light and dark into relief over the
+  weave's (`top_material`, blender_worn.PAINT_BUMP_M). Without it c's scarf drew as the plain knit tile: two flat
+  cream bands, L 81 to 85 against the photo's 67 to 92.
 - **The twin.** `--twin <capture key>` draws the stills in the photo twin's studio (`../whole/render.py`'s `studio`,
   `twin_framed`, `twin_exposed`), into `renders_twin/`; without it the park, into `renders/`.
 - **The body step needs the person's own body** (`own_body.py`'s output, body.py's `<own.npz>` since a28): a record

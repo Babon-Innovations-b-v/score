@@ -66,7 +66,14 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   model's paint from the head step's pupils); the beard is what the head shows within the jaw line, carried down the
   head's own jaw front while the read holds (`jaw_front`: the generated jaw is 1 to 1.7 cm bigger than the photo's),
   and the jaw's underside, facing down, within the read's depth under the jaw line (`neckline_depth`, some 1 cm on
-  him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The paint's dark under the jaw past
+  him; `under_jaw`), never the neck's front; its holes settled (`labels.settled`). The same band of the read is laid
+  both ways: on b the carry takes 10.2 mm of it (median) down his jaw front, all but 0.1 mm. Tried, measured and
+  reverted (#223 face, 2026-12-16): the underside given only what the carry leaves, the strands 23895 to 18426, the
+  underside's roots 3013 to 588; the front close-up's beard edge did not move (it is the head's own chin, carried
+  11.5 mm under the photo's jaw line at its middle; the strands are the style's, 5.3 mm at the median and lying
+  0.5 mm off the skin), its ArcFace 0.283 to 0.265 (0.270 to 0.259 on the close-up),
+  and under the chin TRELLIS.2's blotchy beard paint stood bare where the strands had covered it. A real beard's
+  neckline lies under the jaw, so the underside stays the beard's. The paint's dark under the jaw past
   that neckline is the skin's to paint, not the beard's. Its strands' colour is the photo beard's dense hairs
   (`beard.hairs_colour`: the darkest HAIR_SHARE of its pixels that are no grey hair's; #223 beard55: the darker half
   mixed in the lit skin between the hairs, CIELAB (23.1, 10.2, 11.3) for the hairs' (12.4, 4.9, 6.0), fitted melanin
@@ -237,29 +244,10 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   <m>` (under 2 minutes, 1.6 GB), then `blender -b --python blender_head.py -- <model.glb>
   <out>/eyes/eyes.npz <library> <height> <samples> <renders> <out>` (CPU; before is the raw model), then `python -m
   tools.characters.generated.skin_sheet <name> <renders> <photo> <out>/skin/stats.json <sheet.jpg>`.
-- **The face's proportions are the photo's** (`proportion.py`, in head.py between the colour and the eyes; #223
-  face, 2026-12-01). TRELLIS.2 made the close-up heads some 10% too wide for their height (the photo registered on the
-  model's front by `skin.registered`: an affine x over y of 0.89 for the hoodie man, 0.92 for the older woman), the
-  skin step's displacement hid it in the texture and the body's pull reproduced it, so the man's and the older woman's
-  faces drew wider and fuller than their photos. The face is narrowed across (never up or down: the chin, the neck and
-  the hair's cut keep their heights) outward of the pupils, the pupils and what lies between them held (`narrowed`,
-  `held`; round 2, 2026-12-01: about the pupils' middle the older woman's eyes moved from 58 to 52 mm apart), until
-  the photo registers with one scale both ways. The whole scale is searched on the head as it came (`searched`,
-  `next_scale`): a damped first step, then along the line fitted through every scale tried, the scale measured
-  nearest 1 kept, a head already within LIMITS untouched (round 1 laid each measure whole and compounded: the
-  stairwell woman's head swung 1.033, 0.952, 1.041, 0.961 and was refused). stats.json's `proportion` carries the
-  pupils' distance before and after and each round's scale and measure. The scale is the face's whole width at its
-  oval's edge (`reach` stretches the narrowing outward of the pupils for the held middle; round 3, 2026-12-01: the
-  outer part alone scaled, the older woman's 0.920 rose 0.2 a unit of scale and stopped at 0.961 on the 0.8 floor).
-  A head that does not settle stretched is searched again with the outer part alone (`laws_searched`, `stretches`;
-  face4: the hoodie man's measure, read between his beard and hood, peaked at 0.936 stretched and was refused, and
-  read 0.987 at 0.8 with the outer part alone), the scale and law measured nearest 1 kept. The change is whole on the photo's face oval (marks.json's `face_oval`, read by
-  `marks.py`) grown by OVAL_GROW_M and down to DEPTH_M[0] behind the nose tip, eased out to nothing over the crown,
-  the ears, the back of the head and the neck. A head left outside LIMITS (0.97 to 1.03) is refused; old marks.json
-  files without `face_oval` are refused too (read the close-up again). The eyes, lids, skin and hair all read the moved
-  head (the hair step must be run again on the new head.glb: body.py refuses a groom from another head). Do not judge
-  this with MediaPipe width ratios on renders: they stayed within 2% of the photo while the geometry was 10 to 20%
-  wide.
+- **No proportion step.** A step narrowing the face to the photo's width (`proportion.py`, 12-01 to 12-13) was
+  deleted: it drove the hoodie man's and the older woman's faces to its 0.8 floor (moved up to 9.7 and 21.9 mm, its
+  match 0.24 to 0.36) and their ArcFace likeness to their photos fell from 0.48 (11-29, the head model's own face) to
+  0.15 and 0.30 (#223 foundation review, 2026-12-13). The head model's own proportions stand.
 - **Colour** (`colour.py`, before every other step; it reads and writes each glTF primitive's own picture through
   its own UVs, never through trimesh's `force="mesh"`, which packed a swapped head's and body's pictures into one atlas
   and wrote it over the body's: the whole paint scrambled, round 2 of the cloth, 2026-11-26): TRELLIS.2's paint drifts
@@ -390,7 +378,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   15 mm over the full model's own (a longer neck; face round 2). **The clips play from the person's rest**
   (`clips_on_rest`, post38, 2026-12-05): every clip's Spine1 to Head keys are turns from the standing clip's first
   frame laid on the bind, so the standing frame stands in the bind and the walk keeps its own motion from it (chest
-  some 5 degrees forward, head 3.2 up). The clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and
+  some 5 degrees forward, head 3.2 up). **The walk looks ahead** (`gaze_levelled`, GAZE_LEVEL; #223 12-17, c's film gazing at the sky):
+  Kimodo's library walk (12-07) carries the Head 16.6 degrees up of the standing frame at the median (13.4 to 18.8;
+  the v1 walk 3.6), so each walk's mean Head pitch (about the Hips' left-right axis) is taken out of its Head keys,
+  its 10.4 degree bob and the neck's 2 kept: on the saved bodies c 16.8 to 0.4 (p10 -2.6, p90 2.4), a 17.1 to 0.2,
+  b 17.0 to 0.2. The bench, sitting and seated clips keep their own look (the bench's Head 36 down at its work). The clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and
   lifted the Head 4.25, which `standing_lift` paid for by laying the head 4.25 down at the rest (the chin pressed 10 to
   20 mm into the throat against the person's own model, the standing head 2 to 3 cm behind the model's face).
   The lid margins are eye-bag points, never skin: they are landmarks of the registration (`head_fit.RIM_WEIGHT`).
@@ -457,6 +449,88 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   mm shallower than the model's U; the coordinator's sheet, 2026-12-06). `neck.jaw_places` holds each jaw ring point
   the model's skin faces down under (within JAW_DROP_M) on that skin: a's outline a U at 231 mm under the crown, the
   model's 238.
+  **The field continues what the head wears** (#223, 12-16, owner on a's film: "her colour, broke here a bit", a
+  line across her throat under the chin, the same on b and c). Under the chin the photo never sees, so the head wears
+  its model's own paint lifted, and the field made from the photo alone met it where the kept share fades out (4 to
+  11 mm high) 5 L lighter on a and up to 15 L off on c (p90); on b the beard's even shade stopped at SOMA's beard
+  zone, 10 L under the skin beside it in one row. `body.worn_field` makes the field from what each point's bare skin
+  wears (the photo where it saw, the lifted paint where it did not; never hair, scalp or beard) by its kept share, and
+  the beard's paint eases in over BEARD_EDGE_M from the zone's edge (`body.eased_in`). Read the join's colour without
+  a render: raster the body's paint.png on its neck from the front and three-quarters, unlit, its difference from the
+  skin's median times five.
+  **Under the mouth the person's own skin, on the smoothed head** (#223, 12-16, c's sheet: her chin's and jaw's
+  underside torn and blotchy, a pale nub under her jaw on her left, a dark ragged patch on her neck under the ear).
+  The close-up never sees the skin under the mouth it does not see (the chin's and jaw's undersides, the neck's sides
+  under the ears), and there the head wore TRELLIS.2's own paint lifted: lit from over the head and pressed by its
+  collar and scarf, c's ran L 58 to 81 (p10 to p90) against her own skin's 67 to 69, pale gloss and her scarf's green;
+  the nub is that gloss (no point there lies 1 mm off its smoothed surface), the side patch TRELLIS.2's skin there
+  edged in its hair's dark. The pull onto the head model's own skin laid her chin's underside on TRELLIS.2's folds
+  where its turtleneck pressed it, and her menton was found in the crease where her chin meets that collar: pinned
+  there, a pit 7.8 mm deep in her chin. Under the mouth (`body.under_mouth`, none over JAW_UNDER_EYES, eased in
+  over MOUTH_EASE_M under it) skin the photo did not see wears the person's own skin (`PhotoRead.jaw_at` in
+  `body.paint_read`); the jaw's underside (under the mouth and facing down, `head_fit.jaw_underside`) is pulled onto
+  the smoothed skin, the registration's target (`pulled_on`'s `jaw` and `smooth`), and the menton's place is laid on
+  that skin (`head_fit.menton_smoothed`). Withheld from the pull instead, the underside stood where the
+  registration left it, 3 to 8 mm off the head model, and the pinned menton hung under it as a drip. Over the mouth the
+  face keeps a28's reading (the head model's paint lifted under the photo): laid over the person's own skin there, a's
+  likeness fell from 0.46 to 0.30 (face68). Read it without a render: raster paint.png unlit from 60 degrees under the
+  chin, and each point's lie off its surface smoothed over 8 rounds.
+  **The likeness through the body** (#223 face, 2026-12-15, b; measured with the diagnosis' chain: head10 baked onto the
+  body's texture or the body's own paint under the head model's non-skin pieces, one front camera and light, ArcFace
+  buffalo_l against the close-up: the head model's own skin in that camera 0.377, SOMA and the bake 0.243, SOMA and the
+  body's paint 0.212). The head model's skin stood outside SOMA's by 5.2 mm (median, 8.1 at p90) over the chin band
+  (1.58 to 1.62 m) and 2.0 mm from 1.62 to 1.66 m, and the registration was not the cause: at `fine_laid`'s end the chin
+  lay 0.1 mm off it, the under-chin 0.2, the jaw's sides 0.0. `beard_inset` took it in: 150 rounds of neighbours' means
+  keep under 0.6% of a 5 cm wave and shrank the chin and jaw with the beard's lumps (4.5 of the 5.2 mm). It lays the
+  skin smooth by Taubin's filter now (`head_fit.smoothed`, the target's own): the chin band 0.9 mm, 1.62 to 1.66 m 0.3,
+  the shelf under the chin gone. What is left is the set-in itself (BEARD_INSET_M where the skin faces away from the
+  front: under the chin 2.5 mm, the jaw's sides 1.6), kept as the strands' room. The likeness did not move with the
+  shape (SOMA and the bake 0.242). Open: the ears. SOMA's lie on the head model's skin (0.1 mm at the median) but are
+  smaller, the head model's outer ears 1.5 cm past them (13.2 mm at p90). That is why the hair hides b's ears in
+  blender_body's renders (2026-12-16, in the body's metres, from 3 cm under the eyes to 1 cm over them): the
+  strands lie as on the head model (122 of 217106 within 6 mm of its ears), their widest 0.091 to 0.101 m off the
+  middle, the head model's ears 0.102, SOMA's 0.087 to 0.089. On the head model itself the ears clear the hair by 1 to
+  2 mm, where the photo's stand some 10% of their width past it. Tried, measured and reverted: the pull matched
+  both ways (each skin point within PULL_REACH counting toward its nearest SOMA point, the pair's middle the target):
+  the ears' p90 13.2 to 12.5 mm and the under-chin 0.2 to 0.0, but the join's turns rose from 13.2 and 30.1 degrees
+  (median, p90) to 16.9 and 35.0, the likeness 0.241. SOMA's eyes there read wide, white under the iris, and the
+  head model's skin kept within 2.7 cm of each eye lifted it to 0.279: the chain's own fault, not the body's (2026-12-16,
+  Blender's rays per pixel): it laid the head's pieces and baked its colour at the bind (head_to_rig) on a body Blender
+  had posed at the standing clip's first frame, its head 4.5 mm back and 4.8 mm down, so SOMA's lids sat under the eyes
+  (front rays at the bind: the openings match, 118 and 123 mm2 against the head's 131 and 144). With the body at its rest
+  as blender_body lays them (`pose_position` REST): SOMA and the bake 0.402, above the head model's own skin's 0.377; no
+  likeness is lost through SOMA's shape. A diagnosis chain sets the armature to its rest before laying anything by
+  head_to_rig. The
+  lips keep their paint under a beard (`beard_painted`, `beard_unseen`): the beard's share smoothed over BEARD_ROUNDS
+  reached across them and laid them in the even shade; the beard's paint is taken only where the photo's face texture
+  is not worn (by the lips alone, `mouth_held`, the skin under the lower lip wore the texture's pale fill where the
+  photo saw beard, a pale patch; and the photo's own beard lay in the even shade, below). SOMA and the body's paint 0.212 to 0.222, the join's turns
+  unchanged (13.2 and 30.1 degrees, the rest's 5.5 and 23.4), turned faces 3006 as before. At the rest SOMA and the body's
+  paint read 0.223: the chain draws no strands, so the paint's even shade under the beard stands bare (the open gap
+  is the beard and its strands, judged in blender_body's renders, never the chain's). **The paint loses no likeness**
+  (2026-12-16, each part of `painted_body` switched off alone on its captured arguments, rendered in the chain at the
+  rest, ArcFace against the photo and the close-up, CIELAB on the face against the bake): c (no beard, her hair step
+  run again) bake 0.413 and 0.467, the body's paint 0.419 and 0.449, under `one_skin` 0.454 and 0.481 (11-29's 0.484),
+  median dE 1.5; the hairline, the mirror reads and the kept share move it under 0.01. On b the whole gap is the
+  beard's: its paint off 0.223 to 0.334, and the photo by its alpha alone (not by skin.npz's front, as the head model's
+  own skin material wears it) 0.388; the mirror reads 0.02. **The beard in blender_body's
+  renders** (2026-12-16, b's face_front close-up from a body made at 4a2bd60f3, ArcFace against the photo and the
+  close-up; the route's 12-15 close_head 0.146 and 0.137, 11-29's 0.484 and 0.440): with its strands 0.160 and 0.158,
+  without 0.142 and 0.166. Two faults. The hair step rooted the beard over his mouth: `under_jaw` took every face
+  facing down near the beard as the jaw's underside, half his lumpy lips' faces among them, and `labels.settled` closed
+  the lips into the beard (96% of the faces the photo sees bare between them); the underside now lies under the jaw
+  line (`beard.jaw_line`, JAW_LINE_M), 0.3% of them stay, the strands 34332 to 23895 (11-29's 22669): 0.210 and 0.236.
+  And the paint laid the photo's own beard in the even shade (`under_beard`); worn as the photo (`beard_unseen`), the
+  even shade only where the photo is not worn: 0.283 and 0.270, without strands 0.290 (on 4a2bd60f3's strands). Open:
+  the strands draw the beard 5 b* yellower than the photo's (CIELAB on the photo's beard, median dE 19 under the park's
+  light), and the eyes and upper face (11-29's head model skin) are the rest of the gap. c's 12-15 route close-up (0.392) carried the scalp patch in her nose
+  below. c's flat brown patch on her nose
+  tip (12-15) was the hair step's scalp: directions from the head's middle through openings in her model's lower face (2 to 8 cm under the eyes) met nothing
+  and counted as the hair's hole, so the patch (and its seam) stood inside her nose, 1.5 mm under SOMA's skin there
+  (itself 3 mm inside the model's nose), and the paint's bake along the normal read the scalp's colour first
+  (`scalp.scalp_patch`: nothing in front, past BEHIND, is no hole, as for the roots; her patch 216 points in the face
+  to 0; as many roots, the scalp under the hair moved up to 7 mm, 3.8 at p99, b's 1.5, its skull fit no longer reading
+  the face). The hair step must be run again for a, b and c to take it.
   **A sewn garment on it** (`blender_garment.py`, blender_body.py's optional last argument; step 2b; several garments
   worn together from its folder's garments.json, each with its construction's relief as a bump, step 2c): the pattern's
   panels as one mesh laid every drawn frame at the Newton run's cloth (`blender_cloth.at`'s garments), in the panels'
@@ -512,7 +586,21 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   offsets to swing.npz; a render follows them per drawn frame by
   `swing.strands_swung`. On the stairwell woman's 70 walk frames (every 4th guide): swing p95 1.9 cm, jitter p99
   6 mm, stretch p99 0.2%, 7 of 811 guides over 8 cm (the long locks on the puffer's shoulders), one 8 cm lock
-  held against the collar stretched 160%. Only the film swings: the stills still ride
+  held against the collar stretched 160%. **A lock's hair moves together** (#223 hair, 2026-12-16, owner on a's film:
+  "hair moves as individual strands", one lock bouncing alone): a render strand followed its three nearest guides by
+  inverse distance, most of its weight on the guide by its root, so neighbouring strands of one lock followed different
+  guides; and the rods meet each other only as capsules 7 mm apart, so a free tip at the hair's outside whipped alone
+  (a's guide tips up to 5 cm in a frame against their six nearest's 1 cm; at those whips the tip lay farther from every
+  other guide, 5.6 mm against 2.2, and from the puffer, 3% within 2 cm against 9% at random: no contact). Each strand
+  now follows its lock's guides (`swing.weights_of`, `lock_weights`: LOCK_GUIDES nearest by root and way out, weighed
+  by a Gaussian of hair.py's lock reach, LOCK_M) and each guide moves as its lock does (`swing.locked`, the same
+  weights among the guides: the hair-on-hair friction the rods lack, Petrovic et al. 2005's smoothed hair velocity),
+  at render time, so a kept swing.npz takes it with no new rods run. `swing.lock_jumps` measures it: a strand's tip's
+  step a frame past the mean step of the strands rooted within LOCK_M of it. On 20000 strands of each kept swing.npz
+  through the whole walk (p99, most, strands ever over 5 mm; before, then after): a 4.4 / 30.6 mm / 2159, then 2.2 /
+  11.0 / 320; b 4.5 / 22.5 / 3273, then 1.8 / 9.9 / 245; c 4.7 / 24.4 / 4632, then 2.2 / 9.1 / 414; the strands
+  following their lock without locking the guides kept two thirds more over 5 mm. It costs the render 7 s a frame on
+  a's 246k strands. Only the film swings: the stills still ride
   the Head (they have no history). Judge the hair at 256 samples undenoised: denoised at 16
   the strands read as clay. Quick look: `blender_body.py ... <garment folder | none> preview` with
   PREVIEW_CLOSE=face_front,face_three_quarter,face_side,face_back (PREVIEW_DENOISE=0 for strands as drawn).
@@ -575,7 +663,12 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   sleeves are slimmed to the photo's width less twice that depth. A hood lying out over the jacket meets its collar
   half way up (TRELLIS.2's hood folds out 2.5 cm over the neck joint, the collar stands 8 cm): the collar is turned
   down outward under the hood's fold and laid on the jacket's back (`collar_turned`), so the hoodie leaves the
-  collar over its top; the hood's `over` is read before the turn. A shortened outer sleeve's last CUFF_M moves whole
+  collar over its top; the hood's `over` is read before the turn, and only its part over the turned collar's top
+  lies out over the jacket (`over_collar`): the rest comes up inside the jacket as the body does (laid out down to
+  the drape's foot, 8 cm under the neck joint as TRELLIS.2 joins it, b's sheets crossed 393 times along it), and
+  the jacket's sheet ends a shell grid step under its top edge there (`layered.over_top`: made over the hood rising
+  out of its collar, it climbed over it to the line where the hood lies out and crossed it 312 times).
+  A shortened outer sleeve's last CUFF_M moves whole
   (pressed with the sleeve, the drawn cuff crumpled). Small sim pieces (drawstrings, flaps,
   buttons) are dropped from the cloth (`main_cloth`: alone they hung on nothing and fell); their drawn detail rides
   the cloth with the model. Each garment is held as the cloth code holds one (`held`, cloth_tether's max
@@ -674,7 +767,13 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   of these garments (cameras 28 to 40 px off), so each keeps its TRELLIS.2 paint; the scarf's own model made its
   loop a flat ring, so the scarf is cut out of her full-person model by its labels (`worn piece`, `piece_of`), its
   faces painted unlike the piece (PIECE_COLOUR_OFF in CIELAB a, b: the coat's camel on 5600 of them) left out: they
-  drew as orange flakes at the scarf's edge.
+  drew as orange flakes at the scarf's edge. **That piece is not worn as the scarf** (#223 scarf, 12-16): two strips
+  stopping under her hair, no wrap, its sheet closed behind the neck as a flange over the coat's collar and 3.2 cm off
+  it. `scarf.py` (the route's `wound_<name>` step, a record's `wound`: {under, collar}) makes it again as one closed
+  rounded band along one line, up each end as the piece's ends lie, round the back of the neck with its top at the
+  coat collar's, laid CLEAR_M on the roll-neck and skin and hung straight from the bust, the knit's build thick
+  (FABRIC's cloth plus relief), its paint the piece's outermost wall read along its normal. It is layered under the
+  coat (her record's garment order), so the coat's sheet is made over it: sheet to model 6.4 / 10.3 mm (p50, p90).
   Round 2 (#223 wdress2): **trouser legs are centred before the sim mesh is read** (`--centre-legs` moves the placed
   model itself): read 10 cm off her shins, the shins stood through each leg's inner side, `outer_side` took it inside
   out there and the sim had a 17 to 23 cm slit up each inner hem; welding it closed the sim, but the drawn model,
@@ -785,7 +884,36 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   the pose its model was pictured on (`pictured_pose`, mannequin.POSE_DEG), its shell's outer side kept (no turn, no
   slimming, no shortening); an outer garment's sheet is the closed shell round its model and the sheets under it
   together, its outermost faces (`outermost`) with its own model under them (`over_model`: not past its hem, cuffs
-  and neck, nor across its front opening), so it can only start outside them. The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
+  and neck, nor across its front opening), so it can only start outside them. A hood is its hoodie's own sheet
+  (#223 layer, 12-16): the carry lays it out over the jacket's model and the rest of the hoodie a layer inside it
+  (`surface_carry.layered_in`: one smooth field over the whole garment, the cotangent Laplacian over the lumped mass,
+  its needs soft targets read on the garment's height off the skin smoothed over 3 cm, so a fold moves whole with its
+  neighbours; the hood is its band's points lying over and the walls under them, never past the band (taken as
+  every piece joined to it, b's hoodie was laid out over his jacket's shoulders, which his photo shows over it),
+  `worn.lying_over`, and only those lying over the garment's own body (`worn.over_own`, two walls of its own model
+  under them): b's back and shoulder tops stood past his jacket as carried, were read as his hood inside the band and
+  laid out over the jacket, so the hoodie went through it round the band's edge and his sheets crossed 136 times
+  there (12-16); the band reaches past the drape's foot (`worn.HOOD_UNDER_M`: cut at 2 cm under the shoulder joints,
+  the drape crossed 30 times along the cut); a neck band the photo sees is never moved in; two fields, one in and one out, turned 1771 of b's
+  faces over at his hood's line and crushed c's roll-neck's folds), and the hood's faces lying over the jacket's
+  model (worn.hooded, worn.lying_over) are no layer under the jacket's sheet, nor is it closed behind the neck under them (`layered.body_under`,
+  `under_hood`), and the jacket's model's collar is turned down under the hood's fold before its sheet is made
+  (`over_sheet`, worn.collar_turned: standing up into the hood, its sheet held a 55.7 degree crease there, p99; 23.5
+  turned); `layered.laid_inside`, which squashed the hood inside the jacket before its sheet, is deleted, and so is
+  the jacket's `neck_held` tether. The walk's gate reads each hidden garment's hem over its outer's (`layered.hems`,
+  `--hems`), and refuses one within `surface_carry.LAYER_ROOM_M` of it from where it settled through the clip (b's 12-15
+  hoodie 5.8 cm under his jacket in the walk); never at the rest, which no film draws (b's 12-16 hoodie's rest 1 cm
+  under his jacket's, 2.5 cm over it from where both settled). It reads the drawn hems: each sheet's hem moved by how
+  far the model the bind lays on it hangs under it (`layered.drawn_hem_drop`, `--hems <inner>:<outer>`, `--drawn
+  <name>=<model>`; a's tee's model hem stands 6.9 mm over its sheet's, her puffer's 8.8 mm under it, so her tee's sheet
+  hem 4.5 mm over her puffer's is 20.2 mm over it as drawn, #223 12-16).
+  **Dressed in order** (`layered dressed`, the route's `under` run, #223 12-16): the
+  garments under the outermost run alone through the lead-in, are worn in as they stood at its end (the arms down to
+  the bind, nothing else moved: from the clip's start, which stands the body for the clip, b's trousers and hoodie
+  carried back crossed themselves 243 and 273 times), carried back onto the pictured pose by the body's skinning (`worn_in`, `carried_back`) as their start
+  and rest, and the outermost's sheet is made over them (b's jacket was made over his hood's foot as drawn, 59 mm out
+  behind his neck: the settle swelled it toward that rest, the lead-in collapsed it to 27 mm, and the jacket sank
+  2.2 cm with it). One run more a person, not one a layer. The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
   `Layer` projection) brings it from the clean start to the model's size (given its cloth, `name=glb=matrix=<FABRIC cloth>`, the rest lies
   that cloth's drawn build under the model, `layered.under_model`: the drawn model is laid out over its sheet by that
   build, so on a rest laid onto the model a's puffer's forearm drew 15.7 cm across at rest on a 13.2 cm model, #223
@@ -897,8 +1025,20 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   rounds: drawn 1.7 mm out, p50). The TRELLIS.2 tee is smaller than her body (its neckline's front 5.9 cm inside her
   throat) and its sheet, made outside the skin, carried the neckline out by its own uneven reach, so its neckline is
   made round (its height kept to two waves round the neck) and never inside the neck's skin before the sheets are
-  made (`sheet_bound neck`). Where the photo's tubes are drawn the model's own channels (none at the photo's lines)
-  are taken off (`relief_flattened` over QUILT_OWN_M). The puffer's flapping and its fronts' droop (its front hem 7.5 cm
+  made (`sheet_bound neck`). **What lies inside the neck is cut off** (`layered.neck_cut`, read by the sheet and the
+  bind alike, every top on the route): TRELLIS.2 filled a's tee's neck opening (its back collar ran across the inside
+  of her neck, 5,514 points 35 to 45 mm deep), and hung out onto the torso's hull it drew as a ribbon across her throat
+  (#223 12-17 film); folded down inside her, the bind laid it on the sheet's neck rim as white shards, and on a sheet
+  made after the fold as a crumpled wedge up her neck. The cut's edge is laid NECK_CUT_SEAT_M out of the skin and its
+  open edge is a neckline (`sheet_bound.neck_loops`), turned and stacked as a hem, never finished as an open front's
+  turned edge and zip. Cut on the 12-17 models: a's tee 13,435 of 388,543 glb points, c's roll-neck 2,420 (its inner
+  wall inside her neck), none of the other tops. A top whose neckline lies open on the skin (its `neck` step) is then
+  cut down to one line round the neck (`sheet_bound.neck_line_cut`): its shoulder met its collar's front in a step
+  whose edge crumpled into a tuft, her sheet ran up her neck over it and the bind stood it up as a flap; cut to the
+  line (14,645 points), the sheet's tongue is gone. A neckline is an open edge lying on the neck (`on_neck`). Left
+  on #223: the shoulder box's inner wall at her right (TRELLIS.2's thick shoulder) and small flat holes by the neck.
+  Where the photo's tubes are drawn the model's own channels (none at
+  the photo's lines) are taken off (`relief_flattened` over QUILT_OWN_M). The puffer's flapping and its fronts' droop (its front hem 7.5 cm
   under its rest by frame 0, its front panels 5 mm a frame against her, p50) are the run's cloth, not the drawing (the
   drawn surface turns as its sheet does): the shell's measured bending without its lining and down.
   **Puffer 10** (#223, run 21): the run's puffer is data/physics/cloth.json's `puffer_down`, its shell, lining and
@@ -937,7 +1077,10 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   under the sheet bridging it; or past its rim inside the body) kept TRELLIS.2's place, inside her: every inside
   point of the tee and jeans was a filled far point, every puffer one past its cuff rim. They are laid on their
   sheet, under the inner wall (`sheet_bound.uncarried_of`, `laid_on_sheet`): the jeans 84 to 0 standing and 135 to 0
-  at frame 95. (2) a's puffer sleeves ended 3.8 and 4.4 cm past her wrists, into her hands, where her sheet ended:
+  at frame 95. Only a far point under the sheet inside the skin or within the cloth's stack of it is laid (#223 12-17):
+  the fold valleys of c's trousers' outer wall, 1.5 to 2.6 cm under a sheet wider round and 12 to 21 mm off her skin,
+  were laid flat too (20,784 points) and drew as crushed fields (faces' longest edge p99 25.2 mm between 15 and 45 cm
+  up, 9.5% past an aspect of 10); filled from their neighbours, 963 laid, 11.0 mm and 3.7% (the model's 10.6 mm, 1.3%). (2) a's puffer sleeves ended 3.8 and 4.4 cm past her wrists, into her hands, where her sheet ended:
   `sheet_bound seat` draws each sleeve's end in to CUFF_PAST_M past the wrist (`cuffs_drawn_in`). (3) The chest's
   crack lines were the hang (`layered.hung`): each point laid on the torso's hull by its own need, and only where
   its nearest skin was the torso's, so the moved front met the unmoved shoulders in a step (2,727 faces turned over,
@@ -990,7 +1133,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   (`hem_target`, `legs_lengthened`, above), never lower than the leg moved down whole still goes round the drawn shoe
   (`hems_over_shoes`: the shoe's girth plus the cloth's room within the leg's cloth round it at every level; the older
   woman's 39 cm legs laid 1.5 cm over the floor round her boots, 69 cm round at the instep, wrapped the foot, stretched
-  to 1.6 and rode up the shaft in the walk), each leg's sim mesh ended over the holes the unlaid feet leave round the
+  to 1.6 and rode up the shaft in the walk). The layered route does the same to the model its sheet is made from and
+  the one the bind draws (`layered.legs_let_down`, after `hemmed_on_shoes`, the leg's round its cut's convex girth:
+  the drawn model's two walls read by length went round any shoe): cut level at the boots' top, c's hems had no cloth
+  over the shaft and the walk's knee bend carried them 6 to 7 cm up her shins, skin showing over the boots in 225 and
+  190 of 299 frames; let down they stand at 12.0 and 12.4 cm, 5.6 and 5.7 cm more leg, put in over the 32 cm from the hip to 10 cm over the knee (18% longer there; #223 12-17). In the fit each leg's sim mesh ended over the holes the unlaid feet leave round the
   ankle (`legs_ended`; a band under them tore and showed the boot) (the old route laid it 10 cm over the floor and the run
   settled it 2 cm onto the shoe; at the placed model's own 6.7 cm, with only the hidden skin moved out as the shoe, it hung to the
   midsole and hid the shoe's upper), and it hangs from its waistband

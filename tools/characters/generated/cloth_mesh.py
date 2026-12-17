@@ -64,9 +64,9 @@ TURNED_DEG = 150.0  # a remeshed face bent this far or more from a neighbour acr
 # output's 179.9), 2 crossings; a real crease at EDGE_M bends far less
 UNFOLD_ROUNDS = 20  # at most this many rounds of `unfolded` (c's scarf: one)
 CAP_M = 0.003  # a corner nearer its face's edge across than this (garments.THICKNESS_M, the worn run's self contact
-# margin) puts it within that margin of the face beyond the edge at rest, so laying.rest_near_filters leaves that pair
-# out of self contact: every pair it left out in a's, b's and c's ten sheets was one (#223: c's trouser hem's corner 1.7
-# mm over an 11 mm edge folded through the face beyond it in two walk frames)
+# margin) puts it within that margin of the face beyond the edge at rest, a sliver pair the run's self contact pushes
+# apart at its first substep (#223: c's trouser hem's corner 1.7 mm over an 11 mm edge, when such pairs were left out
+# of self contact, folded through the face beyond it in two walk frames)
 CAP_ROUNDS = 10  # at most this many rounds of `caps_flipped`
 REMESH_SECONDS = 300  # a garment remeshes in seconds; past this it has gone wrong
 REMESH_BYTES = 4 << 30  # and never takes more memory than this (a bad mesh grew it until the kernel killed it)
@@ -439,8 +439,8 @@ def caps_flipped(points, faces, near=CAP_M, rounds=CAP_ROUNDS):
     """Each inner edge with a corner of its two faces nearer it than `near` flipped to the other diagonal, where the
     two new faces keep the old ones' side (`stays_upright`'s test), their edge is not one already and their least
     height is greater, worst first, a face one flip a round, up to `rounds` rounds: (points, faces). A corner that near
-    its edge lies within the worn run's self contact margin of the face beyond it at rest, and that pair is left out of
-    self contact (`laying.rest_near_filters`), so nothing keeps it from folding through there."""
+    its edge lies within the worn run's self contact margin of the face beyond it at rest, a sliver the run's self
+    contact pushes apart at its first substep."""
     faces = np.asarray(faces).copy()
     for _ in range(rounds):
         directed = faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)

@@ -12,11 +12,22 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - `ARGS = sys.argv[sys.argv.index("--") + 1:]` put back at blender_body.py's top: the argv row turns red;
 - `blender_body.one_skin = ...` (render_27's patch) added to blender_render.py: the argv row turns red;
 - sheet_faults' `own_holes` test dropped: the tee row turns red (its own holes refused);
+- sheet_faults' `rest_near_own_points` test dropped: the rest near itself row turns red;
 - walk_faults' "with " test dropped: the crossing row turns red;
+- walk_faults' `lead_stays_on` test dropped (a top slid 9 cm in the turn passed, #223): the settled sinking row turns
+  red; read as `not garment.get("lead_stays_on")` (a walk read before it failed): the clean walk row turns red;
+- walk_faults' blown fault without the run's `blown_stage`: the slid run row turns red;
+- walk_faults' `hem_over_m` test dropped (b's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): the hem within
+  a layer's room row turns red; read as at most LAYER_ROOM_M (`<=`): the hem a layer's room over row turns red;
 - the walk step back on `timed` (c's four-garment walk gate stopped at 63 minutes): the four garments' walk
   minutes row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
-- newton_set's `bending_times` multiply or its `contact_mu` dropped: the Newton row turns red;
+- the route dressing a person at once again (the sheets straight into sheets/, no under run, no dressed step), or the
+  under run's job keeping the walk's slide stop (it would stop in the lead-in it is run for) or failing on the
+  outermost garment it leaves out: the dressed or the under job row turns red;
+- newton_set's `bending_times` multiply dropped, its friction typed rather than read off data/physics/cloth.json's
+  `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
+  cloth): the Newton or the friction row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red;
 - route.CODE without "tools/props" (garm74's miss) or "data/people" (garm75's): every python pod row turns red;
 - the body step's head/../hair input dropped: the body pod row turns red;
@@ -36,13 +47,14 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   them as drawn): the tee and puffer drawn-under rows turn red;
 - `chosen` without `reads_made` (garm85: her binds made again and the inside gate, up to date by its times, left
   out, the render next): the run-again row turns red;
+- `chosen` ignoring its `end` (12-14: a run held before its render ran it): the stop-at row turns red;
+- run_steps joining a whole beside group before the next step (a12: the 118.7-minute hair pod held back the outer
+  binds and the inside gate, which never read its rods): the side step row turns red;
 - peel.travel following the higher foot (`argmax`): the treadmill row turns red;
 - tops_expected asking the zip's marks of every person (b and c wear no nylon, so their tops step never ends): the
   man's tops row turns red;
 - render_input.paths_of asking the denim's fabrics and tones of every render (b and c wear none): the no-denim row
   turns red;
-- a garment's `hood` rule left off the sheets step's command, or asked of every garment (the man's hood standing
-  under his jacket's shoulders, a's tee laid under her puffer): a hooded row turns red;
 - a garment's `scarf` rule left off the sheets step's command, or asked of every garment (c's scarf sliding 7 cm down
   her neck unheld; every top held at its neck): a wrapped row turns red;
 - a garment's `neck_held` left off the sheets step's command (b's jacket creeping 3.4 cm down his shoulders over the
@@ -51,9 +63,18 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   with its sleeves hanging beside her trunk, its coat's sheet crossing itself): a sleeves laid row turns red;
 - a garment's record `cuffs_gathered` left off its seat's command, or asked of every seated garment (a's puffer cuffs
   hanging off her wrists and flaring in the walk; the man's tailored jacket's cuffs drawn in): a cuffs row turns red;
+- open_words ignoring a garment's own `open` (c's coat cut with a's puffer's drape and zip tape room), or bind_steps
+  leaving `bare` off a front with no zip (a zip tape and pull drawn down her coat's faced edges): an open words or
+  bare bind row turns red;
+- `garment_models` ignoring a garment's `wound` (c's sheets made on the cut scarf piece, two strips with no wrap): the
+  wound row turns red;
 - a garment's record `rules` left off its bind's command (the man's hood and skirt bound as a's tops): the rules row
   turns red;
 - a garment's record `paint` left out of the render input (the man's plaid jacket drawn as a plain flannel tile): the
+  paint row turns red;
+- a garment's record `paint_mask` without its paint step, its toned paint left out of the render input or not sent to
+  the render's pod (c's cable scarf drawn as two flat cream bands of the knit tile, 12-17): the c's scarf paint row
+  turns red; worn.used_texels read square again (`paint.shape[0]`: the wound scarf's 2048 by 128 paint): the toned
   paint row turns red;
 - fibre.stale_fits comparing nothing (a's hair fitted on the Standard swatch table drawn redder and darker in PBR
   Neutral, 2026-12-11): the stale fit row turns red;
@@ -61,7 +82,17 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   marks; her render read a denim folder she has none of and every pod failed, 2026-12-12): the plain trousers' marks
   row turns red;
 - route.tops_made copying the tops without writing a toned tile's missing far tile (c's tops: all 8 render pods failed
-  reading wool_twill_toned/colour_far.png, 2026-12-12): the far tile row turns red.
+  reading wool_twill_toned/colour_far.png, 2026-12-12): the far tile row turns red;
+- fit_faults gating an unseen measure too (b's hoodie's hem under his jacket held to a guess): the missed target row
+  turns red; FIT_TOLERANCES_M without a sleeve's girth (12-14: every sleeved person's fit gate failed): it too;
+- fit_faults' layer test reading an outer garment as over the one under it whenever it is no smaller (a hoodie 1 cm
+  under the jacket over it, where the bind keeps 4 to 6 mm a layer): the layers row turns red;
+- fit_faults gating the faces the fit turned over only past the carry's by more than one (b's hoodie's walls squashed
+  through each other, 2994 faces, 2026-12-13): the layers row's trousers fault is missed and the row turns red;
+  gating at the carry's count with the carry's own turned faces counted again (`>=`): the hoodie's 102 against its
+  carry's 102 is refused and the row (and each with none turned) turns red;
+- a carry step without its `--fit` (the garment left at the library body's size, b's jacket 10 cm short): the fit
+  arguments row turns red (each seen red 2026-12-13, #223 fit).
 """
 import ast
 import pathlib
@@ -171,10 +202,16 @@ def unsent(step):
     return missing + [f"{head}/../hair" for head in inputs if head.name == "head" and head.parent / "hair" not in inputs]
 
 
-def sheet(holes=0, pieces=1, own=False):
-    """One garment's sheet measures."""
+def fit(targets, after, unseen=(), folded=0, carry_folded=0):
+    """A garment's carry `fit` for the fit's gate: its targets, the unseen ones, its measures after and the faces the
+    fit and the carry turned over."""
+    return {"targets": targets, "unseen": list(unseen), "after": after, "folded": folded, "carry_folded": carry_folded}
+
+
+def sheet(holes=0, pieces=1, own=False, near=0):
+    """One garment's sheet measures (`near` its rest's own pairs left nearer than the run's self contact)."""
     return {"self_crossings": 0, "crossings_with_under": {"tee": 0}, "holes": holes, "pieces": pieces,
-            "own_holes": own}
+            "own_holes": own, "rest_near_own_points": {"before": 52, "left": near}}
 
 
 def walked(**extra):
@@ -199,6 +236,20 @@ def job():
                                          {"name": "puffer", "material": {"bending": 2.0}}]}
 
 
+def under_job(slid):
+    """The under run's job (`route.under_set`) of a's tee alone, her puffer over it left out, written with the walk's
+    slide stop when `slid`: (the garments it holds, whether it stops on a slide, the tee's bending)."""
+    import json
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        path = pathlib.Path(folder) / "job.json"
+        given = {**job(), "garments": job()["garments"][:1], **({"slid_m": 0.03, "part_share": 0.1} if slid else {})}
+        path.write_text(json.dumps(given))
+        route.under_set(path, A)
+        made = json.loads(path.read_text())
+    return [item["name"] for item in made["garments"]], "slid_m" in made, made["garments"][0]["material"]["bending"]
+
+
 A = record.read("a_stairwell_woman")
 SOURCES, A_HOME = pathlib.Path("/sources"), pathlib.Path("/people/a")
 A_STEPS, A_GIVEN = route.steps_of(A, SOURCES, A_HOME, [*render_input.SHOTS, "film"], pathlib.Path("/keys/twin.json"))
@@ -206,7 +257,7 @@ PLACED_ON_LIBRARY = {SOURCES / item["model"] for item in A["garments"]} | {
     record.source(A, item["placed_by"], SOURCES) for item in A["garments"] if item["placed_by"] != route.CARRIED}
 A_FRONT = {"out": "/r", "shots": ["front"],
            "garments": [{"name": item["name"], "drawn": item["drawn"]} for item in A["garments"]]}
-def chosen_after(made_again):
+def chosen_after(made_again, end=None):
     """The steps chosen of two stamped steps, the first's input newer than its output when `made_again` (so it runs
     again), the second reading the first's output folder and newer than all."""
     import json
@@ -223,7 +274,31 @@ def chosen_after(made_again):
             os.utime(path, (1000 + when, 1000 + when))
         for step in steps:
             (home / "stamps" / f"{step.name}.json").write_text(json.dumps(route.stamp_of(step)))
-        return [step.name for step in route.chosen(steps, home)]
+        return [step.name for step in route.chosen(steps, home, end=end)]
+
+
+def side_by_side(_):
+    """run_steps on the cluster over a step `a` beside a `slow` one, then `b` reading a's output and `c` reading
+    slow's (`route.ran` stood in): whether `b` began while slow still ran, and `c` only after slow ended."""
+    import threading
+    from unittest import mock
+    began, ended, seen = threading.Event(), threading.Event(), []
+
+    def stood_in(step, home, cluster):
+        if step.name == "slow":
+            seen.append(began.wait(2))
+            ended.set()
+        elif step.name == "b":
+            began.set()
+        elif step.name == "c":
+            seen.append(ended.is_set())
+    made = pathlib.Path("/made")
+    steps = [route.Step("a", [], [made / "a"], [], beside={"a", "slow"}),
+             route.Step("slow", [], [made / "rods"], [], beside={"a", "slow"}),
+             route.Step("b", [made / "a"], [made / "b"], []), route.Step("c", [made / "rods"], [made / "c"], [])]
+    with mock.patch.object(route, "ran", stood_in):
+        route.run_steps(steps, made, True)
+    return seen
 
 
 def marks_drawn(drawn):
@@ -251,6 +326,43 @@ def far_tiles(name):
         return (out / "wool_twill_toned" / "colour_far.png").exists()
 
 
+def paint_toned(_):
+    """route.paint_toned_written of a band model whose paint is 8 rows by 2 columns of grey light and dark (L 55 and
+    65) on a photo garment of cream pixels light to dark (L 47 to 96, read 25 pixels in from its mask's edge): the
+    toned paint's median L, its light to dark, and the photo's median L."""
+    import tempfile
+    import trimesh
+    from PIL import Image
+    from skimage.color import rgb2lab
+    with tempfile.TemporaryDirectory() as folder:
+        folder = pathlib.Path(folder)
+        shades = np.where(np.arange(16) % 2, 0.62, 0.52)  # L 65 and 55, grey
+        paint = Image.fromarray((np.repeat(shades[:, None], 3, 1).reshape(8, 2, 3) * 255).astype(np.uint8))
+        band = trimesh.Trimesh([[0, 0, 0], [1, 0, 0], [1, 4, 0], [0, 4, 0]], [[0, 1, 2], [0, 2, 3]], process=False)
+        band.visual = trimesh.visual.TextureVisuals(uv=[[0, 0], [1, 0], [1, 1], [0, 1]], image=paint)
+        band.export(folder / "band.glb")
+        cream = np.linspace(0.45, 0.98, 128)[:, None] * [1.0, 0.97, 0.88]
+        photo = np.tile(cream[:, None], (1, 128, 1))
+        Image.fromarray((photo * 255).astype(np.uint8)).save(folder / "photo.png")
+        Image.fromarray(np.full((128, 128), 255, np.uint8)).save(folder / "mask.png")
+        record_of = route.paint_toned_written(folder / "band.glb", folder / "photo.png", folder / "mask.png",
+                                              folder / "paint" / "band_paint.png")
+        toned = rgb2lab(np.asarray(Image.open(folder / "paint" / "band_paint.png").convert("RGB"), float)[None] / 255)
+        return [round(float(np.median(toned[..., 0]))), round(float(np.ptp(toned[..., 0]))), record_of["photo"][0]]
+
+
+def c_scarf_paint(name):
+    """The route of person `name`: its paint steps with what each reads, and each painted garment's paint in the render
+    input with whether the render's pod is sent it."""
+    steps, given = route.steps_of(record.read(name), SOURCES, A_HOME, ["film"])
+    render = next(step for step in steps if step.name == "render")
+    return ([(step.name, [pathlib.Path(path).name for path in step.inputs]) for step in steps
+             if step.name.startswith("paint_")],
+            [(item["name"], item["paint"], any(pathlib.Path(item["paint"]) == path or path in pathlib.Path(
+                item["paint"]).parents for path in map(pathlib.Path, render.spec["inputs"])))
+             for item in given["garments"] if item.get("paint")])
+
+
 def fits_stale(stamped):
     """route.stale_fibres of a render input whose hair and lids each hold a fibre.json, the hair's finish fitted on the
     repo's swatch table when `stamped`, else on an older one (no stamp), the lids' on the repo's: the faults' finishes."""
@@ -272,10 +384,21 @@ MEASURES = {
     "argv": lambda path: [] if path.name in GENERATION_ONE else read_at_import(path),
     "sheets": route.sheet_faults,
     "walk": lambda walk: route.walk_faults({"blown_at": -1, "garments": walk}),
+    "walk run": route.walk_faults,
     "inside": lambda garments: route.inside_faults({"garments": garments}),
+    "fit": route.fit_faults,
+    "fit arguments": lambda name: (lambda args: [pathlib.Path(str(word)).name for word in args[args.index("--fit"):]]
+                                   if "--fit" in args else False)(
+        next(step for step in A_STEPS if step.name == name).spec["args"]),
     "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
-                             + [job["substeps"], job["contact"]["mu"]])(route.newton_set(given, A)),
+                             + [job["substeps"], job["contact"]["mu"], job["contact"]["skin_mu"]])(
+                             route.newton_set(given, A)),
+    "friction": lambda fibre: (lambda job: (job["contact"]["mu"], job["contact"]["skin_mu"]))(route.newton_set(
+        job(), {**A, "newton": {**A["newton"], "skin_fibre": fibre}})),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
+    "under job": under_job,
+    "dressed": lambda last: [(step.name, pathlib.Path(step.outputs[0]).parent.name) for step in A_STEPS][
+        [step.name for step in A_STEPS].index("sheets"):[step.name for step in A_STEPS].index(last) + 1],
     "order": lambda last: [step.name for step in A_STEPS][:[step.name for step in A_STEPS].index(last) + 1],
     "carried": lambda models: [step.name for step in A_STEPS if not step.name.startswith("carry_")
                                and set(map(pathlib.Path, step.inputs)) & models],
@@ -295,6 +418,8 @@ MEASURES = {
                                for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
         if step.name == "bind_puffer")),
     "chosen": chosen_after,
+    "chosen to": lambda end: chosen_after(True, end),
+    "side by side": side_by_side,
     "walk minutes": lambda garments: route.compared(20, {"newton": {"frames": 96}, "garments": [{}] * garments}),
     "drawn under": lambda name: (lambda step, names: [sorted(step.beside) if step.beside else None,
                                                       names[names.index(name) + 1],
@@ -312,11 +437,6 @@ MEASURES = {
     "rules": lambda rules: (lambda steps: next(step for step in steps if step.name == "bind_puffer").spec["args"][-2:])(
         route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] == "puffer" else {})}
                                           for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]),
-    "hooded": lambda rules: (lambda args: args[-2:] if "--hooded" in args else False)(
-        next(step for step in route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] ==
-                                                                               "puffer" else {})}
-                                                                for garment in A["garments"]]}, SOURCES, A_HOME,
-                                             ["film"])[0] if step.name == "sheets").spec["args"]),
     "wrapped": lambda rules: (lambda args: args[args.index("--wrapped"):args.index("--wrapped") + 2]
                               if "--wrapped" in args else False)(
         next(step for step in route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] ==
@@ -329,13 +449,27 @@ MEASURES = {
                                                                                garment["name"] == "puffer" else {})}
                                                                 for garment in A["garments"]]}, SOURCES, A_HOME,
                                              ["film"])[0] if step.name == "sheets").spec["args"]),
-    "sleeves laid": lambda laid: (lambda steps: next(step for step in steps if step.name == "carry_tee").spec["args"][-1])(
+    "sleeves laid": lambda laid: "--sleeves-laid" in (lambda steps: next(step for step in steps
+                                                                          if step.name == "carry_tee").spec["args"])(
         route.steps_of({**A, "garments": [{**garment, **({"sleeves_laid": True} if laid and garment["name"] == "tee"
                                                           else {})} for garment in A["garments"]]}, SOURCES, A_HOME,
-                       ["film"])[0]) == "--sleeves-laid",
+                       ["film"])[0]),
     "stale fit": fits_stale,
     "marks": marks_drawn,
     "far tile": far_tiles,
+    "painted": c_scarf_paint,
+    "toned paint": paint_toned,
+    "wound": lambda name: (lambda steps: [
+        [pathlib.Path(str(word)).name for word in next(step for step in steps if step.name == "wound_scarf").spec["args"]],
+        [str(word) for word in next(step for step in steps if step.name == "sheets").spec["args"] if "scarf=" in str(word)],
+        [step.name for step in steps].index("wound_scarf") < [step.name for step in steps].index("sheets")])(
+        route.steps_of(record.read(name), SOURCES, A_HOME, ["film"])[0]),
+    "open words": lambda name: [(garment["name"], route.open_words(garment))
+                                for garment in record.read(name)["garments"] if garment.get("open")],
+    "bare bind": lambda opening: "bare" in next(step for step in route.steps_of(
+        {**A, "garments": [{**garment, **({"open": opening} if garment["name"] == "puffer" else {})}
+                           for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
+        if step.name == "bind_puffer").spec["args"],
     "cuffs": lambda gathered: next(step for step in route.steps_of(
         {**A, "garments": [{key: value for key, value in garment.items() if key != "cuffs_gathered" or gathered}
                            for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]
@@ -345,11 +479,22 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("tee's own holes pass", "sheets", {"garments": {"tee": sheet(holes=3, own=True)}}, []),
         ("puffer holes fail", "sheets", {"garments": {"puffer": sheet(holes=2)}}, ["puffer holes 2"]),
         ("two pieces fail", "sheets", {"garments": {"jeans": sheet(pieces=2)}}, ["jeans pieces 2"]),
+        ("a rest near itself fails", "sheets", {"garments": {"puffer": sheet(near=3)}},
+         ["puffer rest near itself {'before': 52, 'left': 3}"]),
         ("refused fails", "sheets", {"refused": ["tee"], "garments": {}}, ["sheets refused ['tee']"]),
         ("crossing in the walk fails", "walk", {"puffer": walked(**{"with tee": [0, 4]})},
          ["puffer with tee: 1 frames, most 4"]),
         ("slipping off fails", "walk", {"jeans": walked(stays_on=False)}, ["jeans does not stay on"]),
         ("clean walk passes", "walk", {"jeans": walked()}, []),
+        ("a hidden garment's hem coming within a layer's room of its outer's fails", "walk",
+         {"hoodie": walked(hem_over_m={"jacket": [0.02, 0.005, 0.004]})}, ["hoodie hem 0.004 m over jacket's, under 0.005"]),
+        ("a hidden garment's hem a layer's room over its outer's passes", "walk",
+         {"hoodie": walked(hem_over_m={"jacket": [0.02, 0.005]})}, []),
+        ("sinking from where it settled to the clip's start fails", "walk",
+         {"puffer": walked(lead_drop_most_m=0.09, lead_stays_on=False)},
+         ["puffer sinks 0.09 m from where it settled to the clip's start"]),
+        ("a run stopped as slid fails with its stage", "walk run",
+         {"blown_at": 140, "blown_stage": "slid", "garments": {"puffer": walked()}}, ["blown at 140 (slid)"]),
         ("a walk gate of three garments keeps its measured minutes", "walk minutes", 3, 20),
         ("four garments' walk gate gets the time of their ten counts", "walk minutes", 4, 34),
         ("a garment inside the skin in one walk frame fails", "inside",
@@ -358,13 +503,37 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a tucked tee over the waistband fails", "inside", {"jeans": {"skin": [0], "under tee": [505]}},
          ["jeans inside the tee: 1 frames, standing 505, most 505"]),
         ("nothing inside passes", "inside", {"puffer": {"skin": [0, 0], "under tee": [0, 0]}}, []),
+        ("a fitted garment's seen target missed fails, an unseen one is not gated", "fit",
+         {"hoodie": fit({"hem_m": 0.85, "gap_m": 0.05}, {"hem_m": 0.80, "gap_m": 0.055}, unseen=["hem_m"]),
+          "jacket": fit({"girth_m.chest": 1.32, "sleeve_past_m.Left": 0.08, "sleeve_girth_m.Left.upper": 0.35},
+                        {"girth_m.chest": 1.25, "sleeve_past_m.Left": 0.095, "sleeve_girth_m.Left.upper": 0.40})},
+         ["jacket girth_m.chest 1.25 against the photo's 1.32", "jacket sleeve_girth_m.Left.upper 0.4 against the photo's 0.35"]),
+        ("a garment not a layer's room over the one under it at a level, or with more faces turned over by the fit "
+         "than by the carry, fails", "fit",
+         {"trousers": fit({}, {}, folded=35, carry_folded=34),
+          "hoodie": fit({}, {"girth_m.chest": 1.30, "girth_m.hip": 1.20}, folded=102, carry_folded=102),
+          "jacket": fit({}, {"girth_m.chest": 1.31, "girth_m.hip": 1.30})},
+         ["trousers 35 faces turned over by the fit, the carry's 34",
+          "jacket girth_m.chest 1.31 not 0.025 over hoodie's 1.3"]),
+        ("a fitted pair a layer's room apart passes", "fit",
+         {"hoodie": fit({"girth_m.chest": 1.29}, {"girth_m.chest": 1.29}),
+          "jacket": fit({"girth_m.chest": 1.32}, {"girth_m.chest": 1.32})}, []),
+        ("a carry fits its garment to her photo by her labelled model and own body", "fit arguments", "carry_puffer",
+         ["--fit", "a_stairwell_woman.glb", "labels.npz", "a_stairwell_woman.npz", "SOMA_neutral.npz",
+          "a_stairwell_woman", "puffer"]),
         ("a's Newton settings", "newton", job(),
-         [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.4]),
+         [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.71, 0.71]),
+        ("wool on the skin is measured wool's, cloth on cloth the fabrics' measured", "friction", "wool", (0.71, 0.75)),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
-        ("a's garments carried onto her body after her shoes, before the cuts", "order", "sheets",
-         ["body", "frames", "shoes", "carry_tee", "carry_jeans", "carry_puffer", "neck_tee", "seat_puffer",
+        ("a's garments carried onto her body after her shoes, before the cuts, her hidden tee after her puffer",
+         "order", "sheets", ["body", "frames", "shoes", "carry_jeans", "carry_puffer", "carry_tee", "fit", "neck_tee", "seat_puffer",
           "open_puffer", "quilt_puffer", "sheets"]),
+        ("a dresses in order: her tee and jeans run through the lead-in alone, her puffer's sheet made over them as they "
+         "settled, then the job", "dressed", "job", [("sheets", "undressed"), ("under_job", "run_under"),
+                                                     ("under", "run_under"), ("dressed", "sheets"), ("job", "run")]),
+        ("the under run holds the garments under the outermost and never stops on a slide", "under job", True,
+         (["tee"], False, 1.0)),
         ("after the carry no step reads a garment as placed on the library body", "carried", PLACED_ON_LIBRARY, []),
         ("the render's shoes are the ones fitted to her feet", "shoes", A_GIVEN["shoes"], ["worn_shoes"]),
         ("her 299-frame jeans bind runs on one pod a 96 frames, each a 96-frame bind's size", "bind pods", "bind_jeans",
@@ -376,6 +545,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment without one is drawn on one pod a 96 frames", "bind pods given", None, [4, 8]),
         ("a step reading what a step run again makes runs again", "chosen", True, ["a", "b"]),
         ("steps up to date run not", "chosen", False, []),
+        ("a run told to stop at a step runs none after it", "chosen to", "a", ["a"]),
+        ("a side step holds back only the steps reading its outputs", "side by side", None, [True, True]),
         ("her tee binds beside the hair, kept out of nothing drawn", "drawn under", "bind_tee",
          [["bind_tee", "hair"], "hair", []]),
         ("her puffer binds after her tee and jeans, out of them as drawn", "drawn under", "bind_puffer",
@@ -390,9 +561,6 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment's own paint reaches the render from her tops", "paint", "puffer_paint.png",
          [None, None, str(A_HOME / "tops/puffer_paint.png")]),
         ("a garment's region rules reach its bind", "rules", ["skirt", "hood"], ["--rules", "skirt,hood"]),
-        ("a garment whose rules name a hood has it laid inside the garments over it", "hooded", ["skirt", "hood"],
-         ["--hooded", "puffer"]),
-        ("a garment with no hood asks no hood laid", "hooded", ["skirt"], False),
         ("a garment whose rules name a scarf is held at its wrap round the neck", "wrapped", ["scarf"],
          ["--wrapped", "puffer"]),
         ("a garment with no scarf rule asks no wrap held", "wrapped", ["skirt"], False),
@@ -403,11 +571,24 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment whose record does not keeps its own pose in its carry", "sleeves laid", False, False),
         ("a garment whose record gathers its cuffs has them gathered in its seat", "cuffs", True, ["gathered"]),
         ("a seated garment whose record does not keeps its cuffs open", "cuffs", False, []),
+        ("c's scarf is made again round her neck off its carried piece, and her sheets read it", "wound",
+         "c_older_woman", [["scarf.glb", "rollneck.glb", "shod.npz", "coat_open.glb", "scarf.glb", "chunky_knit"],
+                           ["scarf=/people/a/wound/scarf.glb=/sources/foundation/gf/clean/c/identity.npz"], True]),
+        ("c's coat is cut open by her photo with her own drape and no zip", "open words", "c_older_woman",
+         [("coat", ["drape=0.6,0.8,0.0", "bare=melton"])]),
+        ("a's puffer is cut open as before, zipped", "open words", "a_stairwell_woman", [("puffer", [])]),
+        ("a front whose record has no zip is bound bare", "bare bind", {"zip": False}, True),
+        ("a zipped front is bound with its tape and pull", "bare bind", True, False),
         ("a hair finish fitted on an older swatch table refuses the render", "stale fit", False, ["fibre.json hair"]),
         ("finishes fitted on the repo's swatch table pass", "stale fit", True, []),
         ("a denim garment draws the marks its fabrics hold", "marks", "denim", ["fly_jeans_gold"]),
         ("plain trousers draw none of the jeans' marks their bind carries", "marks", "wool", []),
         ("a toned top without its far tile gets one in the tops step", "far tile", "c_older_woman", True),
+        ("c's scarf's own paint is toned to her photo's scarf in its step and drawn, sent to the render's pod",
+         "painted", "c_older_woman", ([("paint_scarf", ["scarf.glb", "photo.png", "photo_mask.png"])],
+                                      [("scarf", "/people/a/paint/scarf_paint.png", True)])),
+        ("a band's grey paint 2 texels wide is toned onto its photo garment, its light and dark widened", "toned paint",
+         None, [72, 15, 72.0]),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]

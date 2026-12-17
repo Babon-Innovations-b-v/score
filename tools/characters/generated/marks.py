@@ -1,6 +1,6 @@
 """The close-up photo's eye, brow and face-outline landmarks (#223), read by MediaPipe's Face Landmarker (Apache-2.0,
 on the CPU), for `lids.py`: each eye's upper and lower lid margin, its corners and its iris, each brow's upper and
-lower edge; for `proportion.py` the face's outline (FACE_OVAL); and all 478 points.
+lower edge; for `skin.photo_beard` the face's outline (FACE_OVAL, the beard read within it); and all 478 points.
 
     uv run --no-project -p 3.12 --with mediapipe==1.2.3 --with pillow python -m tools.characters.generated.marks \
         <close-up photo> <marks.json>
@@ -32,7 +32,7 @@ EYES = ({"upper": [133, 173, 157, 158, 159, 160, 161, 246, 33], "lower": [133, 1
 BROWS = ({"upper": [107, 66, 105, 63, 70], "lower": [55, 65, 52, 53, 46]},
          {"upper": [336, 296, 334, 293, 300], "lower": [285, 295, 282, 283, 276]})
 # Face Mesh's FACE_OVAL, the face's outline in order from the forehead's middle round the subject's left (the
-# picture's right) and back: `proportion.py` lays it on the model as where the face is.
+# picture's right) and back: `skin.photo_beard` reads the beard within it.
 FACE_OVAL = [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149,
              150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109]
 

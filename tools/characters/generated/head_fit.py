@@ -18,9 +18,10 @@ moves, stiff to loose, trimesh's `nricp_amberg`), never by closest-place project
 - the registration is run to its end (FINE_STEPS' loose last step), then, as a28 did last, the face's skin is pulled
   onto the head model's own skin, unsmoothed (`pulled_on`: each point's closest place by a smooth move, the rims on
   their places exactly, the pull's share falling off across the band to none under the neck ring, the faces it turned
-  relaxed with the lips held, `untangled`). #223 face68, 2026-12-06, the coordinator's bisect on a: stopped at the
-  stiff step, the face stood 1.5 mm off the head model at the median and her ArcFace likeness to her photo was 0.26
-  against a28's 0.46; one loose step more, 0.7 mm and 0.42.
+  relaxed with the lips held, `untangled`), but the jaw's underside (`jaw_underside`), which the close-up never saw
+  and where TRELLIS.2's skin is its guess pressed by its collar: it is pulled onto the smoothed target. #223 face68,
+  2026-12-06, the coordinator's bisect on a: stopped at the stiff step, the face stood 1.5 mm off the head model at the
+  median and her ArcFace likeness to her photo was 0.26 against a28's 0.46; one loose step more, 0.7 mm and 0.42.
 Its measures (`turned_faces`, `area_ratios`, `normal_degrees`, `mark_misses`) are the design's M1 to M4.
 """
 import itertools
@@ -56,12 +57,15 @@ PULL_WEIGHTS = (0.02, 0.2, 2.0)
 PULL_REACH = 0.01  # m: a face skin point is pulled to its closest place on the head model's skin within this (the
 # registration's last reach is 4 mm; under the hair there is no skin to pull to, and the point is carried)
 PULL_AGREE = 0.3  # where its normal and the head's face there agree this much (either way round)
-PIN_PULL = 10.0  # the rims' pull to their places, over the skin's to the head (at the skin's own a's openings came out
-# 15 mm tall against the head's 12, 2026-12-01)
+PIN_PULL = 10.0  # the rims', nose tip's and menton's pull to their places, over the skin's to the head (at the skin's
+# own a's openings came out 15 mm tall against the head's 12, 2026-12-01; the nose tip left to the skin's pull slid onto
+# the nose's sides, c's tip a flat stretched cap 12.5 mm off, #223)
 PIN_WEIGHT = 1e5  # the points the pull never reaches (under the neck ring) stay where they are
 UNTANGLE_ROUNDS = 60  # rounds the pull's turned faces are relaxed over (the hollows' rims crossed the skin round them)
 RIM_WEIGHT = 50  # each lid rim and mouth rim point counts this many times in the landmark term
 POINT_WEIGHT = 10  # the nose's tip and the menton
+NOSE_MENTON_MISS_MM = 3.0  # mm: the refined head's nose tip or menton further off its place fails the body step (a's
+# 1.9 and 1.4, b's 0.7 and 3.31 before the pull held them; c's 12.5 and 11.83 was the nose's tip a flat cap, #223)
 JAW_WEIGHT = 1  # the jaw ring at its place (`neck.jaw_places`) (at 10 it pulled the skin under the chin over onto the chin's front)
 HEAD_MIDDLE_BEHIND = 0.08  # m behind the eyes' middle: the head's middle, the outer wall's rays start there
 HEAD_CORE_UNDER_EYES = 0.02  # m: the head moved whole by SOMA's Head joint alone lies over this under the eyes
@@ -295,36 +299,93 @@ def mid_laid(rest, faces, masks, record, target, face, balls, frame, reference):
     return neck_join.joined(reference, laid, faces, masks), ids, places, weights
 
 
-def fine_laid(rest, points, faces, masks, target, skin, ids, places, weights, balls, front, reference):
+def fine_laid(rest, points, faces, masks, target, skin, ids, places, weights, balls, frame, reference):
     """The refined head (`body.soma_head` of `mid_laid`'s) laid once more (FINE_STEPS, to the loose end), its join
     laid again (`neck.joined`), its face pulled onto the head model's own `skin` (`pulled_on`: the lid and mouth rims,
-    the first of `ids` weighted RIM_WEIGHT, exactly on their `places`), each bag carried by its rim
+    the nose's tip and the menton, `pull_pins`, exactly on their `places`), each bag carried by its rim
     (`body.rims_carried`), the eye bags laid on the balls (`body.bags_in_balls`) and the mouth bag drawn in
     (`body.mouth_drawn_in`)."""
     laid = region_laid(points, faces, region_of(faces, masks), target, ids, places, weights, FINE_STEPS)
     laid = neck_join.joined(reference, laid, faces, masks)
-    rims = int((np.asarray(weights) == RIM_WEIGHT).sum())
-    laid = pulled_on(laid, faces, masks, skin, ids[:rims], places[:rims], rim_points(faces, masks["mouth"]))
+    pinned, pins = pull_pins(ids, places, weights)
+    laid = pulled_on(laid, faces, masks, skin, pinned, pins, rim_points(faces, masks["mouth"]),
+                     jaw_underside(laid, faces, (balls[0][0], balls[1][0]), frame[1]), target)
     laid = body.rims_carried(rest, laid, faces, np.c_[masks["eye"], masks["mouth"]])
     laid = body.bags_in_balls(laid, masks["eye"] & ~rim_points(faces, masks["eye"]), balls)
     mouth_rim = rim_points(faces, masks["mouth"])
-    return body.mouth_drawn_in(laid, masks["mouth"] & ~mouth_rim, np.flatnonzero(mouth_rim), front)
+    return body.mouth_drawn_in(laid, masks["mouth"] & ~mouth_rim, np.flatnonzero(mouth_rim), frame[2])
 
 
-def pulled_on(points, faces, masks, skin, rims, pins, lips):
+def pull_pins(ids, places, weights):
+    """The landmarks the last pull holds on their places: the lid and mouth rims (RIM_WEIGHT) and the nose's tip and
+    the menton (POINT_WEIGHT), never the jaw ring. (ids, places)."""
+    held = np.isin(np.asarray(weights), (RIM_WEIGHT, POINT_WEIGHT))
+    return np.asarray(ids)[held], np.asarray(places)[held]
+
+
+def nose_menton_checked(record):
+    """The body step's check of the head's `measures`: SystemExit when the nose's tip or the menton lies over
+    NOSE_MENTON_MISS_MM off its place."""
+    nose, menton = record["nose_menton_mm"]
+    if max(nose, menton) > NOSE_MENTON_MISS_MM:
+        raise SystemExit(f"the head's nose tip lies {nose} mm and its menton {menton} mm off their places, over "
+                         f"{NOSE_MENTON_MISS_MM} mm")
+
+
+def menton_smoothed(target, menton):
+    """The `menton`'s place on the smoothed skin (`target`, `head_target`'s): its closest place there. The jaw's
+    underside is pulled onto that skin (`jaw_underside`), and the menton, the one point pinned on it, found in the
+    crease where c's chin meets her model's collar, stood 7.8 mm off the skin round it (a pit in her chin) and, the
+    skin round it on the smoothed target, hung 6.9 mm under it (#223, 2026-12-16)."""
+    surface = body.Surface(np.asarray(target.vertices, float), np.asarray(target.faces))
+    return surface.closest(np.asarray(menton, float)[None])[0][0]
+
+
+def jaw_underside(points, faces, eyes, up):
+    """How much each point is the jaw's underside: under the mouth (`body.under_mouth` of the `eyes`) and facing down
+    (its normal on -`up`), eased in from level to neck.JAW_UNDER down. The close-up never saw it, and the head
+    model's skin there is TRELLIS.2's guess pressed by its collar: pulled onto it, c's chin's underside took its folds
+    (#223, 2026-12-16); left where the registration laid it, it stood 3 to 8 mm off the head model (p50, p90) and
+    the menton, pinned on its place, hung under it."""
+    facing = body.vertex_normals(points, faces) @ np.asarray(up, float)
+    return body.under_mouth(points, eyes) * body.smoothstep(-facing / neck_join.JAW_UNDER)
+
+
+def pulled_on(points, faces, masks, skin, rims, pins, lips, jaw=None, smooth=None):
     """The face's skin pulled onto the head model's own `skin` (a28's last step): `pulled` toward each head-region
     skin point's closest place there (`on_surface`), the `rims` (point ids) toward their `pins` PIN_PULL as hard, the
     move eased by the head's share (`neck.share`: whole over the jaw ring, falling off across the band, none under
     the neck ring, held there); the rims then laid exactly on their pins and the faces the pull turned relaxed
-    (`untangled`), the `lips` (the mouth rim) held."""
+    (`untangled`), the `lips` (the mouth rim) held. By each point's `jaw` share (`jaw_underside`) the place it is
+    pulled to is on the `smooth` skin (the registration's target, `head_target`) instead (`either_surface`)."""
     share = neck_join.share(points, faces, masks)
     matchable = masks["head"] & ~(masks["eye"] | masks["mouth"])
-    whole = pulled(points, faces, share <= 0.0, pinned_to(on_surface(skin, matchable, faces), rims, pins))
+    matched_of = on_surface(skin, matchable, faces)
+    if jaw is not None:
+        matched_of = either_surface(matched_of, on_surface(smooth, matchable, faces), jaw)
+    whole = pulled(points, faces, share <= 0.0, pinned_to(matched_of, rims, pins))
     laid = points + share[:, None] * (whole - points)
     laid[rims] = pins
     movable = (share > 0.0) & ~lips
     movable[rims] = False
     return untangled(points, laid, faces, movable)
+
+
+def either_surface(first, second, share):
+    """`pulled`'s matcher of two (`on_surface`'s): each point's place the `share`-weighted mean of the places each
+    matches it to (the `first` by 1 - `share`, the `second` by `share`), matched as hard as both together."""
+    share = np.asarray(share, float)
+
+    def matched_of(current):
+        first_places, first_matched = first(current)
+        second_places, second_matched = second(current)
+        first_weight = np.asarray(first_matched, float) * (1.0 - share)
+        second_weight = np.asarray(second_matched, float) * share
+        total = first_weight + second_weight
+        places = (first_places * first_weight[:, None] + second_places * second_weight[:, None]) \
+            / np.maximum(total, 1e-12)[:, None]
+        return places, total
+    return matched_of
 
 
 def pulled(points, faces, fixed, matched_of, weights=PULL_WEIGHTS):
