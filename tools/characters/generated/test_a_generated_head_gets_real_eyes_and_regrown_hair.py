@@ -1169,6 +1169,9 @@ surface under it by its most standing point, and a hanging end falls straight fr
 (each applied once, seen red, reverted): `laid` moving a section by its least standing point (the band's edges on a
 ball, its middle 11.2 mm inside it: [-11.2, True]); `hung` taking no hold (the end drawn back in under the bust:
 [4.0, False]).
+The walk looks ahead (#223 12-17, `body.gaze_levelled`: the library walk carried the Head 16.6 degrees up). Breaks
+(each applied once, seen red, reverted): the mean pitch left in (the walk's face [-10.0, -20.0, -30.0]); every clip
+levelled, the bench's work in front too (its Head keys not kept: [[10.0, 0.0, -10.0], True, False]).
 """
 import ast
 import concurrent.futures
@@ -4147,6 +4150,34 @@ def body_clips_on_rest():
     read = lambda index: body.still_rig.skel_usd.accessor(document, laid, index)
     degrees = lambda keys: [round(float(np.degrees(Rotation.from_quat(key).as_rotvec()[0])), 2) for key in keys]
     return [degrees(read(0)), degrees(read(1)), bool(np.allclose(read(2), arrays[2]))]
+
+
+def walk_gaze_levelled():
+    """[the walk's Head pitch in the world (degrees, + = the face up) at each key, its Neck's keys kept, the bench's
+    Head keys kept]: `body.gaze_levelled` on a toy Hips, Neck and Head whose standing clip stands at the rest, whose
+    walk turns the Neck 5 degrees down and the Head 5, 15 and 25 more (the face 10, 20 and 30 down: its mean 20 taken
+    out, its bob kept) and whose bench holds the Head 15 down (a clip with work in front keeps its own look)."""
+    from scipy.spatial.transform import Rotation
+    names, parents = ["Hips", "Neck", "Head"], np.array([-1, 0, 1])
+    down = lambda *degrees: np.array([Rotation.from_euler("x", each, degrees=True).as_quat() for each in degrees])
+    arrays = [down(0.0, 0.0), down(5.0, 5.0, 5.0), down(5.0, 15.0, 25.0), down(15.0, 15.0)]
+    blob = b"".join(array.astype("<f4").tobytes() for array in arrays)
+    offsets = np.cumsum([0] + [len(array) * 16 for array in arrays])
+    clip = lambda name, neck, head: {"name": name, "samplers": [{"output": neck}, {"output": head}],
+                                     "channels": [{"sampler": 0, "target": {"node": 1, "path": "rotation"}},
+                                                  {"sampler": 1, "target": {"node": 2, "path": "rotation"}}]}
+    document = {"skins": [{"joints": [0, 1, 2]}],
+                "nodes": [{"name": "Hips"}, {"name": "Neck", "translation": [0.0, 0.5, 0.0]},
+                          {"name": "Head", "translation": [0.0, 0.1, 0.0]}],
+                "bufferViews": [{"byteOffset": int(offset)} for offset in offsets[:4]],
+                "accessors": [{"bufferView": number, "componentType": 5126, "type": "VEC4", "count": len(array)}
+                              for number, array in enumerate(arrays)],
+                "animations": [clip("standing", 0, 0), clip("walking", 1, 2), clip("bench", 0, 3)]}
+    laid = body.gaze_levelled(document, blob, names, parents)
+    walk = body.still_rig.clip_worlds(document, laid, document["animations"][1], names, parents)
+    pitches = [round(float(-np.degrees(Rotation.from_matrix(world[2, :3, :3]).as_rotvec()[0])), 2) for world in walk]
+    read = lambda index: body.still_rig.skel_usd.accessor(document, laid, index)
+    return [pitches, bool(np.allclose(read(1), arrays[1])), bool(np.allclose(read(3), arrays[3]))]
 
 
 def face_marks_placed():
@@ -10313,6 +10344,8 @@ def sheet_bound_skirt_hem():
     ("the head model's face is laid level at the rest, never at the trimmed ICP's pitch", head_laid_level, 0.0),
     ("the clips' trunk, neck and head play as turns from their standing frame laid on the bind", body_clips_on_rest,
      [[-3.0], [-3.0, 2.0, -8.0], True]),
+    ("the walk's Head looks ahead on average, its bob kept; a clip with work in front keeps its look",
+     walk_gaze_levelled, [[10.0, 0.0, -10.0], True, True]),
     ("SOMA's lid rims land on the fitted margins at their turn, both lips on the fitted seam, nose and menton the face's",
      face_marks_placed, [True, True, True, True]),
     ("the head is bared as the hair step left it: its hair off, its moved points, its scalp and neck tube",

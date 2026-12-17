@@ -115,6 +115,11 @@ STANDING = "standing"  # the clip whose first frame the person stands in (blende
 # to stand level (its chin pressed 10 to 20 mm into the throat against the person's own model) and stood 2 to 3 cm
 # behind the model's face (#223 post38). The hips and legs keep the clips' own keys: the feet never move.
 POSTURE_JOINTS = ("Spine1", "Spine2", "Chest", "Neck1", "Neck2", "Head")
+# The clips whose Head looks ahead on average, its own bob kept (`gaze_levelled`): Kimodo's library walk (12-07)
+# carried the Head 16.6 degrees up of the standing frame at the median (13.4 to 18.8; the older v1 walk 3.6), so every
+# person walked gazing at the sky though her photo looks ahead (#223 12-17); levelled, c's walk 0.4 (-2.6 to 2.4),
+# its 10.4 degree range kept. The clips with work in front keep their own look (the bench's Head 36 degrees down).
+GAZE_LEVEL = ("walking",)
 # Each label's fit (own_refine.KINDS, its kind, ease and pull) and the matching's limits are the refine's: soft tissue
 # reads them as the refine does.
 KINDS, HAIR_LABELS, LEAST_CLEAR = own_refine.KINDS, own_refine.HAIR_LABELS, own_refine.LEAST_CLEAR
@@ -1646,6 +1651,52 @@ def clips_on_rest(document, blob, names, parents, bind, joints=POSTURE_JOINTS):
             start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
             packed = keys.astype("<f4").tobytes()
             data[start:start + len(packed)] = packed
+    return gaze_levelled(document, bytes(data), names, parents) if "Head" in joints else bytes(data)
+
+
+def head_pitches(worlds, standing_first, names, parents):
+    """Each frame's Head pitch (radians, + = the face up) from the standing clip's first frame: its world turn from
+    there about the left-right axis of the way the Hips face that frame; and that axis in the Head's parent's frame,
+    each frame's. `worlds` and `standing_first` as `still_rig.clip_worlds` gives them."""
+    from scipy.spatial.transform import Rotation
+    head, hips = names.index("Head"), names.index("Hips")
+    hips_turns = worlds[:, hips, :3, :3] @ standing_first[hips, :3, :3].T
+    ahead = hips_turns[:, :, 2] * np.array([1.0, 0.0, 1.0])
+    across = np.cross([0.0, 1.0, 0.0], ahead / np.linalg.norm(ahead, axis=1, keepdims=True))
+    turns = Rotation.from_matrix(worlds[:, head, :3, :3] @ standing_first[head, :3, :3].T).as_rotvec()
+    in_parent = np.einsum("fji,fj->fi", worlds[:, parents[head], :3, :3], across)
+    return -np.einsum("fi,fi->f", turns, across), in_parent
+
+
+def gaze_levelled(document, blob, names, parents, walks=GAZE_LEVEL):
+    """Every clip named as one of `walks` with its Head's mean pitch from the standing clip's first frame taken out of
+    its Head keys, its bob about that mean kept (`head_pitches`); the new blob. One turn a clip, about the left-right
+    axis as the Head's parent holds it on average, so each key keeps its own time and the neck's own bob. Refused for
+    keys stored other than as floats."""
+    from scipy.spatial.transform import Rotation
+    node = document["skins"][0]["joints"][names.index("Head")]
+    standing = next(found for found in document["animations"] if found["name"].startswith(STANDING))
+    standing_first = still_rig.clip_worlds(document, blob, standing, names, parents)[0]
+    data, done = bytearray(blob), set()
+    for animation in document["animations"]:
+        outputs = [animation["samplers"][channel["sampler"]]["output"] for channel in animation["channels"]
+                   if channel["target"]["node"] == node and channel["target"]["path"] == "rotation"]
+        if not animation["name"].startswith(walks) or not outputs or outputs[0] in done:
+            continue
+        index = outputs[0]
+        done.add(index)
+        accessor = document["accessors"][index]
+        if accessor["componentType"] != 5126:
+            raise ValueError(f"accessor {index}: rotation keys not stored as floats")
+        pitches, axes = head_pitches(still_rig.clip_worlds(document, blob, animation, names, parents),
+                                     standing_first, names, parents)
+        axis = axes.mean(0) / np.linalg.norm(axes.mean(0))
+        keys = (Rotation.from_rotvec(axis * pitches.mean())
+                * Rotation.from_quat(still_rig.skel_usd.accessor(document, blob, index))).as_quat()
+        view = document["bufferViews"][accessor["bufferView"]]
+        start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        packed = keys.astype("<f4").tobytes()
+        data[start:start + len(packed)] = packed
     return bytes(data)
 
 

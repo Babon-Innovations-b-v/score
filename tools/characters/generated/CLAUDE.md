@@ -378,7 +378,11 @@ own paint) and brings in only what the generator cannot make, from the repo's ow
   15 mm over the full model's own (a longer neck; face round 2). **The clips play from the person's rest**
   (`clips_on_rest`, post38, 2026-12-05): every clip's Spine1 to Head keys are turns from the standing clip's first
   frame laid on the bind, so the standing frame stands in the bind and the walk keeps its own motion from it (chest
-  some 5 degrees forward, head 3.2 up). The clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and
+  some 5 degrees forward, head 3.2 up). **The walk looks ahead** (`gaze_levelled`, GAZE_LEVEL; #223 12-17, c's film gazing at the sky):
+  Kimodo's library walk (12-07) carries the Head 16.6 degrees up of the standing frame at the median (13.4 to 18.8;
+  the v1 walk 3.6), so each walk's mean Head pitch (about the Hips' left-right axis) is taken out of its Head keys,
+  its 10.4 degree bob and the neck's 2 kept: on the saved bodies c 16.8 to 0.4 (p10 -2.6, p90 2.4), a 17.1 to 0.2,
+  b 17.0 to 0.2. The bench, sitting and seated clips keep their own look (the bench's Head 36 down at its work). The clips' own standing frame leant the trunk 3.2 to 4.5 degrees back and
   lifted the Head 4.25, which `standing_lift` paid for by laying the head 4.25 down at the rest (the chin pressed 10 to
   20 mm into the throat against the person's own model, the standing head 2 to 3 cm behind the model's face).
   The lid margins are eye-bag points, never skin: they are landmarks of the registration (`head_fit.RIM_WEIGHT`).
