@@ -373,6 +373,8 @@ QUILT_PANEL_PX = (10, 90)  # a front panel read this many pixels to this many be
 QUILT_ROWS_PX = 6  # the two panels' lines agree within this many rows
 QUILT_SPACING_PX = 20  # ... and lines lie at least this many rows apart
 QUILT_HIGH_PX = 12  # a row's darkness read against its column blurred over this many rows
+NECK_LOOP_SHARE = 0.5  # an open edge with more than this share of its points on the neck's cut is a neckline
+# (`neck_loops`)
 OPEN_EDGE_M = 0.1  # a model's boundary loop longer than this is an open edge (its front cut open; a whole model has
 # none)
 EDGE_BIN_M = 0.003  # an open edge's centre line read in slices this tall
@@ -1600,6 +1602,13 @@ def finished_edges(points, faces, rules=()):
     return [] if "scarf" in rules else open_edges(points, faces)
 
 
+def neck_loops(loops, on_cut, share=NECK_LOOP_SHARE):
+    """Which of the open edges `loops` are a neckline: more than `share` of their points on the edge `layered.neck_cut`
+    cut round the neck (`on_cut`). A neckline is turned and stacked as a hem is, never finished as an open front
+    (`finished`: a turned edge, a zip tape and a pull up the front)."""
+    return [bool(on_cut[loop].mean() > share) for loop in loops]
+
+
 def edge_line(points, loop, step=EDGE_BIN_M, smooth=EDGE_SMOOTH):
     """An open edge's centre line: its loop's points (both walls' rims) in slices `step` tall, each slice's middle,
     smoothed over `smooth` slices, bottom to top (an open front runs up the body): (line points, the loop points'
@@ -1904,19 +1913,18 @@ def welded(points, faces):
     return unique, index.reshape(-1)[faces], index.reshape(-1)
 
 
-def model_rest(points, faces, skin, skin_faces, weights, names, joints):
+def model_rest(points, faces, skin, weights, names, joints):
     """The model as it is bound: welded (`welded`), smoothed over MODEL_SMOOTH_M and, a top's, hung over the torso's
     hull as its sheet's model was (`layered.top_hung`; `skin` and `joints` the pictured pose's): (points, faces, how
-    many were hung, how many were folded down out of the neck). Bound from the model as drawn, a's tee lay where
-    TRELLIS.2 drew it on the photo's person, 5 to 8 cm inside her bust under a sheet hung 4 cm off it: 52,431 of its
-    points lay farther than FAR_M off their sheet and were filled across from the points round them, 231,810 were
-    raised to it by up to 11 cm, and her tee drew torn open over the bust (one edge 10.6 times its length) and 3.2 mm
-    inside the skin between her breasts in the walk (#223 tee30). Hung, 3,224 lie far and the torso's front lies 5 mm
-    under its sheet (median, 19 most)."""
+    many were hung). Bound from the model as drawn, a's tee lay where TRELLIS.2 drew it on the photo's person, 5 to
+    8 cm inside her bust under a sheet hung 4 cm off it: 52,431 of its points lay farther than FAR_M off their sheet
+    and were filled across from the points round them, 231,810 were raised to it by up to 11 cm, and her tee drew torn
+    open over the bust (one edge 10.6 times its length) and 3.2 mm inside the skin between her breasts in the walk
+    (#223 tee30). Hung, 3,224 lie far and the torso's front lies 5 mm under its sheet (median, 19 most)."""
     rest, faces, _ = welded(points, faces)
     rest = smoothed(rest, surface_laplacian(rest, faces), MODEL_SMOOTH_M)
-    rest, count, folded = layered.top_hung(rest, skin, skin_faces, weights, names, joints)
-    return rest, faces, count, folded
+    rest, count = layered.top_hung(rest, skin, weights, names, joints)
+    return rest, faces, count
 
 
 def edge_stretch(points, rest, faces, shortest=0.0005):
@@ -2165,8 +2173,11 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                        float(skin[:, 1].min()))
         points, model_faces, used = layered.kept_part(points, model_faces, kept)
         uv = uv[used]
-    rest, faces, hung_count, folded_count = model_rest(points, model_faces, skin, body["faces"], body["weights"],
-                                                       names, posed)
+    # what lies inside the neck cut off, as its sheet's model was (`layered.neck_cut`)
+    points, model_faces, used, cut_count, cut_edge = layered.neck_cut(points, model_faces, skin, body["faces"],
+                                                                      body["weights"], names)
+    uv = uv[used]
+    rest, faces, hung_count = model_rest(points, model_faces, skin, body["weights"], names, posed)
     made = welded(points, model_faces)[0]
     made = smoothed(made, surface_laplacian(made, faces), MODEL_SMOOTH_M)  # the model as made, before its hang
     hang_turned = int(turned_over(made, rest, faces).sum())  # read before the raise moves `rest`
@@ -2181,8 +2192,13 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     far, uncarried = far_split(far, past, uncarried_of(binding, rest, far & ~past, sheet_faces, skin, body["faces"],
                                                        fabric["stack"]))
     over, waist, seams, arc = edges_of(rest, rest_regions, skin, skin_regions, fabric)
-    loops = finished_edges(rest, faces, rules)
-    over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]))  # turned as a hem is
+    edges = finished_edges(rest, faces, rules)
+    on_cut = np.zeros(len(rest), bool)
+    on_cut[welded(points, model_faces)[2][cut_edge]] = True
+    necklines = neck_loops(edges, on_cut)
+    loops = [loop for loop, neck in zip(edges, necklines) if not neck]  # an open front, finished (`finished`)
+    over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]  # turned as a hem is
+                                      + [rest[loop] for loop, neck in zip(edges, necklines) if neck]))
     marks = {}
     if trousers(rest_regions):  # the fly, waistband, loops, pockets and rivets (#223 jeans round 8)
         depth = edge_over(rest, top=True)[0]
@@ -2284,8 +2300,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
              "sheet_points_per_region": {REGIONS[region]: int((sheet_regions == region).sum())
                                          for region in np.unique(sheet_regions)},
              "filled_far": int(len(fill["far"])), "laid_on_sheet": int(uncarried.sum()), "bound_across_regions": across, "bound_to_other_side": other,
-             "model_hung_points": hung_count, "neck_folded_points": folded_count,
-             "hang_turned_over": hang_turned,
+             "model_hung_points": hung_count, "neck_cut_points": cut_count,
+             "necklines": int(sum(necklines)), "hang_turned_over": hang_turned,
              "front_folded": {"rest": front_folded(made, laid, faces),
                               "frame0": front_folded(made, frames[0].astype(float), faces)},
              "raised_deep": {"points": int(held.sum()), "most_m": round(float(deep.max()), 4)},

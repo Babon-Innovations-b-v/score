@@ -731,11 +731,13 @@ point lies nearest under, not level from the spine ([True, True, True, False]).
 A top's detail is bound from the same hung model its sheet was made from (`sheet_bound.model_rest`, #223 tee30: bound
 from the model as drawn, a's tee lay 5 to 8 cm inside her bust under its hung sheet and drew torn open there). Break
 (applied once, seen red, reverted, 2026-12-05): the model bound unhung ([False, False, True]).
-A top's points inside the neck are folded down inside it and ask nothing of the hang (`layered.neck_folded`, #223 a's
-12-17 film: her TRELLIS.2 tee's back collar ran across the inside of her neck, 5,514 points 3.5 cm deep, and hung out
-level from the spine onto the torso's hull, where it spans the front of her neck's foot, they were drawn as a ribbon
-across her throat). Break (applied once, seen red, reverted, 2026-12-17): nothing folded ([144, False]: every point
-of the flap laid outside the skin, on the hull out to the shoulders).
+A top's model is cut where it lies inside the neck (`layered.neck_cut`, #223 a's 12-17 film: TRELLIS.2's fill across
+her tee's neck opening, 5,514 points 3.5 cm inside her neck, hung out onto the torso's hull drew as a ribbon across her
+throat; folded down inside her, as shards and a crumpled wedge up her neck), its cut's edge laid its seat out of the
+skin, and the cut's open edge is a neckline, turned as a hem (`sheet_bound.neck_loops`), never an open front's zip.
+Breaks (each applied once, seen red, reverted, 2026-12-17): nothing read inside the neck, so nothing cut ([0, False,
+[False]]: no cut edge, no neckline); the edge left where it was cut ([2, False, [False, True]]); every open edge read
+as a front ([0, True, [False, False]]).
 A garment's detailed model is carried on its clean sheet (`sheet_bound.py`, #223 garment foundation, 2026-12-03:
 every earlier tie bound a point to whatever lay nearest, across the two legs). Breaks (each applied once, seen red,
 reverted, 2026-12-03): the regions ignored (`bound` given every triangle: the left leg's point between the legs moved
@@ -6646,12 +6648,12 @@ def sheet_bound_rest_hung():
     as its sheet's hung model does (bound from the model as drawn, a's tee lay 5 to 8 cm inside her bust under its
     sheet and drew torn open there, #223 tee30); some of its points were hung; a lower garment's (the same tube with no
     sleeve) hung nowhere, within 2 mm of where it was drawn]."""
-    skin, skin_faces = tube(0.12, 0.0, 0.5, count=64, rows=51)
+    skin, _ = tube(0.12, 0.0, 0.5, count=64, rows=51)
     front = np.clip(skin[:, 2] / 0.12, 0.0, 1.0) ** 4
     bump = np.clip(1.0 - np.abs(skin[:, 1] - 0.33) / 0.03, 0.0, 1.0) * front
     skin = skin + np.column_stack([np.zeros(len(skin)), np.zeros(len(skin)), 0.06 * bump])
     arm_path = np.column_stack([np.linspace(0.16, 0.4, 13), np.full(13, 0.45), np.zeros(13)])
-    arm, arm_faces = tube_along(arm_path, radius=0.04)
+    arm, _ = tube_along(arm_path, radius=0.04)
     sleeve, sleeve_faces = tube_along(arm_path, radius=0.05)
     names = ["Hips", "Spine1", "Spine2", "Chest", "Neck1", "LeftArm"]
     weights = np.zeros((len(skin) + len(arm), len(names)))
@@ -6661,46 +6663,56 @@ def sheet_bound_rest_hung():
     for index, place in enumerate([(0, 0, 0), (0, 0.15, 0), (0, 0.3, 0), (0, 0.4, 0), (0, 0.5, 0), (0.15, 0.45, 0)]):
         joints[index, :3, 3] = place
     body = np.vstack([skin, arm])
-    body_faces = np.vstack([skin_faces, arm_faces + len(skin)])
     torso, torso_faces = tube(0.11, 0.05, 0.45, count=64, rows=41)
     top = np.vstack([torso, sleeve]), np.vstack([torso_faces, sleeve_faces + len(torso)])
-    rest, _, hung_count, _ = sheet_bound.model_rest(*top, body, body_faces, weights, names, joints)
+    rest, _, hung_count = sheet_bound.model_rest(*top, body, weights, names, joints)
     under_bust = np.flatnonzero((np.abs(rest[:, 1] - 0.29) < 0.006) & (np.abs(rest[:, 0]) < 0.02) & (rest[:, 2] > 0.0))
-    lower_rest, _, lower_count, _ = sheet_bound.model_rest(torso, torso_faces, body, body_faces, weights, names, joints)
+    lower_rest, _, lower_count = sheet_bound.model_rest(torso, torso_faces, body, weights, names, joints)
     return [bool(len(under_bust) and rest[under_bust, 2].min() - 0.12 > 0.03), hung_count > 0,
             bool(lower_count == 0 and np.abs(lower_rest - sheet_bound.welded(torso, torso_faces)[0]).max() < 0.002)]
 
 
-def layered_neck_folded():
-    """[a top hung over the torso's hull (`layered.top_hung`) on a body whose hull spans the front of its neck's foot
-    (a trunk 12 cm round under a neck 5.5 cm round, two shoulder tops 60 cm up beside it), the top with a flap across
-    the inside of its neck 52 cm up (TRELLIS.2's fill, as a's tee's back collar ran across her neck): how many of the
-    flap's points lie outside the skin after the hang (hung out level, they lay on the hull in front of and beside the
-    neck: a's ribbon across her throat), and whether every one of them was folded]."""
+def layered_neck_cut():
+    """[a top (a tube 13 cm round up to 50 cm, closed there by a lid across the inside of a neck 5.5 cm round, as a's
+    TRELLIS.2 tee's collar fill ran across her neck) cut by `layered.neck_cut`: how many of its points still lie inside
+    the neck (hung out over the torso's hull they drew as a ribbon across her throat; folded down inside her, as
+    shards and a crumpled wedge up her neck), whether the cut's edge lies its seat out of the skin (a clean line, as
+    `sheet_bound.cut_snapped` lays an open front's), and which open edges are read as necklines
+    (`sheet_bound.neck_loops`: the cut, never the tube's hem; a neckline read as an open front draws a zip tape round
+    the neck)]."""
     profile = np.array([[0.0, 0.0], [0.12, 0.0], [0.12, 0.44], [0.055, 0.47], [0.055, 0.7], [0.0, 0.7]])
     trunk = trimesh.creation.revolve(profile, sections=48)
     trunk.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))  # its axis up y
-    shoulders = [trimesh.creation.icosphere(2, 0.02).apply_translation([side, 0.6, 0.0]) for side in (-0.2, 0.2)]
     arm = trimesh.creation.icosphere(2, 0.03).apply_translation([0.3, 0.45, 0.0])
-    skin_mesh = trimesh.util.concatenate([trunk, *shoulders, arm])
-    skin = np.asarray(skin_mesh.vertices)
-    names = ["Hips", "Spine1", "Spine2", "Chest", "Neck1", "LeftArm"]
-    neck = (skin[:, 1] > 0.45) & (np.abs(skin[:, 0]) < 0.1)
+    skin_mesh = trimesh.util.concatenate([trunk, arm])
+    skin, skin_faces = np.asarray(skin_mesh.vertices), np.asarray(skin_mesh.faces)
+    names = ["Spine2", "Neck1", "LeftArm"]
     weights = np.zeros((len(skin), len(names)))
-    weights[neck, names.index("Neck1")] = 1.0
-    weights[~neck, names.index("Spine2")] = 1.0
-    weights[-len(arm.vertices):] = np.eye(len(names))[names.index("LeftArm")]
-    joints = np.repeat(np.eye(4)[None], len(names), axis=0)
-    for index, place in enumerate(((0, 0, 0), (0, 0.15, 0), (0, 0.3, 0), (0, 0.4, 0), (0, 0.5, 0), (0.25, 0.45, 0))):
-        joints[index, :3, 3] = place
-    turns, radii = np.meshgrid(np.linspace(0, 2 * np.pi, 24, endpoint=False), np.linspace(0.005, 0.03, 6))
-    flap = np.c_[(radii * np.cos(turns)).ravel(), np.full(turns.size, 0.52), (radii * np.sin(turns)).ravel()]
-    body = trimesh.creation.cylinder(0.13, 0.34, sections=48).apply_translation([0.0, 0.27, 0.0])  # 10 to 44 cm up
-    body.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0], [0, 0.27, 0]))
+    weights[:len(trunk.vertices), 0] = 1.0
+    weights[:len(trunk.vertices)][skin[:len(trunk.vertices), 1] > 0.45, :] = [0.0, 1.0, 0.0]
+    weights[len(trunk.vertices):, 2] = 1.0
+    count = 48
+    turns = np.linspace(0.0, 2 * np.pi, count, endpoint=False)
+    rings = [(0.13, height) for height in np.linspace(0.10, 0.50, 21)] + [(radius, 0.50) for radius in
+                                                                          np.linspace(0.13, 0.005, 26)[1:]]
+    points = np.array([[radius * np.cos(turn), height, radius * np.sin(turn)] for radius, height in rings
+                       for turn in turns])
+    faces = []
+    for ring in range(len(rings) - 1):
+        for turn in range(count):
+            a, b = ring * count + turn, ring * count + (turn + 1) % count
+            faces += [[a, b + count, b], [a, a + count, b + count]]
     sleeve = trimesh.creation.icosphere(2, 0.04).apply_translation([0.3, 0.45, 0.0])
-    model = np.vstack([body.vertices, sleeve.vertices, flap])
-    hung, _, folded = layered.top_hung(model, skin, np.asarray(skin_mesh.faces), weights, names, joints)
-    return [int((~skin_mesh.contains(hung[-len(flap):])).sum()), bool(folded >= len(flap))]
+    faces = np.vstack([faces, np.asarray(sleeve.faces) + len(points)])
+    points = np.vstack([points, sleeve.vertices])
+    kept, kept_faces, _, _, edge = layered.neck_cut(points, faces, skin, skin_faces, weights, names)
+    left = int(layered.neck_inside(kept, skin, skin_faces, weights, names).sum())
+    seat = trimesh.proximity.closest_point(skin_mesh, kept[edge])[1] if edge.any() else np.zeros(0)
+    welded, welded_faces, index = sheet_bound.welded(kept, kept_faces)
+    on_cut = np.zeros(len(welded), bool)
+    on_cut[index[edge]] = True
+    necklines = sheet_bound.neck_loops(sheet_bound.open_edges(welded, welded_faces), on_cut)
+    return [left, bool(edge.any() and np.abs(seat - layered.NECK_CUT_SEAT_M).max() < 1e-4), sorted(necklines)]
 
 
 def layered_rest_keeps_edges():
@@ -10482,8 +10494,8 @@ def sheet_bound_skirt_hem():
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
      sheet_bound_rest_hung, [True, True, True]),
-    ("a top's points inside the neck are folded down inside it, never hung out across the throat",
-     layered_neck_folded, [0, True]),
+    ("a top's model is cut where it lies inside the neck, its cut's edge on a clean line and finished as a neckline",
+     layered_neck_cut, [0, True, [False, True]]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
      [True, True]),
     ("a sheet given its cloth rests that cloth's drawn build under its model, so the drawn garment is its model's size",
