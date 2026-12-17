@@ -1178,6 +1178,12 @@ surface under it by its most standing point, and a hanging end falls straight fr
 (each applied once, seen red, reverted): `laid` moving a section by its least standing point (the band's edges on a
 ball, its middle 11.2 mm inside it: [-11.2, True]); `hung` taking no hold (the end drawn back in under the bust:
 [4.0, False]).
+Its paint is read smoothly and in its own colour (#223 12-17: 86% of c's rows were the row above's, drawn as 5 mm
+steps by the relief, and 1,347 rim texels the roll-neck's navy). Breaks (each applied once, seen red, reverted):
+`along_line` reading the line's nearest point ([0.17, 0, 3]); `texels_read` by nearest texel ([0.78, 0, 2]);
+`own_paint` keeping every met texel ([0.0, 512, 4]); a rim texel taken from its row's nearest own texel
+(`mirror_filled` as the row fill it replaced: that texel copied across the rim, c's inner edges drawn as fine streaks
+along the rows, #223 12-17: [0.0, 0, 7]).
 The walk looks ahead (#223 12-17, `body.gaze_levelled`: the library walk carried the Head 16.6 degrees up). Breaks
 (each applied once, seen red, reverted): the mean pitch left in (the walk's face [-10.0, -20.0, -30.0]); every clip
 levelled, the bench's work in front too (its Head keys not kept: [[10.0, 0.0, -10.0], True, False]).
@@ -5115,6 +5121,33 @@ def scarf_laid_and_hung():
     return [round(float(gap) * 1000, 1), bool(np.allclose(hanging[1:, 2], 0.14))]
 
 
+def scarf_paint_read():
+    """[the share of a band's paint rows the same as the row above, how many texels carry another garment's navy, and
+    the most texels in a row of one colour side by side] read off a flat piece painted cream darkening smoothly down
+    its length, with a grain across it, navy along its rim."""
+    from tools.characters.generated import scarf
+    from PIL import Image
+    points = np.array([[-0.05, 0.0, 0.0], [0.05, 0.0, 0.0], [0.05, 0.3, 0.0], [-0.05, 0.3, 0.0]])
+    uv = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
+    picture = np.zeros((16, 64, 3), np.uint8)  # 16 texels down 30 cm, as coarse as the model's
+    picture[:] = (np.linspace(250, 170, 16)[::-1, None, None] * (1.0 + 0.04 * np.sin(np.arange(64)))[None, :, None]
+                  * np.array([1.0, 0.95, 0.85]))
+    picture[:, :12] = picture[:, -12:] = [20, 25, 60]  # the navy on the piece's rim, past the paint's edge read
+    piece = trimesh.Trimesh(points, [[0, 1, 2], [0, 2, 3]], process=False)
+    piece.visual = trimesh.visual.TextureVisuals(uv=uv, material=trimesh.visual.material.PBRMaterial(
+        baseColorTexture=Image.fromarray(picture)))
+    line = np.c_[np.zeros(53), np.linspace(0.28, 0.02, 53), np.full(53, 0.005)]  # 5 mm steps, as STEP_M
+    places = np.linspace(0.0, 0.26, 53)
+    normal, across = np.tile([0.0, 0.0, 1.0], (53, 1)), np.tile([1.0, 0.0, 0.0], (53, 1))
+    paint = np.asarray(scarf.painted(line, places, [1.0, 1.0], normal, across, 0.1, 0.01, piece, texture=(64, 32),
+                                     reach=0.02), int)
+    repeated = float(np.mean(np.all(paint[1:] == paint[:-1], axis=(1, 2))))
+    navy = int((np.abs(paint - [20, 25, 60]).max(axis=2) < 40).sum())
+    same = np.all(paint[:, 1:] == paint[:, :-1], axis=2)
+    run = int(max(np.diff(np.flatnonzero(np.r_[True, ~row, True])).max() for row in same))
+    return [round(repeated, 2), navy, run]
+
+
 def worn_slits_welded():
     """[a sheet slit 15 cm up from its hem, the slit's sides 2 cm apart: welded, its rim is shorter by the slit's sides
     and each merged point lies at the middle; a sheet with no slit is left alone]."""
@@ -6818,7 +6851,8 @@ def sheet_bound_neck_line_cut():
     lie inside the neck, the most a kept point by the neck stands over the neckline's line (mm, the step cut down when
     under NECK_LINE_OVER_M; left, it crumpled into a tuft her sheet ran up her neck over, and the bind stood it up as a
     flap), the cut's edge's height range (mm: one line round the neck) and whether its edge is read as lying on the
-    neck (`on_neck`, more than NECK_LOOP_SHARE of it, so its loop is a neckline)]."""
+    neck (`on_neck`, more than NECK_LOOP_SHARE of it, so its loop is a neckline), and how many of no points lie on
+    it (0: a garment with no finished edge, c's wound scarf, asked trimesh for the nearest skin of none and failed)]."""
     profile = np.array([[0.0, 0.0], [0.12, 0.0], [0.12, 0.44], [0.055, 0.47], [0.055, 0.7], [0.0, 0.7]])
     trunk = trimesh.creation.revolve(profile, sections=48)
     trunk.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))  # its axis up y
@@ -6847,7 +6881,8 @@ def sheet_bound_neck_line_cut():
     edge = sheet_bound.cut_edge(faces, keep, len(points))
     return [left, round(float(laid[near, 1].max() - 0.50) * 1000, 1), round(float(np.ptp(laid[edge, 1])) * 1000, 1),
             bool(sheet_bound.on_neck(laid[edge], skin, skin_faces, weights, names).mean()
-                 > sheet_bound.NECK_LOOP_SHARE)]
+                 > sheet_bound.NECK_LOOP_SHARE),
+            len(sheet_bound.on_neck(np.zeros((0, 3)), skin, skin_faces, weights, names))]
 
 
 def layered_rest_keeps_edges():
@@ -10506,6 +10541,8 @@ def sheet_bound_skirt_hem():
     ("a piece cut out by its labels leaves out faces painted as another garment", worn_piece_painted, [20, 160]),
     ("a scarf band lies on what is under it by its most standing point, its end hangs from the bust",
      scarf_laid_and_hung, [4.0, True]),
+    ("a scarf band's paint is read smoothly along it and keeps its own colour at its rim, not copied across it",
+     scarf_paint_read, [0.0, 0, 3]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",
@@ -10683,7 +10720,7 @@ def sheet_bound_skirt_hem():
     ("a top's model is cut where it lies inside the neck, its cut's edge on a clean line and finished as a neckline",
      layered_neck_cut, [0, True, [False, True]]),
     ("a top's neckline is cut down to one line round the neck, its step cut off and its edge read as a neckline",
-     sheet_bound_neck_line_cut, [0, 4.1, 5.1, True]),
+     sheet_bound_neck_line_cut, [0, 4.1, 5.1, True, 0]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
      [True, True]),
     ("a sheet given its cloth rests that cloth's drawn build under its model, so the drawn garment is its model's size",

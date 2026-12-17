@@ -2869,6 +2869,8 @@ def neck_line_cut(points, faces, skin, skin_faces, weights, names):
 def on_neck(points, skin, skin_faces, weights, names, reach=NECK_ON_M):
     """Which `points` lie on the neck: within `reach` of the skin, its nearest place's triangle carried most by a
     neck bone (`layered.NECK_BONES`), as a neckline cut round the neck lies (`neck_line_cut`, `layered.neck_cut`)."""
+    if not len(points):  # a garment with no finished edge (c's wound scarf, #223 12-17: trimesh fails on none)
+        return np.zeros(0, bool)
     carried = np.isin(np.asarray(names)[np.argmax(weights, axis=1)], layered.NECK_BONES)
     _, distance, triangle = trimesh.proximity.closest_point(trimesh.Trimesh(skin, skin_faces, process=False), points)
     return (distance < reach) & carried[skin_faces[triangle]].any(axis=1)
