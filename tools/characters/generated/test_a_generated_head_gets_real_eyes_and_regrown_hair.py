@@ -6847,7 +6847,8 @@ def sheet_bound_neck_line_cut():
     lie inside the neck, the most a kept point by the neck stands over the neckline's line (mm, the step cut down when
     under NECK_LINE_OVER_M; left, it crumpled into a tuft her sheet ran up her neck over, and the bind stood it up as a
     flap), the cut's edge's height range (mm: one line round the neck) and whether its edge is read as lying on the
-    neck (`on_neck`, more than NECK_LOOP_SHARE of it, so its loop is a neckline)]."""
+    neck (`on_neck`, more than NECK_LOOP_SHARE of it, so its loop is a neckline), and how many of no points lie on
+    it (0: a garment with no finished edge, c's wound scarf, asked trimesh for the nearest skin of none and failed)]."""
     profile = np.array([[0.0, 0.0], [0.12, 0.0], [0.12, 0.44], [0.055, 0.47], [0.055, 0.7], [0.0, 0.7]])
     trunk = trimesh.creation.revolve(profile, sections=48)
     trunk.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))  # its axis up y
@@ -6876,7 +6877,8 @@ def sheet_bound_neck_line_cut():
     edge = sheet_bound.cut_edge(faces, keep, len(points))
     return [left, round(float(laid[near, 1].max() - 0.50) * 1000, 1), round(float(np.ptp(laid[edge, 1])) * 1000, 1),
             bool(sheet_bound.on_neck(laid[edge], skin, skin_faces, weights, names).mean()
-                 > sheet_bound.NECK_LOOP_SHARE)]
+                 > sheet_bound.NECK_LOOP_SHARE),
+            len(sheet_bound.on_neck(np.zeros((0, 3)), skin, skin_faces, weights, names))]
 
 
 def layered_rest_keeps_edges():
@@ -10686,7 +10688,7 @@ def sheet_bound_skirt_hem():
     ("a top's model is cut where it lies inside the neck, its cut's edge on a clean line and finished as a neckline",
      layered_neck_cut, [0, True, [False, True]]),
     ("a top's neckline is cut down to one line round the neck, its step cut off and its edge read as a neckline",
-     sheet_bound_neck_line_cut, [0, 4.1, 5.1, True]),
+     sheet_bound_neck_line_cut, [0, 4.1, 5.1, True, 0]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
      [True, True]),
     ("a sheet given its cloth rests that cloth's drawn build under its model, so the drawn garment is its model's size",
