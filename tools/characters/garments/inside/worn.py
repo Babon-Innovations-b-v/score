@@ -47,9 +47,10 @@ out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end
 `<name>/rest` (the worn shape), `<name>/settled` (after settling), `<name>/turn` (the turn's frames, one in ten, at
 the body frames `turn_frames`; a run read before 2026-12-15 has neither), `<name>/faces`, `inside/<name>` clip frames x points
 (each point's signed distance to the body, m, negative inside), `seconds/clip`, `engine`, `floor` (m), `blown_at` (-1, or the
-body frame where the cloth went non-finite or slid: then each garment's frames are the turn's, one in ten, when it
+body frame where the cloth went non-finite, stretched or slid: then each garment's frames are the turn's, one in ten, when it
 blew up in the turn, else the clip's up to it), `blown_stage` (empty, or where it blew up: "settle" (at frame 0),
-"turn", "still" or "clip", or "slid": a garment's top sunk past the job's "slid_m", stopped there in minutes rather
+"turn", "still" or "clip", " stretched" after it when an edge passed `laying.BLOWN_STRETCH` times its rest though
+finite, or "slid": a garment's top sunk past the job's "slid_m", stopped there in minutes rather
 than found by the walk's gate hours later, #223; a settle's blow-up was written as -1, held, #223 garment
 foundation), `<name>/slid_m` and `slid_frames` (each checked garment's top sink at each read, at those body frames),
 and for a run blown non-finite `<name>/before_blown`, `<name>/last_finite`
@@ -150,6 +151,9 @@ class Worn:
         self.started(job)
         self.control = self.model.control()
         self.kept = None  # the last two finite states of every point (`finite`)
+        self.edges = np.concatenate([laying.edges_of(garment["faces"]) + garment["first"] for garment in self.garments])
+        rest = np.concatenate([garment["rest"] for garment in self.garments])
+        self.lengths = np.linalg.norm(rest[self.edges[:, 0]] - rest[self.edges[:, 1]], axis=1)
         self.rate, self.substeps = job["rate"], job["substeps"]
         self.frames_card = wp.array(self.frames.reshape(-1, 3), dtype=wp.vec3)
         points_to, edges_to = {}, {}
@@ -233,17 +237,20 @@ class Worn:
         return found.numpy()
 
     def finite(self, found, frame, stage):
-        """Raises Blown at `frame` of `stage` ("settle", "turn", "still" or "clip") when a point has gone non-finite
-        (the frames before it are kept in `found`); else keeps the state as the last finite one, the one before it
-        beside it (`kept`: where a blow-up began is read off the two, `laying.fastest`)."""
+        """Raises Blown at `frame` of `stage` ("settle", "turn", "still" or "clip") when a point has gone non-finite,
+        or of "<stage> stretched" when an edge has grown past `laying.BLOWN_STRETCH` times its rest (blown though
+        finite: b's under run at friction 0.001 ran on to 94 cm triangles, #223); the frames before it are kept in
+        `found`. Else keeps the state as the last whole one, the one before it beside it (`kept`: where a blow-up
+        began is read off the two, `laying.fastest`)."""
         now = self.now.particle_q.numpy()
-        if np.isfinite(now).all():
+        whole = np.isfinite(now).all()
+        if whole and not laying.stretched(now, self.edges, self.lengths):
             self.kept = (self.kept[1] if self.kept else now, now.copy())
             return
         for frames in found.values():
             if frames:
                 frames.pop()
-        raise Blown(frame, stage)
+        raise Blown(frame, stage if not whole else f"{stage} stretched")
 
 
 @wp.kernel
@@ -387,8 +394,9 @@ class Tether:
 
 
 class Blown(Exception):
-    """The cloth went non-finite at a body frame of a stage (its arguments: the frame, and "settle" (the body held at
-    frame 0), "turn", "still" or "clip")."""
+    """The cloth went non-finite, or stretched past `laying.BLOWN_STRETCH`, at a body frame of a stage (its
+    arguments: the frame, and "settle" (the body held at frame 0), "turn", "still" or "clip", " stretched" after it
+    when finite)."""
 
 
 def settling(world, job, frames=None):

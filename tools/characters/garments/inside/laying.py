@@ -389,6 +389,19 @@ def edges_of(faces):
     return np.unique(found, axis=0)
 
 
+# An edge this many times its rest length is cloth blown up though finite: over b's and his under runs that stayed
+# whole (#223 b_dress1, b_hood1, home_b3's, u_e3, u_e1_i20) no edge passed 2.64 times its rest; blown ones reached
+# 16.8 by body frame 20 (friction 0.001, 80 substeps) and 171 by frame 10 (160 substeps), and ran on unstopped
+# (#223 friction check 2026-12-17).
+BLOWN_STRETCH = 5.0
+
+
+def stretched(points, edges, lengths, most=BLOWN_STRETCH):
+    """Whether an edge of `edges` (point pairs, their rest `lengths`) is longer than `most` times its rest."""
+    now = np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1)
+    return bool((now > most * lengths).any())
+
+
 def through(points, edges, other, faces, edge_wise):
     """Which of the segments `edges` (on `points`) pass through which triangles `faces` (on `other`): (segment,
     triangle) index pairs. Candidates are the triangles near each segment (`edge_wise`: looked for round each

@@ -103,7 +103,9 @@ read's set paths taken out for keys it does not hold (seen red 2026-12-06). In i
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); the tether moving a point's position after the step, past VBD's
 contact, rather than aiming its velocity before it (the hoodie man's held jacket collar put through the hood lying over
-it at walk frame 130: seen red 2026-12-13, #223); a worn run's collider left unclosed (the drawn shoes joined into
+it at walk frame 130: seen red 2026-12-13, #223); a worn run's blow-up read off non-finite points only, or its
+stretch multiple moved off five times the rest (b's under run at friction 0.001 ran on to 94 cm triangles as
+unblown, #223 2026-12-17); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
 fixcontact) or a shoe's piece with no volume taken for a hull (qhull refuses it: b's 3-point sliver stopped his
 sheets, #223), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
@@ -1091,6 +1093,21 @@ def projections_unmoved():
     return sorted(found)
 
 
+def blown_stretched(source=None):
+    """A strip of two triangles with one corner pulled out to 4.9 and to 5.1 times its edge, read by
+    `laying.stretched` (whether each is blown), its multiple, and whether worn.py's `finite` calls it (read off the
+    source: Newton and Warp are not in the test's venv)."""
+    import ast
+    rest = np.array([[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.01, 0.0], [0.01, 0.01, 0.0]])
+    edges = laying.edges_of(np.array([[0, 1, 2], [1, 3, 2]]))
+    lengths = np.linalg.norm(rest[edges[:, 0]] - rest[edges[:, 1]], axis=1)
+    pulled = lambda times: rest + [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0.01 * times - 0.01, 0]]  # noqa: E731
+    tree = ast.parse(source or (pathlib.Path(__file__).parent / "inside" / "worn.py").read_text())
+    finite = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "finite")
+    called = any(isinstance(node, ast.Attribute) and node.attr == "stretched" for node in ast.walk(finite))
+    return ([laying.stretched(pulled(times), edges, lengths) for times in (4.9, 5.1)], laying.BLOWN_STRETCH, called)
+
+
 def tether_aimed(source=None):
     """Whether worn.py's tether moves no position (`tethered` stores its velocity only) and is aimed before the
     solver's step in `Worn.frame`, so VBD's contact and truncation keep its move off other cloth: (stores positions,
@@ -1361,6 +1378,8 @@ def worn_run_fastest():
     (1.0, "projections after the solver's step carry their move into the velocity", []),
     (1.0, "a worn run's tether aims a point's velocity before the solver's step, never moves it past its contact",
      (False, True, True)),
+    (1.0, "a worn run stops as blown when its cloth stretches past five times its rest though finite",
+     ([False, True], 5.0, True)),
     (1.0, "a worn run's floor where its planted foot stands", -0.01),
     (1.0, "a worn run's body wearing its drawn shoes", ([[0, 1, 2], [0, 2, 3], [4, 5, 6]], (5, 7, 3), 4, True)),
     (1.0, "a worn run's colliders each closed, the shoes as their hulls", ([(True, True)] * 3, True)),
@@ -1513,6 +1532,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("woven rows"):
         # every woven row's young within the measured wovens' range (Wang 2011's origin values read 20 times softer)
         assert woven_membranes() == failed
+        return
+    if wear.startswith("a worn run stops as blown"):
+        # b's under run at friction 0.001 ran on to 94 cm triangles as unblown, its sheets then crossed (#223)
+        assert blown_stretched() == failed
         return
     if wear.startswith("a worn run's tether"):
         # drawn back after the step, the jacket collar went past VBD's contact through the hood lying over it (#223)
