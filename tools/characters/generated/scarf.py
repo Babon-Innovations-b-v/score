@@ -285,17 +285,20 @@ def own_paint(paint, met, off=PAINT_OFF):
     return met & (np.linalg.norm(lab - middle, axis=-1) <= off)
 
 
-def rows_filled(paint, own):
-    """The paint with each texel not its `own` taken from its row's nearest own texel, a row with none from the
-    nearest row with one."""
+def mirror_filled(paint, own):
+    """The paint with each texel not its `own` taken from its nearest own texel's mirror: the own texel nearest the
+    place as far past that nearest one as the texel lies before it, so a filled patch carries the knit's grain on,
+    mirrored, rather than one texel copied across it."""
+    from scipy.ndimage import distance_transform_edt
+    if not own.any():
+        raise ValueError("no texel carries the band's own paint")
     paint = paint.copy()
-    columns = paint.shape[1]
-    for row in np.flatnonzero(own.any(axis=1) & ~own.all(axis=1)):
-        have = np.flatnonzero(own[row])
-        paint[row] = paint[row, have[np.abs(np.arange(columns)[:, None] - have[None]).argmin(axis=1)]]
-    filled = np.flatnonzero(own.any(axis=1))
-    for row in np.flatnonzero(~own.any(axis=1)):
-        paint[row] = paint[filled[np.abs(filled - row).argmin()]]
+    nearest_own = distance_transform_edt(~own, return_distances=False, return_indices=True)
+    missing = np.argwhere(~own)
+    nearest = nearest_own[:, ~own].T
+    mirror = np.clip(2 * nearest - missing, 0, np.array(own.shape) - 1)
+    source = nearest_own[:, mirror[:, 0], mirror[:, 1]].T
+    paint[missing[:, 0], missing[:, 1]] = paint[source[:, 0], source[:, 1]]
     return paint
 
 
@@ -304,10 +307,11 @@ def painted(line, places, tops, normal, across, width, thick, piece, texture=TEX
     """The band's paint (rows along it, columns across it): each texel of the hanging ends the paint of the piece's
     outermost wall met along the band's normal through its place (`seen_places`, the line read at the texel's own
     length, `along_line`, and the piece's texture between its texels, `texels_read`); a texel whose way meets none, or
-    meets another garment's paint on the piece's rim (`own_paint`), takes its row's nearest own texel's
-    (`rows_filled`): read by nearest texel 1,347 texels of c's rim drew the roll-neck's navy as black dashes along the
-    scarf's edges; the wrap's texels (unseen behind the neck and under the collar) the ends' rows under the shoulders
-    repeated over `repeat`."""
+    meets another garment's paint on the piece's rim (`own_paint`), takes its nearest own texel's mirror
+    (`mirror_filled`; taken from its row's nearest own texel, that one texel was copied across c's inner edges as fine
+    streaks along the rows, #223 12-17): read by nearest texel 1,347 texels of c's rim drew the roll-neck's navy as
+    black dashes along the scarf's edges; the wrap's texels (unseen behind the neck and under the collar) the ends'
+    rows under the shoulders repeated over `repeat`."""
     picture = np.asarray(piece.visual.material.baseColorTexture.convert("RGB"))
     rows, columns = texture
     along = np.linspace(0.0, places[-1], rows)
@@ -320,7 +324,7 @@ def painted(line, places, tops, normal, across, width, thick, piece, texture=TEX
     paint = np.zeros((len(place), 3))
     paint[met] = texels_read(picture, place[met])
     paint, met = paint.reshape(rows, columns, 3), met.reshape(rows, columns)
-    paint = rows_filled(paint, own_paint(paint, met))
+    paint = mirror_filled(paint, own_paint(paint, met))
     left_top, right_top = np.searchsorted(along, tops[0]), np.searchsorted(along, tops[1])
     span = max(int(repeat / (along[1] - along[0])), 1)
     for row in range(left_top, right_top):
