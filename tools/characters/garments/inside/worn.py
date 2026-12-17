@@ -12,7 +12,8 @@ job.json: {"device", "rate" (frames a second), "substeps", "iterations", "gravit
 on, the body still at its bind, before it turns), "still_seconds" (standing at the clip's first frame before it
 plays), "body": <npz as drape.py reads it: `bind`, `faces`, `frames`, `clip_start`>, "dry" (optional: build and step
 this many frames on the still body only, each kept), "frames" (optional: the clip cut to so many frames), "garments": [{"name", "sim": <npz:
-`points` (m, the worn shape on the bind: its rest), `faces`, optionally `start` (m, where it begins, its rest
+`points` (m, the worn shape on the bind: its rest), `faces`, optionally `made` (m, the rest its drawn model is bound
+on, kept as `<name>/made`: generated/layered.py's `made_rest`), optionally `start` (m, where it begins, its rest
 `points` the solver brings it to: `Worn.started`), and optionally `weights` (points x joints) and `tether` (m):
 the hold, `Tether`, `thickness` (m, how far its drawn model stands out over it, `Layer`), and `standoff` (m, the
 room each point's cloth takes off the cloth beside it: the fabric's thickness, a puffer's loft, a hood's lying-out depth;
@@ -44,7 +45,7 @@ near at rest keeps its contact (`laying.self_contact`). A point is kept off its 
 velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed.
 
 out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end, the first the standing rest),
-`<name>/rest` (the worn shape), `<name>/settled` (after settling), `<name>/turn` (the turn's frames, one in ten, at
+`<name>/rest` (the worn shape), `<name>/made` (the sim's `made`, when it has one), `<name>/settled` (after settling), `<name>/turn` (the turn's frames, one in ten, at
 the body frames `turn_frames`; a run read before 2026-12-15 has neither), `<name>/faces`, `inside/<name>` clip frames x points
 (each point's signed distance to the body, m, negative inside), `seconds/clip`, `engine`, `floor` (m), `blown_at` (-1, or the
 body frame where the cloth went non-finite or slid: then each garment's frames are the turn's, one in ten, when it
@@ -129,7 +130,8 @@ class Worn:
                               hinges[:, 3].tolist(), rest=None, edge_ke=[material["bending"]] * len(hinges),
                               edge_kd=[material.get("bending_damping", 0.0)] * len(hinges))
             self.garments.append({"name": spec["name"], "first": first, "count": len(points), "faces": faces,
-                                  "rest": points, "over": sim["over"] if "over" in sim.files else
+                                  "rest": points, "made": sim["made"] if "made" in sim.files else None,
+                                  "over": sim["over"] if "over" in sim.files else
                                   np.zeros(len(points), bool),
                                   "depth": sim["thickness"].astype(float) if "thickness" in sim.files
                                   else np.zeros(len(points)),
@@ -517,6 +519,8 @@ def run(job_path, out_path):
             name = garment["name"]
             out[name], out[f"{name}/rest"], out[f"{name}/faces"] = found[name], garment["rest"], garment["faces"]
             out[f"{name}/settled"] = settled[name]
+            if garment["made"] is not None:
+                out[f"{name}/made"] = garment["made"]
             if name in turned:
                 out[f"{name}/turn"] = turned[name]
             if name in WORN_SO_FAR["slid"]:

@@ -2154,7 +2154,7 @@ def unders_of(run, worn_under, numbers=None):
     builds = [drawn_build(low_cloth) + FABRIC[low_cloth]["stack"] for _, low_cloth in worn_under]
     unders = []
     for number, (low, low_cloth) in enumerate(worn_under):
-        rest, faces = np.asarray(run[f"{low}/rest"], float), np.asarray(run[f"{low}/faces"]).astype(np.int64)
+        rest, faces = layered.made_rest(run, low), np.asarray(run[f"{low}/faces"]).astype(np.int64)
         frames = run[low]
         sheets = [rest, *(np.asarray(frames[number], float)
                           for number in (range(len(frames)) if numbers is None else numbers))]
@@ -2173,7 +2173,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
     points, model_faces, uv, paint = model_of(glb, None if matrix == "-" else matrix)
-    sheet, sheet_faces = np.asarray(run[f"{name}/rest"], float), run[f"{name}/faces"].astype(np.int64)
+    sheet, sheet_faces = layered.made_rest(run, name), run[f"{name}/faces"].astype(np.int64)
     skin, posed = layered.pictured_pose(body)
     names = [str(bone) for bone in body["names"]]
     if layered.lower(points, skin, cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]):

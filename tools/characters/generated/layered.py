@@ -46,7 +46,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
 6. Dressed in order (`dressed`, #223 12-16): the garments under the outermost are run alone through the lead-in
    (the person route's `under` run), each worn in as it stood when the lead-in ended, carried back onto
-   the pictured pose by the body's own skinning (`carried_back`) as its start and its rest, and the outermost's sheet
+   the pictured pose by the body's own skinning (`carried_back`) as its start and its rest (its drawn model still
+   bound on the rest it was made on, `made_rest`), and the outermost's sheet
    is made over them as they settled (`worn_in`). Made over them as drawn, b's jacket stood on his hood's foot, 59 mm
    out behind his neck, which collapsed to 27 mm in the lead-in and took the jacket 2.2 cm down with it, and the
    run's settle swelled the foot back to its drawn rest (43 to 72 mm).
@@ -1188,17 +1189,27 @@ def carried_back(points, body, frame):
 def worn_in(run, body, lead=LEAD_FRAMES):
     """Each garment of the under `run` as it stood when the lead-in ended (the turn's first kept frame from `lead` on:
     the arms down to the bind, nothing else moved), carried back onto the led-in `body`'s pictured pose
-    (`carried_back`): {name: (points, faces)}; refused when the run blew up or slid before it. Carried back from the
-    clip's start instead, b's trousers crossed themselves 243 times and his hoodie 273: the body's own frames after
-    the lead-in stand him for the clip (hips 86 mm, legs 8 to 12 degrees), and a carry by each point's nearest skin
-    folds the cloth between the legs and at the sides; from the lead-in's end, none (#223 12-16)."""
+    (`carried_back`), and the rest its drawn model was laid on (`made_rest`): {name: (points, faces, made)}; refused
+    when the run blew up or slid before it. Carried back from the clip's start instead, b's trousers crossed themselves
+    243 times and his hoodie 273: the body's own frames after the lead-in stand him for the clip (hips 86 mm, legs 8 to
+    12 degrees), and a carry by each point's nearest skin folds the cloth between the legs and at the sides; from the
+    lead-in's end, none (#223 12-16)."""
     if int(run["blown_at"]) != -1:
         raise SystemExit(f"the under run stopped at frame {int(run['blown_at'])} ({run['blown_stage']}): nothing to wear in")
     kept = [int(frame) for frame in run["turn_frames"]]
     at = next(index for index, frame in enumerate(kept) if frame >= lead)
     return {key[:-len("/faces")]: (carried_back(run[key[:-len("/faces")] + "/turn"][at], body, kept[at]),
-                                   np.asarray(run[key], np.int64))
+                                   np.asarray(run[key], np.int64), made_rest(run, key[:-len("/faces")]))
             for key in run if key.endswith("/faces")}
+
+
+def made_rest(run, name):
+    """The sheet `name`'s drawn model was laid on in `run`: its `made` rest where the run carries one (a garment worn
+    in, `worn_in`: its rest is the shape it settled to), else its rest. Bound on the worn-in rest, a's jeans' model
+    lay 51 mm (median) off its sheet against 14 mm on the drawn one, its hems 70 mm (they settled onto her shoes in
+    the under run), and the bind drew her shins crumpled and her hems split (#223 12-17)."""
+    key = f"{name}/made" if f"{name}/made" in run else f"{name}/rest"
+    return np.asarray(run[key], float)
 
 
 def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
@@ -1240,7 +1251,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
             model, let_down = legs_let_down(model, model_faces, whole, body, skin, posed, names)
         laid, lying, turned = (model, model_faces), np.zeros((0, 3)), 0
         if worn_on and name in worn_on:
-            start, faces = (np.asarray(part) for part in worn_on[name])
+            start, faces = (np.asarray(part) for part in worn_on[name][:2])
         elif under:
             hoods = [worn.hood_band(start, posed, names) if worn.hooded(low) else None for low, start, *_ in made]
             body_of, lying = body_under(under, model, model_faces, skin, skin_faces, hoods, neck[0])
@@ -1331,6 +1342,8 @@ def sheets(body_path, out, rows, closing=CLOSING_M, wrapped=(), worn_on=None):
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
         hold = {} if held is None else {"weights": held[0], "tether": held[1]}
+        if worn_on and name in worn_on:  # the rest its drawn model is bound on (`made_rest`)
+            hold["made"] = worn_on[name][2]
         np.savez(out / f"{name}_sim.npz", points=rest, start=start, faces=faces, **hold)
     np.savez_compressed(out / "led_in.npz", **led_in(body))
     (out / "sheets.json").write_text(json.dumps({"garments": records, "refused": refused(records)}, indent=1))
@@ -1515,7 +1528,7 @@ def walk(run_path, out_path, names, body_path=None, hemmed=(), models=None):
         start = int(body["clip_start"])
         skin = body["frames"][start:start + len(run[names[0]])]
         lead = body["frames"][:start + 1]
-        trunks = {name: trunk_of(run[f"{name}/rest"], body) for pair in hemmed for name in pair[:2]}
+        trunks = {name: trunk_of(made_rest(run, name), body) for pair in hemmed for name in pair[:2]}
     models = models or {}
     hemmed = [(inner, outer, *(model_drop(run, name, models.get(name), trunks.get(name), body)
                                for name in (inner, outer))) for inner, outer in hemmed]
@@ -1530,12 +1543,12 @@ def walk(run_path, out_path, names, body_path=None, hemmed=(), models=None):
 
 
 def model_drop(run, name, model, trunk=None, body=None):
-    """A garment's `drawn_hem_drop` off the run's sheet rest and its `model` glb (on the trunk when the `body` is
+    """A garment's `drawn_hem_drop` off the rest the run's sheet binds its model on (`made_rest`) and its `model` glb (on the trunk when the `body` is
     given), None when no model is named."""
     if model is None:
         return None
     points = np.asarray(trimesh.load(model, force="mesh", process=False).vertices, float)
-    return drawn_hem_drop(run[f"{name}/rest"], points, trunk, None if body is None else trunk_of(points, body))
+    return drawn_hem_drop(made_rest(run, name), points, trunk, None if body is None else trunk_of(points, body))
 
 
 def main():
