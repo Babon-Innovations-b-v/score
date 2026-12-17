@@ -441,6 +441,10 @@ NECK_WAVES = 2  # ... and kept to this many waves round it (`low_passed`: a crew
 NECK_FADE_M = 0.05  # the neckline's move eased out over this way off it (`neck_rounded`)
 NECK_SHIFT_FADE_M = 0.15  # ... its mean move eased out over this (a's neckline sits 3 cm behind her neck's middle)
 NECK_SEAT_M = 0.003  # the neckline's top laid this far off the neck's skin (the band's two walls lie inside it)
+NECK_LINE_OVER_M = 0.004  # a top's point more than this over its neckline's line (`neck_line`), near the neck,
+# is cut off (`neck_line_cut`) ...
+NECK_LINE_REACH_M = 0.03  # ... near: within this of the neck's skin (`on_neck`)
+NECK_ON_M = 0.02  # a point within this of the skin, its nearest skin point the neck's, lies on the neck (`on_neck`)
 NECK_ROUNDS = 3  # ... read and moved again this many times (moved once, a's tee's rim's highest point per turn was a
 # point the fade had moved only part way: 6.7 mm between turns where the rounded rim holds none)
 RAISED_LEAST_M = 1e-4  # a point `raised_deep` moved more than this is held to its sheet's side (`drawn_held`)
@@ -1602,11 +1606,11 @@ def finished_edges(points, faces, rules=()):
     return [] if "scarf" in rules else open_edges(points, faces)
 
 
-def neck_loops(loops, on_cut, share=NECK_LOOP_SHARE):
-    """Which of the open edges `loops` are a neckline: more than `share` of their points on the edge `layered.neck_cut`
-    cut round the neck (`on_cut`). A neckline is turned and stacked as a hem is, never finished as an open front
-    (`finished`: a turned edge, a zip tape and a pull up the front)."""
-    return [bool(on_cut[loop].mean() > share) for loop in loops]
+def neck_loops(loops, seated, share=NECK_LOOP_SHARE):
+    """Which of the open edges `loops` are a neckline: more than `share` of their points laid on the neck (`seated`,
+    `on_neck`: where `neck_line_cut` or `layered.neck_cut` cut round it). A neckline is turned and stacked as a hem
+    is, never finished as an open front (`finished`: a turned edge, a zip tape and a pull up the front)."""
+    return [bool(seated[loop].mean() > share) for loop in loops]
 
 
 def edge_line(points, loop, step=EDGE_BIN_M, smooth=EDGE_SMOOTH):
@@ -2174,7 +2178,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
         points, model_faces, used = layered.kept_part(points, model_faces, kept)
         uv = uv[used]
     # what lies inside the neck cut off, as its sheet's model was (`layered.neck_cut`)
-    points, model_faces, used, cut_count, cut_edge = layered.neck_cut(points, model_faces, skin, body["faces"],
+    points, model_faces, used, cut_count, _ = layered.neck_cut(points, model_faces, skin, body["faces"],
                                                                       body["weights"], names)
     uv = uv[used]
     rest, faces, hung_count = model_rest(points, model_faces, skin, body["weights"], names, posed)
@@ -2193,9 +2197,10 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                                        fabric["stack"]))
     over, waist, seams, arc = edges_of(rest, rest_regions, skin, skin_regions, fabric)
     edges = finished_edges(rest, faces, rules)
-    on_cut = np.zeros(len(rest), bool)
-    on_cut[welded(points, model_faces)[2][cut_edge]] = True
-    necklines = neck_loops(edges, on_cut)
+    seated = np.zeros(len(rest), bool)
+    rims = np.unique(np.concatenate(edges)) if edges else np.zeros(0, int)
+    seated[rims] = on_neck(welded(points, model_faces)[0][rims], skin, body["faces"], body["weights"], names)
+    necklines = neck_loops(edges, seated)
     loops = [loop for loop, neck in zip(edges, necklines) if not neck]  # an open front, finished (`finished`)
     over = np.minimum(over, edge_away(rest, [edge_line(rest, loop)[0] for loop in loops]  # turned as a hem is
                                       + [rest[loop] for loop, neck in zip(edges, necklines) if neck]))
@@ -2786,6 +2791,81 @@ def neck_rounded(points, skin, skin_faces, centre, fade=NECK_FADE_M, shift_fade=
                    "moved_points": int((share > 0.0).sum())}
 
 
+def cut_edge(faces, keep, count):
+    """Which of `count` points are the cut's edge: corners of a `keep` face and of a cut one."""
+    edge = np.zeros(count, bool)
+    edge[faces[keep].ravel()] = True
+    on_cut = np.zeros(count, bool)
+    on_cut[faces[~keep].ravel()] = True
+    return edge & on_cut
+
+
+def turn_of(points, centre):
+    """Each point's turn round the neck's axis (`centre`, its x and z), as `neckline_of` reads it."""
+    off = points[:, [0, 2]] - centre
+    return np.arctan2(off[:, 1], off[:, 0])
+
+
+def neck_line(points, edge, centre, bins=NECK_BINS):
+    """The neckline's one line round the neck: per turn the median height of the cut's `edge` points, kept to its
+    first waves (`low_passed`: a crew neck's oval) and never over the model's own rim there (`neckline_of`, the rest
+    of the `points`): (turns, heights)."""
+    turns, rim_heights, _, _ = neckline_of(points, centre, bins)
+    index = np.minimum(((turn_of(points[edge], centre) + np.pi) / (2 * np.pi) * bins).astype(int), bins - 1)
+    heights = np.full(bins, np.nan)
+    for number in np.unique(index):
+        heights[number] = np.median(points[edge][index == number, 1])
+    held = np.isfinite(heights)
+    heights = np.interp(turns, turns[held], heights[held], period=2 * np.pi)
+    return turns, np.minimum(low_passed(heights), rim_heights)
+
+
+def neck_line_cut(points, faces, skin, skin_faces, weights, names):
+    """A top's model whose neckline lies open on the skin (`neck`, module docstring) with what lies inside the neck
+    cut off (`layered.neck_inside`) and, near the neck (NECK_LINE_REACH_M out of its skin), what stands more than
+    NECK_LINE_OVER_M over the neckline's one line (`neck_line`), the cut's edge laid on that line NECK_SEAT_M out of
+    the neck's skin: (points, which faces are kept, the neck's axis, how many points were cut). Cut where it lay
+    inside the skin alone, a's tee's edge stepped where its shoulder met its collar's front, 3 cm under the
+    shoulder's top: the edge, laid on the skin there, crumpled into a tuft, her sheet ran up her neck over it and the
+    bind lifted it 21 mm off the skin (median) as a flap, seen by the close-up and the film at every walk frame
+    (#223 12-17)."""
+    inside = layered.neck_inside(points, skin, skin_faces, weights, names)
+    keep = ~inside[faces].any(axis=1)
+    kept = np.unique(faces[keep])
+    upper = kept[points[kept, 1] > np.quantile(points[kept, 1], 0.995) - 0.15]
+    centre = neck_centre(points[upper], skin, weights, names)
+    if not inside.any():
+        return np.array(points, float), keep, centre, 0
+    edge = cut_edge(faces, keep, len(points))
+    on_upper = np.zeros(len(points), bool)
+    on_upper[upper] = True
+    turns, line = neck_line(points[on_upper], edge[on_upper], centre)
+    turn = turn_of(points, centre)
+    at = np.interp(turn, turns, line, period=2 * np.pi)
+    over = np.flatnonzero(points[:, 1] > at + NECK_LINE_OVER_M)
+    near = np.zeros(len(points), bool)
+    near[over] = on_neck(points[over], skin, skin_faces, weights, names, NECK_LINE_REACH_M)
+    keep &= ~near[faces].any(axis=1)
+    edge = cut_edge(faces, keep, len(points))
+    laid = np.array(points, float)
+    laid[edge, 1] = at[edge]
+    mesh = trimesh.Trimesh(skin, skin_faces, process=False)
+    place, distance, triangle = trimesh.proximity.closest_point(mesh, laid[edge])
+    under = mesh.contains(laid[edge]) | (distance < NECK_SEAT_M)
+    seated = laid[edge]
+    seated[under] = place[under] + NECK_SEAT_M * mesh.face_normals[triangle[under]]
+    laid[edge] = seated
+    return laid, keep, centre, int(len(points) - len(np.unique(faces[keep])))
+
+
+def on_neck(points, skin, skin_faces, weights, names, reach=NECK_ON_M):
+    """Which `points` lie on the neck: within `reach` of the skin, its nearest place's triangle carried most by a
+    neck bone (`layered.NECK_BONES`), as a neckline cut round the neck lies (`neck_line_cut`, `layered.neck_cut`)."""
+    carried = np.isin(np.asarray(names)[np.argmax(weights, axis=1)], layered.NECK_BONES)
+    _, distance, triangle = trimesh.proximity.closest_point(trimesh.Trimesh(skin, skin_faces, process=False), points)
+    return (distance < reach) & carried[skin_faces[triangle]].any(axis=1)
+
+
 def neck_centre(points, skin, weights, names, rounds=3):
     """The neck opening's middle (x, z): from the neck bones' lowest 2 cm of skin, the middle of the top's rim read
     round it (`neckline_of`), read again round that `rounds` times (her neck leans forward over its base: its skin's
@@ -2799,8 +2879,8 @@ def neck_centre(points, skin, weights, names, rounds=3):
 
 
 def necked(glb, body_path, out):
-    """`neck` (module docstring): the top's neckline made round and seated on the neck (`neck_rounded`), written as a
-    glb (its frame, paint and UV kept) beside its record."""
+    """`neck` (module docstring): the top's neckline made round and seated on the neck (`neck_rounded`), then cut
+    down to one line round it (`neck_line_cut`), written as a glb (its frame, paint and UV kept) beside its record."""
     body = np.load(body_path)
     skin = layered.pictured_pose(body)[0]
     names = [str(bone) for bone in body["names"]]
@@ -2815,11 +2895,15 @@ def necked(glb, body_path, out):
     points[upper] = moved
     found = {key: [rounds[0][key][0], rounds[-1][key][-1]] if key.endswith("_mm") and len(rounds[0][key]) == 2
              else rounds[-1][key] for key in rounds[0]}
-    mesh.vertices = points
+    laid, keep, _, cut = neck_line_cut(points, np.asarray(mesh.faces), skin, body["faces"], body["weights"], names)
+    mesh.vertices = laid
+    mesh.update_faces(keep)
+    mesh.remove_unreferenced_vertices()
     out = pathlib.Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     mesh.export(out)
     found["centre_m"] = [round(float(value), 4) for value in centre]
+    found["cut_points"] = cut
     out.with_suffix(".json").write_text(json.dumps(found, indent=1))
     print(json.dumps(found), flush=True)
     return found

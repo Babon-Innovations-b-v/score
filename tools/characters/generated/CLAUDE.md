@@ -1028,7 +1028,12 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   made after the fold as a crumpled wedge up her neck. The cut's edge is laid NECK_CUT_SEAT_M out of the skin and its
   open edge is a neckline (`sheet_bound.neck_loops`), turned and stacked as a hem, never finished as an open front's
   turned edge and zip. Cut on the 12-17 models: a's tee 13,435 of 388,543 glb points, c's roll-neck 2,420 (its inner
-  wall inside her neck), none of the other tops. Where the photo's tubes are drawn the model's own channels (none at
+  wall inside her neck), none of the other tops. A top whose neckline lies open on the skin (its `neck` step) is then
+  cut down to one line round the neck (`sheet_bound.neck_line_cut`): its shoulder met its collar's front in a step
+  whose edge crumpled into a tuft, her sheet ran up her neck over it and the bind stood it up as a flap; cut to the
+  line (14,645 points), the sheet's tongue is gone. A neckline is an open edge lying on the neck (`on_neck`). Left
+  on #223: the shoulder box's inner wall at her right (TRELLIS.2's thick shoulder) and small flat holes by the neck.
+  Where the photo's tubes are drawn the model's own channels (none at
   the photo's lines) are taken off (`relief_flattened` over QUILT_OWN_M). The puffer's flapping and its fronts' droop (its front hem 7.5 cm
   under its rest by frame 0, its front panels 5 mm a frame against her, p50) are the run's cloth, not the drawing (the
   drawn surface turns as its sheet does): the shell's measured bending without its lining and down.

@@ -738,6 +738,12 @@ skin, and the cut's open edge is a neckline, turned as a hem (`sheet_bound.neck_
 Breaks (each applied once, seen red, reverted, 2026-12-17): nothing read inside the neck, so nothing cut ([0, False,
 [False]]: no cut edge, no neckline); the edge left where it was cut ([2, False, [False, True]]); every open edge read
 as a front ([0, True, [False, False]]).
+A top whose neckline lies open on the skin (`neck`) is cut down to one line round the neck (`sheet_bound.neck_line_cut`,
+#223 12-17: a's tee's shoulder met its collar's front in a step whose edge crumpled into a tuft, her sheet ran up her
+neck over it and the bind stood it up as a flap seen at every walk frame). Breaks (each applied once, seen red,
+reverted, 2026-12-17): nothing cut over the line ([0, 20.0, 5.1, True]: the step left standing); the line not kept
+to its waves, so it follows the step ([0, 17.4, 17.4, True]); a neckline's points read on the neck only within 0.5 mm
+of it ([0, 4.1, 5.1, False]: its loop finished as an open front).
 A garment's detailed model is carried on its clean sheet (`sheet_bound.py`, #223 garment foundation, 2026-12-03:
 every earlier tie bound a point to whatever lay nearest, across the two legs). Breaks (each applied once, seen red,
 reverted, 2026-12-03): the regions ignored (`bound` given every triangle: the left leg's point between the legs moved
@@ -6715,6 +6721,45 @@ def layered_neck_cut():
     return [left, bool(edge.any() and np.abs(seat - layered.NECK_CUT_SEAT_M).max() < 1e-4), sorted(necklines)]
 
 
+def sheet_bound_neck_line_cut():
+    """[a top (a tube 13 cm round up to 50 cm, closed there by a lid across a neck 5.5 cm round, as a's TRELLIS.2
+    tee's collar fill ran across her neck; over two of its 48 turns the lid's ring by the neck stands 2 cm up, as her
+    tee's shoulder met its collar's front in a step) cut by `sheet_bound.neck_line_cut`: how many of its points still
+    lie inside the neck, the most a kept point by the neck stands over the neckline's line (mm, the step cut down when
+    under NECK_LINE_OVER_M; left, it crumpled into a tuft her sheet ran up her neck over, and the bind stood it up as a
+    flap), the cut's edge's height range (mm: one line round the neck) and whether its edge is read as lying on the
+    neck (`on_neck`, more than NECK_LOOP_SHARE of it, so its loop is a neckline)]."""
+    profile = np.array([[0.0, 0.0], [0.12, 0.0], [0.12, 0.44], [0.055, 0.47], [0.055, 0.7], [0.0, 0.7]])
+    trunk = trimesh.creation.revolve(profile, sections=48)
+    trunk.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))  # its axis up y
+    skin, skin_faces = np.asarray(trunk.vertices), np.asarray(trunk.faces)
+    names = ["Spine2", "Neck1"]
+    weights = np.zeros((len(skin), len(names)))
+    weights[:, 0] = 1.0
+    weights[skin[:, 1] > 0.45] = [0.0, 1.0]
+    count = 48
+    turns = np.linspace(0.0, 2 * np.pi, count, endpoint=False)
+    rings = [(0.13, height) for height in np.linspace(0.10, 0.50, 21)] + [(radius, 0.50) for radius in
+                                                                          np.linspace(0.13, 0.005, 26)[1:]]
+    points = np.array([[radius * np.cos(turn), height + (0.02 if 0.055 < radius < 0.075 and turn < np.pi / 12
+                                                           else 0.0), radius * np.sin(turn)]
+                       for radius, height in rings for turn in turns])
+    faces = []
+    for ring in range(len(rings) - 1):
+        for turn in range(count):
+            a, b = ring * count + turn, ring * count + (turn + 1) % count
+            faces += [[a, b + count, b], [a, a + count, b + count]]
+    faces = np.asarray(faces)
+    laid, keep, _, _ = sheet_bound.neck_line_cut(points, faces, skin, skin_faces, weights, names)
+    kept = np.unique(faces[keep])
+    left = int(layered.neck_inside(laid[kept], skin, skin_faces, weights, names).sum())
+    near = kept[sheet_bound.on_neck(laid[kept], skin, skin_faces, weights, names, sheet_bound.NECK_LINE_REACH_M)]
+    edge = sheet_bound.cut_edge(faces, keep, len(points))
+    return [left, round(float(laid[near, 1].max() - 0.50) * 1000, 1), round(float(np.ptp(laid[edge, 1])) * 1000, 1),
+            bool(sheet_bound.on_neck(laid[edge], skin, skin_faces, weights, names).mean()
+                 > sheet_bound.NECK_LOOP_SHARE)]
+
+
 def layered_rest_keeps_edges():
     """[a sheet's rest on a model drawn with folds (a tube 12 cm round, rippled 12 mm in and out 24 times round it,
     under a smooth start 13 cm round): its edges' start over rest at its 99th centile and most, each under 1.1 (laid
@@ -10496,6 +10541,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_rest_hung, [True, True, True]),
     ("a top's model is cut where it lies inside the neck, its cut's edge on a clean line and finished as a neckline",
      layered_neck_cut, [0, True, [False, True]]),
+    ("a top's neckline is cut down to one line round the neck, its step cut off and its edge read as a neckline",
+     sheet_bound_neck_line_cut, [0, 4.1, 5.1, True]),
     ("a sheet's rest keeps its start's edge lengths over its model's drawn folds", layered_rest_keeps_edges,
      [True, True]),
     ("a sheet given its cloth rests that cloth's drawn build under its model, so the drawn garment is its model's size",
