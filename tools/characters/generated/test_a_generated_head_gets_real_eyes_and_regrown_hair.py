@@ -1174,6 +1174,10 @@ surface under it by its most standing point, and a hanging end falls straight fr
 (each applied once, seen red, reverted): `laid` moving a section by its least standing point (the band's edges on a
 ball, its middle 11.2 mm inside it: [-11.2, True]); `hung` taking no hold (the end drawn back in under the bust:
 [4.0, False]).
+Its paint is read smoothly and in its own colour (#223 12-17: 86% of c's rows were the row above's, drawn as 5 mm
+steps by the relief, and 1,347 rim texels the roll-neck's navy). Breaks (each applied once, seen red, reverted):
+`along_line` reading the line's nearest point ([0.17, 0]); `texels_read` by nearest texel ([0.81, 0]); `own_paint`
+keeping every met texel ([0.0, 256]).
 The walk looks ahead (#223 12-17, `body.gaze_levelled`: the library walk carried the Head 16.6 degrees up). Breaks
 (each applied once, seen red, reverted): the mean pitch left in (the walk's face [-10.0, -20.0, -30.0]); every clip
 levelled, the bench's work in front too (its Head keys not kept: [[10.0, 0.0, -10.0], True, False]).
@@ -5109,6 +5113,29 @@ def scarf_laid_and_hung():
     places = np.arange(6) * 0.1
     hanging = scarf.hung(end[::-1], np.tile([0.0, 0.0, 1.0], (6, 1)), places, [0.5, 0.6])[::-1]
     return [round(float(gap) * 1000, 1), bool(np.allclose(hanging[1:, 2], 0.14))]
+
+
+def scarf_paint_read():
+    """[the share of a band's paint rows the same as the row above, and how many texels carry another garment's navy]
+    read off a flat piece painted cream darkening smoothly down its length, navy along its rim."""
+    from tools.characters.generated import scarf
+    from PIL import Image
+    points = np.array([[-0.05, 0.0, 0.0], [0.05, 0.0, 0.0], [0.05, 0.3, 0.0], [-0.05, 0.3, 0.0]])
+    uv = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
+    picture = np.zeros((16, 64, 3), np.uint8)  # 16 texels down 30 cm, as coarse as the model's
+    picture[:] = np.linspace(250, 120, 16)[::-1, None, None] * np.array([1.0, 0.95, 0.85])
+    picture[:, :8] = picture[:, -8:] = [20, 25, 60]  # the navy on the piece's rim, past the paint's edge read
+    piece = trimesh.Trimesh(points, [[0, 1, 2], [0, 2, 3]], process=False)
+    piece.visual = trimesh.visual.TextureVisuals(uv=uv, material=trimesh.visual.material.PBRMaterial(
+        baseColorTexture=Image.fromarray(picture)))
+    line = np.c_[np.zeros(53), np.linspace(0.28, 0.02, 53), np.full(53, 0.005)]  # 5 mm steps, as STEP_M
+    places = np.linspace(0.0, 0.26, 53)
+    normal, across = np.tile([0.0, 0.0, 1.0], (53, 1)), np.tile([1.0, 0.0, 0.0], (53, 1))
+    paint = np.asarray(scarf.painted(line, places, [1.0, 1.0], normal, across, 0.1, 0.01, piece, texture=(64, 32),
+                                     reach=0.02), int)
+    repeated = float(np.mean(np.all(paint[1:] == paint[:-1], axis=(1, 2))))
+    navy = int((np.abs(paint - [20, 25, 60]).max(axis=2) < 40).sum())
+    return [round(repeated, 2), navy]
 
 
 def worn_slits_welded():
@@ -10474,6 +10501,8 @@ def sheet_bound_skirt_hem():
     ("a piece cut out by its labels leaves out faces painted as another garment", worn_piece_painted, [20, 160]),
     ("a scarf band lies on what is under it by its most standing point, its end hangs from the bust",
      scarf_laid_and_hung, [4.0, True]),
+    ("a scarf band's paint is read smoothly along it and keeps its own colour at its rim", scarf_paint_read,
+     [0.0, 0]),
     ("garments are layered each under the next, or under every one over it; only a hood lies out over it",
      worn_layer_pairs, [["trousers<rollneck", "rollneck<scarf", "scarf<coat"],
                         ["trousers<rollneck", "rollneck<scarf", "scarf<coat", "trousers<scarf", "rollneck<coat",

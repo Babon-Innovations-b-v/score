@@ -51,6 +51,8 @@ TEXTURE = (2048, 128)  # the paint's rows along the band and columns across it
 EDGE_READ = 0.85  # the paint read this share of the half width out (at the piece's rim the rays met the roll-neck's
 # navy and the skin's pink painted on its edge)
 REPEAT_M = 0.12  # the unseen wrap's paint repeats the ends' rows over this length under the shoulders
+PAINT_OFF = 20.0  # a texel read this far off the band's median paint (CIELAB) is another garment's: the roll-neck's
+# navy painted on the piece's rim (L under 40 against the knit's 64 to 75, p10 to p90; #223 12-17)
 
 
 def mesh_of(path):
@@ -248,36 +250,82 @@ def seen_places(piece, origins, ways, reach):
     return found
 
 
+def along_line(line, places, normal, across, along):
+    """The band's line and frames read at the lengths `along` (linear between its points, frames made unit again):
+    (points, normals, acrosses). Read at its nearest point, its 5 mm steps (STEP_M) gave about seven of the paint's
+    0.7 mm rows each the same spots: 86% of c's rows were the row above's, drawn as 5 mm steps by the paint's relief."""
+    def read(values):
+        return np.stack([np.interp(along, places, values[:, axis]) for axis in range(3)], axis=1)
+    def unit(values):
+        return values / np.linalg.norm(values, axis=1, keepdims=True)
+    return read(line), unit(read(normal)), unit(read(across))
+
+
+def texels_read(picture, place):
+    """The `picture`'s colours (float) at the texture `place`s (u, v; v up), bilinear between its four nearest
+    texels' middles."""
+    height, wide = picture.shape[:2]
+    column = np.clip(place[:, 0] * wide - 0.5, 0.0, wide - 1.0)
+    row = np.clip((1.0 - place[:, 1]) * height - 0.5, 0.0, height - 1.0)
+    left, top = np.floor(column).astype(int), np.floor(row).astype(int)
+    right, bottom = np.minimum(left + 1, wide - 1), np.minimum(top + 1, height - 1)
+    across, down = (column - left)[:, None], (row - top)[:, None]
+    picture = picture.astype(float)
+    upper = picture[top, left] * (1.0 - across) + picture[top, right] * across
+    lower = picture[bottom, left] * (1.0 - across) + picture[bottom, right] * across
+    return upper * (1.0 - down) + lower * down
+
+
+def own_paint(paint, met, off=PAINT_OFF):
+    """Which `met` texels (rows, columns, sRGB 0 to 255) carry the band's own paint: within `off` of the met texels'
+    median colour (CIELAB)."""
+    from skimage.color import rgb2lab
+    lab = rgb2lab(np.clip(paint / 255.0, 0.0, 1.0))
+    middle = np.median(lab[met], axis=0)
+    return met & (np.linalg.norm(lab - middle, axis=-1) <= off)
+
+
+def rows_filled(paint, own):
+    """The paint with each texel not its `own` taken from its row's nearest own texel, a row with none from the
+    nearest row with one."""
+    paint = paint.copy()
+    columns = paint.shape[1]
+    for row in np.flatnonzero(own.any(axis=1) & ~own.all(axis=1)):
+        have = np.flatnonzero(own[row])
+        paint[row] = paint[row, have[np.abs(np.arange(columns)[:, None] - have[None]).argmin(axis=1)]]
+    filled = np.flatnonzero(own.any(axis=1))
+    for row in np.flatnonzero(~own.any(axis=1)):
+        paint[row] = paint[filled[np.abs(filled - row).argmin()]]
+    return paint
+
+
 def painted(line, places, tops, normal, across, width, thick, piece, texture=TEXTURE, repeat=REPEAT_M,
             reach=REACH_M):
     """The band's paint (rows along it, columns across it): each texel of the hanging ends the paint of the piece's
-    outermost wall met along the band's normal through its place (`seen_places`; a texel whose way meets none takes
-    its row's nearest met texel's); the wrap's texels (unseen behind the neck and under the collar) the ends' rows
-    under the shoulders repeated over `repeat`."""
+    outermost wall met along the band's normal through its place (`seen_places`, the line read at the texel's own
+    length, `along_line`, and the piece's texture between its texels, `texels_read`); a texel whose way meets none, or
+    meets another garment's paint on the piece's rim (`own_paint`), takes its row's nearest own texel's
+    (`rows_filled`): read by nearest texel 1,347 texels of c's rim drew the roll-neck's navy as black dashes along the
+    scarf's edges; the wrap's texels (unseen behind the neck and under the collar) the ends' rows under the shoulders
+    repeated over `repeat`."""
     picture = np.asarray(piece.visual.material.baseColorTexture.convert("RGB"))
     rows, columns = texture
     along = np.linspace(0.0, places[-1], rows)
     across_at = np.linspace(-width / 2, width / 2, columns) * EDGE_READ  # its edge's paint read inside the edge
-    index = np.clip(np.searchsorted(places, along), 0, len(places) - 1)
-    spots = (line[index][:, None] + across_at[None, :, None] * across[index][:, None]).reshape(-1, 3)
-    ways = np.repeat(normal[index], columns, axis=0)
-    place = seen_places(piece, spots - ways * reach / 2, ways, reach).reshape(rows, columns, 2)
-    met = ~np.isnan(place[..., 0])
-    for row in np.flatnonzero(met.any(axis=1) & ~met.all(axis=1)):
-        have = np.flatnonzero(met[row])
-        place[row] = place[row, have[np.abs(np.arange(columns)[:, None] - have[None]).argmin(axis=1)]]
-    filled = met.any(axis=1)
-    for row in np.flatnonzero(~filled):  # a row met nowhere takes the nearest row met
-        place[row] = place[np.flatnonzero(filled)[np.abs(np.flatnonzero(filled) - row).argmin()]]
-    height, wide = picture.shape[:2]
-    place = place.reshape(-1, 2)
-    paint = picture[np.clip(((1.0 - place[:, 1]) * height).astype(int), 0, height - 1),
-                    np.clip((place[:, 0] * wide).astype(int), 0, wide - 1)].reshape(rows, columns, 3)
+    points, ways, sideways = along_line(line, places, normal, across, along)
+    spots = (points[:, None] + across_at[None, :, None] * sideways[:, None]).reshape(-1, 3)
+    ways = np.repeat(ways, columns, axis=0)
+    place = seen_places(piece, spots - ways * reach / 2, ways, reach)
+    met = ~np.isnan(place[:, 0])
+    paint = np.zeros((len(place), 3))
+    paint[met] = texels_read(picture, place[met])
+    paint, met = paint.reshape(rows, columns, 3), met.reshape(rows, columns)
+    paint = rows_filled(paint, own_paint(paint, met))
     left_top, right_top = np.searchsorted(along, tops[0]), np.searchsorted(along, tops[1])
     span = max(int(repeat / (along[1] - along[0])), 1)
     for row in range(left_top, right_top):
         paint[row] = paint[left_top - 1 - (row - left_top) % span]
-    return Image.fromarray(paint.astype(np.uint8))
+    return Image.fromarray(np.clip(np.round(paint), 0, 255).astype(np.uint8))
 
 
 def textured(band, line, places, across, width, picture, material):

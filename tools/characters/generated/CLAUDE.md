@@ -772,7 +772,10 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   it. `scarf.py` (the route's `wound_<name>` step, a record's `wound`: {under, collar}) makes it again as one closed
   rounded band along one line, up each end as the piece's ends lie, round the back of the neck with its top at the
   coat collar's, laid CLEAR_M on the roll-neck and skin and hung straight from the bust, the knit's build thick
-  (FABRIC's cloth plus relief), its paint the piece's outermost wall read along its normal. It is layered under the
+  (FABRIC's cloth plus relief), its paint the piece's outermost wall read along its normal, at each row's own length
+  on the line and between the piece's texels (`along_line`, `texels_read`: by nearest point and texel 86% of its rows
+  were the row above's and the relief drew 5 mm steps), a texel off the band's median paint by PAINT_OFF taken from
+  its row's own (`own_paint`: 1,347 texels of the roll-neck's navy drew black dashes along its edges). It is layered under the
   coat (her record's garment order), so the coat's sheet is made over it: sheet to model 6.4 / 10.3 mm (p50, p90).
   Round 2 (#223 wdress2): **trouser legs are centred before the sim mesh is read** (`--centre-legs` moves the placed
   model itself): read 10 cm off her shins, the shins stood through each leg's inner side, `outer_side` took it inside
