@@ -940,6 +940,9 @@ reverted, 2026-12-15): `photo_measures` reading the trunk's girths again (girth 
 (`sleeve_width_m.<side>.upper` among them); `scales_fitted` giving a lone width no scale (the toy's width 40.0, not
 36.0); `sleeves_moved` laying a sleeve's points along their smoothed way off the skin (the toy's upper width 14.3,
 not 12.0).
+People 12-17 (c's roll-neck under her coat kept its picture's hem at 0.90 m against the photo's 0.83, her skin showing
+over her trousers at the front). Break (applied once, seen red, reverted, 2026-12-17): `photo_targets` reading only a
+hidden garment's neck band, as before ([{"gap_m": 0.02}, ...]: no `hem_m`).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -8088,6 +8091,19 @@ def surface_carry_photo_shown():
                             for key, value in surface_carry.covered_spans(fitted_cloth, cloth_faces, levels).items()}]
 
 
+def surface_carry_hidden_hem():
+    """[the photo targets (`photo_targets`) of a garment hidden under another with its trunk shown (c's roll-neck),
+    of one hidden with only its neck band labelled (b's hoodie), and of a seen one, each by a reader giving every
+    measure its labels name]."""
+    def read(fit):
+        return {**({"width_m.waist": 0.03, "hem_m": 0.827} if fit.get("trunk") else {}),
+                **({"gap_m": 0.02} if fit.get("neck") else {}),
+                **({"sleeve_past_m.Left": 0.01} if fit.get("sleeves") else {})}
+    fits = ({"trunk": ["roll-neck"], "neck": ["roll-neck"], "under": "coat"}, {"neck": ["hood"], "under": "jacket"},
+            {"trunk": ["coat"], "sleeves": ["left sleeve"]})
+    return [surface_carry.photo_targets(read, fit) for fit in fits]
+
+
 def surface_carry_spans_fitted():
     """[a tube 20 cm round on a skin 15 cm round (both at 1 m, the chest level), fitted to a width of 36 cm and a
     depth of 44: its width and depth (cm) before and after; fitted to a girth 17 cm round and a lone depth (a hidden
@@ -10684,6 +10700,10 @@ def sheet_bound_skirt_hem():
      surface_carry_photo_shown, [["hem_m", "sleeve_past_m.Left", "sleeve_past_m.Right", "sleeve_width_m.Left.fore",
                                   "sleeve_width_m.Right.fore", "width_m.hip", "width_m.waist"],
                                  {"chest.width": 36.0, "chest.depth": 40.0}]),
+    ("a garment the photo hides under another fitted to its neck band and, where the photo shows it, its hem, never "
+     "its hidden trunk's widths", surface_carry_hidden_hem,
+     [{"gap_m": 0.02, "hem_m": 0.827}, {"gap_m": 0.02}, {"width_m.waist": 0.03, "hem_m": 0.827,
+                                                         "sleeve_past_m.Left": 0.01}]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
