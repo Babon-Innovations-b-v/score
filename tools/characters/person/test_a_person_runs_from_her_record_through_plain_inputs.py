@@ -17,6 +17,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - walk_faults' `lead_stays_on` test dropped (a top slid 9 cm in the turn passed, #223): the settled sinking row turns
   red; read as `not garment.get("lead_stays_on")` (a walk read before it failed): the clean walk row turns red;
 - walk_faults' blown fault without the run's `blown_stage`: the slid run row turns red;
+- walk_faults' `stretch_most` test dropped (c's roll-neck cuff ran to 64.8 times its rest in a run made before
+  worn.py's stretch stop and passed, #223 12-17): the stretched walk row turns red; read as at least BLOWN_STRETCH
+  (`>=`): the five times row turns red;
 - walk_faults' `hem_over_m` test dropped (b's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): the hem within
   a layer's room row turns red; read as at most LAYER_ROOM_M (`<=`): the hem a layer's room over row turns red;
 - the walk step back on `timed` (c's four-garment walk gate stopped at 63 minutes): the four garments' walk
@@ -486,6 +489,9 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          ["puffer with tee: 1 frames, most 4"]),
         ("slipping off fails", "walk", {"jeans": walked(stays_on=False)}, ["jeans does not stay on"]),
         ("clean walk passes", "walk", {"jeans": walked()}, []),
+        ("a garment stretched past five times an edge's rest in the walk fails", "walk",
+         {"rollneck": walked(stretch_most=64.83)}, ["rollneck stretched 64.83 times an edge's rest, past 5.0"]),
+        ("a garment stretched five times an edge's rest passes", "walk", {"rollneck": walked(stretch_most=5.0)}, []),
         ("a hidden garment's hem coming within a layer's room of its outer's fails", "walk",
          {"hoodie": walked(hem_over_m={"jacket": [0.02, 0.005, 0.004]})}, ["hoodie hem 0.004 m over jacket's, under 0.005"]),
         ("a hidden garment's hem a layer's room over its outer's passes", "walk",

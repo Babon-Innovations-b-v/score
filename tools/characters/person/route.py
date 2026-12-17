@@ -140,7 +140,11 @@ def walk_faults(walk):
     (`lead_stays_on`, layered.TOP_DROP_M as the clip's; a walk read before 2026-12-15 has none), and a hidden
     garment's drawn hem at least surface_carry.LAYER_ROOM_M over the drawn hem of the one over it from where it settled
     through the clip (`hem_over_m`, each sheet's hem moved to its drawn model's, layered.drawn_hem_drop: what the
-    film draws; the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): the faults."""
+    film draws; the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer), and no garment's edge stretched past
+    laying.BLOWN_STRETCH times its rest at any walk frame (`stretch_most`: blown though finite, as worn.py's own stop
+    reads it; c's roll-neck's left cuff ran to 64.8 times in a run made before that stop, the gate passed it, and the
+    bind drew her sleeve 39 cm down over her hand with a strip to her coat's hem, #223 12-17): the faults."""
+    from tools.characters.garments.inside.laying import BLOWN_STRETCH
     from tools.characters.generated.surface_carry import LAYER_ROOM_M
     stage = f" ({walk['blown_stage']})" if walk.get("blown_stage") else ""
     faults = [f"blown at {walk['blown_at']}{stage}"] if walk.get("blown_at", -1) != -1 else []
@@ -150,6 +154,8 @@ def walk_faults(walk):
                 faults.append(f"{name} {key}: {sum(1 for value in values if value)} frames, most {max(values)}")
         if not garment["stays_on"]:
             faults.append(f"{name} does not stay on")
+        if garment.get("stretch_most", 0.0) > BLOWN_STRETCH:
+            faults.append(f"{name} stretched {garment['stretch_most']} times an edge's rest, past {BLOWN_STRETCH}")
         if garment.get("lead_stays_on") is False:
             faults.append(f"{name} sinks {garment['lead_drop_most_m']} m from where it settled to the clip's start")
         for outer, over in garment.get("hem_over_m", {}).items():
