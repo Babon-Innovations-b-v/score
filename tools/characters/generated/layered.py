@@ -303,6 +303,25 @@ def kept_part(points, faces, kept):
     return points[used], local.reshape(-1, 3), used
 
 
+def legs_let_down(points, faces, whole, body, skin, joints, names):
+    """A lower garment's model hemmed on the shoes (`points`, `faces`: `hemmed_on_shoes`' kept part) with each leg let
+    down to where its uncut model (`whole`) wears its hem (worn.hem_target, the shod skin its sole) raised to where the
+    leg goes round its drawn shoe (worn.hems_over_shoes on the leg's convex girth), the length put in evenly from the
+    hip to over the knee and everything under moved down whole (worn.legs_lengthened, as the fit's sim): the same on
+    the model the sheet is made from (`sheets_made`) and the one drawn (`sheet_bound.draw`). Cut level at the boots'
+    top (17.6 and 18.1 cm), c's trousers had no cloth over the shaft and no spare length: as the knee bent in the walk
+    the run carried each hem 6.2 and 6.7 cm up the shin and her skin showed over the boot in 225 and 190 of 299 frames
+    (#223 12-17); let down, the hems stand at 12.0 and 12.4 cm round the shafts. (points, {"hem_target_m", "least_m",
+    "hems": {side: [lowest over the floor before, after]}}); unchanged without drawn shoes."""
+    targets = worn.hem_target(skin, whole, skin, joints, names)
+    raised, least = worn.hems_over_shoes(targets, points, faces, body, names, hull=True)
+    if not least:
+        return points, {}
+    moved, hems = worn.legs_lengthened(points, skin, body["weights"], joints, names, raised)
+    return moved, {"hem_target_m": {side: round(float(value), 4) for side, value in raised.items()}, "least_m": least,
+                   "hems": hems}
+
+
 def legs_parted(model, skin, skin_faces, limbs, half=LEGS_PARTED_M, edge=worn.SHELL_VOXEL_M):
     """Which places lie between the legs of a pair of trousers (places -> bool, for worn.closed_shell's `parted`):
     within `half` of the middle between the two legs' skins, where the nearest skin of all is a leg's, under the
@@ -1212,9 +1231,13 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
         under = [(start, faces) for _, start, _, faces, _ in made]
         model, hung_count = hung_models[index]
         model_faces, cut_count = cut_models[index][1], cut_models[index][3]
-        if lower(model, skin, limbs):  # its hems on the drawn shoes before its sheet is made (`hemmed_on_shoes`)
+        let_down = {}
+        if lower(model, skin, limbs):  # its hems on the drawn shoes before its sheet is made (`hemmed_on_shoes`),
+            # each leg let down round its shoe (`legs_let_down`)
+            whole = model
             model, model_faces, _ = kept_part(model, model_faces, hemmed_on_shoes(model, model_faces, shoes,
                                                                                    float(skin[:, 1].min())))
+            model, let_down = legs_let_down(model, model_faces, whole, body, skin, posed, names)
         laid, lying, turned = (model, model_faces), np.zeros((0, 3)), 0
         if worn_on and name in worn_on:
             start, faces = (np.asarray(part) for part in worn_on[name])
@@ -1241,7 +1264,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
                          "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
-                         "neck_cut_points": cut_count,
+                         "neck_cut_points": cut_count, "legs_let_down": let_down,
                          "rest_near_own_points": {"before": near_before, "left": near_left},
                          "support": support(start, rest, [skin, *(low for low, _ in under)]),
                          "hood_over_points": int(len(lying)), "collar_turned_points": turned,
