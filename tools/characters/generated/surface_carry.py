@@ -1120,15 +1120,38 @@ def skin_ways(points, faces, skin, skin_faces):
     return ways_smoothed(points, faces, normals[tree.query(points, workers=-1)[1]], np.zeros(len(points)))[0]
 
 
+NEEDLE_COT = 1e3  # a face with a corner's cotangent this large is a needle (prop_rig.cotangent_laplacian clips there)
+
+
+def needle_faces(points, faces, most=NEEDLE_COT):
+    """The faces with a corner whose cotangent reaches `most` (an angle within 0.06 degrees of none or of a half
+    turn): `prop_rig.cotangent_laplacian` clips their cotangents there, and so clipped they no longer agree, so each
+    makes the Laplacian indefinite and `layer_field`'s system with it (a's tee: its least eigenvalue -0.27, the next
+    3.6e-7, four needle faces of 489,125). Solved on the cloud's pod, whose carry laid her tee a few microns otherwise
+    than this PC's, the field moved one point 13 mm from such a face 23.7 mm in alone, and the fit turned 26 faces
+    over, the carry's 7 (#223, 12-17). Its negative weights alone kept, every one set to none, b's hoodie's hood and
+    body moved apart along its line and turned 116 faces over, the carry's 104."""
+    corners = points[faces]
+    found = np.zeros(len(faces), bool)
+    for corner in range(3):
+        first = corners[:, (corner + 1) % 3] - corners[:, corner]
+        second = corners[:, (corner + 2) % 3] - corners[:, corner]
+        cross = np.linalg.norm(np.cross(first, second), axis=1)
+        found |= np.abs(np.einsum("ij,ij->i", first, second)) >= most * cross
+    return found
+
+
 def layer_field(points, faces, needs, kept, spread=LAYER_SPREAD_M, free=LAYER_FREE):
     """The smooth move (points x 3) meeting the `needs` (each point's signed way, points x 3) as soft targets: the
     field least in its points' misses (a needing or `kept` point's in full, any other `free` toward no move) plus
     its change over the garment's surface over `spread` (the cotangent Laplacian over the lumped mass,
     prop_rig.cotangent_laplacian; one sparse solve), so neighbours move together across every line between needs.
     Weighed by its edges' lengths alone (sheet_bound.surface_laplacian) a TRELLIS.2 model's long thin faces barely
-    held their far corners: c's roll-neck's move changed by up to 1.8 times an edge's length along it."""
+    held their far corners: c's roll-neck's move changed by up to 1.8 times an edge's length along it. Its needle faces
+    (`needle_faces`) are left out of the Laplacian, so its system stays positive definite."""
     held = np.where(kept | (np.linalg.norm(needs, axis=1) > 0.0), 1.0, free)
-    laplacian, mass = prop_rig.cotangent_laplacian(points, faces)
+    mass = prop_rig.cotangent_laplacian(points, faces)[1]
+    laplacian = prop_rig.cotangent_laplacian(points, faces[~needle_faces(points, faces)])[0]
     system = (sparse.diags(mass * held) - 0.5 * spread * spread * laplacian).tocsc()
     return splu(system).solve((mass * held)[:, None] * needs)
 

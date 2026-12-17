@@ -922,6 +922,10 @@ under the drape laid out, [True, False, ...]).
 A girth round the trunk (#223, 12-16: c's scarf's ends, hanging inside her open coat's front, read 0.36 m round and
 failed the fit gate as no layer over the coat's 1.096). Break (applied once, seen red, reverted, 2026-12-16):
 `round_levels` keeping every covered level (the strips' girths: [..., [chest, hip, waist]]).
+The layer's field on a needle face (#223, 12-17: a's tee's fit, solved on a cloud pod, moved one point 23.7 mm in
+alone and turned 26 faces over, the carry's 7; the system's least eigenvalue -0.27). Break (applied once, seen red,
+reverted, 2026-12-17): `layer_field` on the cotangent weights as clipped, its needle faces kept (no
+`needle_faces`: 1.45).
 A thinned wall (#223, 12-16: c's coat's sheet failed the sheets gate on a 3 cm hole the thinning's cleaning opened
 on an edge three faces shared). Break (applied once, seen red, reverted, 2026-12-16): `worn.thinned` without
 `holes_closed` ([1, [1.6]]).
@@ -8269,6 +8273,34 @@ def surface_carry_armpit_fitted():
     return [{key: round(value * 100, 1) for key, value in spans.items()}, round(girth * 100, 1), round(upper * 100, 1)]
 
 
+def surface_carry_layer_field_needle():
+    """[a flat grid of 1 cm squares whose middle edge carries a needle face, its third corner 4.9 to 5.1 um off the
+    edge's middle (where the clipped cotangents' least eigenvalue crosses zero), one end of that edge needing 1 cm:
+    the most `surface_carry.layer_field` moves any point, a share of that need]."""
+    count, step = 11, 0.01
+    across, up = np.meshgrid(np.arange(count) * step, np.arange(count) * step)
+    grid = np.column_stack([across.ravel(), up.ravel(), np.zeros(count * count)])
+    squares = [(row * count + col, row * count + col + 1, (row + 1) * count + col + 1, (row + 1) * count + col)
+               for row in range(count - 1) for col in range(count - 1)]
+    faces = np.array([face for first, second, third, fourth in squares
+                      for face in ([first, second, third], [first, third, fourth])])
+    start, end = 5 * count + 5, 5 * count + 6
+    above = next(number for number, face in enumerate(faces) if start in face and end in face
+                 and grid[face, 1].mean() > grid[start, 1])
+    third = next(corner for corner in faces[above] if corner not in (start, end))
+    needle = len(grid)
+    laid = np.vstack([np.delete(faces, above, axis=0), [[start, needle, third], [needle, end, third],
+                                                        [start, end, needle]]])
+    most = 0.0
+    for off in np.linspace(4.9e-6, 5.1e-6, 21):
+        points = np.vstack([grid, (grid[start] + grid[end]) / 2.0 + [0.0, off, 0.0]])
+        needs = np.zeros_like(points)
+        needs[start, 2] = 0.01
+        move = surface_carry.layer_field(points, laid, needs, np.zeros(len(points), bool))
+        most = max(most, float(np.abs(move).max()) / 0.01)
+    return round(most, 2)
+
+
 def surface_carry_needles_not_folded():
     """[two faces turned over, one 1 cm high and one a needle 0.1 mm high: the faces `folded` counts]."""
     before = np.array([[0.0, 0.0, 0.0], [0.02, 0.0, 0.0], [0.0, 0.01, 0.0], [0.0, 0.0001, 0.0]])
@@ -10781,6 +10813,8 @@ def sheet_bound_skirt_hem():
      "the trunk brought in toward the arm", surface_carry_armpit_fitted,
      [{"chest.width": 40.0, "chest.depth": 40.0}, 129.9, 12.0]),
     ("a needle face turned over is not counted as folded, a real one is", surface_carry_needles_not_folded, 1),
+    ("the layer's field moves no point past the needs round it, a needle face in the garment too",
+     surface_carry_layer_field_needle, 0.49),
     ("a face the fit turns over by a crease's millimetre moved as one, a real fold left to count",
      surface_carry_unturned, [[1, 0, 1], [1, 1, 0]]),
     ("a hidden garment lies a layer inside the one over it, its hood lying out over it a layer over it",
