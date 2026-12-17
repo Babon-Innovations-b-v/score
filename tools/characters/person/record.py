@@ -15,7 +15,8 @@ A record holds:
   when its seated sleeves gather round the wrists (a puffer's; a tailored jacket's cuff stands open), `neck_held` when
   its collar is held round the neck in the walk as a scarf's wrap is (layered.neck_held), `open` when its front
   hangs open in the photo (cut down its front as wide as its photo `mask`'s gap: true for a's zipped puffer, or its
-  own `drape` allowance and `zip` false for a front with no zip, route.opening_of), `bind_memory` when its
+  own `drape` allowance and `zip` false for a front with no zip, route.opening_of), `paint_mask` (a source path: the photo's mask of it) when its own paint is drawn, toned onto
+  the photo's pixels of it (route.paint_steps; `paint` instead names one already toned in the tops), `bind_memory` when its
   bind's pods were measured past the route's own ask, `bind_pods` when its frames draw slower than the route's
   share allows, and its own read values), `newton` and `render`: the route's steps' values.
 A person whose route is not a28's yet holds only the first group.

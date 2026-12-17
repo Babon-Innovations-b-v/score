@@ -30,7 +30,9 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    `drawn=`, so after them; a denim garment
    carries its whiskers mark, an open garment its trims); hair: the hair's guides as Newton rods (hair_swing.py);
    fabrics: the denim and its construction marks with her thread; tops: the tops' fabrics and the zip's marks;
-   worn_shoes: her fitted shoes in the drawn shoes' look.
+   paint, per garment whose record names its photo `paint_mask`: its drawn model's own paint toned to the photo
+   (paint/<name>_paint.png, drawn by the render with its fabric's `paint_bump` relief); worn_shoes: her fitted
+   shoes in the drawn shoes' look.
 10. inside: every drawn garment's points inside the skin or the garment under it, standing and at every walk frame
    (drawn_inside.py), and its gate (`inside_faults`: none past the contact depth, or the render is refused).
 11. render: the render input (`render_input.py`) and the renderer (`blender_render.py`) on a card; the film's frames
@@ -42,7 +44,7 @@ A step is skipped when it is up to date: every output there, newer than every in
 every one after. A step's output goes to <home>/logs/<step>.log, one line printed; a step that leaves one of its outputs
 unwritten fails. With --cluster every step that computes runs on the cluster (tools/cloud/people_cloud.py, its
 SCORE_K8S_* and SCORE_SPEND_TICKET from the caller), side by side where the route allows, and never here: only the job's
-settings, the fabrics', tops' and shoes' copies and the gates' reads run on this PC. Without it a card step goes through this
+settings, the fabrics', tops' and shoes' copies, a garment's paint toned and the gates' reads run on this PC. Without it a card step goes through this
 PC's card queue (tools/cloud/backends/card_queue.py). Last line ROUTE DONE, or ROUTE FAILED <step>: <why>.
 """
 import argparse
@@ -547,6 +549,7 @@ def bind_steps(person, sources, home):
     tops = records.source(person, "top_fabrics", sources)
     steps.append(Step("tops", [tops], tops_expected(person, home),
                       module("tools.characters.person.route", "--tops", tops, home / "tops", person["name"])))
+    steps += paint_steps(person, sources, home)
     drawn = records.source(person, "shoes_drawn", sources)
     steps.append(Step("worn_shoes", [home / "shoes/shod.npz", drawn], [home / "worn_shoes/worn.json"],
                       module("tools.characters.person.route", "--worn-shoes", home / "shoes", drawn,
@@ -617,6 +620,38 @@ def denim_garment(person):
     return next((garment for garment in person["garments"] if garment["drawn"] == "denim"), None)
 
 
+def paint_of(home, name):
+    """Where the paint step leaves the garment `name`'s own paint toned to her photo (`paint_toned_written`)."""
+    return home / "paint" / f"{name}_paint.png"
+
+
+def paint_steps(person, sources, home):
+    """For each garment whose record names its photo `paint_mask`: its drawn model's own paint (the one the bind lays,
+    `garment_models`; c's wound scarf's cables) toned onto the photo's pixels of it (`paint_toned_written`), for the
+    render to draw with its fabric's relief. Run here: one picture's toning, seconds."""
+    photo, models = records.source(person, "photo", sources), garment_models(person, home)
+    steps = []
+    for garment in person["garments"]:
+        if garment.get("paint_mask"):
+            name, mask, out = garment["name"], sources / garment["paint_mask"], paint_of(home, garment["name"])
+            steps.append(Step(f"paint_{name}", [models[name][1], photo, mask], [out, out.with_suffix(".json")],
+                              module("tools.characters.person.route", "--paint", models[name][1], photo, mask, out,
+                                     person["name"])))
+    return steps
+
+
+def paint_toned_written(model, photo, mask, out):
+    """The model's own paint toned onto the photo garment its `mask` holds (worn.model_paint_toned) written to `out`,
+    the toning's record beside it (<out>.json): the record."""
+    import trimesh
+    from tools.characters.generated import worn
+    picture, record = worn.model_paint_toned(trimesh.load(model, force="mesh", process=False), photo, mask)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    picture.save(out)
+    out.with_suffix(".json").write_text(json.dumps(record, indent=1, default=float))
+    return record
+
+
 def tops_expected(person, home):
     """What the tops step leaves under <home>/tops: each garment's toned fabric but the denim's (<drawn>_toned, read
     by blender_render's top material) and, with a garment drawn in nylon, the zip's marks its trims are drawn with."""
@@ -682,7 +717,8 @@ def render_given(person, sources, home, shots, twin=None):
             "hair": str(records.source(person, "hair", sources)), "library": str(generated.LIBRARY),
             "run_body": str(home / "sheets/led_in.npz"), "bound": str(home / "bound/all"),
             "garments": [{"name": garment["name"], "drawn": garment["drawn"],
-                          **({"paint": str(home / "tops" / garment["paint"])} if garment.get("paint") else {})}
+                          **({"paint": str(paint_of(home, garment["name"]))} if garment.get("paint_mask") else
+                             {"paint": str(home / "tops" / garment["paint"])} if garment.get("paint") else {})}
                          for garment in person["garments"]],
             **({"denim_fabrics": str(home / "fabrics"), "tones": str(records.source(person, "tones", sources))}
                if denim_garment(person) else {}),
@@ -707,6 +743,8 @@ def render_step(person, sources, home, shots, twin=None):
     expected = render_input.expected(given, person["newton"]["frames"])
     keys = render_input.paths_of(given)
     inputs = [pathlib.Path(given[key]) for key in keys] + [pathlib.Path(given["swing"])] + ([twin] if twin else [])
+    paints = [pathlib.Path(item["paint"]) for item in given["garments"] if item.get("paint")]
+    inputs += [paint for paint in paints if not any(folder in paint.parents for folder in inputs)]  # the paint step's
     renders = pathlib.Path(given["out"])
     film = [renders / "walk.mp4"] if "film" in shots else []
 
@@ -928,6 +966,7 @@ def main():
     parser.add_argument("--fabrics", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the fabrics step's own
     parser.add_argument("--tops", nargs=2, type=pathlib.Path, help=argparse.SUPPRESS)  # the tops step's own
     parser.add_argument("--worn-shoes", nargs=3, type=pathlib.Path, help=argparse.SUPPRESS)  # the worn_shoes step's
+    parser.add_argument("--paint", nargs=4, type=pathlib.Path, help=argparse.SUPPRESS)  # a paint_<name> step's own
     parser.add_argument("--fit-gathered", nargs="+", help=argparse.SUPPRESS)  # the fit step's own: <home> <names>
     given = parser.parse_args()
     if given.fit_gathered:
@@ -942,6 +981,9 @@ def main():
         return
     if given.worn_shoes:
         print(json.dumps(worn_shoes_made(*given.worn_shoes)))
+        return
+    if given.paint:
+        print(json.dumps(paint_toned_written(*given.paint), default=float))
         return
     if not given.sources:
         parser.error("--sources is needed")

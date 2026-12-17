@@ -384,7 +384,9 @@ def top_material(kind, tops, paint=None):
     """A top's library fabric toned to the photo (<tops>/<kind>_toned) in metres on the bind's rest: nylon glossy (its
     zip marks under `tops` too), any other cloth matte as the jersey (its surface.json's `roughness_range` when it
     names one); with `paint` (the garment model's own paint toned to the photo: a plaid no library tile holds) its
-    colour is the paint's through the model's own UVs, the fabric giving its weave's relief, roughness and sheen."""
+    colour is the paint's through the model's own UVs, the fabric giving its weave's relief, roughness and sheen, and
+    a fabric naming `paint_bump` (a scarf's cables) the paint's light and dark drawn as that much relief over the
+    weave's (blender_worn.PAINT_BUMP_M, as blender_worn.material_of draws it)."""
     matte = kind != "nylon"
     toned_dir = pathlib.Path(tops) / f"{kind}_toned"
     surface = json.loads((toned_dir / "surface.json").read_text())
@@ -396,6 +398,7 @@ def top_material(kind, tops, paint=None):
     mapping.inputs["Scale"].default_value = (1.0 / float(surface["tile_m"]),) * 3
     tree.links.new(attribute(tree, "fabric_rest").outputs["Vector"], mapping.inputs["Vector"])
     colour, near = footprint_mix(tree, toned_dir, mapping, JERSEY_FOOTPRINT_M if kind in KNITS else FOOTPRINT_M)
+    own = None
     if matte and paint:
         own = image(tree, paint, "sRGB", tree.nodes.new("ShaderNodeUVMap").outputs["UV"])
         tree.links.new(own.outputs["Color"], shader.inputs["Base Color"])
@@ -409,7 +412,15 @@ def top_material(kind, tops, paint=None):
                    normal_map.inputs["Color"])
     strength = math_node(tree, "MULTIPLY", near.outputs["Result"], JERSEY_BUMP if matte else NYLON_BUMP)
     tree.links.new(strength.outputs["Value"], normal_map.inputs["Strength"])
-    tree.links.new(normal_map.outputs["Normal"], shader.inputs["Normal"])
+    if own is not None and surface.get("paint_bump"):  # the garment's own relief (c's scarf's cables) off its paint
+        bump = tree.nodes.new("ShaderNodeBump")
+        bump.inputs["Strength"].default_value = float(surface["paint_bump"])
+        bump.inputs["Distance"].default_value = blender_worn.PAINT_BUMP_M
+        tree.links.new(own.outputs["Color"], bump.inputs["Height"])
+        tree.links.new(normal_map.outputs["Normal"], bump.inputs["Normal"])
+        tree.links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+    else:
+        tree.links.new(normal_map.outputs["Normal"], shader.inputs["Normal"])
     orm = tree.nodes.new("ShaderNodeSeparateColor")
     tree.links.new(image(tree, toned_dir / "orm.png", "Non-Color", mapping.outputs["Vector"], True).outputs["Color"],
                    orm.inputs["Color"])

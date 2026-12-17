@@ -86,6 +86,8 @@
    },
    "sim": "cable_knit",
    "drawn": "chunky_knit",
+   "paint_mask": "foundation/wdress/c/scarf/masks/photo_mask.png",
+   "paint_mask_why": "its cables are its wound paint's light and dark (generated.scarf), drawn as relief by chunky_knit's paint_bump; the paint read off her full-person model is grey (CIELAB L 71, b -0.5) and only 11 L light to dark, so it is toned onto the photo's scarf (L 84, 67 to 92 p10 to p90): the plain tile drew two flat cream bands, 81 to 85 (#223 12-17)",
    "rules": [
     "scarf"
    ],

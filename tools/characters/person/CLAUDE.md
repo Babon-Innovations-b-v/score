@@ -52,6 +52,12 @@ repo). Experimental, like `../generated/` whose steps it runs.
   and derived folders such as a head's `../hair` (body.py's `groom_of`). The test follows each pod step's imports and
   fails one that misses a folder. Without `--cluster`, card work goes through the card queue, one Blender at a time
   (`../CLAUDE.md`).
+- **A garment's own paint is toned, then drawn with its relief** (#223 12-17). A garment whose record names its photo
+  `paint_mask` gets a `paint_<name>` step (run here, seconds): its drawn model's paint (the one the bind lays: c's wound
+  scarf's) toned onto the photo's pixels of it (`worn.model_paint_toned`) into `paint/<name>_paint.png`; the render
+  draws it through the model's UVs, and a fabric naming `paint_bump` turns its light and dark into relief over the
+  weave's (`top_material`, blender_worn.PAINT_BUMP_M). Without it c's scarf drew as the plain knit tile: two flat
+  cream bands, L 81 to 85 against the photo's 67 to 92.
 - **The twin.** `--twin <capture key>` draws the stills in the photo twin's studio (`../whole/render.py`'s `studio`,
   `twin_framed`, `twin_exposed`), into `renders_twin/`; without it the park, into `renders/`.
 - **The body step needs the person's own body** (`own_body.py`'s output, body.py's `<own.npz>` since a28): a record

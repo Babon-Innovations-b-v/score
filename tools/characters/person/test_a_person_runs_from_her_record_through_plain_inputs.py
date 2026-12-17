@@ -72,6 +72,10 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   turns red;
 - a garment's record `paint` left out of the render input (the man's plaid jacket drawn as a plain flannel tile): the
   paint row turns red;
+- a garment's record `paint_mask` without its paint step, its toned paint left out of the render input or not sent to
+  the render's pod (c's cable scarf drawn as two flat cream bands of the knit tile, 12-17): the c's scarf paint row
+  turns red; worn.used_texels read square again (`paint.shape[0]`: the wound scarf's 2048 by 128 paint): the toned
+  paint row turns red;
 - fibre.stale_fits comparing nothing (a's hair fitted on the Standard swatch table drawn redder and darker in PBR
   Neutral, 2026-12-11): the stale fit row turns red;
 - render_input.drawn_marks drawing a bind's marks whatever the garment is drawn as (c's plain trousers carry the jeans'
@@ -322,6 +326,43 @@ def far_tiles(name):
         return (out / "wool_twill_toned" / "colour_far.png").exists()
 
 
+def paint_toned(_):
+    """route.paint_toned_written of a band model whose paint is 8 rows by 2 columns of grey light and dark (L 55 and
+    65) on a photo garment of cream pixels light to dark (L 47 to 96, read 25 pixels in from its mask's edge): the
+    toned paint's median L, its light to dark, and the photo's median L."""
+    import tempfile
+    import trimesh
+    from PIL import Image
+    from skimage.color import rgb2lab
+    with tempfile.TemporaryDirectory() as folder:
+        folder = pathlib.Path(folder)
+        shades = np.where(np.arange(16) % 2, 0.62, 0.52)  # L 65 and 55, grey
+        paint = Image.fromarray((np.repeat(shades[:, None], 3, 1).reshape(8, 2, 3) * 255).astype(np.uint8))
+        band = trimesh.Trimesh([[0, 0, 0], [1, 0, 0], [1, 4, 0], [0, 4, 0]], [[0, 1, 2], [0, 2, 3]], process=False)
+        band.visual = trimesh.visual.TextureVisuals(uv=[[0, 0], [1, 0], [1, 1], [0, 1]], image=paint)
+        band.export(folder / "band.glb")
+        cream = np.linspace(0.45, 0.98, 128)[:, None] * [1.0, 0.97, 0.88]
+        photo = np.tile(cream[:, None], (1, 128, 1))
+        Image.fromarray((photo * 255).astype(np.uint8)).save(folder / "photo.png")
+        Image.fromarray(np.full((128, 128), 255, np.uint8)).save(folder / "mask.png")
+        record_of = route.paint_toned_written(folder / "band.glb", folder / "photo.png", folder / "mask.png",
+                                              folder / "paint" / "band_paint.png")
+        toned = rgb2lab(np.asarray(Image.open(folder / "paint" / "band_paint.png").convert("RGB"), float)[None] / 255)
+        return [round(float(np.median(toned[..., 0]))), round(float(np.ptp(toned[..., 0]))), record_of["photo"][0]]
+
+
+def c_scarf_paint(name):
+    """The route of person `name`: its paint steps with what each reads, and each painted garment's paint in the render
+    input with whether the render's pod is sent it."""
+    steps, given = route.steps_of(record.read(name), SOURCES, A_HOME, ["film"])
+    render = next(step for step in steps if step.name == "render")
+    return ([(step.name, [pathlib.Path(path).name for path in step.inputs]) for step in steps
+             if step.name.startswith("paint_")],
+            [(item["name"], item["paint"], any(pathlib.Path(item["paint"]) == path or path in pathlib.Path(
+                item["paint"]).parents for path in map(pathlib.Path, render.spec["inputs"])))
+             for item in given["garments"] if item.get("paint")])
+
+
 def fits_stale(stamped):
     """route.stale_fibres of a render input whose hair and lids each hold a fibre.json, the hair's finish fitted on the
     repo's swatch table when `stamped`, else on an older one (no stamp), the lids' on the repo's: the faults' finishes."""
@@ -416,6 +457,8 @@ MEASURES = {
     "stale fit": fits_stale,
     "marks": marks_drawn,
     "far tile": far_tiles,
+    "painted": c_scarf_paint,
+    "toned paint": paint_toned,
     "wound": lambda name: (lambda steps: [
         [pathlib.Path(str(word)).name for word in next(step for step in steps if step.name == "wound_scarf").spec["args"]],
         [str(word) for word in next(step for step in steps if step.name == "sheets").spec["args"] if "scarf=" in str(word)],
@@ -541,6 +584,11 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a denim garment draws the marks its fabrics hold", "marks", "denim", ["fly_jeans_gold"]),
         ("plain trousers draw none of the jeans' marks their bind carries", "marks", "wool", []),
         ("a toned top without its far tile gets one in the tops step", "far tile", "c_older_woman", True),
+        ("c's scarf's own paint is toned to her photo's scarf in its step and drawn, sent to the render's pod",
+         "painted", "c_older_woman", ([("paint_scarf", ["scarf.glb", "photo.png", "photo_mask.png"])],
+                                      [("scarf", "/people/a/paint/scarf_paint.png", True)])),
+        ("a band's grey paint 2 texels wide is toned onto its photo garment, its light and dark widened", "toned paint",
+         None, [72, 15, 72.0]),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]

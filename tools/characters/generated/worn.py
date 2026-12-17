@@ -1484,13 +1484,15 @@ def held(points, faces, skin, skin_faces, weights, joints, names, name):
     return carried.astype(np.float32), tether.astype(np.float32)
 
 
-def used_texels(uv, faces, size):
-    """The paint's texels some triangle's texture places cover (a size x size mask; glTF's v runs down the picture)."""
+def used_texels(uv, faces, shape):
+    """The paint's texels some triangle's texture places cover (a mask of the paint's `shape`, rows by columns: a
+    wound scarf's is 2048 by 128; glTF's v runs down the picture)."""
     from PIL import Image, ImageDraw
-    picture = Image.new("L", (size, size), 0)
+    rows, columns = shape
+    picture = Image.new("L", (columns, rows), 0)
     draw = ImageDraw.Draw(picture)
-    corners = uv[faces] * [size, size]
-    corners[..., 1] = size - corners[..., 1]
+    corners = uv[faces] * [columns, rows]
+    corners[..., 1] = rows - corners[..., 1]
     for triangle in corners:
         draw.polygon([tuple(corner) for corner in triangle], fill=255)
     return np.asarray(picture) > 0
@@ -2244,23 +2246,38 @@ def contrast_most(model):
     return PROJECTED_CONTRAST_MOST if named == projected.PAINT_NAME else CONTRAST_MOST
 
 
+def photo_garment(photo, mask):
+    """The photo garment's pixels (sRGB 0..1) its `mask` holds, read PHOTO_INSET_PX in from its edge."""
+    from PIL import Image
+    from scipy.ndimage import binary_erosion
+    pixels = np.asarray(Image.open(photo).convert("RGB"), float) / 255.0
+    return pixels[binary_erosion(np.asarray(Image.open(mask).convert("L")) > 127, iterations=PHOTO_INSET_PX)]
+
+
+def model_paint_toned(model, photo, mask):
+    """The model's own paint (its base colour picture) toned onto its photo garment (`toned_paint` on the texels its
+    faces cover, `photo_garment`, widened as `contrast_most` allows): (the toned picture, the toning's record)."""
+    from PIL import Image
+    paint = np.asarray(model.visual.material.baseColorTexture.convert("RGB"), float) / 255.0
+    used = used_texels(np.asarray(model.visual.uv, float), np.asarray(model.faces), paint.shape[:2])
+    toned, record = toned_paint(paint.reshape(-1, 3), used.ravel(), photo_garment(photo, mask), contrast_most(model))
+    return Image.fromarray((toned.reshape(paint.shape) * 255 + 0.5).astype(np.uint8)), record
+
+
 def look_written(out, name, model, photo, mask, fabric, sheen, flat=False, contrast=None):
     """A drawn model's paint (its broad shading divided out first when `flat`, `shading_flattened`) toned onto its
     photo garment and its fabric copied into blender_worn.py's folder: its worn.json entry (render and drawing to be
     named by the caller)."""
     import shutil
     from PIL import Image
-    from scipy.ndimage import binary_erosion
     uv = np.asarray(model.visual.uv, float)
     picture = model.visual.material.baseColorTexture.convert("RGB")
     paint = np.asarray(picture, float) / 255.0
-    used = used_texels(uv, np.asarray(model.faces), paint.shape[0])
+    used = used_texels(uv, np.asarray(model.faces), paint.shape[:2])
     scales = None
     if flat:
         paint, scales = shading_flattened(paint, uv, np.asarray(model.vertices), np.asarray(model.faces))
-    pixels = np.asarray(Image.open(photo).convert("RGB"), float) / 255.0
-    chosen = binary_erosion(np.asarray(Image.open(mask).convert("L")) > 127, iterations=PHOTO_INSET_PX)
-    toned, record = toned_paint(paint.reshape(-1, 3), used.ravel(), pixels[chosen],
+    toned, record = toned_paint(paint.reshape(-1, 3), used.ravel(), photo_garment(photo, mask),
                                 contrast_most(model) if contrast is None else contrast)
     Image.fromarray((toned.reshape(paint.shape) * 255 + 0.5).astype(np.uint8)).save(out / f"{name}_paint.png")
     shutil.copytree(fabric, out / f"fabric_{name}", dirs_exist_ok=True)
