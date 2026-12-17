@@ -44,9 +44,10 @@ the tee's chest and torn bits at the hems. Here each garment point keeps its pla
    through each other and some 2,500 to 5,300 faces turned over), so the walls keep their order. A garment the photo
    hides under another (b's hoodie, c's roll-neck) is kept a layer's room inside that one as carried and fitted
    (`--over`, measured in every kind, `hidden_kinds`), never blown out to it, marked unseen (`hidden_targets`); its
-   seen neck band takes its own. Then it is laid a layer inside that one point by point wherever the two cover the
-   same skin, its hood (worn.hooded) lying out over it laid a layer over it (`layered_in`; #223 layer, 12-16: the
-   levels left b's hoodie past his jacket's inner wall over most of his shoulders, trunk and sleeves).
+   seen neck band takes its own, and so does its hem where the photo shows it past that one (`photo_targets`). Then
+   it is laid a layer inside that one point by point wherever the two cover the same skin, its hood (worn.hooded)
+   lying out over it laid a layer over it (`layered_in`; #223 layer, 12-16: the levels left b's hoodie past his
+   jacket's inner wall over most of his shoulders, trunk and sleeves).
 
     python -m tools.characters.generated.surface_carry <glb> <matrix npz> <from body npz> <to body npz> <out glb>
         [--sleeves-laid] [--fit <person model glb> <labels npz> <own body npz> <SOMA npz> <person> <garment>]
@@ -1237,7 +1238,7 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
 def garment_targets(person_model, labels, own_path, soma_path, person, name):
     """The garment `name`'s photo targets from the `person` record's `photo_fit` (none without one), read off her
     labelled whole model placed on her own body (own_body.py's npz: points, joints, model_matrix; SOMA's triangles from
-    `soma_path`): its own seen targets (only its neck band's when the photo hides it `under` another, `fitted`'s `over`)."""
+    `soma_path`): its own seen targets (`photo_targets`)."""
     fit = records.garment(person, name).get("photo_fit")
     if not fit:
         return {}
@@ -1250,7 +1251,22 @@ def garment_targets(person_model, labels, own_path, soma_path, person, name):
                              label["face_label"], [str(each) for each in label["label_names"]],
                              body=np.asarray(own["points"], float), body_faces=np.load(soma_path)["triangles"],
                              joint=joint)
-    return read({"neck": fit["neck"]} if fit.get("neck") else {}) if fit.get("under") else read(fit)
+    return photo_targets(read, fit)
+
+
+def photo_targets(read, fit):
+    """A garment's photo targets as `read` (`photo_measures` on her labelled model) off its `photo_fit`: all its
+    seen measures, or, when the photo hides it `under` another (`fitted`'s `over`), only its neck band's way off the
+    skin and its trunk's hem where the photo shows that hem past the one over it (its `trunk` labels). The hidden
+    trunk's widths read wrong (c's roll-neck's waist 0.03 m) and stay unread; read without its hem, c's roll-neck
+    kept its picture's hem at 0.90 m against the photo's 0.83, and her skin showed between it and her trousers at the
+    front (#223, 12-17)."""
+    if not fit.get("under"):
+        return read(fit)
+    found = read({"neck": fit["neck"]}) if fit.get("neck") else {}
+    if fit.get("trunk"):
+        found["hem_m"] = read({"trunk": fit["trunk"]})["hem_m"]
+    return found
 
 
 def fit_unturned(points, faces, fit):
