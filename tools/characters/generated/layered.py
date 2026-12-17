@@ -161,6 +161,8 @@ HANG_SLOPE = 0.5  # a top's move out of the torso's hull changes by at most this
 HANG_NEIGHBOURS = 12  # ... read over each point's this many nearest model points
 ENVELOPE_TOLERANCE_M = 1e-6  # ... spread until no point's move changes by more than this
 SPINE_BONES = ("Hips", "Spine1", "Spine2", "Chest", "Neck1")  # the torso's axis a top is hung out from (`hung`)
+NECK_BONES = ("Neck1", "Neck2")  # a top's point inside the skin these bones carry most is inside the neck
+# (`neck_folded`): TRELLIS.2's fill across a tee's neck opening, a's 5,514 points 3.5 cm (median) inside her throat
 GIRTH_BONES = ("Spine2", "Chest", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm")
 GIRTH_SLAB_M = 0.006  # a girth is read off the points within this much of the plane across the bone's middle
 GIRTH_REACH_M = 0.25  # and within this far of the bone's middle
@@ -773,13 +775,14 @@ def torso_hull(skin, weights, names, joints, bones=TORSO_BONES):
     return ConvexHull(skin[torso]).equations, torso, spine[order]
 
 
-def hung(model, skin, hull, clear=None, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS):
+def hung(model, skin, hull, clear=None, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS, free=None):
     """A top's `model` laid out of the torso's hull (`torso_hull`'s `hull`: its planes, torso points and spine) to
     `clear` over it (garments.THICKNESS_M by default), each point straight out from the spine, level: (points, how many
     moved). Each point's need is how far out it must go to leave the hull grown by `clear` (a convex hull is left once
     along any way out); its move is the least field over the model's points that meets every need and changes by at
     most `slope` a metre between neighbours (`envelope`, over each point's `neighbours` nearest in space, so the
-    cloth's two walls take one move and keep their order). Moved by its own need alone (laid onto the hull), and only
+    cloth's two walls take one move and keep their order); a `free` point asks none of its own. Moved by its own need
+    alone (laid onto the hull), and only
     where its nearest skin was the torso's, a's tee carried onto her own body (#223 garm70) tore where the moved points
     met the unmoved ones (the hull's grazing edge over her upper chest, the shoulders and the hips): 2,727 faces
     turned over, edges to 109 times their length and the two walls crossed, drawn as two diagonal crack lines down
@@ -806,6 +809,8 @@ def hung(model, skin, hull, clear=None, slope=HANG_SLOPE, neighbours=HANG_NEIGHB
     facing = way @ planes[:, :3].T
     reach = np.where(facing > 1e-9, (clear - heights) / np.maximum(facing, 1e-9), np.inf).min(axis=1)
     need = np.where((heights.max(axis=1) < clear) & np.isfinite(reach) & (across > 1e-9), np.maximum(reach, 0.0), 0.0)
+    if free is not None:  # points that ask no move of their own (`neck_folded`): moved only as their neighbours are
+        need[free] = 0.0
     if not need.any():
         return points, 0
     move = envelope(points, need, slope, neighbours)
@@ -829,14 +834,37 @@ def envelope(points, need, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS):
         value = raised
 
 
-def top_hung(model, skin, weights, names, joints):
-    """`model` hung over the torso's hull (`torso_hull`, `hung`) when it is a top's (not `lower`), as it is otherwise:
-    the one model a top's sheet is made from (`sheets_made`) and its detail drawn from (`sheet_bound.model_rest`):
-    (points, how many moved)."""
+def top_hung(model, skin, skin_faces, weights, names, joints):
+    """`model` hung over the torso's hull (`torso_hull`, `hung`) when it is a top's (not `lower`), its points inside
+    the neck folded down first and left out of the hang's needs (`neck_folded`), as it is otherwise: the one model a
+    top's sheet is made from (`sheets_made`) and its detail drawn from (`sheet_bound.model_rest`): (points, how many
+    moved, how many were folded)."""
     limbs = cloth_mesh.limbs_of(names)[np.argmax(weights, axis=1)]
     if lower(model, skin, limbs):
-        return np.array(model, float), 0
-    return hung(model, skin, torso_hull(skin, weights, names, joints))
+        return np.array(model, float), 0, 0
+    folded, inside = neck_folded(model, skin, skin_faces, weights, names)
+    points, count = hung(folded, skin, torso_hull(skin, weights, names, joints), free=inside)
+    return points, count, int(inside.sum())
+
+
+def neck_folded(model, skin, skin_faces, weights, names, bones=NECK_BONES):
+    """A top's `model` with each point inside the neck (inside the skin, its nearest skin point one `bones` carry
+    most) moved straight down by its depth in the skin, so it lies under the neckline inside the top: (points, which
+    were moved). TRELLIS.2 fills a tee's neck opening: a's tee's back collar ran forward across the inside of her neck,
+    5,514 points 35 to 45 mm deep (median, p90) at 1.42 to 1.44 m, above its front neckline (1.408). Hung out level from
+    the spine, they were laid on the torso's hull where it spans the front of her neck's foot and drawn as a ribbon
+    across her throat, 11 to 23 mm off it, over a strip of bare skin above the tee's neckline (#223 12-17 film)."""
+    points = np.array(model, float)
+    carried = np.isin(np.asarray(names)[np.argmax(weights, axis=1)], bones)
+    inside = np.zeros(len(points), bool)
+    if not carried.any():
+        return points, inside
+    near = carried[cKDTree(skin).query(points, workers=-1)[1]]
+    mesh = trimesh.Trimesh(skin, skin_faces, process=False)
+    inside[near] = mesh.contains(points[near])
+    if inside.any():
+        points[inside, 1] -= trimesh.proximity.closest_point(mesh, points[inside])[1]
+    return points, inside
 
 
 def lower(points, skin, limbs):
@@ -1158,10 +1186,11 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
     neck = tuple(posed[names.index(bone)][:3, 3] for bone in ("Neck1", "Head"))
     shoes = shoe_planes(body)
     made, records = [], {}
-    hung_models = [top_hung(model, skin, body["weights"], names, posed) for _, model, _, _ in given]
+    hung_models = [top_hung(model, skin, skin_faces, body["weights"], names, posed)
+                   for _, model, _, _ in given]
     for index, (name, _, model_faces, depth) in enumerate(given):
         under = [(start, faces) for _, start, _, faces, _ in made]
-        model, hung_count = hung_models[index]
+        model, hung_count, folded_count = hung_models[index]
         if lower(model, skin, limbs):  # its hems on the drawn shoes before its sheet is made (`hemmed_on_shoes`)
             model, model_faces, _ = kept_part(model, model_faces, hemmed_on_shoes(model, model_faces, shoes,
                                                                                    float(skin[:, 1].min())))
@@ -1191,6 +1220,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
                          "rest_under_model_m": round(depth, 4), "model_hung_points": hung_count,
+                         "neck_folded_points": folded_count,
                          "rest_near_own_points": {"before": near_before, "left": near_left},
                          "support": support(start, rest, [skin, *(low for low, _ in under)]),
                          "hood_over_points": int(len(lying)), "collar_turned_points": turned,

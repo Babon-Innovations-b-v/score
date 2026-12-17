@@ -1904,18 +1904,19 @@ def welded(points, faces):
     return unique, index.reshape(-1)[faces], index.reshape(-1)
 
 
-def model_rest(points, faces, skin, weights, names, joints):
+def model_rest(points, faces, skin, skin_faces, weights, names, joints):
     """The model as it is bound: welded (`welded`), smoothed over MODEL_SMOOTH_M and, a top's, hung over the torso's
     hull as its sheet's model was (`layered.top_hung`; `skin` and `joints` the pictured pose's): (points, faces, how
-    many were hung). Bound from the model as drawn, a's tee lay where TRELLIS.2 drew it on the photo's person, 5 to
-    8 cm inside her bust under a sheet hung 4 cm off it: 52,431 of its points lay farther than FAR_M off their sheet
-    and were filled across from the points round them, 231,810 were raised to it by up to 11 cm, and her tee drew torn
-    open over the bust (one edge 10.6 times its length) and 3.2 mm inside the skin between her breasts in the walk
-    (#223 tee30). Hung, 3,224 lie far and the torso's front lies 5 mm under its sheet (median, 19 most)."""
+    many were hung, how many were folded down out of the neck). Bound from the model as drawn, a's tee lay where
+    TRELLIS.2 drew it on the photo's person, 5 to 8 cm inside her bust under a sheet hung 4 cm off it: 52,431 of its
+    points lay farther than FAR_M off their sheet and were filled across from the points round them, 231,810 were
+    raised to it by up to 11 cm, and her tee drew torn open over the bust (one edge 10.6 times its length) and 3.2 mm
+    inside the skin between her breasts in the walk (#223 tee30). Hung, 3,224 lie far and the torso's front lies 5 mm
+    under its sheet (median, 19 most)."""
     rest, faces, _ = welded(points, faces)
     rest = smoothed(rest, surface_laplacian(rest, faces), MODEL_SMOOTH_M)
-    rest, count = layered.top_hung(rest, skin, weights, names, joints)
-    return rest, faces, count
+    rest, count, folded = layered.top_hung(rest, skin, skin_faces, weights, names, joints)
+    return rest, faces, count, folded
 
 
 def edge_stretch(points, rest, faces, shortest=0.0005):
@@ -2164,7 +2165,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                        float(skin[:, 1].min()))
         points, model_faces, used = layered.kept_part(points, model_faces, kept)
         uv = uv[used]
-    rest, faces, hung_count = model_rest(points, model_faces, skin, body["weights"], names, posed)
+    rest, faces, hung_count, folded_count = model_rest(points, model_faces, skin, body["faces"], body["weights"],
+                                                       names, posed)
     made = welded(points, model_faces)[0]
     made = smoothed(made, surface_laplacian(made, faces), MODEL_SMOOTH_M)  # the model as made, before its hang
     hang_turned = int(turned_over(made, rest, faces).sum())  # read before the raise moves `rest`
@@ -2282,7 +2284,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
              "sheet_points_per_region": {REGIONS[region]: int((sheet_regions == region).sum())
                                          for region in np.unique(sheet_regions)},
              "filled_far": int(len(fill["far"])), "laid_on_sheet": int(uncarried.sum()), "bound_across_regions": across, "bound_to_other_side": other,
-             "model_hung_points": hung_count, "hang_turned_over": hang_turned,
+             "model_hung_points": hung_count, "neck_folded_points": folded_count,
+             "hang_turned_over": hang_turned,
              "front_folded": {"rest": front_folded(made, laid, faces),
                               "frame0": front_folded(made, frames[0].astype(float), faces)},
              "raised_deep": {"points": int(held.sum()), "most_m": round(float(deep.max()), 4)},

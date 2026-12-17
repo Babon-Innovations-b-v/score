@@ -1021,7 +1021,12 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   rounds: drawn 1.7 mm out, p50). The TRELLIS.2 tee is smaller than her body (its neckline's front 5.9 cm inside her
   throat) and its sheet, made outside the skin, carried the neckline out by its own uneven reach, so its neckline is
   made round (its height kept to two waves round the neck) and never inside the neck's skin before the sheets are
-  made (`sheet_bound neck`). Where the photo's tubes are drawn the model's own channels (none at the photo's lines)
+  made (`sheet_bound neck`). A top's points inside the neck (in the skin, nearest the neck's) are moved straight
+  down by their depth before the hang and ask nothing of it (`layered.neck_folded`, read by the sheet and the bind
+  alike): a's TRELLIS.2 tee's back collar ran across the inside of her neck (5,514 points, 35 to 45 mm deep), and hung
+  out level from the spine onto the torso's hull, where it spans the front of her neck's foot, it drew as a ribbon
+  across her throat over bare skin above the tee's neckline (#223 12-17 film). Where the photo's tubes are drawn the
+  model's own channels (none at the photo's lines)
   are taken off (`relief_flattened` over QUILT_OWN_M). The puffer's flapping and its fronts' droop (its front hem 7.5 cm
   under its rest by frame 0, its front panels 5 mm a frame against her, p50) are the run's cloth, not the drawing (the
   drawn surface turns as its sheet does): the shell's measured bending without its lining and down.
