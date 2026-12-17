@@ -949,7 +949,7 @@ def cloth_round(points, faces, height):
 
 
 def hems_over_shoes(targets, points, faces, body, names, over=HEM_ROUND_OVER_M, step=SHOE_GIRTH_STEP_M,
-                    clear=CLEAR_M):
+                    clear=CLEAR_M, hull=False):
     """Each trouser leg's hem target (`hem_target`, its lowest point's m over the floor) raised to where the leg goes
     over the drawn shoe (`shoes.in_body`'s `shoe/bind`, `shoe/faces`): the lowest height, going down from the shoe's
     top in `step`s, at which the leg moved down whole still holds the shoe at every level, the shoe's girth there
@@ -957,8 +957,11 @@ def hems_over_shoes(targets, points, faces, body, names, over=HEM_ROUND_OVER_M, 
     leg's lowest rim, at its middle height) and its cloth's round it (`cloth_round`) from `over` over the hem's
     highest point up a shoe's height. #223 garment foundation: the older woman's trousers, 39 cm round, were laid
     1.5 cm over the floor round boots 69 cm round at the instep; pushed out of them they wrapped the foot, stretched to
-    1.6 and rode up the shaft as she walked. ({side: target}, {side: the least height}); unchanged without drawn
-    shoes."""
+    1.6 and rode up the shaft as she walked. With `hull` (a drawn model, `layered.legs_let_down`: two walls and stray
+    rims, c's cut legs two rims each, b's left one of 292 points, a's right a 4-point hole taken for its hem) the leg's
+    round is its cut's convex girth (`shoe_girth`) from `over` over its lowest point up a shoe's height: read by length
+    both walls count, b's left leg read as going round his shoe 4 mm over the floor and a's right not at all (raised
+    to the shoe's top). ({side: target}, {side: the least height}); unchanged without drawn shoes."""
     if "shoe/bind" not in body:
         return targets, {}
     shoe = trimesh.Trimesh(np.asarray(body["shoe/bind"], float), np.asarray(body["shoe/faces"]), process=False)
@@ -972,18 +975,23 @@ def hems_over_shoes(targets, points, faces, body, names, over=HEM_ROUND_OVER_M, 
         own = np.sign(shoe.triangles_center[:, 0] - middle) == sign
         leg_faces = faces[np.sign(points[faces, 0].mean(axis=1) - middle) == sign]
         hems = [loop for loop in loops if np.sign(points[loop, 0].mean() - middle) == sign]
-        if side not in targets or not own.any() or not len(leg_faces) or not hems:
+        if side not in targets or not own.any() or not len(leg_faces) or not (hems or hull):
             continue
         mine = trimesh.Trimesh(shoe.vertices, shoe.faces[own], process=False)
         top = float(mine.vertices[np.unique(mine.faces), 1].max())
         heights = np.arange(floor, top + step, step)
         girths = np.array([shoe_girth(mine, height) for height in heights]) + 2.0 * np.pi * clear
-        hem = min(hems, key=lambda loop: points[loop, 1].mean())
-        levels = np.arange(points[hem, 1].max() + over, points[hem, 1].max() + over + top - floor, step)
-        rounds = np.r_[np.linalg.norm(points[hem] - np.roll(points[hem], -1, axis=0), axis=1).sum(),
-                       [cloth_round(points, leg_faces, level) for level in levels]]
-        levels = np.r_[points[hem, 1].mean(), levels]
         lowest = float(points[np.unique(leg_faces), 1].min())
+        if hull:
+            leg = trimesh.Trimesh(points, leg_faces, process=False)
+            levels = np.arange(lowest + over, lowest + over + top - floor, step)
+            rounds = np.array([shoe_girth(leg, level) for level in levels])
+        else:
+            hem = min(hems, key=lambda loop: points[loop, 1].mean())
+            levels = np.arange(points[hem, 1].max() + over, points[hem, 1].max() + over + top - floor, step)
+            rounds = np.r_[np.linalg.norm(points[hem] - np.roll(points[hem], -1, axis=0), axis=1).sum(),
+                           [cloth_round(points, leg_faces, level) for level in levels]]
+            levels = np.r_[points[hem, 1].mean(), levels]
         height = top - floor
         while height - step > 0 and (np.interp(levels - (lowest - floor - height + step), heights, girths,
                                                left=0.0, right=0.0) <= rounds).all():

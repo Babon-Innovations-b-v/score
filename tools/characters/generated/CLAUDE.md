@@ -1073,7 +1073,10 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   under the sheet bridging it; or past its rim inside the body) kept TRELLIS.2's place, inside her: every inside
   point of the tee and jeans was a filled far point, every puffer one past its cuff rim. They are laid on their
   sheet, under the inner wall (`sheet_bound.uncarried_of`, `laid_on_sheet`): the jeans 84 to 0 standing and 135 to 0
-  at frame 95. (2) a's puffer sleeves ended 3.8 and 4.4 cm past her wrists, into her hands, where her sheet ended:
+  at frame 95. Only a far point under the sheet inside the skin or within the cloth's stack of it is laid (#223 12-17):
+  the fold valleys of c's trousers' outer wall, 1.5 to 2.6 cm under a sheet wider round and 12 to 21 mm off her skin,
+  were laid flat too (20,784 points) and drew as crushed fields (faces' longest edge p99 25.2 mm between 15 and 45 cm
+  up, 9.5% past an aspect of 10); filled from their neighbours, 963 laid, 11.0 mm and 3.7% (the model's 10.6 mm, 1.3%). (2) a's puffer sleeves ended 3.8 and 4.4 cm past her wrists, into her hands, where her sheet ended:
   `sheet_bound seat` draws each sleeve's end in to CUFF_PAST_M past the wrist (`cuffs_drawn_in`). (3) The chest's
   crack lines were the hang (`layered.hung`): each point laid on the torso's hull by its own need, and only where
   its nearest skin was the torso's, so the moved front met the unmoved shoulders in a step (2,727 faces turned over,
@@ -1126,7 +1129,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   (`hem_target`, `legs_lengthened`, above), never lower than the leg moved down whole still goes round the drawn shoe
   (`hems_over_shoes`: the shoe's girth plus the cloth's room within the leg's cloth round it at every level; the older
   woman's 39 cm legs laid 1.5 cm over the floor round her boots, 69 cm round at the instep, wrapped the foot, stretched
-  to 1.6 and rode up the shaft in the walk), each leg's sim mesh ended over the holes the unlaid feet leave round the
+  to 1.6 and rode up the shaft in the walk). The layered route does the same to the model its sheet is made from and
+  the one the bind draws (`layered.legs_let_down`, after `hemmed_on_shoes`, the leg's round its cut's convex girth:
+  the drawn model's two walls read by length went round any shoe): cut level at the boots' top, c's hems had no cloth
+  over the shaft and the walk's knee bend carried them 6 to 7 cm up her shins, skin showing over the boots in 225 and
+  190 of 299 frames; let down they stand at 12.0 and 12.4 cm, 5.6 and 5.7 cm more leg, put in over the 32 cm from the hip to 10 cm over the knee (18% longer there; #223 12-17). In the fit each leg's sim mesh ended over the holes the unlaid feet leave round the
   ankle (`legs_ended`; a band under them tore and showed the boot) (the old route laid it 10 cm over the floor and the run
   settled it 2 cm onto the shoe; at the placed model's own 6.7 cm, with only the hidden skin moved out as the shoe, it hung to the
   midsole and hid the shoe's upper), and it hangs from its waistband

@@ -5391,6 +5391,51 @@ def worn_hems_over_shoes():
     return [bool(0.079 <= raised["Left"] <= 0.09 and 0.079 <= raised["Right"] <= 0.09), kept, bare]
 
 
+def layered_legs_let_down():
+    """[a pair of trouser legs cut at a boot's top (18 cm; drawn to 2 cm, `whole`) let down round a shoe 68 cm round
+    under 8 cm and 31 cm round its shaft: legs 50 cm round stand on the shoe's foot, not at the drawn 2 cm (cm, both
+    legs), a leg's hip unmoved; legs 75 cm round go down to 2 cm; a leg drawn as two walls 35 cm round each stands
+    on the foot too; nothing moves without drawn shoes].
+    Breaks (2026-12-17, each seen red, reverted): the legs lowered to `worn.hem_target` alone (both 2 cm, into the
+    shoe); the round read by length off the hem's rim, not the convex girth (every leg held at 8 cm)."""
+    joints, names = leg_rig()
+    skin = np.array([[side * 0.1, y, 0.0] for side in (1, -1) for y in np.linspace(0.0, 0.9, 46)])
+    weights = np.zeros((len(skin), len(names)))
+    weights[:46, 1], weights[46:, 5] = 1.0, 1.0
+    parts = []
+    for side in (0.1, -0.1):
+        foot = trimesh.creation.box(extents=[0.1, 0.08, 0.24])
+        foot.apply_translation([side, 0.04, 0.0])
+        shaft = trimesh.creation.cylinder(radius=0.05, height=0.1)
+        shaft.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0]))
+        shaft.apply_translation([side, 0.13, 0.0])
+        parts += [foot, shaft]
+    shoe = trimesh.util.concatenate(parts)
+    body = {"bind": skin, "joints": joints, "weights": weights, "shoe/bind": np.asarray(shoe.vertices),
+            "shoe/faces": np.asarray(shoe.faces)}
+
+    def let_down(radii, given=body):
+        whole, cut, faces = [], [], []
+        for radius in radii:
+            drawn = leg_tubes(radius)[0]
+            points, tube_faces, _ = leg_tubes(radius, low=0.18)
+            faces.append(tube_faces + sum(len(part) for part in cut))
+            whole.append(drawn)
+            cut.append(points)
+        cut, faces = np.concatenate(cut), np.concatenate(faces)
+        moved, found = layered.legs_let_down(cut, faces, np.concatenate(whole), given, skin, joints, names)
+        return moved, found, cut
+
+    narrow, found, cut = let_down([0.08])
+    wide = let_down([0.12])[0]
+    walls = let_down([0.055, 0.057])[0]
+    bare = let_down([0.08], {"bind": skin, "joints": joints, "weights": weights})
+    hip = cut[:, 1] >= 0.9 - 1e-9
+    return [[round(float(found["hems"][side][1]) * 100, 1) for side in ("Left", "Right")],
+            bool(np.allclose(narrow[hip], cut[hip])), round(float(wide[:, 1].min()) * 100, 1),
+            round(float(walls[:, 1].min()) * 100, 1), bool(np.array_equal(bare[0], cut)) and bare[1] == {}]
+
+
 def worn_legs_lengthened():
     """[a trouser leg reaching 5 cm under the floor is shortened to stand 3 cm over it: its points under 10 cm over the
     knee moved up whole (the knee's slack and the hem's shape kept), its length taken out between there and the hip,
@@ -7695,23 +7740,27 @@ def sheet_bound_cuffs_gathered():
 
 def sheet_bound_uncarried_laid():
     """[a flat sheet 10 cm square (its normal +z) and model points bound to it: one 3 cm past its rim inside the body
-    (a box under the sheet's far side), one 3 cm past it outside the body, one 3 cm under the sheet's middle and far,
-    one 3 cm over it and far, one 2 mm over it: which its sheet cannot carry; the first and third drawn (mm: their way
-    across from their sheet place, their height over the sheet)]."""
+    (a box under the sheet's far side), one 3 cm past it outside the body, one 3 cm under the sheet's middle and far
+    but 4 cm off the body (a fold's valley on the outer wall), one 3 cm over it and far, one 2 mm over it, one 3 cm
+    under the sheet's side and far inside the body (a facing): which its sheet cannot carry; the first and last drawn
+    (mm: their way across from their sheet place, their height over the sheet)]. Break (2026-12-17, seen red,
+    reverted): `uncarried_of` laying every far point under the sheet, off the skin or not, takes the fold's valley
+    (the third True), as c's trousers' 20,784 points were laid flat and crushed."""
     import trimesh
     sheet, faces = flat_grid(21, 0.005)
     front = sheet_bound.REGIONS.index("torso_front")
     points = np.array([[0.13, 0.05, -0.001], [-0.03, 0.05, 0.0], [0.05, 0.05, -0.03], [0.05, 0.05, 0.03],
-                       [0.05, 0.05, 0.002]])
+                       [0.05, 0.05, 0.002], [0.095, 0.05, -0.03]])
     binding = sheet_bound.bound(points, np.full(len(points), front), sheet, faces, np.full(len(sheet), front))
-    body = trimesh.creation.box(extents=[0.1, 0.1, 0.1])
-    body.apply_translation([0.15, 0.05, -0.0505])
-    far = np.array([False, False, True, True, False])
+    body = trimesh.creation.box(extents=[0.12, 0.1, 0.12])
+    body.apply_translation([0.15, 0.05, -0.0605])
+    body = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(body.vertices, body.faces, 0.005)[:2])  # a skin's density
+    far = np.array([False, False, True, True, False, True])
     uncarried = sheet_bound.uncarried_of(binding, points, far, faces, np.asarray(body.vertices),
                                          np.asarray(body.faces), 0.007)
     drawn = sheet_bound.drawn(sheet_bound.laid_on_sheet(binding, uncarried), sheet, faces)
     return [uncarried.tolist(), [round(float(drawn[0, 0] - 0.1) * 1000, 2), round(float(drawn[0, 2]) * 1000, 2)],
-            [round(float(drawn[2, 0] - 0.05) * 1000, 2), round(float(drawn[2, 2]) * 1000, 2)]]
+            [round(float(drawn[5, 0] - 0.095) * 1000, 2), round(float(drawn[5, 2]) * 1000, 2)]]
 
 
 def sheet_bound_seated():
@@ -10420,6 +10469,8 @@ def sheet_bound_skirt_hem():
      [{"Left": 0.1, "Right": 0.1}, 0.1, 2, True]),
     ("a trouser hem is raised to where the leg goes over the drawn shoe", worn_hems_over_shoes,
      [True, {"Left": 0.02, "Right": 0.02}, ({"Left": 0.02}, {})]),
+    ("a trouser leg cut at a boot's top is let down round the shoe, never into it", layered_legs_let_down,
+     [[6.5, 6.5], True, 2.0, 6.5, True]),
     ("a trouser leg's length comes out between the hip and over the knee, the lower leg moved up whole",
      worn_legs_lengthened, [0.03, True, True, True, [-0.05, 0.03]]),
     ("a hem run into a drawn shoe is laid onto it the short way, never down through its sole", worn_hem_on_shoe,
@@ -10631,8 +10682,9 @@ def sheet_bound_skirt_hem():
      "unmoved, none drawn under the skin", sheet_bound_cuffs_gathered, [7.0, 4.2, 3.1, 0.0, 0.0]),
     ("a model's sleeves hanging by its trunk are read at the pose they hold and laid onto the pictured pose's arms",
      surface_carry_sleeves_laid, [[-20.0, 0.0], [-20.0, 0.0], 4.5, 0]),
-    ("a model part its sheet cannot carry (far under it, or past its rim inside the body) is laid on the sheet",
-     sheet_bound_uncarried_laid, [[True, False, True, False, False], [0.0, 0.25], [0.0, 0.25]]),
+    ("a model part its sheet cannot carry (far under it on the skin, or past its rim inside the body) is laid on the "
+     "sheet; a fold's valley off the skin is not", sheet_bound_uncarried_laid,
+     [[True, False, False, False, False, True], [0.0, 0.25], [0.0, 0.25]]),
     ("an outer garment's model is lifted onto its wearer's shoulders, never into them, read past the neck",
      sheet_bound_seated, [3.0, 0.0, 9.0, [3.0, 1.33, 0.0]]),
     ("an outer garment's model is lifted by what its shoulders' tops ask, never by the arm's steep side",

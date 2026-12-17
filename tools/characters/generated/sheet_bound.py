@@ -1876,12 +1876,17 @@ def past_rim(binding, faces, reach):
 
 
 def uncarried_of(binding, rest, far, faces, skin, skin_faces, reach):
-    """The model's points its sheet cannot carry: far under it (`far`, bound under the sheet: the inside of a
-    waistband, a top's armpit under the sheet bridging it) or past its rim (`past_rim`) inside the skin (a cuff run into
-    the hand)."""
+    """The model's points its sheet cannot carry: far under it (`far`, bound under the sheet) and inside the skin or
+    within `reach` of it (a facing: the inside of a waistband, a top's armpit under the sheet bridging it), or past its
+    rim (`past_rim`) inside the skin (a cuff run into the hand). A far point under the sheet standing off the skin is
+    the model's outer wall in a fold and follows its own mesh's neighbours (`fill_of`): laid flat on the sheet, c's
+    trousers' 1.5 to 2.6 cm deep fold valleys under a sheet 3.5 to 4 cm wider round (20,784 points, 12 to 21 mm off
+    her skin as the kept ones are) stretched the faces round them, their longest edge p99 10.6 mm on the model to
+    28.3 mm drawn and 9.4% of them past an aspect of 10 (1.3%), drawn as crushed fields down her legs (#223 12-17)."""
     under = heights_of(binding) < 0.0
+    facing = worn.signed_off(rest, skin, skin_faces)[0] < reach
     inside = trimesh.Trimesh(skin, skin_faces, process=False).contains(rest)
-    return (far & under) | (past_rim(binding, faces, reach) & inside)
+    return (far & under & facing) | (past_rim(binding, faces, reach) & inside)
 
 
 def laid_on_sheet(binding, uncarried, height=FACING_M):
@@ -2172,11 +2177,14 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     skin, posed = layered.pictured_pose(body)
     names = [str(bone) for bone in body["names"]]
     if layered.lower(points, skin, cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]):
-        # the model its sheet was made from: hemmed on the drawn shoes (`layered.hemmed_on_shoes`)
+        # the model its sheet was made from: hemmed on the drawn shoes (`layered.hemmed_on_shoes`), each leg let down
+        # round its shoe (`layered.legs_let_down`)
+        whole = welded(points, model_faces)[0]
         kept = layered.hemmed_on_shoes(*welded(points, model_faces)[:2], layered.shoe_planes(body),
                                        float(skin[:, 1].min()))
         points, model_faces, used = layered.kept_part(points, model_faces, kept)
         uv = uv[used]
+        points = layered.legs_let_down(points, model_faces, whole, body, skin, posed, names)[0]
     # what lies inside the neck cut off, as its sheet's model was (`layered.neck_cut`)
     points, model_faces, used, cut_count, _ = layered.neck_cut(points, model_faces, skin, body["faces"],
                                                                       body["weights"], names)
