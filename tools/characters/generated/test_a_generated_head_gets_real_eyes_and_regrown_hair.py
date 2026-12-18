@@ -1175,6 +1175,12 @@ An outer garment's collar is turned down under a hood lying out over it before i
 worn.collar_turned; b's jacket's sheet stood its collar 12 cm up into the hood, a crease of 55.7 degrees p99 there,
 23.5 turned). Break (applied once, seen red, reverted, 2026-12-16): `over_sheet` without the turn (the collar left
 standing to 35 cm: [False, False, False, ...]).
+The collar is never turned for a hood (#223 12-18; `worn.collar_turned` and its fold went: on 42 of b's worn-in
+hood's points at his neck joint it turned his dressed jacket's whole collar down, 6515 points, and the jacket sank 2
+cm in the lead-in): a hood lies out over the garment over it from the neck joint up, the collar as its model stands
+it. Breaks (each applied once, seen red, reverted, 2026-12-18): `worn.over_collar` keeping every lying point ([-0.1,
+-1.0, True, True]); `over_sheet` lowering the model's cloth from 2 cm under the hood's lowest point by 5 cm while a
+hood lies over it ([True, False, 0.3, True, 0.35]).
 The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
@@ -5365,62 +5371,25 @@ def worn_skin_covered():
     return [bool(hidden[place]) for place in places] + [bool(short[places[0]])]
 
 
-def worn_collar_turned():
-    """[a collar standing 10 cm round a neck, a hood lying out over it behind from 3 cm over the neck joint: behind,
-    the collar is turned down under the hood's fold (nothing over 1 cm, the fold less FOLD_UNDER_M) and lies out over
-    the collar's foot; in front, past the hood's side, it stands as it was]."""
-    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
-    heights = np.arange(-0.04, 0.061, 0.01)
-    ring = lambda radius, low, high, spread: np.array([  # noqa: E731
-        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
-        for height in heights if low <= height <= high])
-    collar = ring(0.08, -0.04, 0.06, np.pi)
-    hood = ring(0.12, 0.03, 0.06, np.radians(80.0))
-    made, count = worn.collar_turned(collar, hood, np.zeros(3))
-    angle, height, radius = worn.around_neck(made, np.zeros(3))
-    behind, front = np.abs(angle) < 60.0, np.abs(angle) > 120.0
-    return [count > 0, bool(height[behind].max() < 0.03 - worn.FOLD_UNDER_M + 1e-6),
-            bool(radius[behind & (height < -0.015)].max() > 0.08), bool(np.allclose(made[front], collar[front]))]
-
-
-def worn_collar_turned_alone():
-    """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint and shoulders
-    lying flat 12 to 19 cm out, a hood lying out over them behind from 10 cm under the joint to 10 cm over it: the
-    collar is turned under the hood's fold, the back under the joint and the shoulders are not moved (the fold read off
-    the drape's foot, b's jacket's whole upper back was turned down 25 cm, #223 12-16; turned with the collar, his
-    shoulder tops were pulled down 6.7 cm at the median)]."""
-    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
-    ring = lambda radius, heights, spread: np.array([  # noqa: E731
-        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
-        for height in heights])
-    collar = ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi)
-    back = ring(0.08, np.arange(-0.2, -0.019, 0.01), np.pi)
-    shoulders = np.concatenate([ring(radius, [0.02], np.pi) for radius in np.arange(0.12, 0.191, 0.01)])
-    outer = np.concatenate([collar, back, shoulders])
-    hood = ring(0.15, np.arange(-0.1, 0.101, 0.01), np.radians(80.0))
-    made, count = worn.collar_turned(outer, hood, np.zeros(3))
-    angle, height, _ = worn.around_neck(made[:len(collar)], np.zeros(3))
-    rest = slice(len(collar), None)
-    return [count > 0, bool(height[np.abs(angle) < 60.0].max() < 0.0), bool(np.allclose(made[rest], outer[rest]))]
-
-
 def worn_over_collar():
     """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint, a hood's drape
     lying out over them behind from 10 cm under the joint to 10 cm over it (`worn.over_collar`): the lowest of it kept
     out over the garment (m over the joint) and the highest left in it, every point over the joint kept (laid out down
     to the drape's foot 8 cm under the joint, b's hood crossed his jacket's back and shoulders at 393 places, #223
-    12-16)]."""
+    12-16), and the collar left as it stands (turned down under the hood's fold, b's dressed jacket's whole collar was
+    turned on 42 hood points at his neck joint and the jacket sank 2 cm in the lead-in, #223 12-18)]."""
     angles = np.radians(np.arange(-180.0, 180.0, 5.0))
     ring = lambda radius, heights, spread: np.array([  # noqa: E731
         [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
         for height in heights])
     outer = np.concatenate([ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi), ring(0.08, np.arange(-0.2, -0.019, 0.01),
                                                                                   np.pi)])
-    hood = ring(0.15, np.arange(-0.1, 0.101, 0.01), np.radians(80.0))
-    kept = worn.over_collar(hood, np.ones(len(hood), bool), outer, np.zeros(3))
+    hood = ring(0.15, np.round(np.arange(-0.1, 0.101, 0.01), 3), np.radians(80.0))
+    given = outer.copy()
+    kept = worn.over_collar(hood, np.ones(len(hood), bool), np.zeros(3))
     height = hood[:, 1]
     return [round(float(height[kept].min()), 3), round(float(height[~kept].max(initial=-1.0)), 3),
-            bool(kept[height > -1e-9].all())]
+            bool(kept[height > -1e-9].all()), bool(np.array_equal(outer, given))]
 
 
 def worn_main_cloth():
@@ -6837,21 +6806,23 @@ def layered_over_top():
             int(layered.over_top(*far, model, np.zeros(3)).sum())]
 
 
-def layered_collar_turned_under_hood():
+def layered_collar_stands_under_hood():
     """[a jacket's model 10 cm round to 35 cm over a hoodie's sheet whose hood (13 cm round, 26 to 34 cm) lies out
-    over it, the neck joint at 20 cm: its collar's points turned (`layered.over_sheet`, worn.collar_turned) and the
-    sheet's and laid model's tops (m), under the hood's lowest; with no hood lying over it: none turned, its tops as
-    the model stands]."""
+    over it, the neck joint at 20 cm (`layered.body_under`, `layered.over_sheet`): with the hood lying over it and with
+    none, whether the model is laid as given (its collar standing, never turned under the hood) and the sheet's top
+    (m), at the collar's (turned down under the hood's fold wherever some of its points lay at the neck joint, b's
+    dressed jacket's collar, 6515 points, had no stand round his neck and the jacket sank 2 cm in the lead-in, #223
+    12-18)]."""
     skin, skin_faces = tube(0.07, 0.0, 0.4)
     outer = tube(0.10, 0.05, 0.35)
     inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
     neck = (np.array([0.0, 0.2, 0.0]), np.array([0.0, 0.4, 0.0]))
     body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255], neck[0])
-    found = []
+    found = [len(lying) > 0]
     for given in (lying, np.zeros((0, 3))):
-        (start, _), laid, turned = layered.over_sheet(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"),
-                                                      neck=neck, lying=given)
-        found += [turned > 0, bool(start[:, 1].max() < 0.26), bool(laid[0][:len(outer[0]), 1].max() < 0.26)]
+        (start, _), laid = layered.over_sheet(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"),
+                                              neck=neck, lying=given)
+        found += [bool(np.array_equal(laid[0][:len(outer[0])], outer[0])), round(float(start[:, 1].max()), 2)]
     return found
 
 
@@ -10724,12 +10695,8 @@ def sheet_bound_skirt_hem():
     ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),
     ("skin under a garment is left undrawn, beside the bare skin and past the garment it is drawn", worn_skin_covered,
      [True, False, False, False]),
-    ("the jacket's collar is turned down under a hood lying out over it, in front it stands", worn_collar_turned,
-     [True, True, True, True]),
-    ("a hood's drape under the neck joint turns no back down, and no shoulder is turned with the collar",
-     worn_collar_turned_alone, [True, True, True]),
-    ("a hood lies out over the garment over it only over its turned collar's top, its drape under that inside it",
-     worn_over_collar, [0.0, -0.01, True]),
+    ("a hood lies out over the garment over it only over the neck joint, its drape under that inside it, the "
+     "garment's collar as it stands", worn_over_collar, [0.0, -0.01, True, True]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
@@ -10856,8 +10823,8 @@ def sheet_bound_skirt_hem():
      "neck", layered_hood_over_outer, [True, True, True, 0]),
     ("an outer garment's sheet ends at its top edge round the neck, under a hood rising out of its collar",
      layered_over_top, [0.017, 0.013, 0]),
-    ("an outer garment's collar is turned down under a hood lying out over it before its sheet is made, and stands "
-     "where none does", aside(layered_collar_turned_under_hood), [True, True, True, False, False, False]),
+    ("an outer garment's collar stands as its model stands it under a hood lying out over it",
+     aside(layered_collar_stands_under_hood), [True, True, 0.35, True, 0.35]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
