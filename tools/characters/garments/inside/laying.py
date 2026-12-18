@@ -402,6 +402,18 @@ def stretched(points, edges, lengths, most=BLOWN_STRETCH):
     return bool((now > most * lengths).any())
 
 
+def blown_edges(points, edges, lengths, most=BLOWN_STRETCH):
+    """The edges of `edges` (point pairs, their rest `lengths`) a blown state `points` holds longer than `most` times
+    their rest or not finite, longest first: (their indices, their multiples of rest, their middles). Where a run blew
+    up is read off them (b's w2 at body frame 110 kept only the two states before it, so the stretched edge was never
+    known, #223 12-18)."""
+    now = np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1)
+    multiple = now / lengths
+    found = np.flatnonzero(~np.isfinite(multiple) | (multiple > most))
+    found = found[np.argsort(-np.nan_to_num(multiple[found], nan=np.inf), kind="stable")]
+    return found, multiple[found], (points[edges[found, 0]] + points[edges[found, 1]]) / 2.0
+
+
 def through(points, edges, other, faces, edge_wise):
     """Which of the segments `edges` (on `points`) pass through which triangles `faces` (on `other`): (segment,
     triangle) index pairs. Candidates are the triangles near each segment (`edge_wise`: looked for round each

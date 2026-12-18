@@ -970,6 +970,10 @@ b's jacket over the walk (#223 12-18, its top sank 3.6 to 3.8 cm from where it s
 nothing under his hood): the outermost top is held at its shoulders' tops, near its rest. Breaks (each applied once,
 seen red, reverted, 2026-12-18): `yoke_of` without its up test (the neck's side held too: [[True, True, False], ...]);
 `shoulder_held` holding no point ([[False, False, False], inf, True]).
+b's w1 walk (#223 12-18, his hoodie hem 3.3 cm under his jacket's at clip frame 111: the held hem's thigh weights
+dropped it behind a flexed thigh, the jacket's yoke rose with his shoulder bones): every hold's held points ride the
+trunk (`trunk_held`). Breaks (each applied once, seen red, reverted, 2026-12-18): the held rows left as they were
+([37.3, 37.3, 0.28, 1.0]); every row folded, the sleeve's too ([37.3, 0.0, 1.0, 0.0]).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7262,6 +7266,23 @@ def layered_shoulder_held():
             bool(np.allclose(weights.sum(axis=1), 1.0))]
 
 
+def layered_trunk_held():
+    """[a hem point 12 cm behind and 5 cm under the left hip joint, skinned 0.7 on the LeftLeg and 0.3 on the Hips, a
+    jacket point 0.72 on the LeftShoulder and 0.28 on the Chest, and a sleeve point on the LeftArm, the first two held:
+    the hem point's drop (mm) as the thigh flexes 30 degrees forward, carried by its weights as they were and as
+    held; the held jacket point's weight on the Chest; the unheld sleeve point's on the LeftArm]."""
+    names = ["Root", "Hips", "Spine1", "Chest", "LeftShoulder", "LeftArm", "LeftLeg"]
+    parents = np.array([-1, 0, 1, 2, 3, 4, 1])
+    weights = np.zeros((3, len(names)))
+    weights[0, [6, 1]], weights[1, [4, 3]], weights[2, 5] = [0.7, 0.3], [0.72, 0.28], 1.0
+    held = layered.trunk_held(weights, np.array([True, True, False]), names, parents)
+    joint, point, turn = np.array([0.1, 0.9, 0.0]), np.array([0.1, 0.85, -0.12]), np.radians(30.0)
+    turned = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(turn), np.sin(turn)], [0.0, -np.sin(turn), np.cos(turn)]])
+    flexed = joint + turned @ (point - joint)  # the thigh's down turned forward, its back down
+    drop = lambda row: round(float(point[1] - (row[6] * flexed + (1.0 - row[6]) * point)[1]) * 1000.0, 1)  # noqa: E731
+    return [drop(weights[0]), drop(held[0]), round(float(held[1, 3]), 2), round(float(held[2, 5]), 2)]
+
+
 def layered_neck_held():
     """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
     hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
@@ -10919,6 +10940,8 @@ def sheet_bound_skirt_hem():
      layered_hem_held, [64, True, True, True]),
     ("an outer top is held at its shoulders' tops alone, never at the neck's sides, near its rest on the moving skin",
      layered_shoulder_held, [[True, False, False], 13.0, True]),
+    ("a hold's held points ride the trunk: a hem never dropped by a flexed thigh, a yoke never lifted by a shrug",
+     layered_trunk_held, [37.3, 0.0, 1.0, 1.0]),
     ("a scarf is held at its wrap round the neck, its hanging ends within a hand's slack", layered_neck_held,
      [16, 42.0, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,

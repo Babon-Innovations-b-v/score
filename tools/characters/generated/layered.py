@@ -37,7 +37,7 @@ was made alone on the bare mannequin, so the two take the same room. So:
    The innermost lower garment (trousers, a skirt: `lower`) is held at its waist through the run as GarmentCode holds
    its waistband (`waist_held`: its top opening kept by worn.py's `Tether` near its rest place on the moving skin),
    and the outermost top over others (a jacket, a puffer, a coat) at its shoulders' tops, as it hangs from them
-   (`shoulder_held`), unless it is held otherwise.
+   (`shoulder_held`), unless it is held otherwise; every hold's held points ride the trunk alone (`trunk_held`).
    A top's model (no lower garment's) is first laid out of the torso's convex hull (`torso_hull`, `hung`), so it
    hangs from the bust down and bridges the navel and the small of the back as cloth does, and is never drawn inside
    the body there: a's tee, drawn by TRELLIS.2 on the photo's person, lay 5 to 12 cm inside her bust, its sheet was
@@ -965,6 +965,27 @@ def shoulder_held(start, rest, faces, skin, skin_faces, skin_weights, names):
     return weights, tether
 
 
+def trunk_held(weights, held, names, parents):
+    """A hold's skinning on the trunk: each `held` point's (bool per point) weights of a limb's bones (`names`,
+    cloth_mesh.limbs_of) folded into the trunk bone its limb hangs from (`parents`: a leg's into the Hips, a shoulder's
+    and arm's into the Chest), every other point's as they were (a sleeve still reads its arm). A rib hem or a
+    waistband grips the pelvis and the thigh slides under it; a jacket rests on the shoulders' tops and is not lifted
+    as they shrug. Carried by its nearest skin's weights whole, b's held hoodie hem took 0.68 of them off the thighs
+    (0.88 at its right side) and its target behind a flexed thigh sank 5 cm, the hem with it, 2.3 cm in all, while
+    the jacket's yoke, 0.72 on the shoulder bones, rose 1.9 cm with them: his hoodie hem 3.3 cm under his jacket's at
+    clip frame 111 (#223 12-18 w1)."""
+    limbs = cloth_mesh.limbs_of([str(name) for name in names])
+    hung = np.arange(len(names))
+    for bone in range(len(names)):
+        while limbs[hung[bone]] != "trunk" and parents[hung[bone]] >= 0:
+            hung[bone] = parents[hung[bone]]
+    folded = np.zeros((len(names), len(names)), np.float32)
+    folded[np.arange(len(names)), hung] = 1.0
+    weights = np.asarray(weights, np.float32).copy()
+    weights[held] = weights[held] @ folded
+    return weights
+
+
 def torso_hull(skin, weights, names, joints, bones=TORSO_BONES):
     """The convex hull of the torso's skin (its points `bones` carry most, `TORSO_BONES`): its face planes (faces x 4:
     unit outward normal, offset; positive outside), which skin points are the torso's, and its axis (the spine's
@@ -1418,7 +1439,8 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
     torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a hooded
     garment's hood lying out over a model worn over it no layer under that one's sheet (worn.hooded, `body_under`, the
     record's `hood_over_points`; that one's collar standing as its model stands it, `over_sheet`), a `wrapped` one held at its wrap round the neck (`neck_held`), a `banded` one at its
-    hem (`hem_held`), else the outermost top over others at its shoulders (`shoulder_held`); a garment in `worn_on`
+    hem (`hem_held`), else the outermost top over others at its shoulders (`shoulder_held`), its held points carried
+    by the trunk alone (`trunk_held`); a garment in `worn_on`
     ({name: (points, faces)}, `worn_in`) is no sheet made but that cloth as worn, its start and its rest:
     ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
@@ -1500,6 +1522,8 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
             band = np.isfinite(held[1])
             records[name]["shoulder_held"] = {"points": int(band.sum()), "tether_m": [
                 round(float(held[1][band].min()), 4), round(float(held[1][band].max()), 4)] if band.any() else []}
+        if held is not None:  # its held points carried by the trunk alone (`trunk_held`)
+            held = (trunk_held(held[0], np.isfinite(held[1]), names, body["parents"]), held[1])
         print(name, json.dumps(records[name]), flush=True)
         made.append((name, start, rest, faces, held))
     return made, records
