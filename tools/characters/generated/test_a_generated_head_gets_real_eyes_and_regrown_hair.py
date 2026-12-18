@@ -1003,11 +1003,14 @@ shin, eased off up the leg (#223 cbulk, 12-18: moved point by point along the sh
 boot's shaft tore to an edge p99.9 of 8.1 times their rest at walk frame 294; `sheet_bound.ring_moves`); breaks (each
 applied once, seen red, reverted): the ring's slope 10, each point's move near alone ([0, 2.8, 0.0]), the ways tilted
 off the shin line ([0, 1.25, 2.0]), no read ([1740, 1.0, 0.0]), the ring not eased off past its radius (the box's
-point 18 cm out moved: [0, 2.0, 12.0]). Each point's move is its depth in the shoe over how squarely its way leaves
-it, the ring gone under the knee (12-18 night: sized by its way out read through the whole boot, c's moves of 5.6 to
-7.4 cm eased off over 60 cm reached her bent knee; SHOE_KNEE_CLEAR_M); breaks (each applied once, seen red,
-reverted): the slope never steepened to fit under the knee ([0, 6.5, 1.28]), the depth taken whole whatever the lean
-(SHOE_LEAN_LEAST 1: [0, 1.24, 0.0]), SHOE_ROUNDS 0 ([1740, 0.0, 1.0]).
+point 18 cm out moved: [0, 2.0, 12.0]). The ring is lifted up the shin line by each point's way out up it
+(`sheet_bound.shoe_lifts`), the hem gathered over the shoe's top, never widened round it (12-18 night: moved out of
+the shin line, the hem was widened 7 to 15 cm at a 5 to 8 cm radius and tore, a's jeans at walk frame 105 to an edge
+p99.9 of 12.8, c's trousers at frame 57 to 8.7, b's at frame 120 to 6.3), the lift gone under the knee
+(SHOE_KNEE_CLEAR_M) and falling off no faster than SHOE_SLOPE_MOST; breaks (each applied once, seen red, reverted):
+moved out of the shin line as before ([0, 1.28, 0.0]), the far point eased off at the ring's own slope ([0, 4.0,
+30.2]), SHOE_SLOPE_MOST 10 (the leg folded over on itself: [[0, 0.0, 900], [0, 0.0, 876]]), SHOE_SLOPE_MOST 0.1
+(never steepened: [[0, 125.5, 0], [0, 131.5, 0]] and the ring's top 123.5 mm).
 A keep-out's move carries its neighbours along the needing points' blended way, over the whole garment (#223 cbulk,
 12-18: carried along their own ways, and only among the points read, the drawn coat, jacket and jeans tore at the
 keep-outs; `sheet_bound.moved_together`, `whole_need`); breaks (each applied once, seen red, reverted): each point
@@ -8787,8 +8790,8 @@ def drawn_inside_stretched():
 def sheet_bound_shoes_kept():
     """[a shoe (a closed box 10 cm a side, posed at the bind) and a trouser hem's points, 3 laid 1 cm inside its side, 2
     1 mm in and 4 1 cm out, kept out of it by the draw (`sheet_bound.kept_out_of_shoes`): the points the inside gate
-    still counts in the shoe, the least lie over its surface (mm) of those that were inside, and how far the point
-    18 cm out moved (mm)]."""
+    still counts in the shoe, the least lie over its top (mm) of those that were inside, and how far the point 18 cm
+    out moved (mm)]."""
     box = trimesh.creation.box(extents=(0.1, 0.1, 0.1))
     box = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(box.vertices, box.faces, 0.01), process=True)
     points = np.asarray(box.vertices, float)
@@ -8798,7 +8801,7 @@ def sheet_bound_shoes_kept():
     hem = np.array([[0.04, 0.0, 0.0], [0.04, 0.01, 0.0], [0.04, -0.01, 0.0], [0.049, 0.0, 0.01], [0.049, 0.01, 0.01],
                     [0.06, 0.0, 0.0], [0.06, 0.01, 0.0], [0.06, -0.01, 0.0], [0.23, 0.0, 0.0]])
     kept = sheet_bound.kept_out_of_shoes(hem, shoes, [(np.zeros(3), np.array([0.0, 1.0, 0.0]), 0.45)] * 2)
-    return [int(drawn_inside.inside_shoes(kept, shoes).sum()), round(float(kept[:5, 0].min() - 0.05) * 1000, 1),
+    return [int(drawn_inside.inside_shoes(kept, shoes).sum()), round(float(kept[:5, 1].min() - 0.05) * 1000, 1),
             round(float(np.linalg.norm(kept[8] - hem[8])) * 1000, 1)]
 
 
@@ -8826,10 +8829,10 @@ def sheet_bound_shoe_ring():
 
 
 def sheet_bound_shoe_knee():
-    """[the boot's shaft and trouser leg of `sheet_bound_shoe_ring` on a shin whose knee stands 30 cm over the ankle,
-    kept out of the shaft by the draw (`sheet_bound.kept_out_of_shoes`): the points the inside gate still counts in the
-    shaft, the most any of the leg's points within SHOE_KNEE_CLEAR_M of the knee or over it moved (mm), and the leg's
-    edges' most stretch over their rest]."""
+    """[the boot's shaft and trouser leg of `sheet_bound_shoe_ring` on shins whose knees stand 36 and 30 cm over the
+    ankle, kept out of the shaft by the draw (`sheet_bound.kept_out_of_shoes`): per shin the points the inside gate
+    still counts in the shaft, the most any of the leg's points within SHOE_KNEE_CLEAR_M of the knee or over it moved
+    (mm), and how many of the leg's points up its line ended under the one below them]."""
     shaft = trimesh.creation.cylinder(radius=0.06, height=0.15, sections=72)
     shaft.apply_translation([0.0, 0.0, 0.075])
     shaft = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(shaft.vertices, shaft.faces, 0.005), process=True)
@@ -8839,14 +8842,15 @@ def sheet_bound_shoe_knee():
                                      np.eye(4)[None], np.eye(4)[None])
     turns, heights = np.meshgrid(np.arange(60) / 60 * 2.0 * np.pi, np.arange(61) * 0.005, indexing="ij")
     leg = np.column_stack([0.05 * np.cos(turns.ravel()), 0.05 * np.sin(turns.ravel()), heights.ravel()])
-    edges = np.concatenate([np.column_stack([np.arange(60 * 61), (np.arange(60 * 61) + 61) % (60 * 61)]),
-                            np.column_stack([np.arange(60 * 61), np.arange(60 * 61) + 1])[heights.ravel() < 0.2999]])
-    kept = sheet_bound.kept_out_of_shoes(leg, shoes, [(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.3)] * 2)
-    stretch = (np.linalg.norm(kept[edges[:, 0]] - kept[edges[:, 1]], axis=1)
-               / np.linalg.norm(leg[edges[:, 0]] - leg[edges[:, 1]], axis=1))
-    near_knee = leg[:, 2] >= 0.3 - sheet_bound.SHOE_KNEE_CLEAR_M
-    return [int(drawn_inside.inside_shoes(kept, shoes).sum()),
-            round(float(np.linalg.norm(kept - leg, axis=1)[near_knee].max()) * 1000, 1), round(float(stretch.max()), 2)]
+    found = []
+    for knee in (0.36, 0.3):
+        kept = sheet_bound.kept_out_of_shoes(leg, shoes, [(np.zeros(3), np.array([0.0, 0.0, 1.0]), knee)] * 2)
+        near_knee = leg[:, 2] >= knee - sheet_bound.SHOE_KNEE_CLEAR_M
+        rings = kept[:, 2].reshape(60, 61)
+        found.append([int(drawn_inside.inside_shoes(kept, shoes).sum()),
+                      round(float(np.linalg.norm(kept - leg, axis=1)[near_knee].max()) * 1000, 1),
+                      int((np.diff(rings, axis=1) < 0.0).sum())])
+    return found
 
 
 def sheet_bound_moved_one_way():
@@ -11267,11 +11271,11 @@ def sheet_bound_skirt_hem():
     ("a saved drawn frame's edges are measured over their drawn rest, the inside step counting them past the most",
      drawn_inside_stretched, [[1.5, 3.49, 7.99], [0, 2, 2], [0, 0, 2]]),
     ("a drawn garment is kept out of the worn shoes, its points inside laid over them, the far ones left",
-     sheet_bound_shoes_kept, [0, 2.0, 0.0]),
-    ("a trouser leg inside a boot's shaft is moved out of it as one ring, eased off up the leg",
-     sheet_bound_shoe_ring, [0, 1.28, 0.0]),
-    ("a trouser leg's move out of a boot's shaft is gone under the knee, its fall off steepened to fit under it",
-     sheet_bound_shoe_knee, [0, 0.0, 1.28]),
+     sheet_bound_shoes_kept, [0, 4.0, 0.0]),
+    ("a trouser leg inside a boot's shaft is lifted out of it as one ring, gathered, never widened round it",
+     sheet_bound_shoe_ring, [0, 1.01, 1.1]),
+    ("a trouser leg's lift out of a boot's shaft falls off steepened to fit under the knee, never so steep it folds",
+     sheet_bound_shoe_knee, [[0, 12.2, 0], [0, 42.2, 0]]),
     ("a needing point's neighbours are carried along its way, over the whole garment",
      sheet_bound_moved_one_way, [1.12, 10.0, [40.0, 70.0]]),
     ("an inside count shared over pods is joined in run order, its worst frame of all, never with a frame missing",

@@ -459,12 +459,14 @@ SHOE_ROOM_M = 0.002  # a drawn point inside a worn shoe is moved this far out ov
 # inside gate's CONTACT_M, so a point laid on the shoe never counts in it)
 SHOE_ROUNDS = 8  # ... read again at most this many times (a neighbour carried out along its own line can meet the shoe)
 SHIN_BONES = (("LeftLeg", "LeftFoot"), ("RightLeg", "RightFoot"))  # each leg's knee and ankle (`shins_at`)
-SHOE_SLOPE = 0.1  # a leg's ring move out of its shoe changes by at most this a metre up the leg and round it
-# (`ring_moves`: a 4 cm move falls off over 40 cm), more where it would reach the knee (SHOE_KNEE_CLEAR_M)
+SHOE_SLOPE = 0.1  # a leg's ring lift out of its shoe changes by at most this a metre up the leg and round it
+# (`ring_moves`: a 4 cm lift falls off over 40 cm), more where it would reach the knee (SHOE_KNEE_CLEAR_M) ...
+SHOE_SLOPE_MOST = 0.5  # ... but never more: a lift falling off faster than the cloth it rides up over would fold the
+# leg's cloth over on itself (each point's height after keeps its order up the leg while the slope stays under one)
 SHOE_KNEE_CLEAR_M = 0.08  # ... and is gone this far under the knee (eased off over 60 cm, c's trousers' 5.6 to 7.4 cm
 # moves out of her boots reached her bent knee and tore it, edges 0.12 to 0.56 m up; #223 cbulk 12-18)
-SHOE_LEAN_LEAST = 0.5  # a point's way out of its shin line leaves its shoe's surface along at least this share of it
-# (`kept_out_of_shoes`: its move its depth over that share, never a way out read through the whole shoe)
+SHOE_LIFT_STEP_M = 0.002  # a point's way out of its shoe read up its shin line this far a step (`shoe_lifts`) ...
+SHOE_LIFT_MOST_M = 0.3  # ... up to this (a shoe's top, a boot's shaft's included, under it)
 SHOE_RING_ROW_M = 0.005  # the ring grid's rows this high (`ring_moves`) ...
 SHOE_RING_COLUMNS = 72  # ... and this many round the leg
 SHOE_RING_NEIGHBOURS = 8  # ... each cell's move read against this many nearest cells (`layered.envelope`)
@@ -965,45 +967,61 @@ def finish_kept(saved, count, skins, skin_faces, hidden, unders):
 
 def kept_out_of_shoes(placed, shoes, shins, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS):
     """`placed` with no point inside the worn `shoes` (`drawn_inside.shoes_posed` at this frame: their points and
-    outward normals): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its nearer shin line) moved
-    out as one ring (`ring_moves`) along each point's way out of its shin line, a point the inside gate reads under a
-    shoe (`drawn_inside.shoe_depths`) by its depth there and `room` over how squarely that way leaves the shoe's
-    surface (at least SHOE_LEAN_LEAST), the ring gone SHOE_KNEE_CLEAR_M under the knee; read again at most `rounds`
-    times, each read adding to what each point asks of the frame as given (`asked_again`), never a move on top of the
-    last. The skin under the shoes is never drawn, so nothing kept the cloth out of them: c's trousers drew into her
-    boots' shafts at 94 of 100 walk frames read, up to 84 points 22.5 mm deep, a's jeans at all 100 (588), b's at 13
-    of 41 (#223 cbulk, 12-18). Moved point by point along the shoe's normals (its rim's turned up and in), the hem
-    round a boot's shaft was pulled 4 to 9 cm apart and tore: c's trousers at walk frame 294 to an edge p99.9 of 8.1
-    times its drawn rest with 36 points 37 mm in, a's jeans at frame 105 to 7.2 with 21 left in. As one ring sized by
-    each point's way out read through the whole shoe along its ring's way (up to 6 cm where the shoe's surface reads
-    1 to 3 cm), eased off over 60 cm, the move reached the bent knee and 12 points stayed 15 mm in at frame 294."""
+    outward normals): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its nearer shin line) lifted
+    up its shin line as one ring (`ring_moves`), a point the inside gate reads under a shoe (`drawn_inside.shoe_depths`)
+    by its way out up that line (`shoe_lifts`), the ring gone SHOE_KNEE_CLEAR_M under the knee: the hem rides up over
+    the shoe's top and gathers, never widened round it; read again at most `rounds` times, each read adding to what
+    each point asks of the frame as given (`asked_again`), never a move on top of the last. The skin under the shoes
+    is never drawn, so nothing kept the cloth out of them: c's trousers drew into her boots' shafts at 94 of 100 walk
+    frames read, up to 84 points 22.5 mm deep, a's jeans at all 100 (588), b's at 13 of 41 (#223 cbulk, 12-18). Moved
+    point by point along the shoe's normals (its rim's turned up and in), the hem round a boot's shaft was pulled 4 to
+    9 cm apart and tore: c's trousers at walk frame 294 to an edge p99.9 of 8.1 times its drawn rest. Moved out of the
+    shin line as one ring, the hem was widened round the shoe 7 to 15 cm at a 5 to 8 cm radius and tore again: a's
+    jeans at frame 105 to 12.8, c's trousers at frame 57 to 8.7, b's at frame 120 to 6.3 (12-18 night)."""
     given = placed
     legs = legs_of(given, shins)
     asked = np.zeros(len(given))
     for _ in range(rounds):
-        depths, normals = drawn_inside.shoe_depths(placed, shoes)
+        depths = drawn_inside.shoe_depths(placed, shoes)[0]
         inside = depths > 0.0
         if not inside.any():
             break
         moved = given.copy()
         for leg, (ankle, up, length) in enumerate(shins):
             own = np.flatnonzero(legs == leg)
-            heights, ways, turns = shin_frame(given[own], ankle, up)
-            lean = np.maximum(np.einsum("pa,pa->p", normals[own], ways), SHOE_LEAN_LEAST)
-            need = np.where(inside[own], (depths[own] + room) / lean, 0.0)
-            mine = asked_again(placed[own] - given[own], asked[own], ways, need, ways)[0]
+            heights, _, turns = shin_frame(given[own], ankle, up)
+            ups = np.tile(up, (len(own), 1))
+            need = np.zeros(len(own))
+            need[inside[own]] = shoe_lifts(placed[own[inside[own]]], up, shoes, room)
+            mine = asked_again(placed[own] - given[own], asked[own], ups, need, ups)[0]
             asked[own] = mine
             lying = mine > 0.0
             if not lying.any():
                 continue
             radii = np.linalg.norm(given[own] - ankle - np.outer(heights, up), axis=1)
             top = length - SHOE_KNEE_CLEAR_M  # the ring gone under the knee: its slope steepened to fit under it
-            slope = max(SHOE_SLOPE, float(mine.max()) / max(top - float(heights[lying].max()), SHOE_RING_ROW_M))
+            slope = float(np.clip(float(mine.max()) / max(top - float(heights[lying].max()), SHOE_RING_ROW_M),
+                                  SHOE_SLOPE, SHOE_SLOPE_MOST))
             ring = ring_moves(heights, turns, mine, max(float(np.median(radii[lying])), SHOE_RING_LEAST_M), slope)
-            beyond = np.maximum(radii - radii[lying].max(), 0.0)  # out past the ring it eases off as up the leg
-            moved[own] += np.maximum(ring - slope * beyond, 0.0)[:, None] * ways
+            beyond = np.maximum(radii - radii[lying].max(), 0.0)  # out past the ring it eases off at the most slope
+            moved[own] += np.maximum(ring - SHOE_SLOPE_MOST * beyond, 0.0)[:, None] * up
         placed = moved
     return placed
+
+
+def shoe_lifts(points, up, shoes, room, step=SHOE_LIFT_STEP_M, most=SHOE_LIFT_MOST_M):
+    """How far each of `points` (inside the `shoes`) is lifted along `up` to lie `room` out of them
+    (`drawn_inside.shoe_depths`), read `step` by `step` up to `most`."""
+    lifts = np.full(len(points), most)
+    left = np.arange(len(points))
+    for count in range(int(round(most / step)) + 1):
+        depths, normals = drawn_inside.shoe_depths(points[left] + count * step * up, shoes)
+        out = (depths + room <= 0.0) | ~normals.any(axis=1)  # out past it, or past its reach
+        lifts[left[out]] = count * step
+        left = left[~out]
+        if not len(left):
+            break
+    return lifts
 
 
 def shins_at(world, names):
