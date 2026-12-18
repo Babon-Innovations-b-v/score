@@ -11,7 +11,8 @@ moves, stiff to loose, trimesh's `nricp_amberg`), never by closest-place project
   read as a younger, doll-like person, its chin a V, the owner's "old face was better");
 - the landmarks are the head model's own (`face_marks` on `body.head_marks`): SOMA's lid rims on its lid openings'
   margins, its mouth rim on its lips' seam, the nose's tip and the menton on its, the jaw ring held on the skin under
-  the chin (`neck.jaw_places`);
+  the chin (`neck.jaw_places`); in the fine registration SOMA's two nostrils moved whole onto its nostrils
+  (`nostril_marks`) and the skin round the nose's tip moved whole with it onto its mark (`tip_marks`);
 - SOMA's posed head is first laid again from its mean (`unsheared`: the posing crushed and folded the skin under the
   chin), and the join between the head region and SOMA's posed neck under the neck ring is laid by `neck.joined`
   (the band and the head's skin just over the jaw ring, one smooth move off SOMA's mean laid on the neck);
@@ -64,6 +65,14 @@ PIN_WEIGHT = 1e5  # the points the pull never reaches (under the neck ring) stay
 UNTANGLE_ROUNDS = 60  # rounds the pull's turned faces are relaxed over (the hollows' rims crossed the skin round them)
 RIM_WEIGHT = 50  # each lid rim and mouth rim point counts this many times in the landmark term
 POINT_WEIGHT = 10  # the nose's tip and the menton
+TIP_REACH = 0.006  # m: SOMA's points this near its nose's tip at rest are moved whole with it onto its mark in the fine
+# registration (#223 cnose: the tip alone on its mark, held 10 times harder, stood as a needle 10 mm out of c's nose,
+# none of its points within 5 mm, and the nose's front read her model's unseen paint beside it, copper; at 4 mm the tip
+# stood 0.6 mm over the ring round it, at 6 mm 0.7, and every front point read a place her photo saw)
+NOSTRIL_REACH = 0.04  # m: SOMA's nostrils are looked for this near its nose's tip, the head model's this near its mark
+NOSTRIL_DEPTH = 0.012  # m: a SOMA point whose ray out along its normal meets SOMA again this near is in a nostril
+MODEL_NOSTRIL_DEPTH = 0.015  # m: a head model skin face whose ray out meets its skin again this near is a nostril's
+NOSTRIL_WEIGHT = 10  # each nostril point's landmark weight in the fine registration (3 laid c's nose as well)
 NOSE_MENTON_MISS_MM = 3.0  # mm: the refined head's nose tip or menton further off its place fails the body step (a's
 # 1.9 and 1.4, b's 0.7 and 3.31 before the pull held them; c's 12.5 and 11.83 was the nose's tip a flat cap, #223)
 JAW_WEIGHT = 1  # the jaw ring at its place (`neck.jaw_places`) (at 10 it pulled the skin under the chin over onto the chin's front)
@@ -305,7 +314,11 @@ def fine_laid(rest, points, faces, masks, target, skin, ids, places, weights, ba
     the nose's tip and the menton, `pull_pins`, exactly on their `places`), each bag carried by its rim
     (`body.rims_carried`), the eye bags laid on the balls (`body.bags_in_balls`) and the mouth bag drawn in
     (`body.mouth_drawn_in`)."""
-    laid = region_laid(points, faces, region_of(faces, masks), target, ids, places, weights, FINE_STEPS)
+    nostril_ids, nostril_places = nostril_marks(rest, points, faces, skin, ids, places, weights, frame[0])
+    tip_ids, tip_places = tip_marks(rest, points, ids, places, weights)
+    laid = region_laid(points, faces, region_of(faces, masks), target, np.r_[ids, nostril_ids, tip_ids],
+                       np.r_[places, nostril_places, tip_places],
+                       np.r_[weights, np.full(len(nostril_ids) + len(tip_ids), NOSTRIL_WEIGHT)], FINE_STEPS)
     laid = neck_join.joined(reference, laid, faces, masks)
     pinned, pins = pull_pins(ids, places, weights)
     laid = pulled_on(laid, faces, masks, skin, pinned, pins, rim_points(faces, masks["mouth"]),
@@ -314,6 +327,71 @@ def fine_laid(rest, points, faces, masks, target, skin, ids, places, weights, ba
     laid = body.bags_in_balls(laid, masks["eye"] & ~rim_points(faces, masks["eye"]), balls)
     mouth_rim = rim_points(faces, masks["mouth"])
     return body.mouth_drawn_in(laid, masks["mouth"] & ~mouth_rim, np.flatnonzero(mouth_rim), frame[2])
+
+
+def tip_marks(rest, points, ids, places, weights, reach=TIP_REACH):
+    """The skin round the nose's tip (the first POINT_WEIGHT landmark, `face_marks`' order: the nose's tip, then the
+    menton) as landmarks: SOMA's points within `reach` of it on its `rest`, the tip left out, moved whole in `points` by
+    the tip's way onto its place, so the tip is laid on its mark with its neighbourhood round it. (ids, places)."""
+    first = np.flatnonzero(np.asarray(weights) == POINT_WEIGHT)[0]
+    tip, mark = int(np.asarray(ids)[first]), np.asarray(places)[first]
+    near = np.flatnonzero(np.linalg.norm(rest - rest[tip], axis=1) < reach)
+    near = near[near != tip]
+    return near, points[near] + (mark - points[tip])
+
+
+def nostril_marks(rest, points, faces, skin, ids, places, weights, across):
+    """SOMA's nostrils as landmarks on the head model's own (#223 cnose, c's nose a dark heart: her model's nostrils
+    lie 12 to 14 mm under SOMA's laid ones, so the registration left SOMA's nose small inside hers and the pull,
+    pinning the tip on her mark, stretched SOMA's nose's underside from its nostrils down to the tip across her
+    nose's front): each of SOMA's two nostrils (`soma_nostrils` on its `rest`) moved whole by its side's head model
+    nostril's middle (`model_nostrils` on the own `skin`) less its own middle in `points`. A side either lacks has no
+    marks. (ids, places)."""
+    tip = np.asarray(ids)[np.flatnonzero(np.asarray(weights) == POINT_WEIGHT)[0]]
+    mark = np.asarray(places)[np.flatnonzero(np.asarray(weights) == POINT_WEIGHT)[0]]
+    middles = model_nostrils(skin, mark, across)
+    found_ids, found_places = [np.zeros(0, np.int64)], [np.zeros((0, 3))]
+    for tube in soma_nostrils(rest, faces, tip):
+        side = np.sign((points[tube].mean(0) - mark) @ across)
+        if side in middles:
+            found_ids.append(tube)
+            found_places.append(points[tube] + (middles[side] - points[tube].mean(0)))
+    return np.concatenate(found_ids), np.concatenate(found_places)
+
+
+def soma_nostrils(points, faces, tip, reach=NOSTRIL_REACH, depth=NOSTRIL_DEPTH):
+    """SOMA's two nostrils: the points within `reach` of its nose's `tip` whose ray out along their normal meets its
+    own surface again within `depth` (inside a nostril), the two largest pieces of the faces wholly on them. [ids]."""
+    normals = body.vertex_normals(points, faces)
+    near = np.flatnonzero(np.linalg.norm(points - points[tip], axis=1) < reach)
+    origins = points[near] + normals[near] * 2e-4
+    hits, rays, _ = trimesh.Trimesh(points, faces, process=False).ray.intersects_location(
+        origins, normals[near], multiple_hits=False)
+    inside = np.zeros(len(points), bool)
+    inside[near[rays[np.linalg.norm(hits - origins[rays], axis=1) < depth]]] = True
+    tubes = np.flatnonzero(inside[faces].all(1))
+    pieces = trimesh.graph.connected_components(trimesh.graph.face_adjacency(faces[tubes]),
+                                                nodes=np.arange(len(tubes)))
+    return [np.unique(faces[tubes[piece]]) for piece in sorted(pieces, key=len)[-2:]]
+
+
+def model_nostrils(skin, mark, across, reach=NOSTRIL_REACH, depth=MODEL_NOSTRIL_DEPTH):
+    """The head model's nostrils on its own `skin` (wound outward): its faces within `reach` of the nose's `mark`
+    whose ray out along their normal meets the skin again within `depth`, each side of the mark (along `across`) by
+    its area-weighted middle. {side (-1.0 or 1.0): middle}."""
+    centres = skin.triangles_center
+    origins = centres + skin.face_normals * 1e-4
+    hits, rays, _ = skin.ray.intersects_location(origins, skin.face_normals, multiple_hits=False)
+    inside = np.zeros(len(centres), bool)
+    inside[rays[np.linalg.norm(hits - origins[rays], axis=1) < depth]] = True
+    inside &= np.linalg.norm(centres - mark, axis=1) < reach
+    sides = np.sign((centres - mark) @ across)
+    middles = {}
+    for side in (-1.0, 1.0):
+        chosen = inside & (sides == side)
+        if chosen.any():
+            middles[side] = (centres[chosen] * skin.area_faces[chosen, None]).sum(0) / skin.area_faces[chosen].sum()
+    return middles
 
 
 def pull_pins(ids, places, weights):
