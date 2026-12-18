@@ -952,15 +952,19 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
     return moved_together(placed, *whole_need(len(placed), near, np.where(inside, room - heights, 0.0), normals))
 
 
-def finish_kept(saved, count, skins, skin_faces, hidden, unders):
+def finish_kept(saved, count, skins, skin_faces, hidden, unders, shoes=None):
     """`saved`'s frames with the open edges' finish points (those past the model's `count`, drawn on the sheet alone by
-    `finished`) kept off the garments under (`kept_off_unders`) and, last, out of the skin (`kept_out_of_skin`, as
+    `finished`) kept off the garments under (`kept_off_unders`), out of the worn `shoes` (`kept_out_of_shoes`, as
+    `drawn_kept` takes them, the legs the finish points') and, last, out of the skin (`kept_out_of_skin`, as
     `drawn_kept`): garm72's puffer's hem finish lay 0.5 to 2 mm under the jeans' sheet at walk frames 45 to 82, 22
-    points, the model's own points all clear. `skins` and `unders`' sheets one per frame."""
+    points, the model's own points all clear; b's trousers' hem finish lay in his shoes at 4 of 41 walk frames read, up
+    to 8 points (12-18 night). `skins`, `unders`' sheets and `shoes` one per frame."""
     frames = np.array(saved["frames"])
     for number in range(len(frames)):
         kept = kept_off_unders(frames[number, count:].astype(float), [(np.asarray(sheets[number], float), faces, room)
                                                                        for sheets, faces, room in unders])
+        if shoes is not None:
+            kept = kept_out_of_shoes(kept, *shoes[number])
         frames[number, count:] = kept_out_of_skin(kept, skins[number], skin_faces, hidden)
     return {**saved, "frames": frames}
 
@@ -2504,9 +2508,11 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     if loops:
         saved, finish = finished(saved, loops, laid, outward, rest_regions, fabric["stack"], sheet_rest, sheet_faces,
                                  sheet_regions, sheet_frames, zipped=zipped)
+        finish_legs = legs_of(np.asarray(saved["rest"], float)[len(laid):], shins_at(binds, names))
         saved = finish_kept(saved, len(laid), [np.asarray(skins[min(start + number, len(skins) - 1)], float)
                                                for number in numbers], skin_faces, hidden,
-                            [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders])
+                            [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders],
+                            None if worn_shoes is None else [(*posed(number)[:2], finish_legs) for number in numbers])
     if drawn_under:
         parents = np.where(np.asarray(body["parents"]) < 0, np.arange(len(body["parents"])), body["parents"])
         bones = (drawn_inside.parts_of(np.asarray(saved["rest"], float), skin, body["weights"]), parents,
