@@ -773,14 +773,19 @@ def body_under(under, model, model_faces, skin, skin_faces, hoods, neck):
     vote, over the hood's own fold round the `neck` joint, worn.over_collar): the hood is its hoodie's own sheet, lying
     over this garment, whose sheet is made over the hoodie's body alone (#223 layer, 12-16: made over the hood the
     man's jacket's sheet stood 7 to 11 cm off his shoulders where its model stands 2.4 to 3.3 cm): ([(points, faces)],
-    the lying points)."""
+    the lying points and every corner of a face left out with them). The sheet is made over none of the faces left
+    out, so the hood's room (`in_hood`) reaches every corner of them, never only the lying points: b's hood, worn in
+    from an under run whose holds rode his trunk, lay out over his jacket to 20.3 cm off his neck's axis behind it
+    while the faces joining it to his hoodie's back under its foot reached 21.3 cm, and his jacket's sheet, kept from
+    20.6 cm out, crossed them 3 times 2 cm under his neck joint (#223 12-18 b7)."""
     kept, lying = [], [np.zeros((0, 3))]
     for (points, faces), hood in zip(under, hoods):
         over = (np.zeros(len(points), bool) if hood is None
                 else worn.lying_over(points, faces, model, model_faces, skin, skin_faces, hood, neck))
-        used, local = np.unique(faces[~over[faces].any(axis=1)], return_inverse=True)
+        left_out = over[faces].any(axis=1)
+        used, local = np.unique(faces[~left_out], return_inverse=True)
         kept.append((points[used], local.reshape(-1, 3)))
-        lying.append(points[over])
+        lying.append(points[np.unique(faces[left_out])])
     return kept, np.concatenate(lying)
 
 

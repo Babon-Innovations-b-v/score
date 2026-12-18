@@ -1197,6 +1197,10 @@ The outer garment's sheet ends under the hood's foot (#223 12-18, `layered.in_ho
 top, b's jacket's sheet crossed his hood 462 times round the hood's foot). Break (applied once, seen red, reverted,
 2026-12-18): `outer_kept` without `in_hood` (the sheet's top at the collar's 35 cm under the hood: [True, True, 0.35,
 True, 0.35]).
+The hood's room reaches every corner of the faces left out with it (#223 12-18 b7, `layered.body_under`: read from its
+lying points alone, b's jacket's sheet crossed the faces joining his hood to his hoodie's back 3 times under its
+foot). Break (applied once, seen red, reverted, 2026-12-18): `body_under` returning the lying points alone ([0.13,
+0.26]).
 A worn-in garment is carried back by its skin's weights averaged over its own cloth (#223 12-18,
 `layered.carried_back`: by each point's nearest skin point's weights alone, b's hoodie crossed itself twice on his
 left shoulder and his jacket's sheet crossed it 16 times under his left arm). Break (applied once, seen red,
@@ -6871,6 +6875,23 @@ def layered_collar_stands_under_hood():
     return found
 
 
+def layered_hood_room_reaches_left_out_faces():
+    """[a hoodie's sheet, one tube 8.5 cm round to 24 cm and its hood 13 cm round from 26 to 34 cm lying out over a
+    jacket's model (10 cm round), the row joining them at 25 cm standing out 14 cm under the hood's foot (`layered.
+    body_under`): the hood's room's farthest reach off the neck's axis (m) and its lowest height (m): every corner of
+    a face left out, the joining row's 14 cm and 25 cm (read from the lying points alone, 13 cm and 26 cm: b's
+    jacket's sheet, kept from 20.6 cm out where his lying hood reached 20.3 cm and its joining faces 21.3 cm, crossed
+    them 3 times, #223 12-18 b7)]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.4)
+    outer = tube(0.10, 0.05, 0.35)
+    inner, inner_faces = tube(0.085, 0.0, 0.34, rows=35)
+    across = np.where(inner[:, 1] > 0.255, 0.13, np.where(inner[:, 1] > 0.245, 0.14, 0.085))
+    inner = inner * np.column_stack([across / 0.085, np.ones(len(inner)), across / 0.085])
+    _, lying = layered.body_under([(inner, inner_faces)], *outer, skin, skin_faces, [inner[:, 1] > 0.255],
+                                  np.array([0.0, 0.2, 0.0]))
+    return [round(float(np.hypot(lying[:, 0], lying[:, 2]).max()), 3), round(float(lying[:, 1].min()), 3)]
+
+
 def layered_hung_over_torso():
     """[a top's model, a tube 11 cm round drawn 1 cm inside a torso's skin (a tube 12 cm round) and 5 to 7 cm inside
     its bust (a bump 6 cm out in front between 30 and 36 cm up), hung over the torso's hull (`layered.hung`): every
@@ -10908,6 +10929,8 @@ def sheet_bound_skirt_hem():
      layered_over_top, [0.017, 0.013, 0]),
     ("an outer garment's collar stands as its model stands it under a hood lying out over it, its sheet ending under "
      "the hood's foot", aside(layered_collar_stands_under_hood), [True, True, 0.26, True, 0.35]),
+    ("a hood's room under the sheet worn over it reaches every corner of the faces left out with it",
+     layered_hood_room_reaches_left_out_faces, [0.14, 0.25]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
