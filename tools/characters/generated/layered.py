@@ -22,7 +22,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
    ends at its own hem, cuffs, neck and front opening): it can only lie
    outside the sheets under it, so the pair starts with no crossing. A garment reaching round both sides of the neck
    is closed behind it where its model leaves it open (`behind_neck`: c's scarf, over the coat's collar), its rest
-   laid on those faces, never under a hood lying out over it. A hood is its hoodie's own sheet: laid out over the
+   laid on those faces, never under a hood lying out over it; under that hood it ends under the hood's foot, its
+   collar standing inside the hood (`in_hood`). A hood is its hoodie's own sheet: laid out over the
    garment worn over it by the carry (`surface_carry.layered_in`), its faces lying over that one's model are no layer
    under its sheet (`body_under`), so that sheet is made over the hoodie's body alone.
    Each sheet is the run's start; its rest is the start laid onto its own model (worn.onto_model), never inside the
@@ -671,6 +672,7 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
         hooded = under_hood(shell, shell_faces, lying, *neck)
         band &= ~hooded
         kept &= ~(hooded & over_top(shell, shell_faces, model, neck[0]))
+        kept &= ~in_hood(shell, shell_faces, lying, neck[0])
     kept = kept_opened(worn.sides_settled(kept | band, shell_faces, shell), shell, shell_faces, closing)
     return shell, shell_faces[kept], shell_faces[band & kept]
 
@@ -733,6 +735,27 @@ def over_top(shell, shell_faces, model, neck, under=worn.SHELL_VOXEL_M):
     centres = shell[shell_faces].mean(axis=1)
     _, height, radius = worn.around_neck(centres, neck)
     return (radius < worn.HOOD_HALF_M) & (height > worn.top_edge(model, centres, neck) - under)
+
+
+def in_hood(shell, shell_faces, lying, neck, under=worn.SHELL_VOXEL_M):
+    """Which shell faces lie in the room of a hood's points `lying` out over the garment: at a turn round the `neck`
+    joint (worn.FOLD_STEP_DEG steps and a step either side) where they lie, over the lowest of them (the hood's foot)
+    less `under` and no farther off the neck's axis than the farthest. The hood comes up out of the garment and lies
+    out over it from its foot, so the garment ends under it there and its collar stands inside the hood, never
+    through it (#223 12-18: with b's jacket's collar standing to 12 cm over the joint, its sheet ended at the
+    collar's top, `over_top`, and his hood laid out from its fold less 2 cm crossed it 462 times round its foot, at
+    -1 to 1 cm behind his neck and 2 to 7 cm at its sides)."""
+    count = int(round(360.0 / worn.FOLD_STEP_DEG))
+    angle, height, radius = worn.around_neck(lying, neck)
+    slot = np.round((angle + 180.0) / worn.FOLD_STEP_DEG).astype(int) % count
+    foot, reach = np.full(count, np.inf), np.full(count, -np.inf)
+    np.minimum.at(foot, slot, height)
+    np.maximum.at(reach, slot, radius)
+    foot = np.min([np.roll(foot, shift) for shift in (-1, 0, 1)], axis=0)
+    reach = np.max([np.roll(reach, shift) for shift in (-1, 0, 1)], axis=0)
+    angle, height, radius = worn.around_neck(shell[shell_faces].mean(axis=1), neck)
+    slot = np.round((angle + 180.0) / worn.FOLD_STEP_DEG).astype(int) % count
+    return (height > foot[slot] - under) & (radius <= reach[slot])
 
 
 def body_under(under, model, model_faces, skin, skin_faces, hoods, neck):

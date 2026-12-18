@@ -1185,6 +1185,10 @@ Breaks (each applied once, seen red, reverted, 2026-12-18): `worn.over_collar` k
 standing collar, his hoodie's fit turned 435 faces over, the carry's 106: [0.0, 0.02, -0.01]); `over_sheet` lowering
 the model's cloth from 2 cm under the hood's lowest point by 5 cm while a hood lies over it ([True, False, 0.3, True,
 0.35]).
+The outer garment's sheet ends under the hood's foot (#223 12-18, `layered.in_hood`: ended at its standing collar's
+top, b's jacket's sheet crossed his hood 462 times round the hood's foot). Break (applied once, seen red, reverted,
+2026-12-18): `outer_kept` without `in_hood` (the sheet's top at the collar's 35 cm under the hood: [True, True, 0.35,
+True, 0.35]).
 The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
@@ -6819,9 +6823,10 @@ def layered_collar_stands_under_hood():
     """[a jacket's model 10 cm round to 35 cm over a hoodie's sheet whose hood (13 cm round, 26 to 34 cm) lies out
     over it, the neck joint at 20 cm (`layered.body_under`, `layered.over_sheet`): with the hood lying over it and with
     none, whether the model is laid as given (its collar standing, never turned under the hood) and the sheet's top
-    (m), at the collar's (turned down under the hood's fold wherever some of its points lay at the neck joint, b's
-    dressed jacket's collar, 6515 points, had no stand round his neck and the jacket sank 2 cm in the lead-in, #223
-    12-18)]."""
+    (m): under the hood's foot with it (`layered.in_hood`: ended at the collar's top, b's jacket's sheet crossed his
+    hood 462 times round its foot, #223 12-18), at the collar's with none (turned down under the hood's fold wherever
+    some of its points lay at the neck joint, b's dressed jacket's collar, 6515 points, had no stand round his neck
+    and the jacket sank 2 cm in the lead-in, #223 12-18)]."""
     skin, skin_faces = tube(0.07, 0.0, 0.4)
     outer = tube(0.10, 0.05, 0.35)
     inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
@@ -10832,8 +10837,8 @@ def sheet_bound_skirt_hem():
      "neck", layered_hood_over_outer, [True, True, True, 0]),
     ("an outer garment's sheet ends at its top edge round the neck, under a hood rising out of its collar",
      layered_over_top, [0.017, 0.013, 0]),
-    ("an outer garment's collar stands as its model stands it under a hood lying out over it",
-     aside(layered_collar_stands_under_hood), [True, True, 0.35, True, 0.35]),
+    ("an outer garment's collar stands as its model stands it under a hood lying out over it, its sheet ending under "
+     "the hood's foot", aside(layered_collar_stands_under_hood), [True, True, 0.26, True, 0.35]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
