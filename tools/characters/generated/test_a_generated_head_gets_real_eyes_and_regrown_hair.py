@@ -997,6 +997,9 @@ p99.9 unread ([..., [0, 2, 2]]); EDGE_TORN 4 ([..., [0, 0, 2], ...]: the pulled 
 The fit bounds what no picture shows by the body's own and the photo's room (#223 cbulk, 12-18: c's coat 0.33 to
 0.36 m deep on 0.21 to 0.26 m of her, never fitted; `surface_carry.body_bounds`); break (applied once, seen red,
 reverted): the room left out, the body's span alone ({"depth_m.hip": 0.2, "leg_width_m.Left.thigh": 0.12}).
+A model is bound on its made sheet taken at the run's settled shape where the run strained it (`sheet_bound.made_as_settled`,
+#223 cbulk 12-18: a's tee's sheet settled into her armpits up to 6.9 times its made length and her drawn tee stood 4.74
+times its drawn rest at walk frame 93); break (applied once, seen red, reverted): bound on the made sheet ([3.6, 0.0]).
 Kept out of them by the draw (`sheet_bound.kept_out_of_shoes`; break, applied once,
 seen red, reverted: SHOE_ROUNDS 0, the hem left in: [3, -10.0, 0.0]; read again until a ring lifted into the shoe
 over it is out, b's trousers left 1 to 8 points 5 to 14 mm in his shoes after 8 reads at walk frames 54 to 117: break
@@ -7271,6 +7274,36 @@ def two_legs(rings=24, around=24, radius=0.06):
     return np.array(points), np.array(faces), np.array(regions)
 
 
+def sheet_bound_settled():
+    """[a flat sheet (20 by 10 cm, 1 cm squares) the run settled with a band 4 cm wide bowed 5 cm up (its edges there
+    up to 3.6 times their made length) and a model 2 mm over the made sheet bound on it as the draw takes it
+    (`sheet_bound.made_as_settled`), then drawn on the settled sheet turned a quarter: the model's edges' most stretch
+    over the model as drawn at rest, and the most any made point off the band moved (mm)]."""
+    def grid(across, along):
+        rows, columns = np.meshgrid(across, along, indexing="ij")
+        points = np.column_stack([rows.ravel(), columns.ravel(), np.zeros(rows.size)])
+        count = len(along)
+        faces = [[row * count + column, (row + 1) * count + column, (row + 1) * count + column + 1,
+                  row * count + column + 1] for row in range(len(across) - 1) for column in range(count - 1)]
+        return points, np.array([[quad[0], quad[1], quad[2]] for quad in faces] + [[quad[0], quad[2], quad[3]]
+                                                                                    for quad in faces])
+    made, faces = grid(np.linspace(0.0, 0.2, 21), np.linspace(0.0, 0.1, 11))
+    rest = made.copy()
+    band = (rest[:, 0] > 0.08 + 1e-9) & (rest[:, 0] < 0.12 - 1e-9)
+    rest[band, 2] = 0.05 * np.sin(np.pi * (rest[band, 0] - 0.08) / 0.04)
+    sheet = sheet_bound.made_as_settled(made, rest, faces)
+    model, model_faces = grid(np.linspace(0.01, 0.19, 37), np.linspace(0.01, 0.09, 17))
+    model[:, 2] = 0.002
+    pelvis = sheet_bound.REGIONS.index("pelvis")
+    binding = sheet_bound.bound(model, np.full(len(model), pelvis), sheet, faces, np.full(len(sheet), pelvis))
+    turn = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    at_rest, now = sheet_bound.drawn(binding, sheet, faces), sheet_bound.drawn(binding, rest @ turn.T, faces)
+    edges = np.unique(np.sort(model_faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    stretch = (np.linalg.norm(now[edges[:, 0]] - now[edges[:, 1]], axis=1)
+               / np.linalg.norm(at_rest[edges[:, 0]] - at_rest[edges[:, 1]], axis=1))
+    return [round(float(stretch.max()), 2), round(float(np.abs(sheet - made)[~band].max()) * 1000, 1)]
+
+
 def sheet_bound_carried():
     """[a model point is rebuilt exactly at its rest on the sheet at rest; a turned and moved sheet turns and moves
     the bound points with it]."""
@@ -11216,6 +11249,8 @@ def sheet_bound_skirt_hem():
     ("a pair of jeans' wash fades each thigh's front, never its sides, shins or back, nor a top",
      sheet_bound_washed, [[1.0, 0.01, 0.0, 0.0], 0.0]),
     ("a seam's sides are told apart", sheet_bound_seam_sides, [[15.7, -15.7], True]),
+    ("a model is bound on its sheet as the run settled it where the run strained it, so it never stretches with it",
+     sheet_bound_settled, [1.0, 0.0]),
     ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
      ["left_leg", "right_leg", "pelvis"]),
     ("a torso's points are parted front and back, a shoulder's and an arm's their own", sheet_bound_torso_parted,

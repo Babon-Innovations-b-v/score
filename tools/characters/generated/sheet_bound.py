@@ -346,6 +346,11 @@ SHEET_BAND_M = 0.02  # the sheet's own bumps finer than this are taken off along
 # over 2 cm the sheet's frame 0 went to 5.35 at 1 cm and kept its folds (4 cm 3.60 to 3.79), moving p99 3 mm
 MODEL_SMOOTH_M = 0.003  # the model's own points smoothed over this before they are bound: TRELLIS.2 folds its surface
 # over itself under a few mm (a's jeans: 3759 face pairs past 90 degrees at the knees, drawn as dark specks and lines)
+SETTLED_STRAIN_MOST = 1.5  # a sheet point an edge of which the run settled more than this times its made length is
+# taken at its settled shape (`made_as_settled`): a's tee's sheet settled into her armpits 127 edges 1.5 to 6.9 times
+# their made length (7.9 mm made, 21.7 settled, median), kept so through the walk (the run's frames at most 1.41 times
+# its settled rest); bound on the made sheet, her drawn tee's armpits stood 4.1 to 4.7 times their drawn rest at every
+# part of the walk, 4.74 at frame 93; bound on it so, 3.68 there (#223 cbulk 12-18)
 EDGE_LEAST_M = 0.0005  # an edge counts at least this long in the surface Laplacian (the welded model's slivers)
 WORN_SCALE_M = (0.005, 0.02)  # a fold's top or crease read as the curvature smoothed over the first less the second,
 # kept only past its WORN_SHARE centile (#223 bind round 6, owner on round 5's knees: dark patches that read as stains;
@@ -705,6 +710,24 @@ def bound(points, point_regions, sheet, faces, sheet_regions, k=K, span=SPAN_M):
                                   bound_group(points[chunk], sheet, faces, normals, allowed, k, span)):
                 found[key][chunk] = value
     return found
+
+
+def made_as_settled(made, rest, faces, most=SETTLED_STRAIN_MOST):
+    """The `made` sheet the model is bound on (`layered.made_rest`), taken at the run's settled `rest` shape wherever
+    the run strained it: each point an edge of which the settled rest holds more than `most` times its made length
+    takes the rest's own shape there, carried onto `made` by the turn and move of the made points round it (`fill_of`,
+    `filled`); the rest of the sheet is `made` as it was. Bound on the made sheet, the model's points there spread with
+    its triangles as the run first stretched them and stayed spread all walk (SETTLED_STRAIN_MOST)."""
+    if made.shape != rest.shape:
+        return made
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    ratios = (np.linalg.norm(rest[edges[:, 0]] - rest[edges[:, 1]], axis=1)
+              / np.maximum(np.linalg.norm(made[edges[:, 0]] - made[edges[:, 1]], axis=1), 1e-9))
+    strained = np.zeros(len(made), bool)
+    strained[edges[ratios > most].ravel()] = True
+    if not strained.any() or strained.all():
+        return made
+    return filled(made, rest, fill_of(faces, len(made), strained))
 
 
 def drawn(binding, sheet, faces):
@@ -2384,7 +2407,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
     points, model_faces, uv, paint = model_of(glb, None if matrix == "-" else matrix)
-    sheet, sheet_faces = layered.made_rest(run, name), run[f"{name}/faces"].astype(np.int64)
+    sheet_faces = run[f"{name}/faces"].astype(np.int64)
+    sheet = made_as_settled(layered.made_rest(run, name), np.asarray(run[f"{name}/rest"], float), sheet_faces)
     skin, posed = layered.pictured_pose(body)
     names = [str(bone) for bone in body["names"]]
     if layered.lower(points, skin, cloth_mesh.limbs_of(names)[np.argmax(body["weights"], axis=1)]):
