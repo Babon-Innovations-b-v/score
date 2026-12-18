@@ -62,6 +62,9 @@
    "model": "foundation/gf/mannequin2/man/hoodie/glb/hoodie.glb",
    "placed_by": "hoodie_matrix",
    "photo_fit": {
+    "trunk": [
+     "hoodie"
+    ],
     "neck": [
      "hood"
     ],

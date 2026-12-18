@@ -36,6 +36,10 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - the body step's head/../hair input dropped: the body pod row turns red;
 - a carry step's placement (`placed_by`) left out of its inputs: its pod row turns red;
 - carry_steps run after cut_steps: the order row turns red;
+- a hidden garment's carry held inside the one over it as carried (`--over` its carried model, not the seated one
+  every later step reads: b's jacket's seat lifted it 14 mm after his hoodie was held a layer inside it, and his
+  hoodie's hem hung 9 mm under his jacket's, #223 12-18): the tee's over row turns red; the seen garments' seats
+  left in cut_steps (after the hidden carry reading them): the order row turns red;
 - cut_steps reading the garment's source model again (`sources / garment["model"]`): the carried row turns red;
 - render_step's twin key left out of its inputs: the render pod row turns red;
 - render_given's shoes back to the drawn source's own (garm80: a28's shoes at a28's feet): the shoes row turns red;
@@ -527,14 +531,17 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a carry fits its garment to her photo by her labelled model and own body", "fit arguments", "carry_puffer",
          ["--fit", "a_stairwell_woman.glb", "labels.npz", "a_stairwell_woman.npz", "SOMA_neutral.npz",
           "a_stairwell_woman", "puffer"]),
+        ("a hidden garment is held inside the one over it as that one is seated, the model every step after reads",
+         "fit arguments", "carry_tee", ["--fit", "a_stairwell_woman.glb", "labels.npz", "a_stairwell_woman.npz",
+                                        "SOMA_neutral.npz", "a_stairwell_woman", "tee", "--over", "puffer_seated.glb"]),
         ("a's Newton settings", "newton", job(),
          [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.71, 0.71]),
         ("wool on the skin is measured wool's, cloth on cloth the fabrics' measured", "friction", "wool", (0.71, 0.75)),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
-        ("a's garments carried onto her body after her shoes, before the cuts, her hidden tee after her puffer",
-         "order", "sheets", ["body", "frames", "shoes", "carry_jeans", "carry_puffer", "carry_tee", "fit", "neck_tee", "seat_puffer",
-          "open_puffer", "quilt_puffer", "sheets"]),
+        ("a's garments carried onto her body after her shoes, before the cuts, her hidden tee after her puffer is seated",
+         "order", "sheets", ["body", "frames", "shoes", "carry_jeans", "carry_puffer", "seat_puffer", "carry_tee", "fit",
+                             "neck_tee", "open_puffer", "quilt_puffer", "sheets"]),
         ("a dresses in order: her tee and jeans run through the lead-in alone, her puffer's sheet made over them as they "
          "settled, then the job", "dressed", "job", [("sheets", "undressed"), ("under_job", "run_under"),
                                                      ("under", "run_under"), ("dressed", "sheets"), ("job", "run")]),
