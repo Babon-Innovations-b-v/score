@@ -1189,6 +1189,10 @@ The outer garment's sheet ends under the hood's foot (#223 12-18, `layered.in_ho
 top, b's jacket's sheet crossed his hood 462 times round the hood's foot). Break (applied once, seen red, reverted,
 2026-12-18): `outer_kept` without `in_hood` (the sheet's top at the collar's 35 cm under the hood: [True, True, 0.35,
 True, 0.35]).
+A worn-in garment is carried back by its skin's weights averaged over its own cloth (#223 12-18,
+`layered.carried_back`: by each point's nearest skin point's weights alone, b's hoodie crossed itself twice on his
+left shoulder and his jacket's sheet crossed it 16 times under his left arm). Break (applied once, seen red,
+reverted, 2026-12-18): CARRY_ROUNDS 0 (the strip's longest edge 7.8 times its worn length for 1.3).
 The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
@@ -6441,7 +6445,7 @@ def layered_rest_parted():
 def layered_worn_in():
     """[a body of two joints, its arm's joint turned a quarter round the up axis and lifted 1 m by the lead-in's end
     (the run's kept turn frame 31; frame 1 kept before it, the trunk turned away there), a shirt's two points worn
-    there 1 cm off the arm's skin and 2 cm off the unturned trunk's: where `layered.worn_in` wears them in on the
+    there 1 cm off the arm's skin and 2 cm off the unturned trunk's, no neighbours of each other: where `layered.worn_in` wears them in on the
     pictured pose (frame 0), and whether a run that slid before it is refused; the rest its drawn model is bound on
     (`layered.made_rest`) read off a run whose rest is the drawn sheet's (the under run's: its own rest) and off one
     whose rest is that worn shape and whose `made` the drawn sheet's (the main run's)]."""
@@ -6457,7 +6461,7 @@ def layered_worn_in():
     body = {"frames": np.stack([skin] * 31 + [at_start]), "worlds": worlds, "weights": weights, "clip_start": 40}
     worn = np.array([turned[:3, :3] @ [1.01, 0.0, 0.0] + turned[:3, 3], [0.0, 0.0, 1.02]])
     run = {"blown_at": -1, "blown_stage": "", "turn_frames": np.array([1, 31]), "shirt/turn": np.stack([worn, worn]),
-           "shirt": worn[None] + 1.0, "shirt/faces": np.array([[0, 1, 1]]), "shirt/rest": skin * 1.03}
+           "shirt": worn[None] + 1.0, "shirt/faces": np.array([[0, 0, 0], [1, 1, 1]]), "shirt/rest": skin * 1.03}
     try:
         layered.worn_in({**run, "blown_at": 40, "blown_stage": "slid"}, body)
         refused = False
@@ -6468,6 +6472,25 @@ def layered_worn_in():
     return (np.round(points, 6).tolist(), refused, np.round(made, 6).tolist(),
             np.round(layered.made_rest(main, "shirt"), 6).tolist())
 
+
+def layered_carried_smoothed():
+    """[a body of two joints, its arm's joint turned a quarter round the forward axis by the lead-in's end (the run's
+    kept turn frame 31), a strip of 11 cloth points worn there 1 cm off the trunk's skin point at the strip's foot to
+    the turned arm's at its top, each its neighbours' along it: the strip's longest edge carried back onto the
+    pictured pose (`layered.carried_back`) over its edge as worn (b's hoodie carried by each point's nearest skin
+    point's weights alone crossed itself twice on his left shoulder and his jacket's sheet crossed it 16 times under
+    his left arm, #223 12-18)]."""
+    turned = np.eye(4)
+    turned[:3, :3] = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+    worlds = np.repeat(np.eye(4)[None, None], 32, axis=0).repeat(2, axis=1)
+    worlds[31, 1] = turned
+    skin = np.array([[0.0, 0.0, 0.0], [0.1, 0.0, 0.0]])
+    body = {"frames": np.stack([skin] * 31 + [np.array([[0.0, 0.0, 0.0], [0.0, 0.1, 0.0]])]), "worlds": worlds,
+            "weights": np.array([[1.0, 0.0], [0.0, 1.0]])}
+    strip = np.stack([np.full(11, 0.01), np.linspace(0.0, 0.1, 11), np.full(11, 0.01)], axis=1)
+    faces = np.stack([np.arange(10), np.arange(1, 11), np.arange(1, 11)], axis=1)
+    carried = layered.carried_back(strip, faces, body, 31)
+    return round(float(np.linalg.norm(np.diff(carried, axis=0), axis=1).max() / 0.01), 1)
 
 def layered_hems_ordered():
     """[a tube 10 cm round from 5 to 35 cm under one 12 cm round from 0 to 30 cm, settled where it rests, then slid
@@ -10802,6 +10825,8 @@ def sheet_bound_skirt_hem():
      "made on, never on the shape it settled to", layered_worn_in,
      ([[1.01, 0.0, 0.0], [0.0, 0.0, 1.02]], True, [[1.03, 0.0, 0.0], [0.0, 0.0, 1.03]],
       [[1.03, 0.0, 0.0], [0.0, 0.0, 1.03]])),
+    ("a worn-in garment is carried back by its skin's weights averaged over its own cloth, its neighbours kept "
+     "neighbours", layered_carried_smoothed, 1.3),
     ("the walk's gate reads how far a hidden garment's hem stands over its outer's from where it settled through the clip, "
      "on their trunks, its rest never read", layered_hems_ordered,
      [{"outer": [0.05, 0.05, 0.05, -0.01]}, {"outer": [0.0, 0.0, 0.0, -0.06]}, {"outer": [0.05, 0.05, 0.05, -0.01]}]),

@@ -47,8 +47,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
    clip's own turn, so the solver's contact lowers the sleeves with the arms.
 6. Dressed in order (`dressed`, #223 12-16): the garments under the outermost are run alone through the lead-in
    (the person route's `under` run), each worn in as it stood when the lead-in ended, carried back onto
-   the pictured pose by the body's own skinning (`carried_back`) as its start and its rest (its drawn model still
-   bound on the rest it was made on, `made_rest`), and the outermost's sheet
+   the pictured pose by the body's own skinning, averaged over the cloth's own neighbours (`carried_back`), as its
+   start and its rest (its drawn model still bound on the rest it was made on, `made_rest`), and the outermost's sheet
    is made over them as they settled (`worn_in`). Made over them as drawn, b's jacket stood on his hood's foot, 59 mm
    out behind his neck, which collapsed to 27 mm in the lead-in and took the jacket 2.2 cm down with it, and the
    run's settle swelled the foot back to its drawn rest (43 to 72 mm).
@@ -93,6 +93,8 @@ from tools.characters.generated import cloth_mesh, mannequin, worn
 from tools.characters.maker import pokes
 
 LEAD_FRAMES = 30  # the frames the run's body takes from the pictured pose to its bind (1 s at 30 frames a second)
+CARRY_ROUNDS = 40  # a worn-in cloth's skin weights are averaged with its own neighbours' this many rounds before it
+# is carried back (`carried_back`; b's hoodie clean at 10, 40 and 160, crossed at 0, #223 12-18)
 OUTERMOST_REACH_M = 0.05  # a shell face with the shell over it within this (along its normal) is under a layer
 OUTERMOST_START_M = 0.002  # read from this far off the face (its own neighbours never counted)
 SHEET_RAY_M = 0.10  # a shell face covers the limb its inward ray meets within this (`covered_limbs`)
@@ -1324,15 +1326,23 @@ def topped_up(points, skin, skin_faces, thickness, rounds=TOP_UP_ROUNDS):
     return points
 
 
-def carried_back(points, body, frame):
-    """Cloth `points` worn on the led-in `body` at `frame` carried onto its frame 0 (the pictured pose the sheets are
-    made in) by the skinning of the skin point nearest each: every joint's move from that frame back to frame 0,
-    blended by that skin point's weights: points."""
+def carried_back(points, faces, body, frame, rounds=CARRY_ROUNDS):
+    """Cloth `points` (its `faces`) worn on the led-in `body` at `frame` carried onto its frame 0 (the pictured pose
+    the sheets are made in) by the skinning of the skin point nearest each, those weights averaged with the cloth's
+    own neighbours' `rounds` times (half its own, half their mean): every joint's move from that frame back to frame
+    0, blended by those weights: points. Carried by each point's nearest skin point's weights alone, neighbours on
+    the cloth took the moves of skin far apart on the body (arm and trunk under the arm, the shoulder's top): b's
+    hoodie, clean as the under run left it, crossed itself twice on his left shoulder when carried back, and his
+    jacket's sheet made over it crossed it 16 times under his left arm (#223 12-18)."""
     points = np.asarray(points, float)
     nearest = cKDTree(np.asarray(body["frames"][frame], float)).query(points)[1]
+    weights = np.asarray(body["weights"], float)[nearest]
+    neighbours = worn.adjacency(np.asarray(faces, np.int64), len(points))
+    for _ in range(rounds):
+        weights = 0.5 * weights + 0.5 * (neighbours @ weights)
     worlds = np.asarray(body["worlds"], float)
     moves = np.einsum("jab,jbc->jac", worlds[0], np.linalg.inv(worlds[frame]))
-    blended = np.einsum("pj,jab->pab", np.asarray(body["weights"], float)[nearest], moves)
+    blended = np.einsum("pj,jab->pab", weights, moves)
     return np.einsum("pab,pb->pa", blended[:, :3, :3], points) + blended[:, :3, 3]
 
 
@@ -1351,8 +1361,9 @@ def worn_in(run, body, lead=LEAD_FRAMES):
     kept = [int(frame) for frame in run["turn_frames"]]
     at = next(index for index, frame in enumerate(kept) if frame >= lead)
     return {key[:-len("/faces")]: cloth_mesh.rim_caps_cleared(
-        carried_back(run[key[:-len("/faces")] + "/turn"][at], body, kept[at]), np.asarray(run[key], np.int64),
-        along=[made_rest(run, key[:-len("/faces")])]) for key in run if key.endswith("/faces")}
+        carried_back(run[key[:-len("/faces")] + "/turn"][at], run[key], body, kept[at]),
+        np.asarray(run[key], np.int64), along=[made_rest(run, key[:-len("/faces")])])
+        for key in run if key.endswith("/faces")}
 
 
 def made_rest(run, name):
