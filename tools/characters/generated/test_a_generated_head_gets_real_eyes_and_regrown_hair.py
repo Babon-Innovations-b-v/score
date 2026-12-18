@@ -1192,6 +1192,12 @@ along the rows, #223 12-17: [0.0, 0, 7]).
 The walk looks ahead (#223 12-17, `body.gaze_levelled`: the library walk carried the Head 16.6 degrees up). Breaks
 (each applied once, seen red, reverted): the mean pitch left in (the walk's face [-10.0, -20.0, -30.0]); every clip
 levelled, the bench's work in front too (its Head keys not kept: [[10.0, 0.0, -10.0], True, False]).
+A hoodie's hood is parted from its own back and its shoulders' cloth laid under it (#223 12-18, `layered.hood_parted`,
+`hood_mantle`: TRELLIS.2 fuses the hood's foot onto b's back and shoulders, his hoodie's sheet held no cloth nearer his
+neck's axis than 11.4 cm and his jacket slid 3.1 to 3.4 cm in the walk). Breaks (each applied once, seen red,
+reverted, 2026-12-18): the mantle laid on the trunk's skin, not the yoke's ([..., False, 17]); the parting carried
+over the neckline's top ([..., [True, False, True], ...]); a parting made for a model with no hood ([False, ...]); the
+mantle laid on the skin, not the body's room off it ([..., 0]).
 """
 import ast
 import concurrent.futures
@@ -6675,6 +6681,30 @@ def layered_crotch_in_flesh():
     return [len(np.unique(turns)), bool(len(radii) and radii.min() > 0.135)]
 
 
+def layered_hood_parted():
+    """[a hoodie's model (its body a 5 mm thick wall 1.5 to 2 cm off the neck's skin, its hood a 5 mm thick wall 3 to
+    3.5 cm off it behind the neck from 10 cm under the shoulders): no parting for its body alone; its hood's points read
+    behind the neck as hood (share) and none of its body's; the places 1.3 cm off the body behind the neck, in front of it and over
+    the neckline's top parted [True, False, False]; the mantle laid on the yoke's skin only (its lowest over the yoke's
+    foot), behind the neck, at the body's room off the skin (mm)]."""
+    joints, names = joints_at(NECK_AND_ARMS)
+    skin, skin_faces = tube(0.07, 1.0, 1.6, 64, 61)
+    weights = np.zeros((len(skin), len(names)))
+    weights[:, names.index("Neck1")] = skin[:, 1] > 1.35
+    weights[:, names.index("LeftArm")] = skin[:, 1] <= 1.35
+    body = layered.joined([tube(0.09, 1.05, 1.6, 64, 56), tube(0.085, 1.05, 1.6, 64, 56)])
+    hood = [tube(radius, 1.33, 1.58, 64, 26) for radius in (0.105, 0.10)]
+    hood = layered.joined([(points, faces[(points[faces][:, :, 2] < 0.0).all(axis=1)]) for points, faces in hood])
+    model, model_faces = layered.joined([body, hood])
+    parted, hooded, (mantle, _) = layered.hood_parted(model, model_faces, skin, skin_faces, weights, joints, names)
+    places = np.array([[0.0, 1.40, -0.103], [0.0, 1.40, 0.103], [0.0, 1.52, -0.103]])
+    off = worn.signed_off(mantle, skin, skin_faces)[0]
+    return [layered.hood_parted(*body, skin, skin_faces, weights, joints, names) is None,
+            round(float(hooded[len(body[0]):][hood[0][:, 2] < 0.0].mean()), 1), int(hooded[:len(body[0])].sum()),
+            parted(places).tolist(), bool(mantle[:, 2].max() < 0.0 and mantle[:, 1].min() > 1.34),
+            round(1000.0 * float(np.median(off)))]
+
+
 def layered_shoulder_in_flesh():
     """[a jacket's model over a top, drawn 1 cm inside the skin from 0.12 to 0.18 m (a's puffer's shoulders, drawn on
     her earlier body, inside her new one): its sheet's kept faces hold that band all round (every 30 degree turn), and
@@ -10834,6 +10864,8 @@ def sheet_bound_skirt_hem():
      [12, True]),
     ("a jacket's shoulders drawn inside the body under a top still get its sheet, outside the top",
      layered_shoulder_in_flesh, [12, True]),
+    ("a hoodie's hood is parted from its back and its shoulders' cloth laid under it on the yoke",
+     aside(layered_hood_parted), [True, 1.0, 0, [True, False, False], True, 17]),
     ("a point drawn inside the body is never far off its sheet by the flesh's depth", sheet_bound_far_in_flesh,
      [False, True]),
     ("a hem, a waistband and a seam stand their layers thick", sheet_bound_stacks,
