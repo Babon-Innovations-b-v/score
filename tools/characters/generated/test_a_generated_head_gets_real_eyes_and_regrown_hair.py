@@ -966,6 +966,10 @@ b's hoodie over the walk (#223, it crept 1.0 to 1.8 cm down his trunk in the lea
 banded top is held at its hem's rib alone, near its rest. Breaks (each applied once, seen red, reverted, 2026-12-18):
 `hem_opening` keeping a sleeve's cuff among the openings (the cuff held when the arm reads as trunk); `hem_opening`
 taking the highest opening, not the lowest (the neck held, not the hem).
+b's jacket over the walk (#223 12-18, its top sank 3.6 to 3.8 cm from where it settled to the clip's start, hung from
+nothing under his hood): the outermost top is held at its shoulders' tops, near its rest. Breaks (each applied once,
+seen red, reverted, 2026-12-18): `yoke_of` without its up test (the neck's side held too: [[True, True, False], ...]);
+`shoulder_held` holding no point ([[False, False, False], inf, True]).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7239,6 +7243,25 @@ def layered_hem_held():
             bool(np.isfinite(misread[len(trunk[0]):]).any())]
 
 
+def layered_shoulder_held():
+    """[a jacket's sheet over a ball's skin (0.10 m round; its top cap and its side band the left shoulder's, its
+    bottom the chest's): a point 3 cm over the top, one 3 cm out from the side band (the neck's side, the clavicle's
+    skin facing across) and one 3 cm under the bottom, each start 8 mm off its rest: which points are held (the top
+    alone), the held one's tether (mm: its start's distance from its rest and the slack), its weights its nearest skin
+    point's (rows summing to 1)]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.10)
+    skin, skin_faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    names = ["Chest", "LeftShoulder", "LeftArm"]
+    skin_weights = np.zeros((len(skin), 3))
+    shoulder = (skin[:, 1] > 0.07) | (np.abs(skin[:, 1]) < 0.03)
+    skin_weights[shoulder, 1], skin_weights[~shoulder, 0] = 1.0, 1.0
+    rest = np.array([[0.0, 0.13, 0.0], [0.13, 0.0, 0.0], [0.0, -0.13, 0.0]])
+    start = rest + [0.0, 0.008, 0.0]
+    weights, tether = layered.shoulder_held(start, rest, np.zeros((0, 3), int), skin, skin_faces, skin_weights, names)
+    return [np.isfinite(tether).tolist(), round(float(tether[0]) * 1000, 1),
+            bool(np.allclose(weights.sum(axis=1), 1.0))]
+
+
 def layered_neck_held():
     """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
     hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
@@ -10894,6 +10917,8 @@ def sheet_bound_skirt_hem():
      [True, False, 64, True, True, True]),
     ("a banded top is held at its hem alone, never at a sleeve's cuff, near its rest on the moving skin",
      layered_hem_held, [64, True, True, True]),
+    ("an outer top is held at its shoulders' tops alone, never at the neck's sides, near its rest on the moving skin",
+     layered_shoulder_held, [[True, False, False], 13.0, True]),
     ("a scarf is held at its wrap round the neck, its hanging ends within a hand's slack", layered_neck_held,
      [16, 42.0, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
