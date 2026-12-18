@@ -7,14 +7,16 @@ standing clip's first frame (local rotations slerped, translations eased), REST 
 are drawn at), BRIDGE frames turning on to the walking clip's first frame, then the walking clip: WALKS times when it
 closes, once when it does not (it walks in place; a clip that does not close would jump at every seam). Each clip's
 arms are turned out at the shoulders the least that leaves them `arms_clear_m` off the trunk and legs (`cleared`; the
-render turns them as much), after its legs, given `legs_clear_m`, are turned out at the hips the least that leaves the
-thighs and shins that far apart at every frame (`legs_cleared`; the render turns them as much). clip_start is the
+render turns them as much), after its legs, given `legs_clear_m`, are turned out at the hips at each frame the least
+that leaves the thighs and shins that far apart there, eased over the frames round it (`legs_cleared`; the render
+turns them as much at each frame it draws). clip_start is the
 rest's first frame: the garment and hair runs record from there.
 
     python -m tools.characters.person.frames <body.glb> <out folder> --arms-clear <m> [--legs-clear <m>]
 
 Writes <out>/body.npz (bind, faces, weights, names, joints, frames, clip_start, worlds, parents, clip, seconds,
-cycle: each recorded frame's clip, its seconds in it and its walk cycle, shift, arms_out_deg, legs_out_deg) and
+cycle: each recorded frame's clip, its seconds in it and its walk cycle, shift, arms_out_deg, legs_out_deg: the
+legs' turn at every frame of `worlds`, or one 0 when the legs are not turned) and
 <out>/measured.json. Last line BODY DONE.
 """
 import argparse
@@ -35,6 +37,7 @@ TURN, REST, BRIDGE, WALKS = 60, 30, 30, 3
 ARMS_OUT_MOST = 15
 ARMPIT_M = 0.15  # arm skin this near its shoulder joint is the armpit's fold
 LEGS_OUT_MOST = 6
+LEGS_EASE_FRAMES = 4  # a frame's turn out at the hips is held this many frames either side and eased over as many
 LEG_PARTS = ("Leg", "Shin")  # a leg's skin read for its gap to the other: its thigh's and shin's
 INSIDE_REACH_M = 0.05  # a leg's point this near the other leg's skin and behind it (the way from that skin's nearest
 INSIDE_SHARE = 0.5  # point to it at least this share of its length against that point's normal) lies inside it
@@ -104,11 +107,16 @@ def chained(local, parents):
     return worlds
 
 
-def turned(start, end, parents, count):
-    """`count` worlds turning from `start` to `end` (worlds), eased (smoothstep), the last at `end`."""
-    one, two = locals_of(start, parents), locals_of(end, parents)
+def eased_shares(count):
+    """`count` shares of the way from a start to an end, eased (smoothstep), the last 1."""
     shares = np.arange(1, count + 1) / count
-    shares = shares * shares * (3.0 - 2.0 * shares)
+    return shares * shares * (3.0 - 2.0 * shares)
+
+
+def turned(start, end, parents, count):
+    """`count` worlds turning from `start` to `end` (worlds), eased (`eased_shares`), the last at `end`."""
+    one, two = locals_of(start, parents), locals_of(end, parents)
+    shares = eased_shares(count)
     out = np.repeat(one[None], count, axis=0)
     for joint in range(len(parents)):
         rotations = Rotation.from_matrix(np.stack([one[joint, :3, :3], two[joint, :3, :3]]))
@@ -172,11 +180,12 @@ def arm_gap(points, weights, names, worlds, bind):
 
 
 def legs_turned_out(worlds, names, parents, degrees):
-    """The clip's worlds with each thigh (its Leg joint and all under it) turned `degrees` out about the body's forward
-    axis (glTF z) round its hip joint, the knee moving away from the body's middle, and its shin (its Shin joint and
-    all under it) turned back as much round the knee: the shin and foot keep the clip's turn, moved out with the knee
-    (the foot some 0.8 cm a degree out, where the whole leg turned moved it 1.6)."""
-    if not degrees:
+    """The clip's worlds with each thigh (its Leg joint and all under it) turned `degrees` (one for every frame, or one
+    a frame) out about the body's forward axis (glTF z) round its hip joint, the knee moving away from the body's
+    middle, and its shin (its Shin joint and all under it) turned back as much round the knee: the shin and foot keep
+    the clip's turn, moved out with the knee (the foot some 0.8 cm a degree out, where the whole leg turned moved it
+    1.6)."""
+    if not np.any(degrees):
         return worlds
     turned_worlds = worlds.copy()
     middle = (worlds[..., names.index("LeftLeg"), 0, 3] + worlds[..., names.index("RightLeg"), 0, 3]) / 2.0
@@ -192,10 +201,17 @@ def legs_turned_out(worlds, names, parents, degrees):
 
 
 def about_z(worlds, pivot, degrees):
-    """Joint worlds (..., joints, 4, 4) turned `degrees` about glTF z round `pivot` (..., 3), one pivot a frame."""
+    """Joint worlds (..., joints, 4, 4) turned `degrees` (one, or one a frame) about glTF z round `pivot` (..., 3), one
+    pivot a frame."""
     angle = np.radians(degrees)
     turn = np.eye(4)
-    turn[:2, :2] = [[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]]
+    if np.ndim(angle):  # one a frame: (frames, 1, 4, 4) over the frames' joints
+        turn = np.tile(turn, (len(angle), 1, 1))
+        turn[:, 0, 0], turn[:, 0, 1], turn[:, 1, 0], turn[:, 1, 1] = (np.cos(angle), -np.sin(angle), np.sin(angle),
+                                                                    np.cos(angle))
+        turn = turn[:, None]
+    else:
+        turn[:2, :2] = [[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]]
     moved = worlds.copy()
     moved[..., :3, 3] -= pivot[..., None, :]
     moved = turn @ moved
@@ -204,10 +220,15 @@ def about_z(worlds, pivot, degrees):
 
 
 def leg_gap(points, faces, weights, names, worlds, bind):
-    """The least gap (m) over `worlds` between the left leg's skin and the right's (each point by its strongest
-    joint, its thigh or shin), less than nothing where one leg's skin passes into the other's: a point lying behind
-    its nearest point of the other leg (against that point's normal, read off the whole skin round it) within
-    INSIDE_REACH_M of it, as deep as it lies."""
+    """The least gap (m) over `worlds` between the left leg's skin and the right's (`leg_gaps`)."""
+    return float(leg_gaps(points, faces, weights, names, worlds, bind).min())
+
+
+def leg_gaps(points, faces, weights, names, worlds, bind):
+    """The least gap (m) at each frame of `worlds` between the left leg's skin and the right's (each point by its
+    strongest joint, its thigh or shin), less than nothing where one leg's skin passes into the other's: a point
+    lying behind its nearest point of the other leg (against that point's normal, read off the whole skin round it)
+    within INSIDE_REACH_M of it, as deep as it lies."""
     strongest = weights.argmax(1)
     sides = [np.isin(strongest, [names.index(f"{side}{part}") for part in LEG_PARTS]) for side in ("Left", "Right")]
     touching = faces[(sides[0] | sides[1])[faces].any(axis=1)]  # the legs' faces and the ring round them
@@ -216,15 +237,17 @@ def leg_gap(points, faces, weights, names, worlds, bind):
     number = np.full(len(points), -1)
     number[kept] = np.arange(kept.sum())
     left, right = sides[0][kept], sides[1][kept]
-    least = np.inf
+    gaps = []
     for frame in skinned(points[kept], weights[kept], worlds, bind):
         normals = vertex_normals(frame, number[touching])
+        least = np.inf
         for mine, other in ((left, right), (right, left)):
             distance, nearest = cKDTree(frame[other]).query(frame[mine])
             behind = np.einsum("ij,ij->i", frame[mine] - frame[other][nearest], normals[other][nearest])
             inside = (behind < -INSIDE_SHARE * distance) & (distance < INSIDE_REACH_M)
             least = min(least, float(np.where(inside, -distance, distance).min()))
-    return least
+        gaps.append(least)
+    return np.array(gaps)
 
 
 def vertex_normals(points, faces):
@@ -237,18 +260,42 @@ def vertex_normals(points, faces):
     return found / np.maximum(np.linalg.norm(found, axis=1, keepdims=True), 1e-12)
 
 
-def legs_cleared(clip_worlds, points, faces, weights, skeleton, legs_clear_m):
-    """The least turn out at the hips (whole degrees, up to LEGS_OUT_MOST) that leaves every clip frame's thighs and
-    shins `legs_clear_m` apart (`skeleton`: names, parents, bind; `legs_turned_out`): (degrees, the gap it leaves).
-    The walk's legs close to under 8 degrees off straight down as each foot lands; on b's build (his thighs some 10.5
-    cm across their inner side off the bone, 13 to 15 cm under hip joints 22.6 cm apart) his thighs passed up to 1.46
-    cm into each other (`leg_gap`), and his trousers, pinched between them, blew at frame 262 (#223 12-18)."""
+def legs_cleared(clip_worlds, points, faces, weights, skeleton, legs_clear_m, closes=False, ease=LEGS_EASE_FRAMES):
+    """The turn out at the hips at each clip frame that leaves its thighs and shins `legs_clear_m` apart (`skeleton`:
+    names, parents, bind; `legs_turned_out`): each frame's least whole degrees (up to LEGS_OUT_MOST) held `ease`
+    frames either side and eased over as many (`legs_eased`; round the clip's seam when it `closes`), a frame left
+    short given a degree more until none is: (degrees at each frame, the least gap they leave). The walk's legs close
+    to under 8 degrees off straight down as each foot lands; on b's build (his thighs some 10.5 cm across their inner
+    side off the bone, 13 to 15 cm under hip joints 22.6 cm apart) his thighs passed up to 1.46 cm into each other
+    (`leg_gap`), and his trousers, pinched between them, blew at frame 262 (#223 12-18). Turned the most any frame
+    needs at every frame (6 degrees), his feet stood 23 cm apart at the median against 14.1 as the clip has them; a
+    frame needs 0 to 5 (2.3 at the mean)."""
     names, parents, bind = skeleton
-    for degrees in range(0, LEGS_OUT_MOST + 1):
-        gap = leg_gap(points, faces, weights, names, legs_turned_out(clip_worlds, names, parents, degrees), bind)
-        if gap >= legs_clear_m:
-            return degrees, gap
-    raise SystemExit(f"the legs need more than {LEGS_OUT_MOST} degrees out to clear {legs_clear_m} m")
+    gaps = np.array([leg_gaps(points, faces, weights, names, legs_turned_out(clip_worlds, names, parents, degrees),
+                              bind) for degrees in range(0, LEGS_OUT_MOST + 1)])
+    met = gaps >= legs_clear_m
+    if not met.any(axis=0).all():
+        raise SystemExit(f"the legs need more than {LEGS_OUT_MOST} degrees out to clear {legs_clear_m} m")
+    need = met.argmax(axis=0).astype(float)
+    while True:
+        degrees = legs_eased(need, ease, closes)
+        gap = leg_gaps(points, faces, weights, names, legs_turned_out(clip_worlds, names, parents, degrees), bind)
+        short = gap < legs_clear_m
+        if not short.any():
+            return degrees, float(gap.min())
+        if (need[short] >= LEGS_OUT_MOST).any():
+            raise SystemExit(f"the legs need more than {LEGS_OUT_MOST} degrees out to clear {legs_clear_m} m")
+        need[short] += 1.0
+
+
+def legs_eased(need, ease, closes):
+    """Each frame's turn (degrees): the most `need`ed within `ease` frames of it, averaged over the `ease` frames either
+    side, so no frame is turned less than it needs (every frame averaged holds its need) and the turn comes and goes
+    over as many frames; read round the clip's seam when it `closes` (played again and again), else held at its ends."""
+    from scipy.ndimage import maximum_filter1d, uniform_filter1d
+    mode = "wrap" if closes else "nearest"
+    held = maximum_filter1d(need, size=2 * ease + 1, mode=mode)
+    return uniform_filter1d(held, size=2 * ease + 1, mode=mode)
 
 
 def cleared(clip_worlds, points, weights, skeleton, arms_clear_m):
@@ -262,6 +309,14 @@ def cleared(clip_worlds, points, weights, skeleton, arms_clear_m):
         if gap >= arms_clear_m:
             return degrees, gap
     raise SystemExit(f"the arms need more than {ARMS_OUT_MOST} degrees out to clear {arms_clear_m} m")
+
+
+def legs_timed(still, walk, walks):
+    """The legs' turn (degrees) at every frame of the timeline's worlds: none at the bind, eased to the standing
+    frame's `still` as the body turns to it (`turned`), held at rest, eased to the walk's first frame's on the bridge,
+    then the walk's `walk` (one a cycle frame) `walks` times."""
+    return np.concatenate([[0.0], still * eased_shares(TURN), np.full(REST, still),
+                           still + (walk[0] - still) * eased_shares(BRIDGE)[:-1], np.tile(walk, walks)])
 
 
 def measured(document, blob, names, bind):
@@ -293,12 +348,17 @@ def timeline(glb, out, arms_clear_m, legs_clear_m=None):
     cycle = walking[:-1] if closes else walking
     walks = WALKS if closes else 1  # a clip that does not close jumps at every seam: played once (garm80's jerks)
     standing = clips["standing"]
-    legs = 0
+    legs = None
     if legs_clear_m is not None:  # every walking frame: the thighs meet for a few frames as each foot lands
-        legs, apart = legs_cleared(np.concatenate([standing[:1], cycle]), points, faces, weights,
-                                   (names, parents, bind), legs_clear_m)
-        standing, cycle = (legs_turned_out(worlds, names, parents, legs) for worlds in (standing, cycle))
-        print(f"legs turned out {legs} degrees at the hips: {1000 * apart:.1f} mm apart")
+        skeleton = (names, parents, bind)
+        still, still_apart = legs_cleared(standing[:1], points, faces, weights, skeleton, legs_clear_m)
+        walk, apart = legs_cleared(cycle, points, faces, weights, skeleton, legs_clear_m, closes=closes)
+        standing, cycle = (legs_turned_out(standing, names, parents, float(still[0])),
+                           legs_turned_out(cycle, names, parents, walk))
+        legs = legs_timed(float(still[0]), walk, walks)
+        print(f"legs turned out {still[0]:.2f} degrees at the hips standing ({1000 * still_apart:.1f} mm apart), "
+              f"{walk.min():.2f} to {walk.max():.2f} walking ({walk.mean():.2f} at the mean, {1000 * apart:.1f} mm "
+              f"apart)")
     sampled = np.concatenate([standing[:1], cycle[::3]])
     degrees, gap = cleared(sampled, points, weights, (names, parents, bind), arms_clear_m)
     standing = arms_turned_out(standing, names, parents, degrees)[0]
@@ -319,7 +379,7 @@ def timeline(glb, out, arms_clear_m, legs_clear_m=None):
     np.savez_compressed(out / "body.npz", **body, frames=frames, clip_start=np.array(clip_start),
                         worlds=worlds, parents=parents, clip=np.asarray(times), seconds=np.asarray(seconds),
                         cycle=np.asarray(cycles), shift=garments.centre(body), arms_out_deg=np.array(float(degrees)),
-                        legs_out_deg=np.array(float(legs)))
+                        legs_out_deg=np.array(0.0) if legs is None else legs)
     found = measured(document, blob, names, bind)
     (out / "measured.json").write_text(json.dumps(found, indent=1))
     print("points", len(points), "faces", len(faces), "frames", len(frames), "cycle", len(cycle), "closes", closes,

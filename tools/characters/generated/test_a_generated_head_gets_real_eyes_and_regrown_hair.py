@@ -591,7 +591,9 @@ the stride's points read on the run's last walk only (`drawn_frames` with `cycle
 its last walk has no passing, 0 frames).
 b's thighs turned out at the hips for his walk (#223 12-18, person/frames.legs_cleared): the drawing keeps the run's
 legs' turn, its arms' turned back in or not. Break (applied once, seen red, reverted, 2026-12-18): `drawn_frames`
-leaving `legs_out_deg` out (KeyError) or taking the arms' turn back off it too ([..., 0.0, -9.0]).
+leaving `legs_out_deg` out (KeyError) or taking the arms' turn back off it too ([..., 0.0, -9.0]). The legs turned
+frame by frame (12-18): `drawn_frames` reading each key's turn off the run's frame, not the body's (`start` left off:
+[..., [1.0], [4.0, 5.0], False]).
 Its construction marks (#223 wire59: a's jeans drew no seam), each break applied once, seen red, reverted: the marks
 laid a whole cloth's thickness out (`pattern_marks` passing `thickness`, not half: 2.6 mm over the sheet's middle,
 not 1.6); the bind's sewn frame left among the drawn ones (each key's marks a frame off its sheet's); the marks'
@@ -4684,19 +4686,24 @@ def worn_clip():
 
 def worn_frames():
     """[the run's keys the drawing reads: the standing rest's last frame, the stride's passing on the last walk at its
-    time, the film every walking frame after the first walk]."""
+    time, the film every walking frame after the first walk; the arms' and legs' turns, the legs' turned frame by
+    frame drawn at each key's own frames (one turn for every frame, b's feet stood 23 cm apart against his clip's
+    14.1, #223 12-18)]."""
     body_record, drape, stride = worn_clip()
     joints = body_record["joints"]
     frames = worn.drawn_frames(drape, ["hoodie"], body_record, stride)
     turned = worn.drawn_frames(drape, ["hoodie"], body_record, stride, arms_in=12.0)
     hand = turned["walking/passing/skinning"][0, 3] @ np.r_[joints[3, :3, 3], 1.0]
+    framed = worn.drawn_frames(drape, ["hoodie"], {**body_record, "legs_out_deg": np.arange(7.0)}, stride)
     return [float(frames["standing/standing/hoodie"][0, 0, 0]), float(frames["walking/passing/hoodie"][0, 0, 0]),
             frames["walking/film/hoodie"][:, 0, 0].tolist(), float(frames["arms_out_deg"][0]),
             bool(np.allclose(frames["walking/film/skinning"], np.eye(4))),
             bool(np.allclose(turned["walking/film/cloth_skinning"], np.eye(4))), bool(hand[0] < 0.4 - 0.05),
             float(turned["arms_out_deg"][0]), float(frames["legs_out_deg"][0]),
             float(worn.drawn_frames(drape, ["hoodie"], {**body_record, "legs_out_deg": np.array(3.0)}, stride,
-                                    arms_in=12.0)["legs_out_deg"][0])]
+                                    arms_in=12.0)["legs_out_deg"][0]),
+            framed["standing/standing/legs_out_deg"].tolist(), framed["walking/film/legs_out_deg"].tolist(),
+            "legs_out_deg" in framed]
 
 
 def worn_sheet_drawn():
@@ -10636,7 +10643,7 @@ def sheet_bound_skirt_hem():
     ("a garment's paint is toned onto the photo's median, its pattern kept", worn_toned, [True, True, 2.0]),
     ("an arm turned out at the shoulder carries its hand round, the other arm kept", worn_arm_turned, [10.0, True]),
     ("the run's keys the drawing reads are the rest, the stride on the last walk and the film after the first",
-     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0, True, True, True, 0.0, 0.0, 3.0]),
+     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0, True, True, True, 0.0, 0.0, 3.0, [2.0], [5.0, 6.0], False]),
     ("a sleeve longer than the body's arm ends just past the wrist, its armhole kept", worn_sleeve_shortened,
      [0.76, True, True, [0.1, 0.01]]),
     ("a short sleeve stays as it is, a long one is drawn to the wrist", worn_sleeve_short, [True, "short", 0.76]),

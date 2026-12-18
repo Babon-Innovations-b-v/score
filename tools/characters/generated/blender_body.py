@@ -620,7 +620,7 @@ def main():
             else []
         solids += [(garment, None) for garment, _ in garments.values()] if hair else []
         arms_out = float(garment_data.pop("arms_out_deg", [0.0])[0])
-        legs_out = float(garment_data.pop("legs_out_deg", [0.0])[0])
+        legs_out = float(garment_data.pop("legs_out_deg", [0.0])[0])  # one for every frame, else each key's own
         CLOSE.update(GARMENT_CLOSE)
 
     def at(action, key, index):
@@ -635,8 +635,9 @@ def main():
             drawn_by.followed(data, key, index)
         if arms_out:
             blender_garment.arms_out(armature, arms_out)
-        if legs_out:
-            blender_garment.legs_out(armature, legs_out)
+        legs = data[f"{key}/legs_out_deg"][index] if f"{key}/legs_out_deg" in data else legs_out
+        if legs:
+            blender_garment.legs_out(armature, float(legs))
         if hair:
             print(f"{key} {index}: strands laid over the clothes and skin {hair_over(hair, solids)}", flush=True)
 

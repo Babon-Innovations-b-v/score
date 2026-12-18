@@ -61,7 +61,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - frames.leg_gap reading every point at its distance (never inside the other leg: b's thighs passed 1.5 cm into each
   other in his walk and his trousers, pinched between them, blew at frame 262, #223 12-18), legs_turned_out turning
   the thighs in, or leaving the shins turned with them (the feet out 1.6 cm a degree, not 0.8): the thighs' row turns
-  red; the frames step without the record's `legs_clear_m`: the legs' room row turns red;
+  red; legs_cleared turning every frame the most any needs, or legs_eased holding no frame round a need (a frame
+  turned less than it needs, short of the room; 12-18): the thighs' row turns red; the frames step without the record's `legs_clear_m`: the legs' room row turns red;
 - tops_expected asking the zip's marks of every person (b and c wear no nylon, so their tops step never ends): the
   man's tops row turns red;
 - render_input.paths_of asking the denim's fabrics and tones of every render (b and c wear none): the no-denim row
@@ -251,9 +252,11 @@ def leg_tube(centre_x, low, high, radius, joint, count=64, rows=21):
 
 def legs_cleared(degrees_in):
     """frames.legs_cleared of a toy pair of legs (thighs 9 cm round lines 20 cm apart, a 2 cm gap; shins 5 cm), its
-    clip's second frame each leg turned `degrees_in` in at its hip, cleared to 1 cm: [the legs' gap in the clip as it
-    is (cm), the degrees turned out, the gap left (cm), whether each shin and foot keep the clip's turn, how far each
-    ankle moves out (cm)] or the refusal."""
+    clip of 11 frames standing straight but the middle one, each leg turned `degrees_in` in at its hip there, cleared
+    to 1 cm: [the legs' gap in the clip as it is (cm), the degrees turned out at each frame (the middle one's need
+    eased over the frames round it; the most any frame needs at every frame, b's feet stood 23 cm apart at the median
+    against 14.1 as his clip has them, #223 12-18), the gap left (cm), whether each shin and foot keep the clip's
+    turn, how far each ankle moves out at the middle frame (cm)] or the refusal."""
     from tools.characters.person import frames
     bind = np.tile(np.eye(4), (len(LEG_RIG), 1, 1))
     for joint, place in enumerate([(0, 1.0, 0), (0.1, 0.9, 0), (0.1, 0.5, 0), (0.1, 0.1, 0),
@@ -265,7 +268,7 @@ def legs_cleared(degrees_in):
     points = np.concatenate([piece[0] for piece in pieces])
     faces = np.concatenate([piece[1] + start for piece, start in zip(pieces, starts)])
     weights = np.eye(len(LEG_RIG))[np.concatenate([piece[2] for piece in pieces])]
-    clip = np.stack([bind, frames.legs_turned_out(bind[None], LEG_RIG, LEG_PARENTS, -degrees_in)[0]])
+    clip = np.stack([bind] * 5 + [frames.legs_turned_out(bind[None], LEG_RIG, LEG_PARENTS, -degrees_in)[0]] + [bind] * 5)
     before = frames.leg_gap(points, faces, weights, LEG_RIG, clip, bind)
     try:
         degrees, gap = frames.legs_cleared(clip, points, faces, weights, (LEG_RIG, LEG_PARENTS, bind), 0.01)
@@ -274,9 +277,9 @@ def legs_cleared(degrees_in):
     turned = frames.legs_turned_out(clip, LEG_RIG, LEG_PARENTS, degrees)
     feet = [LEG_RIG.index("LeftFoot"), LEG_RIG.index("RightFoot")]
     shins = [LEG_RIG.index(f"{side}{part}") for side in ("Left", "Right") for part in ("Shin", "Foot")]
-    return [round(100 * before, 1), degrees, round(100 * gap, 1),
+    return [round(100 * before, 1), np.round(degrees, 2).tolist(), round(100 * gap, 1),
             bool(np.allclose(turned[:, shins, :3, :3], clip[:, shins, :3, :3])),
-            np.round(100 * np.abs(turned[1, feet, 0, 3] - clip[1, feet, 0, 3]), 1).tolist()]
+            np.round(100 * np.abs(turned[5, feet, 0, 3] - clip[5, feet, 0, 3]), 1).tolist()]
 
 
 def treadmill():
@@ -661,9 +664,12 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          None, [72, 15, 72.0]),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
-        ("a clip whose thighs pass into each other has its legs turned out at the hips the least that leaves them its "
-         "room apart, each shin and foot kept as the clip turns them", "legs cleared", 3.0, [-2.0, 3, 2.0, True, [2.1, 2.1]]),
-        ("a clip whose legs keep their room is played as it is", "legs cleared", 0.0, [2.0, 0, 2.0, True, [0.0, 0.0]]),
+        ("a clip whose thighs pass into each other at a frame has its legs turned out at the hips there the least that "
+         "leaves them its room apart, eased over the frames round it, each shin and foot kept as the clip turns them",
+         "legs cleared", 3.0, [-2.0, [1.33, 1.67, 2.0, 2.33, 2.67, 3.0, 2.67, 2.33, 2.0, 1.67, 1.33], 2.0, True,
+                               [2.1, 2.1]]),
+        ("a clip whose legs keep their room is played as it is", "legs cleared", 0.0,
+         [2.0, [0.0] * 11, 2.0, True, [0.0, 0.0]]),
         ("a record's legs' room is the frames step's", "legs clear given", 0.009,
          ["--arms-clear", "0.04", "--legs-clear", "0.009"]),
         ("a record without the legs' room plays its legs as the clip does", "legs clear given", None,

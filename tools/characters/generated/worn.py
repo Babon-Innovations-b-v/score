@@ -1587,13 +1587,15 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     frame, the stride's three points on the last walk that reaches each and every frame of the walks after the first as the film, each
     with its time in its clip, the joints' moves from the bind the run's cloth was skinned by (`cloth_skinning`) and
     those the drawing poses (`skinning`: the arms turned `arms_in` degrees back in from the run's turn out, #223 step
-    2h), and the arms' and the legs' turns out left (the legs' kept as the run had them, `person/frames.py`)."""
+    2h), and the arms' and the legs' turns out left (the legs' kept as the run had them, `person/frames.py`: one for
+    every frame, or, turned frame by frame, each key's own at each of its frames, `<key>/legs_out_deg`)."""
     count = min(len(drape[names[0]]), len(body["clip"]))
     clip, seconds, cycle = body["clip"][:count], body["seconds"][:count], body["cycle"][:count]
     frames = {}
     unbound = np.linalg.inv(np.asarray(body["joints"], float))
     start = int(body["clip_start"])
     body_names = [str(name) for name in body["names"]]
+    legs = np.asarray(body["legs_out_deg"], float) if "legs_out_deg" in body else np.zeros(())
 
     def put(key, indices, times):
         frames[f"{key}/time"] = np.asarray(times, float)
@@ -1604,6 +1606,8 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
         frames[f"{key}/skinning"] = (drawn @ unbound).astype(np.float32)
         for name in names:
             frames[f"{key}/{name}"] = drape[name][indices]
+        if legs.ndim:  # the legs turned frame by frame: each drawn frame's own
+            frames[f"{key}/legs_out_deg"] = legs[start + np.asarray(indices, int)]
 
     rest = np.flatnonzero(clip == "standing")
     put("standing/standing", [rest[-1]], [0.0])
@@ -1616,7 +1620,8 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     film = np.flatnonzero((clip == "walking") & (cycle >= 1))
     put("walking/film", film, seconds[film])
     frames["arms_out_deg"] = np.array([float(body["arms_out_deg"]) - arms_in])
-    frames["legs_out_deg"] = np.array([float(body["legs_out_deg"]) if "legs_out_deg" in body else 0.0])
+    if not legs.ndim:
+        frames["legs_out_deg"] = np.array([float(legs)])
     return frames
 
 
