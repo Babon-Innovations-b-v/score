@@ -998,7 +998,9 @@ The fit bounds what no picture shows by the body's own and the photo's room (#22
 0.36 m deep on 0.21 to 0.26 m of her, never fitted; `surface_carry.body_bounds`); break (applied once, seen red,
 reverted): the room left out, the body's span alone ({"depth_m.hip": 0.2, "leg_width_m.Left.thigh": 0.12}).
 Kept out of them by the draw (`sheet_bound.kept_out_of_shoes`; break, applied once,
-seen red, reverted: SHOE_ROUNDS 0, the hem left in: [3, -10.0, 0.0]), a leg's cloth moved out as one ring round its
+seen red, reverted: SHOE_ROUNDS 0, the hem left in: [3, -10.0, 0.0]; read again until a ring lifted into the shoe
+over it is out, b's trousers left 1 to 8 points 5 to 14 mm in his shoes after 8 reads at walk frames 54 to 117: break
+SHOE_ROUNDS 8, seen red, reverted: three thin rings' 48 left in, [48, 1.14]), a leg's cloth moved out as one ring round its
 shin, eased off up the leg (#223 cbulk, 12-18: moved point by point along the shoe's normals, c's trousers round her
 boot's shaft tore to an edge p99.9 of 8.1 times their rest at walk frame 294; `sheet_bound.ring_moves`); breaks (each
 applied once, seen red, reverted): the ring's slope 10, each point's move near alone ([0, 2.8, 0.0]), the ways tilted
@@ -8856,6 +8858,32 @@ def sheet_bound_shoe_knee():
     return found
 
 
+def sheet_bound_shoe_overhangs():
+    """[three thin rings of a shoe (annuli 3 to 8 cm round, 6 mm thick, 2 cm apart, posed at the bind) through a trouser
+    leg's tube 5 cm round its shin line, kept out of them by the draw (`sheet_bound.kept_out_of_shoes`): the points the
+    inside gate still counted in them, and the leg's edges' most stretch over their rest]: each ring's lift carries the
+    leg into the ring over it, so it is cleared only read again past 8 times (b's trousers, walk frames 54 to 117)."""
+    rings = []
+    for number in range(3):
+        ring = trimesh.creation.annulus(r_min=0.03, r_max=0.08, height=0.006, sections=72)
+        ring.apply_translation([0.0, 0.0, 0.03 + number * 0.02])
+        rings.append(trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(ring.vertices, ring.faces, 0.004), process=True))
+    shell = trimesh.util.concatenate(rings)
+    points = np.asarray(shell.vertices, float)
+    shoes = drawn_inside.shoes_posed((points, np.asarray(shell.faces), np.zeros((len(points), 4), int),
+                                      np.column_stack([np.ones(len(points)), np.zeros((len(points), 3))])),
+                                     np.eye(4)[None], np.eye(4)[None])
+    turns, heights = np.meshgrid(np.arange(60) / 60 * 2.0 * np.pi, np.arange(61) * 0.005, indexing="ij")
+    leg = np.column_stack([0.05 * np.cos(turns.ravel()), 0.05 * np.sin(turns.ravel()), heights.ravel()])
+    edges = np.concatenate([np.column_stack([np.arange(60 * 61), (np.arange(60 * 61) + 61) % (60 * 61)]),
+                            np.column_stack([np.arange(60 * 61), np.arange(60 * 61) + 1])[heights.ravel() < 0.2999]])
+    kept = sheet_bound.kept_out_of_shoes(leg, shoes, [(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.45)] * 2,
+                                         np.zeros(len(leg), int))
+    stretch = (np.linalg.norm(kept[edges[:, 0]] - kept[edges[:, 1]], axis=1)
+               / np.linalg.norm(leg[edges[:, 0]] - leg[edges[:, 1]], axis=1))
+    return [int(drawn_inside.inside_shoes(kept, shoes).sum()), round(float(stretch.max()), 2)]
+
+
 def sheet_bound_shoe_legs():
     """[a boot's shaft (a closed tube 6 cm round, 8 cm high, 3 cm off the left shin line) and the left trouser leg's
     tube of `sheet_bound_shoe_ring` round that line, the right shin line 4 cm beside it (the legs passing in the walk),
@@ -11304,6 +11332,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_shoe_knee, [[0, 12.2, 0], [0, 42.2, 0]]),
     ("a trouser leg's points are lifted with the leg they are on at the bind, never the shin line nearer now",
      sheet_bound_shoe_legs, [0, 1.04]),
+    ("a trouser leg's ring lifted into the shoe over it is read again until it is out of them all",
+     sheet_bound_shoe_overhangs, [0, 1.01]),
     ("a needing point's neighbours are carried along its way, over the whole garment",
      sheet_bound_moved_one_way, [1.12, 10.0, [40.0, 70.0]]),
     ("an inside count shared over pods is joined in run order, its worst frame of all, never with a frame missing",

@@ -457,7 +457,10 @@ UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it i
 DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
 SHOE_ROOM_M = 0.002  # a drawn point inside a worn shoe is moved this far out over its surface (`kept_out_of_shoes`: the
 # inside gate's CONTACT_M, so a point laid on the shoe never counts in it)
-SHOE_ROUNDS = 8  # ... read again at most this many times (a neighbour carried out along its own line can meet the shoe)
+SHOE_ROUNDS = 32  # ... read again at most this many times (a neighbour carried out along its own line can meet the shoe;
+# the ring lifts a leg's points past the shoe's surface into it where the shin leans over the shoe: b's trousers' hem
+# points 7 to 20 mm outside his shoes went 5 to 14 mm into them at walk frames 54, 72, 114 and 117 and were left there
+# after 8 reads, cleared in 10 to 15, #223 cbulk 12-18)
 SHIN_BONES = (("LeftLeg", "LeftFoot"), ("RightLeg", "RightFoot"))  # each leg's knee and ankle (`shins_at`)
 SHOE_SLOPE = 0.1  # a leg's ring lift out of its shoe changes by at most this a metre up the leg and round it
 # (`ring_moves`: a 4 cm lift falls off over 40 cm), more where it would reach the knee (SHOE_KNEE_CLEAR_M) ...
