@@ -1121,6 +1121,9 @@ share eased across the band, the neck held, the turned faces relaxed with the li
 face68, a's ArcFace likeness 0.26 stopped at the stiff step). Breaks (each applied once, seen red, reverted): the
 share's easing dropped (the band point 0.5); the rims left where the pull put them; the lips not held (False); the
 untangling's move dropped (3 faces turned); the pull dropped (the face off the skin).
+A face the pull turned over with no held corner is given back toward the registered head (`head_fit.unfolded`: c's
+nose, pulled onto the head model's unsmoothed skin, folded into a sunken hole, #223 2026-12-18). Break (applied once,
+seen red, reverted): `pulled_on` returning `untangled`'s surface (5 faces turned).
 The last pull holds the nose's tip and the menton on their places with the rims, never the jaw ring
 (`head_fit.pull_pins`), and the body step fails a nose tip or menton over NOSE_MENTON_MISS_MM off its place
 (`head_fit.nose_menton_checked`; #223: left to the skin's pull c's nose tip slid onto the nose's sides, a flat cap
@@ -10059,6 +10062,26 @@ def face_pulled_on_head():
             body.turned_over(points, relaxed, faces, np.ones(len(faces), bool))]
 
 
+def pull_folds_nothing():
+    """[how many faces with no held corner the pull leaves turned over, whether the face's median still lies within
+    0.1 mm of the head model's skin]: `head_fit.pulled_on` on face_pulled_on_head's grid and skin sheet, its rim pinned
+    15 mm across and 15 mm up the skin, dragging the points round it across their neighbours (the toy of c's folded
+    nose, #223 2026-12-18), `head_fit.unfolded` giving back what turned."""
+    points, faces = flat_grid(count=21, step=0.005)
+    masks = {"head": points[:, 1] > 0.06, "held": points[:, 1] < 0.03, "eye": np.zeros(len(points), bool),
+             "mouth": np.zeros(len(points), bool)}
+    sheet = trimesh.Trimesh(*flat_grid(count=41, step=0.003), process=False)
+    sheet.apply_translation([-0.01, -0.01, 0.003])
+    rim = np.array([18 * 21 + 10])
+    laid = head_fit.pulled_on(points, faces, masks, sheet, rim, points[rim] + [0.015, 0.015, 0.0],
+                              np.zeros(len(points), bool))
+    free = np.ones(len(points), bool)
+    free[rim] = False
+    head = masks["head"] & (np.linalg.norm(points - points[rim], axis=1) > 0.02)
+    return [body.turned_over(points, laid, faces, free[faces].all(1)),
+            bool(np.median(np.abs(laid[head, 2] - 0.003)) < 1e-4)]
+
+
 def photo_read_at_place():
     """[the shares of a point the face keeps, of one the band keeps none of, of one reading a place the photo did not
     see (`HeadPaint.seen_on`); the colour read at the head's place (its x and y), not the body point's; the colour on
@@ -11090,6 +11113,8 @@ def sheet_bound_skirt_hem():
     ("the mouth's rim spans the lips the photo shows, corner to corner", mouth_spans_photo_lips, [[-20.0, 20.0], 10.0]),
     ("the face is pulled onto the head model's own skin, the rims on their pins, the neck held, the band eased, the "
      "turned faces relaxed with the lips held", face_pulled_on_head, [True, 0.0, 0.0, 0.2, True, 0]),
+    ("the pull leaves no face turned over that has no held corner (a rim dragged across the skin)", pull_folds_nothing,
+     [0, True]),
     ("the photo is read at the head model's place over the head's own paint (a28's face), none where the band keeps "
      "none of the face or the photo did not see, and only skin wears the skin's paint", photo_read_at_place,
      [[1.0, 0.0, 0.0], True, [1.0, 0.0, 0.5, 0.0], [True, False, False], [True, True, False]]),
