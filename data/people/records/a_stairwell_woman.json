@@ -51,6 +51,11 @@
    "name": "jeans",
    "model": "foundation/gf/hem/a/fit/jeans_render.glb",
    "placed_by": "identity",
+   "photo_fit": {
+    "legs": [
+     "jeans"
+    ]
+   },
    "sim": "twill",
    "drawn": "denim",
    "construction": {

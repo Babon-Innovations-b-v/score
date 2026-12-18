@@ -981,6 +981,10 @@ saved as float32, lay 2.1 mm in her roll-neck at walk frame 287).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
+The drawn garments are counted inside the worn shoes (#223 cbulk, 12-18: c's trouser hems drawn up to 22.5 mm into her
+boots' shafts at 94 of 100 walk frames read, the skin under the shoes never read). Breaks (each applied once, seen
+red, reverted): `inside_shoes` reading the sign the other way (the hem's 4 outside points counted: 4); `shoes_posed`
+leaving the shoes at the bind (the moved foot's shoe still round the hem: 3).
 People 12-14 (#223, the inside count shared over pods; owner: "why u not doing that parralel then"): `drawn_inside.joined`
 taking the parts' counts in file order ([[0, 4, 7], ...]; seen red, reverted).
 Garm71's run crashed in all three binds: `draw`'s parameter `under` was shadowed by its own under-sheet mask (a bool
@@ -1189,6 +1193,12 @@ steps by the relief, and 1,347 rim texels the roll-neck's navy). Breaks (each ap
 `own_paint` keeping every met texel ([0.0, 512, 4]); a rim texel taken from its row's nearest own texel
 (`mirror_filled` as the row fill it replaced: that texel copied across the rim, c's inner edges drawn as fine streaks
 along the rows, #223 12-17: [0.0, 0, 7]).
+The trousers' legs are fitted to the photo, and every width target is the photo's silhouette, not the whole model's
+(#223 cbulk, 12-18: TRELLIS.2 drew c 4 to 8 cm wider than her photo at her coat and 1.5 to 2.5 cm a leg, her
+unfitted trouser legs drawn 0.15 m across against her photo's 0.11). Breaks (each applied once, seen red, reverted):
+`legs_moved` moving nothing (the toy's trouser leg kept at 18.0 and 18.0); `photo_narrowed` leaving the targets as read
+(0.40 and 0.14); `leg_shown` reading the leg's own cut alone (the thigh under the coat shown: [True, True]);
+`photo_ratios` reading a row whatever its runs (the waist's trunk and arm as one: a ratio of 1.55 read there).
 The walk looks ahead (#223 12-17, `body.gaze_levelled`: the library walk carried the Head 16.6 degrees up). Breaks
 (each applied once, seen red, reverted): the mean pitch left in (the walk's face [-10.0, -20.0, -30.0]); every clip
 levelled, the bench's work in front too (its Head keys not kept: [[10.0, 0.0, -10.0], True, False]).
@@ -8241,6 +8251,83 @@ def surface_carry_sleeve_widths():
             for measures in (skin, widths(sleeve), widths(fitted_sleeve))]
 
 
+def surface_carry_leg_widths():
+    """[a toy left leg (a tube 10 cm across standing from its hip joint at 0.9 m down to its ankle at 0.1) in a trouser
+    leg 18 cm across over it, its thigh fitted to a width of 14 cm and its shin to 12: the leg's widths (cm) across
+    it at its bones' middles, the trouser leg's before and after the fit]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+
+    def tube(radius, heights):
+        points = np.array([[0.1 + radius * np.cos(angle), height, radius * np.sin(angle)] for height in heights
+                           for angle in angles])
+        faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                          for row in range(len(heights) - 1) for col in range(96)]
+                         + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                            for row in range(len(heights) - 1) for col in range(96)])
+        return points, faces
+
+    leg, leg_faces = tube(0.05, np.linspace(0.95, 0.05, 91))
+    leg_mesh = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(leg, leg_faces, 0.01), process=False)
+    leg_mesh.fill_holes()
+    cloth, cloth_faces = tube(0.09, np.linspace(0.88, 0.12, 77))
+    joint = {"LeftLeg": np.array([0.1, 0.9, 0.0]), "LeftShin": np.array([0.1, 0.5, 0.0]),
+             "LeftFoot": np.array([0.1, 0.1, 0.0])}
+    places, _, _, outward, signed = surface_carry.skin_offsets(
+        cloth, body.Surface(np.asarray(leg_mesh.vertices), np.asarray(leg_mesh.faces)), leg_mesh)
+    shares = np.column_stack([np.ones(len(cloth)), np.zeros(len(cloth))])
+    targets = {"leg_width_m.Left.thigh": 0.14, "leg_width_m.Left.shin": 0.12}
+    fitted_leg, _ = surface_carry.scales_fitted(cloth, (places, outward, signed, np.zeros((len(cloth), 2)), shares),
+                                                cloth_faces, joint, 0.0, {"neck": 2.0}, targets)
+    widths = lambda points, faces: surface_carry.sleeve_widths(  # noqa: E731
+        points, faces, joint, "Left", surface_carry.LEG_PARTS)
+    return [{key: round(value * 100, 1) for key, value in measures.items()}
+            for measures in (widths(leg, leg_faces), widths(cloth, cloth_faces), widths(fitted_leg, cloth_faces))]
+
+
+def surface_carry_photo_narrowed():
+    """[a toy whole model (a trunk 40 cm across from 0.7 to 1.6 m, a coat 44 cm across over it from 0.45 to 1.5, two
+    legs 14 cm across from the floor to 0.75, two arms 8 cm across, 35 cm out, from 1.0 to 1.4) against its photo's
+    silhouette (1000 rows a metre: an arm against the trunk at 1.2 m, the trunk 36 cm
+    across, each leg 10): the photo's width over the model's at the trunk's middle at 1.55 m and the left shin's at 0.25
+    (rounded), whether the left thigh (at 0.55, under the coat) and the shin (at 0.25) are shown, and a target of 0.40
+    at the trunk and 0.14 at the shin narrowed by them (m)]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
+
+    def tube(radius, heights, middle):
+        points = np.array([[middle + radius * np.cos(angle), height, radius * np.sin(angle)] for height in heights
+                           for angle in angles])
+        faces = np.array([[row * 96 + col, row * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                          for row in range(len(heights) - 1) for col in range(96)]
+                         + [[row * 96 + (col + 1) % 96, (row + 1) * 96 + (col + 1) % 96, (row + 1) * 96 + col]
+                            for row in range(len(heights) - 1) for col in range(96)])
+        return points, faces
+
+    pieces = [tube(0.2, np.linspace(0.7, 1.6, 46), 0.0), tube(0.22, np.linspace(0.45, 1.5, 43), 0.0),
+              tube(0.07, np.linspace(0.0, 0.75, 31), 0.1), tube(0.07, np.linspace(0.0, 0.75, 31), -0.1),
+              tube(0.04, np.linspace(1.0, 1.4, 21), 0.35), tube(0.04, np.linspace(1.0, 1.4, 21), -0.35)]
+    points, faces, first = [], [], 0
+    for piece_points, piece_faces in pieces:
+        points.append(piece_points)
+        faces.append(piece_faces + first)
+        first += len(piece_points)
+    leg_faces = faces[2]
+    points, faces = np.concatenate(points), np.concatenate(faces)
+    mask = np.zeros((1601, 1600), bool)  # row 1600 the floor, row 0 the top (1.6 m), column 800 x = 0
+    mask[1:901, 620:981] = True  # the trunk, 36 cm across, from 0.7 m up
+    mask[850:1601, 850:951] = True  # the left leg (x 0.1), 10 cm across
+    mask[850:1601, 650:751] = True  # ... and the right
+    mask[0, 800] = True
+    mask[400, 580:1200] = True  # at 1.2 m an arm against the trunk (on the model 13 cm apart)
+    centre = np.array([0.0, 1.55, 0.0])
+    places = {"width_m.chest": centre, "leg_width_m.Left.shin": np.array([0.1, 0.25, 0.0]),
+              "width_m.waist": np.array([0.0, 1.2, 0.0])}
+    ratios = surface_carry.photo_ratios(points, faces, mask, places, centre)
+    shown = [surface_carry.leg_shown(points, faces, leg_faces, np.array([0.1, height, 0.0])) for height in (0.55, 0.25)]
+    narrowed = surface_carry.photo_narrowed({"width_m.chest": 0.40, "leg_width_m.Left.shin": 0.14}, ratios)
+    return [{key: round(value, 2) for key, value in ratios.items()}, shown,
+            {key: round(value, 3) for key, value in narrowed.items()}]
+
+
 def surface_carry_photo_shown():
     """[a toy labelled whole model (a trunk tube 20 cm round from 0.7 to 1.5 m over a body 15 cm round, each arm's
     sleeve a tube 6 cm round hanging 30 cm out from 1.4 to 0.8 m) read by `photo_measures`: its targets' keys; a tube
@@ -8596,6 +8683,32 @@ def drawn_inside_counted():
     hidden, _ = drawn_inside.frame_counts({"inner": skin * 0.97}, {"inner": faces}, skin, faces,
                                           np.ones(len(faces), bool), ["inner"])
     return [counts, hidden]
+
+
+def drawn_inside_shoes():
+    """[a shoe (a closed box 10 cm a side, skinned whole to a foot joint) round a skin ball's feet (its faces hidden),
+    and a trouser hem's points: 3 laid 1 cm inside the box's side, 2 against it 1 mm in (contact) and 4 1 cm out: the
+    hem's counts with the shoes at the bind, then with the foot moved 30 cm forward (the shoe gone from round them),
+    and none read without shoes]."""
+    box = trimesh.creation.box(extents=(0.1, 0.1, 0.1))
+    box = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(box.vertices, box.faces, 0.01), process=True)
+    points = np.asarray(box.vertices, float)
+    shoes = (points, np.asarray(box.faces), np.zeros((len(points), 4), int),
+             np.column_stack([np.ones(len(points)), np.zeros((len(points), 3))]))
+    hem = np.array([[0.04, 0.0, 0.0], [0.04, 0.01, 0.0], [0.04, -0.01, 0.0], [0.049, 0.0, 0.01], [0.049, 0.01, 0.01],
+                    [0.06, 0.0, 0.0], [0.06, 0.01, 0.0], [0.06, -0.01, 0.0], [0.06, 0.0, 0.01]])
+    ball = trimesh.creation.icosphere(subdivisions=2, radius=0.03)
+    skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    hidden = np.ones(len(faces), bool)
+    bind = np.eye(4)[None]
+    moved = np.eye(4)
+    moved[2, 3] = 0.3
+    counts = [drawn_inside.frame_counts({"trousers": hem}, {"trousers": np.zeros((0, 3), int)}, skin, faces, hidden,
+                                        ["trousers"], shoes=drawn_inside.shoes_posed(shoes, world, bind))[0]
+              for world in (bind[0][None], moved[None])]
+    bare = drawn_inside.frame_counts({"trousers": hem}, {"trousers": np.zeros((0, 3), int)}, skin, faces, hidden,
+                                     ["trousers"])[0]
+    return [*counts, bare]
 
 
 def drawn_inside_joined():
@@ -10936,6 +11049,13 @@ def sheet_bound_skirt_hem():
     ("a sleeve's widths fitted to its photo's across its upper arm and its forearm, each its own",
      surface_carry_sleeve_widths, [{"Left.upper": 8.0, "Left.fore": 8.0}, {"Left.upper": 16.0, "Left.fore": 16.0},
                                    {"Left.upper": 15.0, "Left.fore": 13.0}]),
+    ("a lower garment's legs fitted to its photo's widths across its thigh and its shin, each its own",
+     surface_carry_leg_widths, [{"Left.thigh": 10.0, "Left.shin": 10.0}, {"Left.thigh": 18.0, "Left.shin": 18.0},
+                                {"Left.thigh": 14.0, "Left.shin": 12.0}]),
+    ("the photo's widths are its silhouette's, not the whole model's: each width target is brought to the photo's "
+     "over the model's there, and a leg under the coat is never shown",
+     surface_carry_photo_narrowed, [{"width_m.chest": 0.9, "leg_width_m.Left.shin": 0.71}, [False, True],
+                                    {"width_m.chest": 0.36, "leg_width_m.Left.shin": 0.1}]),
     ("a photo's targets only what a front picture shows (a trunk's widths under the arms, never its depths or "
      "girths; a sleeve's forearm, never its upper sleeve against the trunk), and a lone width fitted with its depth "
      "kept as carried",
@@ -10950,6 +11070,9 @@ def sheet_bound_skirt_hem():
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
      drawn_inside_counted, [{"inner": {"skin": 0}, "outer": {"skin": 2, "under inner": 5}}, {"inner": {"skin": 0}}]),
+    ("a drawn garment's points inside the worn shoes are counted, against them or outside never",
+     drawn_inside_shoes, [{"trousers": {"skin": 0, "shoes": 3}}, {"trousers": {"skin": 0, "shoes": 0}},
+                          {"trousers": {"skin": 0}}]),
     ("an inside count shared over pods is joined in run order, its worst frame of all, never with a frame missing",
      drawn_inside_joined, [[0, 7, 4], {"tee": {"skin": 0}}, {"tee": {"skin": 7}}, 1, 11, True, True]),
     ("a garment beside on another body part counts as passed through only where a point lies within its cloth",

@@ -9,8 +9,9 @@ A record holds:
   where one not plain from its name came from);
 - `walk`, `garments` (under to over: each its `name`, `model` source path, `placed_by` source key (placing the model
   on the library body, for the carry; only the fit's starting place), `photo_fit` when the carry fits it to her photo
-  (surface_carry.fitted: the labels of her whole model's `labels` source that are its `trunk`, its `sleeves` and its
-  `neck` band (a collar, hood or scarf), and `under` naming the garment over it when the photo hides it there: then
+  (surface_carry.fitted: the labels of her whole model's `labels` source that are its `trunk`, its `sleeves`, its
+  `legs` (a lower garment's, fitted where the photo shows them) and its `neck` band (a collar, hood or scarf), and
+  `under` naming the garment over it when the photo hides it there: then
   its `trunk` only when the photo shows its hem past that one, read for that hem alone), the cloth it is simulated as
   `sim` and drawn as `drawn`, `sleeves_laid` when
   its model's sleeves hang otherwise than the pictured pose's arms (the carry lays them on first), `cuffs_gathered`

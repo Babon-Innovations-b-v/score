@@ -54,6 +54,11 @@
    "name": "trousers",
    "model": "foundation/gf/hem/man/fit/trousers_render.glb",
    "placed_by": "identity",
+   "photo_fit": {
+    "legs": [
+     "trousers"
+    ]
+   },
    "sim": "twill",
    "drawn": "cotton_twill"
   },

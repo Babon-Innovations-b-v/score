@@ -165,7 +165,7 @@ def walk_faults(walk):
 
 
 FIT_TOLERANCES_M = {"girth_m": 0.03, "width_m": 0.02, "depth_m": 0.02, "sleeve_girth_m": 0.02, "sleeve_width_m": 0.02, "sleeve_past_m": 0.02,
-                    "hem_m": 0.02, "gap_m": 0.01}
+                    "leg_width_m": 0.02, "hem_m": 0.02, "gap_m": 0.01}
 # a fitted garment's seen measure within this of the photo's (#223 fit)
 LAYER_GIRTH_M = 0.025  # an outer garment's girth at least this over the one under it at every level both cover
 
@@ -210,7 +210,7 @@ def fit_gated(home):
 
 
 def inside_faults(inside):
-    """The drawn garments' gate (#223 garm70): no drawn point inside the skin or the garment under it past
+    """The drawn garments' gate (#223 garm70): no drawn point inside the skin, the garment under it or the shoes past
     drawn_inside.CONTACT_M, standing or at any walk frame (its `garments`: per garment, each count a frame): the
     faults."""
     faults = []
@@ -327,7 +327,7 @@ def carry_steps(person, sources, home):
     carried (`--over`); then the fit's gate."""
     from tools.characters.generated import body as body_module
     shod, library_body = home / "shoes/shod.npz", records.source(person, "library_body", sources)
-    photo = [records.source(person, key, sources) for key in ("person_model", "labels", "own_body")]
+    photo = [records.source(person, key, sources) for key in ("person_model", "labels", "own_body", "cutout")]
     under = lambda garment: garment.get("photo_fit", {}).get("under")  # noqa: E731
     seen = [garment for garment in person["garments"] if not under(garment)]
     names = {f"carry_{garment['name']}" for garment in seen}
@@ -576,13 +576,15 @@ def inside_gated(home, pods):
 
 
 def inside_step(person, home):
-    """The drawn garments' points inside the skin or the garment under, counted at every frame on the bind's pods
+    """The drawn garments' points inside the skin, the garment under or the worn shoes, counted at every frame on the bind's pods
     (each its share of the frames: on one pod c's 299-frame walk took 48 minutes) and gated."""
     names = [garment["name"] for garment in person["garments"]]
     led_in, bound, out = home / "sheets/led_in.npz", home / "bound/all", home / "inside/inside.json"
+    shoes = home / "worn_shoes"
     pods = bind_pods(person)
-    step = python_step("inside", "tools.characters.generated.drawn_inside", [led_in, bound, out, *names],
-                       [led_in, bound], [out], timed(30, person) // pods + 10, INSIDE_MEMORY, brought=[out.parent],
+    step = python_step("inside", "tools.characters.generated.drawn_inside",
+                       [led_in, bound, out, *names, "--shoes", shoes],
+                       [led_in, bound, shoes], [out], timed(30, person) // pods + 10, INSIDE_MEMORY, brought=[out.parent],
                        after=lambda log: inside_gated(home, pods))
     step.spec["pods"] = pods
     step.spec["expect"] = [out.with_name(f"inside_part{part}.json") for part in range(pods)]
