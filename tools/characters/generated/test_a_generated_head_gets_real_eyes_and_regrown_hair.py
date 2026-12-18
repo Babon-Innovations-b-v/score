@@ -977,7 +977,11 @@ ankle at frame 63). Garm84: `joined` keeping the parts' order ([..., [0.0, 2.0, 
 frames drawn out of run order). Garm85: `kept_out_of_drawn` moving by its room alone, not past the way out's meeting
 ([[3, 0], [-1.5, -1.5, -1.5], ...]: points left in the garment under, a's puffer in her jeans at her hip). People 12-13:
 `kept_out_of_drawn` reading its points in float64 ([..., False]: c's coat's point by her collarbone passed its read and,
-saved as float32, lay 2.1 mm in her roll-neck at walk frame 287).
+saved as float32, lay 2.1 mm in her roll-neck at walk frame 287). 12-18 night: `kept_out_of_drawn` solving its move
+once from the frame as given, each read adding to what a point asks (b's jacket's 16 reads stacked moves of up to 3
+cm, its edges' p99.9 3.42 to 6.51); breaks (each applied once, seen red, reverted): each read's move on top of the last
+([0, 4.42]), a point asking a move carried along the blended way alone ([..., [-1.62, -0.88, -10.9]]: a point under
+forty walls left under nine of them).
 Route80 (#223, her puffer's sleeve beside the tee's side by her armpit counted inside it: the tee's face there on her
 LeftShoulder, the arm's parent). Break (applied once, seen red, reverted, 2026-12-07): no outer wall rule in
 `drawn_inside.under_garment` ([3, [5, 2, 2, 2]]: a way out entering the tee's outer wall from outside counted).
@@ -985,10 +989,11 @@ The drawn garments are counted inside the worn shoes (#223 cbulk, 12-18: c's tro
 boots' shafts at 94 of 100 walk frames read, the skin under the shoes never read). Breaks (each applied once, seen
 red, reverted): `inside_shoes` reading the sign the other way (the hem's 4 outside points counted: 4); `shoes_posed`
 leaving the shoes at the bind (the moved foot's shoe still round the hem: 3).
-The bind's drawn stretch is measured over its sheet's (#223 cbulk, 12-18: c's coat's sheet p99.9 1.04 and its drawn
-coat 5.37 against frame 0, no gate reading it; `sheet_bound.drawn_over_sheet`, the inside step's `stretched`); break
-(each applied once, seen red, reverted): the sheet's stretch left out of the ratio ([[1.5, 4.99, ...], ..., [0, 2,
-2]]); the inside step counting every frame's edges, its p99.9 unread ([..., [0, 2, 2]]).
+The bind's drawn stretch is measured on the frames it saved (#223 cbulk, 12-18: c's coat's sheet p99.9 1.04 and its
+drawn coat 5.37 against frame 0, no gate reading it; read off the bind's record, written before its keep-off-drawn
+step, b's jacket gave 3.42 where its saved frame read 6.51; `drawn_inside.drawn_stretch`, the inside step's
+`stretched`); breaks (each applied once, seen red, reverted): the inside step counting every frame's edges, its
+p99.9 unread ([..., [0, 2, 2]]); EDGE_TORN 4 ([..., [0, 0, 2], ...]: the pulled frame's 2.2 and 3.5 uncounted).
 The fit bounds what no picture shows by the body's own and the photo's room (#223 cbulk, 12-18: c's coat 0.33 to
 0.36 m deep on 0.21 to 0.26 m of her, never fitted; `surface_carry.body_bounds`); break (applied once, seen red,
 reverted): the room left out, the body's span alone ({"depth_m.hip": 0.2, "leg_width_m.Left.thigh": 0.12}).
@@ -998,7 +1003,11 @@ shin, eased off up the leg (#223 cbulk, 12-18: moved point by point along the sh
 boot's shaft tore to an edge p99.9 of 8.1 times their rest at walk frame 294; `sheet_bound.ring_moves`); breaks (each
 applied once, seen red, reverted): the ring's slope 10, each point's move near alone ([0, 2.8, 0.0]), the ways tilted
 off the shin line ([0, 1.25, 2.0]), no read ([1740, 1.0, 0.0]), the ring not eased off past its radius (the box's
-point 18 cm out moved: [0, 2.0, 12.0]).
+point 18 cm out moved: [0, 2.0, 12.0]). Each point's move is its depth in the shoe over how squarely its way leaves
+it, the ring gone under the knee (12-18 night: sized by its way out read through the whole boot, c's moves of 5.6 to
+7.4 cm eased off over 60 cm reached her bent knee; SHOE_KNEE_CLEAR_M); breaks (each applied once, seen red,
+reverted): the slope never steepened to fit under the knee ([0, 6.5, 1.28]), the depth taken whole whatever the lean
+(SHOE_LEAN_LEAST 1: [0, 1.24, 0.0]), SHOE_ROUNDS 0 ([1740, 0.0, 1.0]).
 A keep-out's move carries its neighbours along the needing points' blended way, over the whole garment (#223 cbulk,
 12-18: carried along their own ways, and only among the points read, the drawn coat, jacket and jeans tore at the
 keep-outs; `sheet_bound.moved_together`, `whole_need`); breaks (each applied once, seen red, reverted): each point
@@ -8758,26 +8767,21 @@ def surface_carry_body_bounds():
     return {key: round(value, 3) for key, value in sorted(bounds.items())}
 
 
-def sheet_bound_over_sheet():
-    """[a model of two triangles (1 cm edges) carried by a sheet of two: one sheet triangle stretched 1.5 times along x,
-    the other pressed to half; the model drawn stretched 1.5 times along x over the first and its far point pulled 4 cm
-    and 7 cm over the second: each frame's p99.9 over the sheet's stretch (rounded) and the edges past DRAWN_OVER_MOST
-    (`sheet_bound.drawn_over_sheet`), and the inside step's count of them, at a frame past STRETCHED_P999_MOST
-    (`drawn_inside.stretched_counts`)]."""
+def drawn_inside_stretched():
+    """[a drawn model of two triangles (1 cm edges) at rest, saved at three frames: stretched 1.5 times along x, its
+    far point then pulled to 3.5 cm and to 8 cm: each saved frame's p99.9 over the drawn rest (rounded) and its edges
+    past EDGE_TORN (`drawn_inside.drawn_stretch`), and the inside step's count of them (`drawn_inside.stretched_count`:
+    only at a frame past STRETCHED_P999_MOST)]."""
     from tools.characters.generated import drawn_inside
     rest = np.array([[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.01, 0.0], [0.01, 0.01, 0.0]])
     faces = np.array([[0, 1, 2], [1, 3, 2]])
-    sheet_now = rest * [1.5, 1.0, 1.0]
-    sheet_now[3] = [0.005, 0.005, 0.0]
     still = rest * [1.5, 1.0, 1.0]
-    pulled = still.copy()
-    pulled[3] = [0.05, 0.01, 0.0]
-    torn = still.copy()
-    torn[3] = [0.08, 0.01, 0.0]
-    carriers = np.array([0, 0, 0, 1])
-    over = sheet_bound.drawn_over_sheet([still, pulled, torn], rest, faces, carriers, [sheet_now] * 3, rest, faces)
-    return [[round(float(value), 2) for value in over[:, 0]], over[:, 1].astype(int).tolist(),
-            [drawn_inside.stretched_counts({"coat": over}, frame)["coat"] for frame in (0, 1, 2)]]
+    pulled, torn = still.copy(), still.copy()
+    pulled[3], torn[3] = [0.035, 0.01, 0.0], [0.08, 0.01, 0.0]
+    edges = drawn_inside.rest_edges(rest, faces)
+    read = [drawn_inside.drawn_stretch(frame, *edges) for frame in (still, pulled, torn)]
+    return [[round(p999, 2) for p999, _ in read], [count for _, count in read],
+            [drawn_inside.stretched_count(frame, *edges) for frame in (still, pulled, torn)]]
 
 
 def sheet_bound_shoes_kept():
@@ -8793,7 +8797,7 @@ def sheet_bound_shoes_kept():
                                      np.eye(4)[None], np.eye(4)[None])
     hem = np.array([[0.04, 0.0, 0.0], [0.04, 0.01, 0.0], [0.04, -0.01, 0.0], [0.049, 0.0, 0.01], [0.049, 0.01, 0.01],
                     [0.06, 0.0, 0.0], [0.06, 0.01, 0.0], [0.06, -0.01, 0.0], [0.23, 0.0, 0.0]])
-    kept = sheet_bound.kept_out_of_shoes(hem, shoes, [(np.zeros(3), np.array([0.0, 1.0, 0.0]))] * 2)
+    kept = sheet_bound.kept_out_of_shoes(hem, shoes, [(np.zeros(3), np.array([0.0, 1.0, 0.0]), 0.45)] * 2)
     return [int(drawn_inside.inside_shoes(kept, shoes).sum()), round(float(kept[:5, 0].min() - 0.05) * 1000, 1),
             round(float(np.linalg.norm(kept[8] - hem[8])) * 1000, 1)]
 
@@ -8814,11 +8818,35 @@ def sheet_bound_shoe_ring():
     leg = np.column_stack([0.05 * np.cos(turns.ravel()), 0.05 * np.sin(turns.ravel()), heights.ravel()])
     edges = np.concatenate([np.column_stack([np.arange(60 * 61), (np.arange(60 * 61) + 61) % (60 * 61)]),
                             np.column_stack([np.arange(60 * 61), np.arange(60 * 61) + 1])[heights.ravel() < 0.2999]])
-    kept = sheet_bound.kept_out_of_shoes(leg, shoes, [(np.zeros(3), np.array([0.0, 0.0, 1.0]))] * 2)
+    kept = sheet_bound.kept_out_of_shoes(leg, shoes, [(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.45)] * 2)
     stretch = (np.linalg.norm(kept[edges[:, 0]] - kept[edges[:, 1]], axis=1)
                / np.linalg.norm(leg[edges[:, 0]] - leg[edges[:, 1]], axis=1))
     return [int(drawn_inside.inside_shoes(kept, shoes).sum()), round(float(stretch.max()), 2),
             round(float(np.linalg.norm(kept[60] - leg[60])) * 1000, 1)]
+
+
+def sheet_bound_shoe_knee():
+    """[the boot's shaft and trouser leg of `sheet_bound_shoe_ring` on a shin whose knee stands 30 cm over the ankle,
+    kept out of the shaft by the draw (`sheet_bound.kept_out_of_shoes`): the points the inside gate still counts in the
+    shaft, the most any of the leg's points within SHOE_KNEE_CLEAR_M of the knee or over it moved (mm), and the leg's
+    edges' most stretch over their rest]."""
+    shaft = trimesh.creation.cylinder(radius=0.06, height=0.15, sections=72)
+    shaft.apply_translation([0.0, 0.0, 0.075])
+    shaft = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(shaft.vertices, shaft.faces, 0.005), process=True)
+    points = np.asarray(shaft.vertices, float)
+    shoes = drawn_inside.shoes_posed((points, np.asarray(shaft.faces), np.zeros((len(points), 4), int),
+                                      np.column_stack([np.ones(len(points)), np.zeros((len(points), 3))])),
+                                     np.eye(4)[None], np.eye(4)[None])
+    turns, heights = np.meshgrid(np.arange(60) / 60 * 2.0 * np.pi, np.arange(61) * 0.005, indexing="ij")
+    leg = np.column_stack([0.05 * np.cos(turns.ravel()), 0.05 * np.sin(turns.ravel()), heights.ravel()])
+    edges = np.concatenate([np.column_stack([np.arange(60 * 61), (np.arange(60 * 61) + 61) % (60 * 61)]),
+                            np.column_stack([np.arange(60 * 61), np.arange(60 * 61) + 1])[heights.ravel() < 0.2999]])
+    kept = sheet_bound.kept_out_of_shoes(leg, shoes, [(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.3)] * 2)
+    stretch = (np.linalg.norm(kept[edges[:, 0]] - kept[edges[:, 1]], axis=1)
+               / np.linalg.norm(leg[edges[:, 0]] - leg[edges[:, 1]], axis=1))
+    near_knee = leg[:, 2] >= 0.3 - sheet_bound.SHOE_KNEE_CLEAR_M
+    return [int(drawn_inside.inside_shoes(kept, shoes).sum()),
+            round(float(np.linalg.norm(kept - leg, axis=1)[near_knee].max()) * 1000, 1), round(float(stretch.max()), 2)]
 
 
 def sheet_bound_moved_one_way():
@@ -9097,6 +9125,35 @@ def sheet_bound_kept_out_of_forty_walls():
                                          {"walls": under[0][3], "outer": np.ones(len(faces), bool)})[0]["outer"]["under walls"]
                for points in (outer, kept)]
     return [counted, np.round((np.linalg.norm(kept[:3], axis=1) - 0.1 * scales[-1]) * 1000, 2).tolist()]
+
+
+def sheet_bound_kept_out_solved_once():
+    """[a flat skin (a 10 cm square, 2 mm grid) under a garment of 5 flat walls 3 mm apart (3 to 15 mm over it, a 4 cm
+    square) and an outer garment laid flat 0.5 mm over the skin, under them all where they are, kept out by
+    `kept_out_of_drawn`: the points the inside gate counts in the walls after, and the outer's edges' most stretch over
+    their rest]."""
+    across = np.arange(51) * 0.002 - 0.05
+    grid = np.stack(np.meshgrid(across, across, indexing="ij"), axis=-1).reshape(-1, 2)
+    index = np.arange(51 * 51).reshape(51, 51)
+    corner = index[:-1, :-1].ravel()
+    faces = np.concatenate([np.column_stack([corner, corner + 51, corner + 1]),
+                            np.column_stack([corner + 1, corner + 51, corner + 52])])
+    skin = np.column_stack([grid, np.zeros(len(grid))])
+    covered = np.flatnonzero((np.abs(grid[faces]).max(axis=(1, 2)) <= 0.02))
+    walls = np.concatenate([skin + [0.0, 0.0, 0.003 * (number + 1)] for number in range(5)])
+    wall_faces = np.concatenate([faces[covered] + number * len(skin) for number in range(5)])
+    outer = skin + [0.0, 0.0, 0.0005]
+    bone, one = np.zeros(len(skin), np.int64), np.array([0])
+    under = [(walls, wall_faces, np.zeros(len(walls), np.int64), np.ones(len(wall_faces), bool))]
+    gate = {"walls": np.zeros(len(walls), np.int64), "outer": bone, "parents": one, "limbs": one, "skin": bone}
+    kept = sheet_bound.kept_out_of_drawn(outer, skin, faces, (bone, one, one, bone), under)
+    counted = drawn_inside.frame_counts({"walls": walls, "outer": kept}, {"walls": wall_faces, "outer": faces}, skin,
+                                        faces, np.zeros(len(faces), bool), ["walls", "outer"], gate,
+                                        {"walls": under[0][3], "outer": np.ones(len(faces), bool)})[0]["outer"]["under walls"]
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    stretch = (np.linalg.norm(kept[edges[:, 0]] - kept[edges[:, 1]], axis=1)
+               / np.linalg.norm(outer[edges[:, 0]] - outer[edges[:, 1]], axis=1))
+    return [counted, round(float(stretch.max()), 2)]
 
 
 def sheet_bound_wholly_hidden():
@@ -11207,12 +11264,14 @@ def sheet_bound_skirt_hem():
                           {"trousers": {"skin": 0}}]),
     ("a depth and an unseen thigh past the body's own and the photo's room are brought to it, a span under it never",
      surface_carry_body_bounds, {"depth_m.hip": 0.26, "leg_width_m.Left.thigh": 0.16}),
-    ("a drawn edge is measured over the stretch of the sheet carrying it, the inside step counting it past the most",
-     sheet_bound_over_sheet, [[1.0, 3.33, 5.33], [0, 2, 2], [0, 0, 2]]),
+    ("a saved drawn frame's edges are measured over their drawn rest, the inside step counting them past the most",
+     drawn_inside_stretched, [[1.5, 3.49, 7.99], [0, 2, 2], [0, 0, 2]]),
     ("a drawn garment is kept out of the worn shoes, its points inside laid over them, the far ones left",
      sheet_bound_shoes_kept, [0, 2.0, 0.0]),
     ("a trouser leg inside a boot's shaft is moved out of it as one ring, eased off up the leg",
      sheet_bound_shoe_ring, [0, 1.28, 0.0]),
+    ("a trouser leg's move out of a boot's shaft is gone under the knee, its fall off steepened to fit under it",
+     sheet_bound_shoe_knee, [0, 0.0, 1.28]),
     ("a needing point's neighbours are carried along its way, over the whole garment",
      sheet_bound_moved_one_way, [1.12, 10.0, [40.0, 70.0]]),
     ("an inside count shared over pods is joined in run order, its worst frame of all, never with a frame missing",
@@ -11242,6 +11301,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_kept_out_of_walls, [[3, 0], [0.5, 0.5, 0.5]]),
     ("a drawn point under forty walls of a garment under is read until it is out past them all",
      sheet_bound_kept_out_of_forty_walls, [[3, 0], [0.5, 0.5, 0.5]]),
+    ("a patch under five walls is kept out by one move solved from the frame as given, never moves stacked",
+     sheet_bound_kept_out_solved_once, [0, 1.12]),
     ("a scarf's ends are no open front: never turned, taped or zipped", sheet_bound_scarf_unfinished, [2, 2, 0]),
     ("an open edge lying level or tilted round the body is no front to finish along", sheet_bound_fronts_run_up,
      [0, 1, 0]),

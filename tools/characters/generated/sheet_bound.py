@@ -455,16 +455,16 @@ SKIN_ROUNDS = 8  # ... read again at most this many times (`kept_out_of_skin`: a
 # reads at 36 walk frames and cleared in 4 to 6, #223)
 UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it is read for lying in it (`kept_off_under`)
 DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
-DRAWN_OVER_MOST = 2.0  # a drawn edge past this times the stretch of the sheet carrying it is counted torn by the
-# bind (`drawn_over_sheet`)
 SHOE_ROOM_M = 0.002  # a drawn point inside a worn shoe is moved this far out over its surface (`kept_out_of_shoes`: the
 # inside gate's CONTACT_M, so a point laid on the shoe never counts in it)
 SHOE_ROUNDS = 8  # ... read again at most this many times (a neighbour carried out along its own line can meet the shoe)
 SHIN_BONES = (("LeftLeg", "LeftFoot"), ("RightLeg", "RightFoot"))  # each leg's knee and ankle (`shins_at`)
 SHOE_SLOPE = 0.1  # a leg's ring move out of its shoe changes by at most this a metre up the leg and round it
-# (`ring_moves`: a 4 cm move falls off over 40 cm)
-SHOE_RAY_M = 0.12  # a point's way out of its shoe is read this far along its way out of the shin line at most ...
-SHOE_RAY_STEP_M = 0.002  # ... at places this far apart (`shoe_exits`)
+# (`ring_moves`: a 4 cm move falls off over 40 cm), more where it would reach the knee (SHOE_KNEE_CLEAR_M)
+SHOE_KNEE_CLEAR_M = 0.08  # ... and is gone this far under the knee (eased off over 60 cm, c's trousers' 5.6 to 7.4 cm
+# moves out of her boots reached her bent knee and tore it, edges 0.12 to 0.56 m up; #223 cbulk 12-18)
+SHOE_LEAN_LEAST = 0.5  # a point's way out of its shin line leaves its shoe's surface along at least this share of it
+# (`kept_out_of_shoes`: its move its depth over that share, never a way out read through the whole shoe)
 SHOE_RING_ROW_M = 0.005  # the ring grid's rows this high (`ring_moves`) ...
 SHOE_RING_COLUMNS = 72  # ... and this many round the leg
 SHOE_RING_NEIGHBOURS = 8  # ... each cell's move read against this many nearest cells (`layered.envelope`)
@@ -966,54 +966,61 @@ def finish_kept(saved, count, skins, skin_faces, hidden, unders):
 def kept_out_of_shoes(placed, shoes, shins, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS):
     """`placed` with no point inside the worn `shoes` (`drawn_inside.shoes_posed` at this frame: their points and
     outward normals): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its nearer shin line) moved
-    out as one ring (`ring_moves`) along each point's way out of its shin line, a point the inside gate reads under its
-    leg's shoe (`drawn_inside.shoe_depths`) by its way out of that shoe along that way (`shoe_exits`) and `room`, read
-    again at most `rounds` times. The skin under the shoes is never drawn, so nothing kept the cloth out of them: c's
-    trousers drew into her boots' shafts at 94 of 100 walk frames read, up to 84 points 22.5 mm deep, a's jeans at all
-    100 (588), b's at 13 of 41 (#223 cbulk, 12-18). Moved point by point along the shoe's normals (its rim's turned up
-    and in), the hem round a boot's shaft was pulled 4 to 9 cm apart and tore: c's trousers at walk frame 294 to an
-    edge p99.9 of 8.1 times its drawn rest with 36 points 37 mm in, a's jeans at frame 105 to 7.2 with 21 left in; as
-    one ring c's trousers 2.3 with 12 left 15 mm in (3.5 at frame 57, 2.8 before) and a's jeans 4.2 with none: a
-    point's way out of its shoe along its ring's way runs up to 6 cm where the shoe's normals read 1 to 3 cm, and a
-    move that long eased off over 60 cm reaches the bent knee, where the stretch then lies (not yet cleared)."""
+    out as one ring (`ring_moves`) along each point's way out of its shin line, a point the inside gate reads under a
+    shoe (`drawn_inside.shoe_depths`) by its depth there and `room` over how squarely that way leaves the shoe's
+    surface (at least SHOE_LEAN_LEAST), the ring gone SHOE_KNEE_CLEAR_M under the knee; read again at most `rounds`
+    times, each read adding to what each point asks of the frame as given (`asked_again`), never a move on top of the
+    last. The skin under the shoes is never drawn, so nothing kept the cloth out of them: c's trousers drew into her
+    boots' shafts at 94 of 100 walk frames read, up to 84 points 22.5 mm deep, a's jeans at all 100 (588), b's at 13
+    of 41 (#223 cbulk, 12-18). Moved point by point along the shoe's normals (its rim's turned up and in), the hem
+    round a boot's shaft was pulled 4 to 9 cm apart and tore: c's trousers at walk frame 294 to an edge p99.9 of 8.1
+    times its drawn rest with 36 points 37 mm in, a's jeans at frame 105 to 7.2 with 21 left in. As one ring sized by
+    each point's way out read through the whole shoe along its ring's way (up to 6 cm where the shoe's surface reads
+    1 to 3 cm), eased off over 60 cm, the move reached the bent knee and 12 points stayed 15 mm in at frame 294."""
+    given = placed
+    legs = legs_of(given, shins)
+    asked = np.zeros(len(given))
     for _ in range(rounds):
-        inside = drawn_inside.shoe_depths(placed, shoes)[0] > 0.0
+        depths, normals = drawn_inside.shoe_depths(placed, shoes)
+        inside = depths > 0.0
         if not inside.any():
             break
-        legs = legs_of(placed, shins)
-        shoe_legs = legs_of(shoes[0], shins)
-        moved = placed.copy()
-        for leg, (ankle, up) in enumerate(shins):
-            own = legs == leg
-            needing = inside[own]
-            if not needing.any():
+        moved = given.copy()
+        for leg, (ankle, up, length) in enumerate(shins):
+            own = np.flatnonzero(legs == leg)
+            heights, ways, turns = shin_frame(given[own], ankle, up)
+            lean = np.maximum(np.einsum("pa,pa->p", normals[own], ways), SHOE_LEAN_LEAST)
+            need = np.where(inside[own], (depths[own] + room) / lean, 0.0)
+            mine = asked_again(placed[own] - given[own], asked[own], ways, need, ways)[0]
+            asked[own] = mine
+            lying = mine > 0.0
+            if not lying.any():
                 continue
-            heights, ways, turns = shin_frame(placed[own], ankle, up)
-            mine = shoe_legs == leg
-            need = np.zeros(len(ways))
-            need[needing] = shoe_exits(placed[own][needing], ways[needing], (shoes[0][mine], shoes[1][mine])) + room
-            radii = np.linalg.norm(placed[own] - ankle - np.outer(heights, up), axis=1)
-            ring = ring_moves(heights, turns, need, max(float(np.median(radii[needing])), SHOE_RING_LEAST_M))
-            beyond = np.maximum(radii - radii[needing].max(), 0.0)  # out past the ring it eases off as up the leg
-            moved[own] += np.maximum(ring - SHOE_SLOPE * beyond, 0.0)[:, None] * ways
+            radii = np.linalg.norm(given[own] - ankle - np.outer(heights, up), axis=1)
+            top = length - SHOE_KNEE_CLEAR_M  # the ring gone under the knee: its slope steepened to fit under it
+            slope = max(SHOE_SLOPE, float(mine.max()) / max(top - float(heights[lying].max()), SHOE_RING_ROW_M))
+            ring = ring_moves(heights, turns, mine, max(float(np.median(radii[lying])), SHOE_RING_LEAST_M), slope)
+            beyond = np.maximum(radii - radii[lying].max(), 0.0)  # out past the ring it eases off as up the leg
+            moved[own] += np.maximum(ring - slope * beyond, 0.0)[:, None] * ways
         placed = moved
     return placed
 
 
 def shins_at(world, names):
     """Each leg's shin line at one frame (`world`: the joints' world matrices; `names` the bones'): (its ankle's place,
-    the unit way up to its knee) per SHIN_BONES pair."""
+    the unit way up to its knee, the knee's height over the ankle) per SHIN_BONES pair."""
     places = np.asarray(world, float)[:, :3, 3]
     shins = []
     for knee, ankle in SHIN_BONES:
         low, high = places[names.index(ankle)], places[names.index(knee)]
-        shins.append((low, (high - low) / max(float(np.linalg.norm(high - low)), 1e-9)))
+        length = max(float(np.linalg.norm(high - low)), 1e-9)
+        shins.append((low, (high - low) / length, length))
     return shins
 
 
 def legs_of(points, shins):
     """Each point's leg: the index of the shin line (`shins_at`) it lies nearer."""
-    distances = [np.linalg.norm(np.cross(points - ankle, up), axis=1) for ankle, up in shins]
+    distances = [np.linalg.norm(np.cross(points - ankle, up), axis=1) for ankle, up, _ in shins]
     return np.argmin(np.stack(distances), axis=0)
 
 
@@ -1028,17 +1035,6 @@ def shin_frame(points, ankle, up):
     length = np.linalg.norm(out, axis=1, keepdims=True)
     ways = np.where(length > 1e-9, out / np.maximum(length, 1e-9), across)
     return heights, ways, np.arctan2(ways @ second, ways @ across)
-
-
-def shoe_exits(points, ways, shoe, step=SHOE_RAY_STEP_M, reach=SHOE_RAY_M):
-    """How far each of `points` moves along its `ways` to leave its `shoe` (points and outward normals, as
-    `drawn_inside.shoe_depths` reads it): past the last of the places `step` apart within `reach` it still lies under
-    (m; `reach` at most)."""
-    steps = np.arange(int(round(reach / step)) + 1) * step
-    tried = (points[:, None, :] + steps[None, :, None] * ways[:, None, :]).reshape(-1, 3)
-    under = (drawn_inside.shoe_depths(tried, shoe)[0] > 0.0).reshape(len(points), len(steps))
-    last = np.where(under.any(axis=1), len(steps) - 1 - np.argmax(under[:, ::-1], axis=1), -1)
-    return np.minimum((last + 1) * step, reach)
 
 
 def ring_moves(heights, turns, need, radius, slope=SHOE_SLOPE, row=SHOE_RING_ROW_M, columns=SHOE_RING_COLUMNS):
@@ -2106,41 +2102,6 @@ def edge_stretch(points, rest, faces, shortest=0.0005):
     return float(np.quantile(ratio, 0.99)), float(np.quantile(ratio, 0.999)), float(ratio.max())
 
 
-def sheet_stretches(sheet, rest, faces):
-    """Each sheet triangle's stretch as the `sheet` now lies: its longest edge's length over that edge's at `rest`."""
-    corners, rested = sheet[faces], rest[faces]
-    now = np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2)
-    then = np.linalg.norm(rested - np.roll(rested, 1, axis=1), axis=2)
-    return (now / np.maximum(then, 1e-12)).max(axis=1)
-
-
-def drawn_over_sheet(frames, laid, faces, carriers, sheets, sheet_rest, sheet_faces, most=DRAWN_OVER_MOST):
-    """Each drawn frame's model edges' stretch over their sheet's (`over_sheet`; `frames` the saved drawn frames, the
-    model's points first, `sheets` the sheet at each): frames x 2 (p99.9, how many past `most`), the inside step's
-    gate (`drawn_inside`)."""
-    count = len(laid)
-    found = []
-    for frame, sheet in zip(frames, sheets):
-        ratios = over_sheet(np.asarray(frame, float)[:count], laid, faces, carriers,
-                            sheet_stretches(sheet, sheet_rest, sheet_faces))[0]
-        found.append([float(np.quantile(ratios, 0.999)), int((ratios > most).sum())])
-    return np.asarray(found, float).reshape(-1, 2)
-
-
-def over_sheet(points, rest, faces, carriers, carried, shortest=0.0005):
-    """Each drawn edge's stretch (its length in `points` over its `rest` length, edges at least `shortest` long at
-    rest) over the stretch of the sheet carrying it there: the most of its two points' `carriers` (each point's nearest
-    bound sheet triangle) in `carried` (`sheet_stretches`), never under 1 (a sheet pressed together carries no
-    stretch): 1 where the drawing follows its sheet, over it where the bind stretches the model more than the sheet
-    moved (c's coat's sheet past twice its rest nowhere, p99.9 1.04, her drawn coat's edges 12,224 past twice their
-    frame-0 lengths, p99.9 5.37; #223 cbulk 12-18): (ratios, the edges read)."""
-    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
-    length = np.linalg.norm(rest[edges[:, 0]] - rest[edges[:, 1]], axis=1)
-    edges, length = edges[length >= shortest], length[length >= shortest]
-    sheet = np.maximum(carried[carriers[edges]].max(axis=1), 1.0)
-    return np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1) / length / sheet, edges
-
-
 def model_of(glb, matrix=None):
     """The placed model's one mesh, carried by the 4 x 4 in the `matrix` npz when given: (points, faces, uv per point,
     paint image)."""
@@ -2312,8 +2273,13 @@ def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M
     them at walk frames 171, 172 and 236; kept off the jeans' wall at its closest place, 1 or 2 points a frame stayed
     in, the gate's way out being the skin's normal (#223 garm85). The points are read as they are saved (float32): read
     in float64, c's coat's point by her collarbone passed at walk frame 287 and, saved, lay 2.1 mm in her roll-neck
-    (its way out met past the contact depth once rounded; 2026-12-13)."""
+    (its way out met past the contact depth once rounded; 2026-12-13). The move is solved once from the frame as
+    given (`asked_again`): each read adds to what each point asks of it, never a move on top of the last (16 reads of
+    b's jacket at walk frame 3 each carried 2,000 to 21,000 points up to 3 cm on top of the last, its edges' p99.9
+    over their drawn rest 3.42 before the step, 6.51 after; #223 cbulk 12-18)."""
     point_bones, parents, limbs, skin_bones = bones
+    given = points.astype(np.float32).astype(float)
+    asked, asked_ways = np.zeros(len(given)), np.zeros((len(given), 3))
     for _ in range(rounds):
         points = points.astype(np.float32).astype(float)
         places, normals, _ = drawn_inside.skin_places(points, skin, skin_faces)
@@ -2332,8 +2298,25 @@ def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M
             need[index] = np.maximum(need[index], np.einsum("pa,pa->p", hits - points[index], normals[index]) + room)
         if not need.any():
             break
-        points = moved_together(points, need, normals)
+        asked, asked_ways = asked_again(points - given, asked, asked_ways, need, normals)
+        points = moved_together(given, asked, asked_ways)
+        lying = asked > 0.0  # a point asking a move takes it along its own way, its neighbours carried round it
+        points[lying] = given[lying] + asked[lying, None] * asked_ways[lying]
     return points
+
+
+def asked_again(moved, asked, ways, need, normals):
+    """Each point's move asked of the frame as given, read again: a point that `need`s more now than its `moved`
+    along its way gives (its first need's way, `normals`'s, kept) asks that move plus its need, the most it ever
+    asked; (asked, ways)."""
+    needing = need > 0.0
+    fresh = needing & (asked <= 0.0)
+    ways = ways.copy()
+    ways[fresh] = normals[fresh]
+    done = np.einsum("pa,pa->p", moved, ways)
+    asked = asked.copy()
+    asked[needing] = np.maximum(asked[needing], done[needing] + need[needing])
+    return asked, ways
 
 
 def kept_off_drawn(saved, drawn, skins, skin_faces, bones):
@@ -2491,7 +2474,6 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                  "after": {"rest": curvature_measure(laid, faces, wall),
                            "frame0": curvature_measure(frames[0].astype(float), faces, wall)}}
     across, other = across_regions(binding, rest_regions, sheet_faces, sheet_regions)
-    stretches = [edge_stretch(frame, laid, faces) for frame in frames]
     sheet_stretches = [layered.stretch(np.asarray(run_frames[number], float), sheet, sheet_faces) for number in numbers]
     saved = {"frames": frames, "rest": laid, "faces": faces, "corner_uv": uv[model_faces],
              "hem": np.stack([arc, np.where(np.isfinite(over), np.maximum(over, 0.0), 1.0)], axis=1),
@@ -2512,8 +2494,9 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
         saved = kept_off_drawn(saved, drawn_unders_of(drawn_under, numbers, skin, skin_faces, body["weights"]),
                                [np.asarray(skins[min(start + number, len(skins) - 1)], float) for number in numbers],
                                skin_faces, bones)
-    saved["over_sheet"] = drawn_over_sheet(saved["frames"], laid, faces, binding["triangles"][:, 0], sheet_frames,
-                                           sheet_rest, sheet_faces)
+    # measured on the frames as saved, after every step (read before the keep-off-drawn step, b's jacket's 3.42 hid
+    # the 6.51 its saved frame 3 drew, #223 cbulk 12-18)
+    stretches = [edge_stretch(np.asarray(frame, float)[:len(laid)], laid, faces) for frame in saved["frames"]]
     piece = "" if part is None else f"_part{part}"  # a share's frames, joined by `joined` (route's bind step)
     np.savez(out / f"{name}_bound{piece}.npz", numbers=np.asarray(numbers, np.int32),
              **{key: np.asarray(value, np.int32 if key == "faces" else np.float32) for key, value in saved.items()})
@@ -2550,8 +2533,6 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
              "worn": {"raised_p10_p50_p90": [round(float(value), 3) for value in np.quantile(raised, [0.1, 0.5, 0.9])],
                       "rubbed_share": round(float((rubbed > 0.5).mean()), 3),
                       "washed_share": round(float((washed > 0.5).mean()), 3)},
-             "drawn_over_sheet_p999_most": round(float(saved["over_sheet"][:, 0].max()), 3),
-             "drawn_over_sheet_edges_most": int(saved["over_sheet"][:, 1].max()),
              "drawn_stretch_p99": max(stretch[0] for stretch in stretches),
              "drawn_stretch_p999_most": max(stretch[1] for stretch in stretches),
              "drawn_stretch_most": max(stretch[2] for stretch in stretches),
@@ -2575,22 +2556,21 @@ def shared_frames(count, share=None):
 
 def joined(out, name, parts):
     """<out>/<name>_bound.npz and .json from its `parts` shares' (`shared_frames`): the frames in run order, every
-    other array and the report part 0's but the drawn and sheet stretches, the worst over all parts, and each frame's
-    drawn stretch over its sheet's (`over_sheet`) in run order as its frames; the parts removed."""
+    other array and the report part 0's but the drawn and sheet stretches, the worst over all parts; the parts
+    removed."""
     out = pathlib.Path(out)
     pieces = [np.load(out / f"{name}_bound_part{part}.npz") for part in range(parts)]
     numbers = np.concatenate([piece["numbers"] for piece in pieces])
     order = np.argsort(numbers)
     if not np.array_equal(numbers[order], np.arange(len(numbers))):
         raise SystemExit(f"{name}: the parts' frames are not every run frame once: {sorted(numbers.tolist())[:20]}")
-    by_frame = [key for key in ("frames", "over_sheet") if key in pieces[0].files]
+    by_frame = ["frames"]
     saved = {key: pieces[0][key] for key in pieces[0].files if key not in (*by_frame, "numbers")}
     saved.update({key: np.concatenate([piece[key] for piece in pieces])[order] for key in by_frame})
     np.savez(out / f"{name}_bound.npz", **saved)
     reports = [json.loads((out / f"{name}_bound_part{part}.json").read_text()) for part in range(parts)]
     found = dict(reports[0])
-    for key in ("drawn_stretch_p99", "drawn_stretch_p999_most", "sheet_stretch_p99_most", "sheet_stretch_most",
-                "drawn_over_sheet_p999_most", "drawn_over_sheet_edges_most"):
+    for key in ("drawn_stretch_p99", "drawn_stretch_p999_most", "sheet_stretch_p99_most", "sheet_stretch_most"):
         if all(key in report for report in reports):
             found[key] = max(report[key] for report in reports)
     worst = max(reports, key=lambda report: report["drawn_stretch_most"])
