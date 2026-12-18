@@ -376,7 +376,10 @@ def hood_parted(model, model_faces, skin, skin_faces, skin_weights, posed, names
     off the axis there, his jacket 19 to 20 (#223 12-18): the shoulder cloth under the hood is the mantle's, parted
     from the hood by the skin's height over it (parted by the distance to the model's points alone, which lie 0 to
     3 cm off the skin in the fused foot, the gap over the mantle came in patches, each its own small outer side,
-    and was given to the inner side)."""
+    and was given to the inner side). Over the mantle a place parts only `start` or more off the model's own points
+    that are not its hood: parted by the skin's height alone, the parting ran through b's hoodie's own shoulder top,
+    which stands 2.7 cm off his bare skin at his right (the mantle laid at 1.8 cm), and his sheet held a 12 cm hole
+    and 6 self-crossings there (#223 12-18)."""
     band = worn.hood_band(model, posed, names)
     hood = worn.over_own(model, model_faces, skin, skin_faces, band) if band.any() else band
     if not hood.any() or hood.all():
@@ -398,7 +401,8 @@ def hood_parted(model, model_faces, skin, skin_faces, skin_weights, posed, names
         found[near] = worn.signed_off(at[near], skin, skin_faces)[0] > back_off[nearest]
         foot = tree.query(at[low], workers=-1)[1]
         height = np.einsum("ij,ij->i", at[low] - skin[foot], normals[foot]) - room
-        found[low] |= laid_on[foot] & (height >= start) & (height <= start + width)
+        clear = to_back.query(at[low], distance_upper_bound=start, workers=-1)[0] >= start
+        found[low] |= laid_on[foot] & (height >= start) & (height <= start + width) & clear
         return found
     return parted, hood, mantle
 
