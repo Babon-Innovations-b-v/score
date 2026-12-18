@@ -27,6 +27,11 @@ At each drawn frame (frame 0 the clip's first, standing; the body is the led-in 
   drawn and was never read here, so a hem drawn into a boot's shaft counted nothing (#223 cbulk, 12-18: c's trousers
   had drawn points inside her boots at 94 of 100 walk frames read, up to 84 at once and 22.5 mm deep, her sheet
   outside the shoes' hull to 6.5 mm; b's at 13 of 41, 49 and 19 mm; the render drew the trouser leg through the shaft).
+- stretched by the bind: the drawn model's edges past `sheet_bound.DRAWN_OVER_MOST` times the stretch of the sheet
+  carrying them, at a frame whose p99.9 of that is past `STRETCHED_P999_MOST` (the bind's `over_sheet`,
+  counted when it draws): the sheet moved cleanly and the drawing tore the model
+  over it (#223 cbulk, 12-18: c's coat's sheet p99.9 1.04 over the walk, its drawn coat p99.9 5.37 and 12,224 edges
+  past twice their frame-0 lengths, the front panel crumpled in the film; no gate read it).
 All must be 0 at every frame: the person route's `inside` step gates on them before the render
 (`tools.characters.person.route.inside_faults`). a28's own garments counted 157 tee, 18 jeans under the tee and 318
 puffer over the tee standing, 45,153 over its 96 frames (#223 garm70).
@@ -62,6 +67,10 @@ CONTACT_M = 0.002  # a point this near under the skin or the garment under lies 
 # counted, 7.5 cm out beside the ankles)
 START_M = 0.00005  # the way out starts this far off the point (never meeting its own garment: it is not cast at it)
 SHOE_REACH_M = 0.05  # a drawn point is read against a drawn shoe's surface within this of its nearest point
+STRETCHED_P999_MOST = 4.0  # a drawn frame whose edges' p99.9 over their sheet's stretch is past this is torn: the
+# inside gate's `stretched` (#223 cbulk, 12-18, against each edge's drawn rest at walk frames: the bind's raw
+# triangles 5.2 to 6.5 and its fill 2.5 to 3.5 on a, b and c; the keep-outs took c's coat at frames 180 and 246, as
+# the film crumpled it, to 4.7 and 5.0 and b's jacket at frames 3 and 33 to 10.6 and 9.9; a's puffer 3.3 and 3.9)
 SIDES = ("left", "right")
 
 
@@ -154,12 +163,20 @@ def inside_body(points, skin, faces, hidden, contact=CONTACT_M):
 def inside_shoes(points, shoes, contact=CONTACT_M, reach=SHOE_REACH_M):
     """Which `points` lie inside the drawn `shoes` (their points and outward point normals, posed) farther than
     `contact` under the surface: read along the normal of the shoe point nearest each, within `reach` of it."""
+    return shoe_depths(points, shoes, reach)[0] > contact
+
+
+def shoe_depths(points, shoes, reach=SHOE_REACH_M):
+    """How deep each of `points` lies under the drawn `shoes`' surface (their points and outward point normals,
+    posed), read along the normal of the shoe point nearest it, and that normal: (depths, m, 0 or less outside or
+    farther than `reach` off the shoe; normals, zero there)."""
     surface, normals = shoes
     distance, nearest = cKDTree(surface).query(points, distance_upper_bound=reach)
     near = distance < np.inf
-    found = np.zeros(len(points), bool)
-    found[near] = np.einsum("ij,ij->i", points[near] - surface[nearest[near]], normals[nearest[near]]) < -contact
-    return found
+    depths, ways = np.zeros(len(points)), np.zeros((len(points), 3))
+    ways[near] = normals[nearest[near]]
+    depths[near] = -np.einsum("ij,ij->i", points[near] - surface[nearest[near]], ways[near])
+    return depths, ways
 
 
 def shoes_of(folder):
@@ -184,6 +201,14 @@ def shoes_posed(shoes, world, binds):
     points, faces, joints, shares = shoes
     posed = skinned(points, joints, shares, world[None], binds)[0]
     return posed, np.asarray(trimesh.Trimesh(posed, faces, process=False).vertex_normals)
+
+
+def stretched_counts(over_of, frame):
+    """Each garment's drawn edges stretched past `sheet_bound.DRAWN_OVER_MOST` times the stretch of the sheet carrying
+    them at `frame` when that frame's p99.9 is past `STRETCHED_P999_MOST`, else none (its bind's npz
+    `over_sheet`, `sheet_bound.drawn_over_sheet`; a bind made before it has none and counts nothing): {name: edges}."""
+    return {name: int(over[frame, 1]) if over[frame, 0] > STRETCHED_P999_MOST else 0
+            for name, over in over_of.items()}
 
 
 def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None, walls=None, shoes=None):
@@ -225,6 +250,7 @@ def drawn_inside(body_path, bound, out_path, names, share=None, shoes=None):
     faces_of = {name: np.asarray(garment["faces"]) for name, garment in garments.items()}
     # read once: an npz key reads its whole array, every frame (a's 299-frame walk read 2.6 GB a frame, 7 s each, and grew to 40 GB)
     frames_of = {name: garment["frames"] for name, garment in garments.items()}
+    over_of = {name: garment["over_sheet"] for name, garment in garments.items() if "over_sheet" in garment.files}
     numbers, part = shared_frames(len(frames_of[names[0]]), share)
     skins = body["frames"]
     start, skin_faces = int(body["clip_start"]), np.asarray(body["faces"])
@@ -246,6 +272,8 @@ def drawn_inside(body_path, bound, out_path, names, share=None, shoes=None):
         drawn = {name: np.asarray(frames_of[name][frame], float) for name in garments}
         posed = None if worn is None else shoes_posed(worn, worlds[min(start + frame, len(worlds) - 1)], binds)
         counts, where = frame_counts(drawn, faces_of, skin, skin_faces, hidden, names, parts, walls, posed)
+        for name, stretched in stretched_counts(over_of, frame).items():
+            counts[name]["stretched"] = stretched
         LIBC.malloc_trim(0)  # each frame's freed rays and trees handed back: kept, a's walk grew 60 MB a frame
         for name, record in counts.items():
             for key, value in record.items():

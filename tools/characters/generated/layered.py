@@ -102,7 +102,10 @@ COVER_TIE_M = 1e-6  # a ray meeting the covered skin this little past the body m
 COVER_ALONG = 0.5  # ... where the model's face met lies along the skin (|cos| of the two normals over this): a hem
 # met end-on from the sole under it is not over the foot
 ENDS_SLACK_M = 0.04  # a wrapped garment's hanging ends may leave their skinned rest places by their start's own distance
-# and this (the 11-29 scarf's tether, its ends calm)
+# and this at the least (the 11-29 scarf's tether, its ends calm) ...
+ENDS_SWING_SHARE = 0.25  # ... or this share of how far they hang from the wrap, if more (`neck_held`: an end swings
+# from its grip as a pendulum, some 15 degrees either way in a walk, sin 15 = 0.26; tied within 4 cm whatever their
+# hang, c's scarf ends moved 6.6 cm in her chest's frame while her coat's hem moved 46, stuck to her, #223 12-18)
 BAND_SLACK_M = 0.005  # a lower garment's waist rim may leave its skinned rest place by its start's own distance from
 # it and this much (`waist_held`: never drawn in at once, so its first substep makes no jump)
 WRAP_REACH_M = 0.18  # a wrapped garment's wrap: its points over the neck's foot and this near the neck's line (c's
@@ -773,14 +776,17 @@ def wrap_of(points, neck):
 def neck_held(start, rest, faces, skin, skin_weights, neck):
     """A wrapped garment's hold (a scarf wound round the neck), as its wrap's own grip holds it in life: as
     `waist_held`, its wrap's points (`wrap_of`) each kept within its start's distance from its rest place and
-    BAND_SLACK_M of that place as the body moves, every other point (its hanging ends) within ENDS_SLACK_M. Unheld, c's
+    BAND_SLACK_M of that place as the body moves, every other point (its hanging ends) within ENDS_SLACK_M or
+    ENDS_SWING_SHARE of its way to the wrap's nearest point (its hang), whichever is more. Unheld, c's
     scarf slid 7 cm down her neck over the 299-frame walk, its hanging ends pulling the wrap down (#223); its ends left
     free under the held wrap were whipped from it, 1.8 m/s and up over her shoulder, where every calm run held all of
     it or none (11-29 every point within 4 cm: 0.33 m/s, #223 12-14): (weights, tether)."""
     weights = np.asarray(skin_weights, np.float32)[cKDTree(skin).query(rest, workers=-1)[1]]
     band = np.zeros(len(rest), bool)
     band[wrap_of(rest, neck)] = True
-    tether = (np.linalg.norm(start - rest, axis=1) + np.where(band, BAND_SLACK_M, ENDS_SLACK_M)).astype(np.float32)
+    hang = cKDTree(rest[band]).query(rest, workers=-1)[0] if band.any() else np.zeros(len(rest))
+    slack = np.where(band, BAND_SLACK_M, np.maximum(ENDS_SLACK_M, ENDS_SWING_SHARE * hang))
+    tether = (np.linalg.norm(start - rest, axis=1) + slack).astype(np.float32)
     return weights, tether
 
 

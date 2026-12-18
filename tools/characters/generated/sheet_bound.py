@@ -164,7 +164,8 @@ selection sets):
 Both walls of the model are carried (each lies a few mm off the single sheet, on its own side), so nothing is cut.
 
     python -m tools.characters.generated.sheet_bound draw <run.npz> <name> <glb> <body npz> <out> [<cloth> [<matrix
-        npz | -> [<quilt json>]]] [under=<name>:<cloth> ...] [--rules <rule>,...] [bare]: the model (carried into the
+        npz | -> [<quilt json>]]] [under=<name>:<cloth> ...] [--rules <rule>,...] [bare] [shoes=<worn shoes folder>]:
+        the model (carried into the
         body's frame by the matrix npz's `matrix` when given) built
         as <cloth> (`FABRIC`, denim when none; its regions read with its own `RULES`, module docstring 13; a puffer's tubes between the quilt json's lines, module docstring 10;
         kept off the sheet of each garment worn under it, in its cloth, by its drawn build and stack, `kept_off_under`;
@@ -454,6 +455,11 @@ SKIN_ROUNDS = 8  # ... read again at most this many times (`kept_out_of_skin`: a
 # reads at 36 walk frames and cleared in 4 to 6, #223)
 UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it is read for lying in it (`kept_off_under`)
 DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
+DRAWN_OVER_MOST = 2.0  # a drawn edge past this times the stretch of the sheet carrying it is counted torn by the
+# bind (`drawn_over_sheet`)
+SHOE_ROOM_M = 0.002  # a drawn point inside a worn shoe is moved this far out over its surface (`kept_out_of_shoes`: the
+# inside gate's CONTACT_M, so a point laid on the shoe never counts in it)
+SHOE_ROUNDS = 8  # ... read again at most this many times (a neighbour carried out along its own line can meet the shoe)
 DRAWN_ROUNDS = 64  # ... read again at most this many times (each read moves a point just past the first wall met, and a
 # garment under is two walls or more: c's coat's underlap, filled past its sheet's front rim 3 to 4 cm under it, lay 12 to
 # 29 mm in her trousers' leg in stride, 6 points left after 3 reads at walk frame 231, cleared in 4 to 5 at 14 frames, #223;
@@ -776,26 +782,50 @@ def bound_heights(placed, binding, sheet, faces):
 
 
 def moved_together(placed, need, ways, slope=layered.HANG_SLOPE):
-    """`placed` moved along `ways` by at least each point's `need` (m), its neighbours carried with it by the least move
-    that changes by `slope` a metre between neighbours (`layered.envelope` over the points within reach of a needing
-    one): one point moved alone passed through its cloth's other wall 0.6 mm off (garm71's tee's chest, its skin's
-    contact moved alone: 314 faces turned over at frame 0)."""
+    """`placed` moved by at least each point's `need` (m) along its own `ways`, its neighbours carried with it by the
+    least move that changes by `slope` a metre between neighbours (`layered.envelope` over the points within reach of a
+    needing one): one point moved alone passed through its cloth's other wall 0.6 mm off (garm71's tee's chest, its
+    skin's contact moved alone: 314 faces turned over at frame 0). Every point moves along one blended way, its needing
+    neighbours' ways weighed by what each asks of it (`carried_ways`), never its own way alone: carried along each
+    point's own way (the under sheet's normals at its closest place, a shoe point's), neighbours a few mm apart
+    took ways tens of degrees apart and moves of cm, and the bind tore the drawn cloth (#223 cbulk, 12-18, edges over
+    twice their drawn rest: c's coat at walk frame 180 1,642 to 4,645 by `kept_off_unders`, b's jacket at frame 3
+    6,723 to 29,389 by `kept_off_drawn`, a's jeans at frame 105 180 to 16,630 by the shoes' keep-out). A needing point
+    whose blended way leaves its need short is moved the rest along its own way."""
     needing = need > 0.0
     if not needing.any():
         return placed
-    tree = cKDTree(placed)
-    index = np.flatnonzero(needing)
-    reach = need[index] / slope  # each its own: one reach of the most need held every point's ball (a's jeans, 37 GB)
-    within = np.zeros(len(placed), bool)
-    for start in range(0, len(index), BALL_CHUNK):  # every ball at once held 31 GB and more (b's hoodie, 151 203 needing)
-        chunk = slice(start, start + BALL_CHUNK)
-        balls = tree.query_ball_point(placed[index[chunk]], reach[chunk], workers=-1)
-        within[np.concatenate([np.asarray(ball, np.int64) for ball in balls])] = True
+    blend, within = carried_ways(placed, need, ways, slope)
     near = np.flatnonzero(within)
     spread = layered.envelope(placed[near], need[near], slope) if len(near) > 1 else need[near]
+    length = np.linalg.norm(blend[near], axis=1, keepdims=True)
+    way = np.where(length > 1e-12, blend[near] / np.maximum(length, 1e-12), ways[near])
+    move = spread[:, None] * way
+    short = np.maximum(need[near] - np.einsum("pa,pa->p", move, ways[near]), 0.0)
     moved = placed.copy()
-    moved[near] += spread[:, None] * ways[near]
+    moved[near] += move + short[:, None] * ways[near]
     return moved
+
+
+def carried_ways(placed, need, ways, slope):
+    """(each point's blended way, unnormalised: the sum of its needing neighbours' `ways` each weighed by its `need`
+    less `slope` times their distance; whether a needing point reaches it) over the balls of `need` over `slope` round
+    each needing point, read BALL_CHUNK needing points at a time."""
+    tree = cKDTree(placed)
+    index = np.flatnonzero(need > 0.0)
+    reach = need[index] / slope  # each its own: one reach of the most need held every point's ball (a's jeans, 37 GB)
+    within = np.zeros(len(placed), bool)
+    blend = np.zeros((len(placed), 3))
+    for start in range(0, len(index), BALL_CHUNK):  # every ball at once held 31 GB and more (b's hoodie, 151 203 needing)
+        chunk = index[start:start + BALL_CHUNK]
+        balls = tree.query_ball_point(placed[chunk], reach[start:start + BALL_CHUNK], workers=-1)
+        members = np.concatenate([np.asarray(ball, np.int64) for ball in balls])
+        owners = np.repeat(chunk, [len(ball) for ball in balls])
+        within[members] = True
+        weight = np.maximum(need[owners] - slope * np.linalg.norm(placed[members] - placed[owners], axis=1), 0.0)
+        for axis in range(3):
+            blend[:, axis] += np.bincount(members, weights=weight * ways[owners, axis], minlength=len(placed))
+    return blend, within
 
 
 def kept_over_sheet(placed, binding, sheet, faces, far):
@@ -812,6 +842,17 @@ def kept_over_sheet(placed, binding, sheet, faces, far):
     heights, ways = bound_heights(placed, binding, sheet, faces)
     need = np.where(past_rim(binding, faces, 0.0) | far, 0.0, np.maximum(heights_of(binding) - heights, 0.0))
     return moved_together(placed, need, ways)
+
+
+def whole_need(count, near, need, ways):
+    """(need, ways) over all `count` points from those read on the `near` ones, none elsewhere: `moved_together` carries
+    the neighbours of a needing point over the whole garment, never only over the points read (moved among them alone,
+    a point needing 5 cm over a garment under it left its neighbours just past the read where they were, #223 cbulk)."""
+    whole = np.zeros(count)
+    whole[near] = need
+    every = np.zeros((count, 3))
+    every[near] = ways
+    return whole, every
 
 
 def wholly_hidden(triangles, shares, faces, hidden, least=1e-6):
@@ -873,9 +914,7 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M, rounds=
         distance = np.linalg.norm(away, axis=1)
         out = np.where(inside, -1.0, 1.0)[:, None] * away / np.maximum(distance, 1e-12)[:, None]
         ways = np.where((distance > 1e-9)[:, None], out, normals)
-        kept = placed.copy()
-        kept[near] = moved_together(placed[near], np.where(under, distance, 0.0), ways)
-        placed = kept
+        placed = moved_together(placed, *whole_need(len(placed), near, np.where(under, distance, 0.0), ways))
     return placed
 
 
@@ -899,9 +938,7 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
     heights = np.einsum("pa,pa->p", placed[near] - places, normals)
     past = off_rim(placed[near], places, normals, heights, faces, triangles)
     inside = (heights > -read) & (heights < room) & ~past
-    kept = placed.copy()
-    kept[near] = moved_together(placed[near], np.where(inside, room - heights, 0.0), normals)
-    return kept
+    return moved_together(placed, *whole_need(len(placed), near, np.where(inside, room - heights, 0.0), normals))
 
 
 def finish_kept(saved, count, skins, skin_faces, hidden, unders):
@@ -915,6 +952,21 @@ def finish_kept(saved, count, skins, skin_faces, hidden, unders):
                                                                        for sheets, faces, room in unders])
         frames[number, count:] = kept_out_of_skin(kept, skins[number], skin_faces, hidden)
     return {**saved, "frames": frames}
+
+
+def kept_out_of_shoes(placed, shoes, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS):
+    """`placed` with no point inside the worn `shoes` (`drawn_inside.shoes_posed` at this frame: their points and
+    outward normals), each one the inside gate reads under a shoe's surface (`drawn_inside.shoe_depths`) moved out along
+    that shoe point's normal to `room` over it, its neighbours with it (`moved_together`: the hem flares over the
+    shaft), read again at most `rounds` times. The skin under the shoes is never drawn, so nothing kept the cloth out
+    of them: c's trousers drew into her boots' shafts at 94 of 100 walk frames read, up to 84 points 22.5 mm deep, a's
+    jeans at all 100 (588), b's at 13 of 41 (#223 cbulk, 12-18)."""
+    for _ in range(rounds):
+        depths, ways = drawn_inside.shoe_depths(placed, shoes)
+        if not (depths > 0.0).any():
+            break
+        placed = moved_together(placed, np.where(depths > 0.0, depths + room, 0.0), ways)
+    return placed
 
 
 def kept_off_unders(placed, unders):
@@ -945,9 +997,8 @@ def kept_within_build(placed, sheet, faces, top, far):
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     heights = np.einsum("pa,pa->p", placed[near] - places, normals)
     past = off_rim(placed[near], places, normals, heights, faces, triangles)
-    kept = placed.copy()
-    kept[near] = moved_together(placed[near], np.where(past, 0.0, np.maximum(heights - top, 0.0)), -normals)
-    return kept
+    return moved_together(placed, *whole_need(len(placed), near, np.where(past, 0.0, np.maximum(heights - top, 0.0)),
+                                              -normals))
 
 
 def far_split(far, past, uncarried):
@@ -970,19 +1021,23 @@ def off_rim(points, places, normals, heights, faces, triangles):
     return rim[faces[triangles]].any(axis=1) & (sideways > RIM_SIDEWAYS * np.abs(heights) + RIM_SIDEWAYS_M)
 
 
-def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden, unders, top=None):
+def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden, unders, top=None, shoes=None):
     """One frame drawn: `drawn_held`, kept over its sheet (`kept_over_sheet`), with `top` kept within its build over the
     sheet (`kept_within_build`), its far points then `filled` from the `rest` (they follow where those steps left their
     near neighbours: filled before the build, b's hoodie drew 1052 more edges over 3 times their rest at frame 0), kept
-    off the garments `unders` (`kept_off_unders`) and, last, out of the skin (`kept_out_of_skin`): kept off the
-    roll-neck's collar after the skin, 28 points of c's scarf went back 7 mm into her throat at walk frame 245 (#223)."""
+    off the garments `unders` (`kept_off_unders`), out of the worn `shoes` posed at the frame (`kept_out_of_shoes`) and,
+    last, out of the skin (`kept_out_of_skin`): kept off the roll-neck's collar after the skin, 28 points of c's scarf
+    went back 7 mm into her throat at walk frame 245 (#223)."""
     far = np.zeros(len(rest), bool)
     far[fill["far"]] = True
     binding = facing_now(binding, sheet, faces)
     placed = kept_over_sheet(drawn_held(binding, sheet, faces, held), binding, sheet, faces, far)
     if top is not None:
         placed = kept_within_build(placed, sheet, faces, top, far)
-    return kept_out_of_skin(kept_off_unders(filled(placed, rest, fill), unders), skin, skin_faces, hidden)
+    placed = kept_off_unders(filled(placed, rest, fill), unders)
+    if shoes is not None:
+        placed = kept_out_of_shoes(placed, shoes)
+    return kept_out_of_skin(placed, skin, skin_faces, hidden)
 
 
 def facing_now(binding, sheet, faces):
@@ -1946,6 +2001,41 @@ def edge_stretch(points, rest, faces, shortest=0.0005):
     return float(np.quantile(ratio, 0.99)), float(np.quantile(ratio, 0.999)), float(ratio.max())
 
 
+def sheet_stretches(sheet, rest, faces):
+    """Each sheet triangle's stretch as the `sheet` now lies: its longest edge's length over that edge's at `rest`."""
+    corners, rested = sheet[faces], rest[faces]
+    now = np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2)
+    then = np.linalg.norm(rested - np.roll(rested, 1, axis=1), axis=2)
+    return (now / np.maximum(then, 1e-12)).max(axis=1)
+
+
+def drawn_over_sheet(frames, laid, faces, carriers, sheets, sheet_rest, sheet_faces, most=DRAWN_OVER_MOST):
+    """Each drawn frame's model edges' stretch over their sheet's (`over_sheet`; `frames` the saved drawn frames, the
+    model's points first, `sheets` the sheet at each): frames x 2 (p99.9, how many past `most`), the inside step's
+    gate (`drawn_inside`)."""
+    count = len(laid)
+    found = []
+    for frame, sheet in zip(frames, sheets):
+        ratios = over_sheet(np.asarray(frame, float)[:count], laid, faces, carriers,
+                            sheet_stretches(sheet, sheet_rest, sheet_faces))[0]
+        found.append([float(np.quantile(ratios, 0.999)), int((ratios > most).sum())])
+    return np.asarray(found, float).reshape(-1, 2)
+
+
+def over_sheet(points, rest, faces, carriers, carried, shortest=0.0005):
+    """Each drawn edge's stretch (its length in `points` over its `rest` length, edges at least `shortest` long at
+    rest) over the stretch of the sheet carrying it there: the most of its two points' `carriers` (each point's nearest
+    bound sheet triangle) in `carried` (`sheet_stretches`), never under 1 (a sheet pressed together carries no
+    stretch): 1 where the drawing follows its sheet, over it where the bind stretches the model more than the sheet
+    moved (c's coat's sheet past twice its rest nowhere, p99.9 1.04, her drawn coat's edges 12,224 past twice their
+    frame-0 lengths, p99.9 5.37; #223 cbulk 12-18): (ratios, the edges read)."""
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    length = np.linalg.norm(rest[edges[:, 0]] - rest[edges[:, 1]], axis=1)
+    edges, length = edges[length >= shortest], length[length >= shortest]
+    sheet = np.maximum(carried[carriers[edges]].max(axis=1), 1.0)
+    return np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1) / length / sheet, edges
+
+
 def model_of(glb, matrix=None):
     """The placed model's one mesh, carried by the 4 x 4 in the `matrix` npz when given: (points, faces, uv per point,
     paint image)."""
@@ -2050,6 +2140,15 @@ def drawn_words_of(words):
     paths: (words, paths)."""
     return ([word for word in words if not word.startswith("drawn=")],
             [word[len("drawn="):] for word in words if word.startswith("drawn=")])
+
+
+def shoes_word_of(words):
+    """The draw's words without its `shoes=<worn shoes folder>` one, and that folder (None without it): (words,
+    folder)."""
+    given = [word[len("shoes="):] for word in words if word.startswith("shoes=")]
+    if len(given) > 1:
+        raise SystemExit(f"shoes= given {len(given)} times")
+    return [word for word in words if not word.startswith("shoes=")], (given[0] if given else None)
 
 
 def bare_of(words):
@@ -2165,10 +2264,11 @@ def unders_of(run, worn_under, numbers=None):
 
 
 def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=None, worn_under=(), drawn_under=(),
-         rules=(), zipped=True):
+         rules=(), zipped=True, shoes=None):
     """`draw` (module docstring); `worn_under` the garments worn under it: (name, cloth) each; `drawn_under` their
     bound npz as drawn, innermost first (`kept_off_drawn`); `rules` its own region rules (`RULES`, `ruled`); an open
-    front not `zipped` (`bare`) is finished in its turned edge alone (`finished`)."""
+    front not `zipped` (`bare`) is finished in its turned edge alone (`finished`); `shoes` the worn shoes' folder
+    (`drawn_inside.shoes_of`), every frame kept out of them as posed (`kept_out_of_shoes`)."""
     out.mkdir(parents=True, exist_ok=True)
     fabric = FABRIC[cloth]
     run, body = np.load(run_path), np.load(body_path)
@@ -2271,10 +2371,14 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     if marks:
         stitch = waistband_stitched(sides, laid[:, 1], depth, arcs[0], fly)
     start, skins = int(body["clip_start"]), body["frames"]
+    worn_shoes = None if shoes is None else drawn_inside.shoes_of(shoes)
+    worlds, binds = np.asarray(body["worlds"], float), np.asarray(body["joints"], float)
+    posed = (lambda number: None) if worn_shoes is None else (  # noqa: E731
+        lambda number: drawn_inside.shoes_posed(worn_shoes, worlds[min(start + number, len(worlds) - 1)], binds))
     frames = np.stack([drawn_kept(binding, frame, sheet_faces, held, fill, rest,
                                   np.asarray(skins[min(start + number, len(skins) - 1)], float), skin_faces, hidden,
                                   [(np.asarray(low_frames[position], float), low_faces, room)
-                                   for _, low_frames, low_faces, room in unders], top)
+                                   for _, low_frames, low_faces, room in unders], top, posed(number))
                        for position, (number, frame) in enumerate(zip(numbers, sheet_frames))]).astype(np.float32)
     wall = outer & ~far
     curvature = {"before": {key: curvature_measure(points, faces, wall) for key, points in plain.items()},
@@ -2302,6 +2406,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
         saved = kept_off_drawn(saved, drawn_unders_of(drawn_under, numbers, skin, skin_faces, body["weights"]),
                                [np.asarray(skins[min(start + number, len(skins) - 1)], float) for number in numbers],
                                skin_faces, bones)
+    saved["over_sheet"] = drawn_over_sheet(saved["frames"], laid, faces, binding["triangles"][:, 0], sheet_frames,
+                                           sheet_rest, sheet_faces)
     piece = "" if part is None else f"_part{part}"  # a share's frames, joined by `joined` (route's bind step)
     np.savez(out / f"{name}_bound{piece}.npz", numbers=np.asarray(numbers, np.int32),
              **{key: np.asarray(value, np.int32 if key == "faces" else np.float32) for key, value in saved.items()})
@@ -2338,6 +2444,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
              "worn": {"raised_p10_p50_p90": [round(float(value), 3) for value in np.quantile(raised, [0.1, 0.5, 0.9])],
                       "rubbed_share": round(float((rubbed > 0.5).mean()), 3),
                       "washed_share": round(float((washed > 0.5).mean()), 3)},
+             "drawn_over_sheet_p999_most": round(float(saved["over_sheet"][:, 0].max()), 3),
+             "drawn_over_sheet_edges_most": int(saved["over_sheet"][:, 1].max()),
              "drawn_stretch_p99": max(stretch[0] for stretch in stretches),
              "drawn_stretch_p999_most": max(stretch[1] for stretch in stretches),
              "drawn_stretch_most": max(stretch[2] for stretch in stretches),
@@ -2361,21 +2469,24 @@ def shared_frames(count, share=None):
 
 def joined(out, name, parts):
     """<out>/<name>_bound.npz and .json from its `parts` shares' (`shared_frames`): the frames in run order, every
-    other array and the report part 0's but the drawn and sheet stretches, the worst over all parts; the parts
-    removed."""
+    other array and the report part 0's but the drawn and sheet stretches, the worst over all parts, and each frame's
+    drawn stretch over its sheet's (`over_sheet`) in run order as its frames; the parts removed."""
     out = pathlib.Path(out)
     pieces = [np.load(out / f"{name}_bound_part{part}.npz") for part in range(parts)]
     numbers = np.concatenate([piece["numbers"] for piece in pieces])
     order = np.argsort(numbers)
     if not np.array_equal(numbers[order], np.arange(len(numbers))):
         raise SystemExit(f"{name}: the parts' frames are not every run frame once: {sorted(numbers.tolist())[:20]}")
-    saved = {key: pieces[0][key] for key in pieces[0].files if key not in ("frames", "numbers")}
-    saved["frames"] = np.concatenate([piece["frames"] for piece in pieces])[order]
+    by_frame = [key for key in ("frames", "over_sheet") if key in pieces[0].files]
+    saved = {key: pieces[0][key] for key in pieces[0].files if key not in (*by_frame, "numbers")}
+    saved.update({key: np.concatenate([piece[key] for piece in pieces])[order] for key in by_frame})
     np.savez(out / f"{name}_bound.npz", **saved)
     reports = [json.loads((out / f"{name}_bound_part{part}.json").read_text()) for part in range(parts)]
     found = dict(reports[0])
-    for key in ("drawn_stretch_p99", "drawn_stretch_p999_most", "sheet_stretch_p99_most", "sheet_stretch_most"):
-        found[key] = max(report[key] for report in reports)
+    for key in ("drawn_stretch_p99", "drawn_stretch_p999_most", "sheet_stretch_p99_most", "sheet_stretch_most",
+                "drawn_over_sheet_p999_most", "drawn_over_sheet_edges_most"):
+        if all(key in report for report in reports):
+            found[key] = max(report[key] for report in reports)
     worst = max(reports, key=lambda report: report["drawn_stretch_most"])
     found["drawn_stretch_most"], found["drawn_stretch_most_frame"] = (worst["drawn_stretch_most"],
                                                                       worst["drawn_stretch_most_frame"])
@@ -3176,15 +3287,16 @@ def main():
     given = sys.argv[1:]
     unders = []
     drawn = []
-    rules = ()
+    rules, shoes = (), None
     if given and given[0] == "draw":
         given, unders = worn_under_of(given)
         given, drawn = drawn_words_of(given)
         given, rules = rules_of(given)
         given, zipped = bare_of(given)
+        given, shoes = shoes_word_of(given)
     if 6 <= len(given) <= 9 and given[0] == "draw":
         return draw(given[1], given[2], given[3], given[4], pathlib.Path(given[5]), *given[6:], worn_under=unders,
-                    drawn_under=drawn, rules=rules, zipped=zipped)
+                    drawn_under=drawn, rules=rules, zipped=zipped, shoes=shoes)
     if len(given) == 4 and given[0] == "join":
         return joined(given[1], given[2], int(given[3]))
     if len(given) == 3 and given[0] == "denim":

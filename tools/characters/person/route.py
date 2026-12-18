@@ -211,14 +211,16 @@ def fit_gated(home):
 
 def inside_faults(inside):
     """The drawn garments' gate (#223 garm70): no drawn point inside the skin, the garment under it or the shoes past
-    drawn_inside.CONTACT_M, standing or at any walk frame (its `garments`: per garment, each count a frame): the
-    faults."""
+    drawn_inside.CONTACT_M, and no drawn frame stretched past its sheet's (drawn_inside.STRETCHED_P999_MOST),
+    standing or at any walk frame (its `garments`: per garment, each count a frame): the faults."""
     faults = []
     for name, record in inside["garments"].items():
         for key, values in record.items():
             if any(values):
-                faults.append(f"{name} inside the {key.removeprefix('under ') if key != 'skin' else 'skin'}: "
-                              f"{sum(1 for value in values if value)} frames, standing {values[0]}, most {max(values)}")
+                what = ("stretched past its sheet by the bind" if key == "stretched" else
+                        f"inside the {key.removeprefix('under ') if key != 'skin' else 'skin'}")
+                faults.append(f"{name} {what}: {sum(1 for value in values if value)} frames, standing {values[0]}, "
+                              f"most {max(values)}")
     return faults
 
 
@@ -513,6 +515,7 @@ def under_set(path, person):
 def bind_steps(person, sources, home):
     """Each garment's bind (beside the others and the hair on the cluster), the hair's rods, the fabrics and tops."""
     run, led_in, models = home / "run/run.npz", home / "sheets/led_in.npz", garment_models(person, home)
+    shoes = home / "worn_shoes"  # every bind kept out of the worn shoes (`sheet_bound.kept_out_of_shoes`): made first
     steps, binds = [], {"bind_" + person["garments"][0]["name"], "hair"}  # the innermost bind beside the hair
     for number, garment in enumerate(person["garments"]):
         name, out = garment["name"], home / "bound" / garment["name"]
@@ -523,11 +526,11 @@ def bind_steps(person, sources, home):
         rules = ["--rules", ",".join(garment["rules"])] if garment.get("rules") else []  # sheet_bound.RULES
         bare = ["bare"] if opening_of(garment).get("zip") is False else []  # a front with no zip: no tape or pull
         arguments = ["draw", run, name, models[name][1], led_in, out, garment["drawn"], *extra, *unders,
-                     *(f"drawn={path}" for path in drawn), *rules, *bare]
+                     *(f"drawn={path}" for path in drawn), *rules, *bare, f"shoes={shoes}"]
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         pods = garment.get("bind_pods", bind_pods(person))  # a garment's own when its frames draw slower (record)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
-                           [run, models[name][1], led_in, *extra, *drawn], files, 60,
+                           [run, models[name][1], led_in, *extra, *drawn, shoes], files, 60,
                            garment.get("bind_memory", BIND_MEMORY), brought=[out],
                            after=lambda log, garment=garment, pods=pods: bind_joined(home, garment, pods),
                            beside=None if number else binds)  # kept out of those drawn under it: after them
@@ -557,9 +560,9 @@ def bind_steps(person, sources, home):
                       module("tools.characters.person.route", "--tops", tops, home / "tops", person["name"])))
     steps += paint_steps(person, sources, home)
     drawn = records.source(person, "shoes_drawn", sources)
-    steps.append(Step("worn_shoes", [home / "shoes/shod.npz", drawn], [home / "worn_shoes/worn.json"],
-                      module("tools.characters.person.route", "--worn-shoes", home / "shoes", drawn,
-                             home / "worn_shoes", person["name"])))
+    steps.insert(0, Step("worn_shoes", [home / "shoes/shod.npz", drawn], [shoes / "worn.json"],
+                         module("tools.characters.person.route", "--worn-shoes", home / "shoes", drawn, shoes,
+                                person["name"])))  # before the binds, which keep every garment out of them
     return steps
 
 

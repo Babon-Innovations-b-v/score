@@ -38,6 +38,10 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - carry_steps run after cut_steps: the order row turns red;
 - cut_steps reading the garment's source model again (`sources / garment["model"]`): the carried row turns red;
 - render_step's twin key left out of its inputs: the render pod row turns red;
+- bind_steps without its  word, or the worn_shoes step back after the binds (12-18: c's trousers drawn into her
+  boots' shafts, nothing kept them out): the bind shoes row turns red;
+- inside_faults reading only the inside counts, not the bind's stretch (`stretched`; 12-18: c's coat torn over its clean
+  sheet passed the gate): the stretched coat row turns red;
 - render_given's shoes back to the drawn source's own (garm80: a28's shoes at a28's feet): the shoes row turns red;
 - bind_steps asking BIND_MEMORY whatever the garment's `bind_memory` (b's hoodie's pods at 31 GB on 8 GB asked, a node
   taken down with c's hair on it): the bind memory row turns red;
@@ -437,9 +441,14 @@ MEASURES = {
     "paint": lambda paint: [entry.get("paint") for entry in route.render_given(
         {**A, "garments": [{**garment, **({"paint": paint} if garment["name"] == "puffer" else {})}
                            for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])["garments"]],
-    "rules": lambda rules: (lambda steps: next(step for step in steps if step.name == "bind_puffer").spec["args"][-2:])(
-        route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] == "puffer" else {})}
-                                          for garment in A["garments"]]}, SOURCES, A_HOME, ["film"])[0]),
+    "rules": lambda rules: (lambda args: args[args.index("--rules"):args.index("--rules") + 2])(next(
+        step for step in route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] == "puffer"
+                                                                           else {})} for garment in A["garments"]]},
+                                        SOURCES, A_HOME, ["film"])[0] if step.name == "bind_puffer").spec["args"]),
+    "bind shoes": lambda name: (lambda names, step: [names.index("worn_shoes") < names.index(name),
+                                                     [arg for arg in step.spec["args"] if str(arg).startswith("shoes=")],
+                                                     A_HOME / "worn_shoes" in map(pathlib.Path, step.spec["inputs"])])(
+        [step.name for step in A_STEPS], next(step for step in A_STEPS if step.name == name)),
     "wrapped": lambda rules: (lambda args: args[args.index("--wrapped"):args.index("--wrapped") + 2]
                               if "--wrapped" in args else False)(
         next(step for step in route.steps_of({**A, "garments": [{**garment, **({"rules": rules} if garment["name"] ==
@@ -510,7 +519,11 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          ["jeans inside the tee: 1 frames, standing 505, most 505"]),
         ("a trouser hem drawn into the shoes in two walk frames fails", "inside",
          {"trousers": {"skin": [0, 0, 0], "shoes": [0, 84, 12]}}, ["trousers inside the shoes: 2 frames, standing 0, most 84"]),
-        ("nothing inside passes", "inside", {"puffer": {"skin": [0, 0], "under tee": [0, 0], "shoes": [0, 0]}}, []),
+        ("a coat the bind stretched past its sheet in two walk frames fails", "inside",
+         {"coat": {"skin": [0, 0, 0], "stretched": [0, 312, 41]}},
+         ["coat stretched past its sheet by the bind: 2 frames, standing 0, most 312"]),
+        ("nothing inside passes", "inside", {"puffer": {"skin": [0, 0], "under tee": [0, 0], "shoes": [0, 0],
+                                                       "stretched": [0, 0]}}, []),
         ("a fitted garment's seen target missed fails, an unseen one is not gated", "fit",
          {"hoodie": fit({"hem_m": 0.85, "gap_m": 0.05}, {"hem_m": 0.80, "gap_m": 0.055}, unseen=["hem_m"]),
           "jacket": fit({"girth_m.chest": 1.32, "sleeve_past_m.Left": 0.08, "sleeve_girth_m.Left.upper": 0.35},
@@ -569,6 +582,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment's own paint reaches the render from her tops", "paint", "puffer_paint.png",
          [None, None, str(A_HOME / "tops/puffer_paint.png")]),
         ("a garment's region rules reach its bind", "rules", ["skirt", "hood"], ["--rules", "skirt,hood"]),
+        ("every bind keeps its garment out of the worn shoes, made before it", "bind shoes", "bind_jeans",
+         [True, [f"shoes={A_HOME / 'worn_shoes'}"], True]),
         ("a garment whose rules name a scarf is held at its wrap round the neck", "wrapped", ["scarf"],
          ["--wrapped", "puffer"]),
         ("a garment with no scarf rule asks no wrap held", "wrapped", ["skirt"], False),
