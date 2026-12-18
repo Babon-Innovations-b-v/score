@@ -122,6 +122,16 @@ def tile_mean(path):
     return float((pixels[:, :3] @ np.array([0.2126, 0.7152, 0.0722])).mean())
 
 
+def action_taken_off(armature):
+    """The clip's pose kept, the action taken off (a depsgraph update evaluates the action again over a bone set by
+    hand: set while it played, the arms stayed where the clip has them); blender_body's `at` puts it back."""
+    kept = {bone.name: bone.matrix_basis.copy() for bone in armature.pose.bones}
+    armature.animation_data.action = None
+    for bone in armature.pose.bones:
+        bone.matrix_basis = kept[bone.name]
+    bpy.context.view_layer.update()
+
+
 def arms_out(armature, degrees):
     """Each arm turned `degrees` out at its shoulder about the body's forward axis in the scene, the hand moving away
     from the hips, as the Newton run's body was (`../person/frames.py`, its arms turned out): the clip's pose kept with the
@@ -129,13 +139,7 @@ def arms_out(armature, degrees):
     from mathutils import Matrix, Vector
     if not degrees:
         return
-    # the clip's pose kept, the action taken off (a depsgraph update evaluates the action again over a bone set by
-    # hand: set while it played, the arms stayed where the clip has them); blender_body's `at` puts it back
-    kept = {bone.name: bone.matrix_basis.copy() for bone in armature.pose.bones}
-    armature.animation_data.action = None
-    for bone in armature.pose.bones:
-        bone.matrix_basis = kept[bone.name]
-    bpy.context.view_layer.update()
+    action_taken_off(armature)
     # the body's own axes in the scene, whichever way the turntable stands (turned about the world's y, the side and
     # three-quarter views swung the arms forward and back instead of out, so the run's sleeves hung off them)
     across = (armature.matrix_world @ armature.pose.bones["LeftArm"].head
@@ -154,6 +158,36 @@ def arms_out(armature, degrees):
             bpy.context.view_layer.update()
             if abs((armature.matrix_world @ hand.head - hips).dot(across)) > abs(before):
                 break
+
+
+def legs_out(armature, degrees):
+    """Each thigh turned `degrees` out at its hip about the body's forward axis in the scene, the knee moving away from
+    the hips, its shin and foot kept turned as the clip turns them (moved with the knee alone), as the Newton run's
+    body was (`../person/frames.py` legs_turned_out): the clip's pose kept with the action taken off, until
+    blender_body's `at` plays it again."""
+    from mathutils import Matrix, Vector
+    if not degrees:
+        return
+    action_taken_off(armature)
+    across = (armature.matrix_world @ armature.pose.bones["LeftLeg"].head
+              - armature.matrix_world @ armature.pose.bones["RightLeg"].head).normalized()
+    forward = Vector((0, 0, 1)).cross(across).normalized()
+    hips = armature.matrix_world @ armature.pose.bones["Hips"].head
+    for side in ("Left", "Right"):
+        bone, knee = armature.pose.bones[f"{side}Leg"], armature.pose.bones[f"{side}Shin"]
+        world, shin_world = armature.matrix_world @ bone.matrix, armature.matrix_world @ knee.matrix
+        pivot, knee_at = armature.matrix_world @ bone.head, armature.matrix_world @ knee.head
+        before = (knee_at - hips).dot(across)
+        for sign in (1.0, -1.0):
+            turn = (Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(sign * degrees), 4, forward)
+                    @ Matrix.Translation(-pivot))
+            bone.matrix = armature.matrix_world.inverted() @ turn @ world
+            bpy.context.view_layer.update()
+            if abs((armature.matrix_world @ knee.head - hips).dot(across)) > abs(before):
+                break
+        moved = Matrix.Translation(armature.matrix_world @ knee.head - knee_at) @ shin_world
+        knee.matrix = armature.matrix_world.inverted() @ moved
+        bpy.context.view_layer.update()
 
 
 def made(folder, armature):

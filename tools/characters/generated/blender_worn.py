@@ -18,7 +18,7 @@ places (`fabric_flat_m`) and wears the library fabric on them, its "colour" null
 construction marks, `marks_made`) and "loft" ({"drawing": <name>_loft.npz}: drawn lofted, `loft_made`)], innermost
 first) and
 frames.npz (as blender_garment.py's: `<key>/time`, `<key>/skinning` the joints' moves from the bind as drawn and
-`<key>/cloth_skinning` as the run had them, `<key>/<name>` the sim mesh's points, `arms_out_deg`).
+`<key>/cloth_skinning` as the run had them, `<key>/<name>` the sim mesh's points, `arms_out_deg`, `legs_out_deg`).
 """
 import json
 import pathlib

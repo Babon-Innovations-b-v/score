@@ -7,15 +7,18 @@ A record holds:
   `collar_depth`, `hood_open_front`, `dressed`, `dressed_in`, `tether`);
 - `sources`: each input the route reads by its key, a path under the sources folder the route is given (`sources_why`:
   where one not plain from its name came from);
-- `walk`, `garments` (under to over: each its `name`, `model` source path, `placed_by` source key (placing the model
-  on the library body, for the carry; only the fit's starting place), `photo_fit` when the carry fits it to her photo
+- `walk` (`arms_clear_m`, the arms' least gap to the trunk and legs, and `legs_clear_m` when the thighs must be kept
+  that far apart, person/frames.py), `garments` (under to over: each its `name`, `model` source path, `placed_by`
+  source key (placing the model on the library body, for the carry; only the fit's starting place), `photo_fit` when the carry fits it to her photo
   (surface_carry.fitted: the labels of her whole model's `labels` source that are its `trunk`, its `sleeves` and its
   `neck` band (a collar, hood or scarf), and `under` naming the garment over it when the photo hides it there: then
-  its `trunk` only when the photo shows its hem past that one, read for that hem alone), the cloth it is simulated as
+  its `trunk` only when the photo shows its hem past that one, read for that hem alone, or its `hem_m` read off the
+  photo itself where her labelled model draws that hem otherwise), the cloth it is simulated as
   `sim` and drawn as `drawn`, `sleeves_laid` when
   its model's sleeves hang otherwise than the pictured pose's arms (the carry lays them on first), `cuffs_gathered`
   when its seated sleeves gather round the wrists (a puffer's; a tailored jacket's cuff stands open), `neck_held` when
-  its collar is held round the neck in the walk as a scarf's wrap is (layered.neck_held), `open` when its front
+  its collar is held round the neck in the walk as a scarf's wrap is (layered.neck_held), `hem_held` when its rib hem
+  grips the hips in the walk (layered.hem_held), `open` when its front
   hangs open in the photo (cut down its front as wide as its photo `mask`'s gap: true for a's zipped puffer, or its
   own `drape` allowance and `zip` false for a front with no zip, route.opening_of), `paint_mask` (a source path: the photo's mask of it) when its own paint is drawn, toned onto
   the photo's pixels of it (route.paint_steps; `paint` instead names one already toned in the tops), `bind_memory` when its

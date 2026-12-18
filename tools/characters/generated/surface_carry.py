@@ -1280,15 +1280,20 @@ def garment_targets(person_model, labels, own_path, soma_path, person, name):
 def photo_targets(read, fit):
     """A garment's photo targets as `read` (`photo_measures` on her labelled model) off its `photo_fit`: all its
     seen measures, or, when the photo hides it `under` another (`fitted`'s `over`), only its neck band's way off the
-    skin and its trunk's hem where the photo shows that hem past the one over it (its `trunk` labels). The hidden
-    trunk's widths read wrong (c's roll-neck's waist 0.03 m) and stay unread; read without its hem, c's roll-neck
-    kept its picture's hem at 0.90 m against the photo's 0.83, and her skin showed between it and her trousers at the
-    front (#223, 12-17)."""
+    skin and its trunk's hem where the photo shows that hem past the one over it (its `trunk` labels), or, where her
+    labelled model draws that hem otherwise than her photo, its `hem_m` as read off the photo itself. The hidden
+    trunk's widths read wrong (c's roll-neck's waist 0.03 m) and stay unread; read without its hem, c's roll-neck kept
+    its picture's hem at 0.90 m against the photo's 0.83, and her skin showed between it and her trousers at the front
+    (#223, 12-17). b's labelled model draws his hoodie's hem at 0.9425 m, 9.6 cm over his jacket's (0.8466), with
+    trousers in the open front from there down, where his photo shows the hoodie's band down to 0.886 m, 4.0 cm over
+    the jacket's 0.846 (#223 12-18)."""
     if not fit.get("under"):
         return read(fit)
     found = read({"neck": fit["neck"]}) if fit.get("neck") else {}
     if fit.get("trunk"):
         found["hem_m"] = read({"trunk": fit["trunk"]})["hem_m"]
+    elif fit.get("hem_m") is not None:
+        found["hem_m"] = float(fit["hem_m"])
     return found
 
 

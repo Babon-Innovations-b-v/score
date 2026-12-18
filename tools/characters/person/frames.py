@@ -7,13 +7,14 @@ standing clip's first frame (local rotations slerped, translations eased), REST 
 are drawn at), BRIDGE frames turning on to the walking clip's first frame, then the walking clip: WALKS times when it
 closes, once when it does not (it walks in place; a clip that does not close would jump at every seam). Each clip's
 arms are turned out at the shoulders the least that leaves them `arms_clear_m` off the trunk and legs (`cleared`; the
-render turns them as much). clip_start is the rest's first frame: the garment and
-hair runs record from there.
+render turns them as much), after its legs, given `legs_clear_m`, are turned out at the hips the least that leaves the
+thighs and shins that far apart at every frame (`legs_cleared`; the render turns them as much). clip_start is the
+rest's first frame: the garment and hair runs record from there.
 
-    python -m tools.characters.person.frames <body.glb> <out folder> --arms-clear <m>
+    python -m tools.characters.person.frames <body.glb> <out folder> --arms-clear <m> [--legs-clear <m>]
 
 Writes <out>/body.npz (bind, faces, weights, names, joints, frames, clip_start, worlds, parents, clip, seconds,
-cycle: each recorded frame's clip, its seconds in it and its walk cycle, shift, arms_out_deg) and
+cycle: each recorded frame's clip, its seconds in it and its walk cycle, shift, arms_out_deg, legs_out_deg) and
 <out>/measured.json. Last line BODY DONE.
 """
 import argparse
@@ -33,6 +34,10 @@ import still_rig  # noqa: E402
 TURN, REST, BRIDGE, WALKS = 60, 30, 30, 3
 ARMS_OUT_MOST = 15
 ARMPIT_M = 0.15  # arm skin this near its shoulder joint is the armpit's fold
+LEGS_OUT_MOST = 6
+LEG_PARTS = ("Leg", "Shin")  # a leg's skin read for its gap to the other: its thigh's and shin's
+INSIDE_REACH_M = 0.05  # a leg's point this near the other leg's skin and behind it (the way from that skin's nearest
+INSIDE_SHARE = 0.5  # point to it at least this share of its length against that point's normal) lies inside it
 KEPT = ("own_suit", "own_helmet")
 HEAD_FACES = 8000
 
@@ -166,6 +171,86 @@ def arm_gap(points, weights, names, worlds, bind):
     return least
 
 
+def legs_turned_out(worlds, names, parents, degrees):
+    """The clip's worlds with each thigh (its Leg joint and all under it) turned `degrees` out about the body's forward
+    axis (glTF z) round its hip joint, the knee moving away from the body's middle, and its shin (its Shin joint and
+    all under it) turned back as much round the knee: the shin and foot keep the clip's turn, moved out with the knee
+    (the foot some 0.8 cm a degree out, where the whole leg turned moved it 1.6)."""
+    if not degrees:
+        return worlds
+    turned_worlds = worlds.copy()
+    middle = (worlds[..., names.index("LeftLeg"), 0, 3] + worlds[..., names.index("RightLeg"), 0, 3]) / 2.0
+    for side in ("Left", "Right"):
+        hip, knee = names.index(f"{side}Leg"), names.index(f"{side}Shin")
+        leg, shin = below(hip, parents), below(knee, parents)
+        outward = np.sign((worlds[..., hip, 0, 3] - middle).mean())
+        moved = about_z(worlds[..., leg, :, :], worlds[..., hip, :3, 3], outward * degrees)
+        at = [leg.index(joint) for joint in shin]
+        moved[..., at, :, :] = about_z(moved[..., at, :, :], moved[..., leg.index(knee), :3, 3], -outward * degrees)
+        turned_worlds[..., leg, :, :] = moved
+    return turned_worlds
+
+
+def about_z(worlds, pivot, degrees):
+    """Joint worlds (..., joints, 4, 4) turned `degrees` about glTF z round `pivot` (..., 3), one pivot a frame."""
+    angle = np.radians(degrees)
+    turn = np.eye(4)
+    turn[:2, :2] = [[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]]
+    moved = worlds.copy()
+    moved[..., :3, 3] -= pivot[..., None, :]
+    moved = turn @ moved
+    moved[..., :3, 3] += pivot[..., None, :]
+    return moved
+
+
+def leg_gap(points, faces, weights, names, worlds, bind):
+    """The least gap (m) over `worlds` between the left leg's skin and the right's (each point by its strongest
+    joint, its thigh or shin), less than nothing where one leg's skin passes into the other's: a point lying behind
+    its nearest point of the other leg (against that point's normal, read off the whole skin round it) within
+    INSIDE_REACH_M of it, as deep as it lies."""
+    strongest = weights.argmax(1)
+    sides = [np.isin(strongest, [names.index(f"{side}{part}") for part in LEG_PARTS]) for side in ("Left", "Right")]
+    touching = faces[(sides[0] | sides[1])[faces].any(axis=1)]  # the legs' faces and the ring round them
+    kept = np.zeros(len(points), bool)
+    kept[touching.ravel()] = True
+    number = np.full(len(points), -1)
+    number[kept] = np.arange(kept.sum())
+    left, right = sides[0][kept], sides[1][kept]
+    least = np.inf
+    for frame in skinned(points[kept], weights[kept], worlds, bind):
+        normals = vertex_normals(frame, number[touching])
+        for mine, other in ((left, right), (right, left)):
+            distance, nearest = cKDTree(frame[other]).query(frame[mine])
+            behind = np.einsum("ij,ij->i", frame[mine] - frame[other][nearest], normals[other][nearest])
+            inside = (behind < -INSIDE_SHARE * distance) & (distance < INSIDE_REACH_M)
+            least = min(least, float(np.where(inside, -distance, distance).min()))
+    return least
+
+
+def vertex_normals(points, faces):
+    """Each point's normal: the sum of its faces' (area-weighted) normals, unit length."""
+    corners = points[faces]
+    face_normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    found = np.zeros_like(points)
+    for corner in range(3):
+        np.add.at(found, faces[:, corner], face_normals)
+    return found / np.maximum(np.linalg.norm(found, axis=1, keepdims=True), 1e-12)
+
+
+def legs_cleared(clip_worlds, points, faces, weights, skeleton, legs_clear_m):
+    """The least turn out at the hips (whole degrees, up to LEGS_OUT_MOST) that leaves every clip frame's thighs and
+    shins `legs_clear_m` apart (`skeleton`: names, parents, bind; `legs_turned_out`): (degrees, the gap it leaves).
+    The walk's legs close to under 8 degrees off straight down as each foot lands; on b's build (his thighs some 10.5
+    cm across their inner side off the bone, 13 to 15 cm under hip joints 22.6 cm apart) his thighs passed up to 1.46
+    cm into each other (`leg_gap`), and his trousers, pinched between them, blew at frame 262 (#223 12-18)."""
+    names, parents, bind = skeleton
+    for degrees in range(0, LEGS_OUT_MOST + 1):
+        gap = leg_gap(points, faces, weights, names, legs_turned_out(clip_worlds, names, parents, degrees), bind)
+        if gap >= legs_clear_m:
+            return degrees, gap
+    raise SystemExit(f"the legs need more than {LEGS_OUT_MOST} degrees out to clear {legs_clear_m} m")
+
+
 def cleared(clip_worlds, points, weights, skeleton, arms_clear_m):
     """The least turn out at the shoulders (whole degrees, up to ARMS_OUT_MOST) that leaves every clip frame's arms
     `arms_clear_m` off the trunk and legs (`skeleton`: names, parents, bind): (degrees, the gap it leaves). Hanging
@@ -193,7 +278,7 @@ def measured(document, blob, names, bind):
     return found
 
 
-def timeline(glb, out, arms_clear_m):
+def timeline(glb, out, arms_clear_m, legs_clear_m=None):
     """<out>/body.npz and <out>/measured.json for the body at `glb` (module docstring); the measurements."""
     document, blob, names, bind, parents = still_rig.skeleton_of(glb)
     points, faces, weights = body_mesh(document, blob, len(names))
@@ -207,9 +292,16 @@ def timeline(glb, out, arms_clear_m):
     closes = np.abs(walking[-1] - walking[0]).max() < 1e-3
     cycle = walking[:-1] if closes else walking
     walks = WALKS if closes else 1  # a clip that does not close jumps at every seam: played once (garm80's jerks)
-    sampled = np.concatenate([clips["standing"][:1], cycle[::3]])
+    standing = clips["standing"]
+    legs = 0
+    if legs_clear_m is not None:  # every walking frame: the thighs meet for a few frames as each foot lands
+        legs, apart = legs_cleared(np.concatenate([standing[:1], cycle]), points, faces, weights,
+                                   (names, parents, bind), legs_clear_m)
+        standing, cycle = (legs_turned_out(worlds, names, parents, legs) for worlds in (standing, cycle))
+        print(f"legs turned out {legs} degrees at the hips: {1000 * apart:.1f} mm apart")
+    sampled = np.concatenate([standing[:1], cycle[::3]])
     degrees, gap = cleared(sampled, points, weights, (names, parents, bind), arms_clear_m)
-    standing = arms_turned_out(clips["standing"], names, parents, degrees)[0]
+    standing = arms_turned_out(standing, names, parents, degrees)[0]
     cycle = arms_turned_out(cycle, names, parents, degrees)
     print(f"arms turned out {degrees} degrees at the shoulders: {1000 * gap:.1f} mm off the trunk and legs")
     worlds = np.concatenate([bind[None], turned(bind, standing, parents, TURN), np.repeat(standing[None], REST, 0),
@@ -226,7 +318,8 @@ def timeline(glb, out, arms_clear_m):
     out.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out / "body.npz", **body, frames=frames, clip_start=np.array(clip_start),
                         worlds=worlds, parents=parents, clip=np.asarray(times), seconds=np.asarray(seconds),
-                        cycle=np.asarray(cycles), shift=garments.centre(body), arms_out_deg=np.array(float(degrees)))
+                        cycle=np.asarray(cycles), shift=garments.centre(body), arms_out_deg=np.array(float(degrees)),
+                        legs_out_deg=np.array(float(legs)))
     found = measured(document, blob, names, bind)
     (out / "measured.json").write_text(json.dumps(found, indent=1))
     print("points", len(points), "faces", len(faces), "frames", len(frames), "cycle", len(cycle), "closes", closes,
@@ -239,8 +332,9 @@ def main():
     parser.add_argument("glb", type=pathlib.Path)
     parser.add_argument("out", type=pathlib.Path)
     parser.add_argument("--arms-clear", type=float, required=True, help="the arms' least gap to the trunk (m)")
+    parser.add_argument("--legs-clear", type=float, help="the legs' least gap to each other (m)")
     given = parser.parse_args()
-    found = timeline(given.glb, given.out, given.arms_clear)
+    found = timeline(given.glb, given.out, given.arms_clear, given.legs_clear)
     print({key: round(value, 1) for key, value in found.items() if key in ("height", "bust", "waist", "hips",
                                                                              "arm_length", "shoulder_w")})
     print("BODY DONE")

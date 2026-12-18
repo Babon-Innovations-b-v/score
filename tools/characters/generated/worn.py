@@ -1670,7 +1670,7 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     frame, the stride's three points on the last walk that reaches each and every frame of the walks after the first as the film, each
     with its time in its clip, the joints' moves from the bind the run's cloth was skinned by (`cloth_skinning`) and
     those the drawing poses (`skinning`: the arms turned `arms_in` degrees back in from the run's turn out, #223 step
-    2h), and the arms' turn out left."""
+    2h), and the arms' and the legs' turns out left (the legs' kept as the run had them, `person/frames.py`)."""
     count = min(len(drape[names[0]]), len(body["clip"]))
     clip, seconds, cycle = body["clip"][:count], body["seconds"][:count], body["cycle"][:count]
     frames = {}
@@ -1699,6 +1699,7 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     film = np.flatnonzero((clip == "walking") & (cycle >= 1))
     put("walking/film", film, seconds[film])
     frames["arms_out_deg"] = np.array([float(body["arms_out_deg"]) - arms_in])
+    frames["legs_out_deg"] = np.array([float(body["legs_out_deg"]) if "legs_out_deg" in body else 0.0])
     return frames
 
 

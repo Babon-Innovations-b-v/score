@@ -312,8 +312,9 @@ def body_steps(person, sources, home):
 def after_body(person, sources, home):
     """The body's frames and its shoes."""
     made = home / "body"
+    legs = ["--legs-clear", person["walk"]["legs_clear_m"]] if "legs_clear_m" in person["walk"] else []
     frames = python_step("frames", "tools.characters.person.frames",
-                         [made / "body.glb", home / "frames", "--arms-clear", person["walk"]["arms_clear_m"]],
+                         [made / "body.glb", home / "frames", "--arms-clear", person["walk"]["arms_clear_m"], *legs],
                          [made / "body.glb"], [home / "frames/body.npz", home / "frames/measured.json"], 20,
                          brought=[home / "frames"])
     shoe = records.source(person, "shoe_model", sources)
@@ -448,6 +449,8 @@ def cloth_steps(person, sources, home):
     wrapped = [garment["name"] for garment in person["garments"]
                if "scarf" in garment.get("rules", []) or garment.get("neck_held")]
     wrapped = ["--wrapped", ",".join(wrapped)] if wrapped else []  # layered.neck_held: a scarf at its wrap, a collar
+    banded = [garment["name"] for garment in person["garments"] if garment.get("hem_held")]
+    wrapped += ["--banded", ",".join(banded)] if banded else []  # layered.hem_held: a top's rib hem round the hips
     cloths = [f"{garment['name']}={garment['sim']}" for garment in person["garments"]]
     first = home / "undressed" if len(names) > 1 else sheets
     first_files = [first / path.name for path in sheet_files]

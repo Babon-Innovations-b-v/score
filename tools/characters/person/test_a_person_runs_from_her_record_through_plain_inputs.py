@@ -58,6 +58,10 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - run_steps joining a whole beside group before the next step (a12: the 118.7-minute hair pod held back the outer
   binds and the inside gate, which never read its rods): the side step row turns red;
 - peel.travel following the higher foot (`argmax`): the treadmill row turns red;
+- frames.leg_gap reading every point at its distance (never inside the other leg: b's thighs passed 1.5 cm into each
+  other in his walk and his trousers, pinched between them, blew at frame 262, #223 12-18), legs_turned_out turning
+  the thighs in, or leaving the shins turned with them (the feet out 1.6 cm a degree, not 0.8): the thighs' row turns
+  red; the frames step without the record's `legs_clear_m`: the legs' room row turns red;
 - tops_expected asking the zip's marks of every person (b and c wear no nylon, so their tops step never ends): the
   man's tops row turns red;
 - render_input.paths_of asking the denim's fabrics and tones of every render (b and c wear none): the no-denim row
@@ -224,6 +228,55 @@ def sheet(holes=0, pieces=1, own=False, near=0):
 def walked(**extra):
     """One garment's walk measures."""
     return {"self": [0, 0], "with tee": [0, 0], "stays_on": True, **extra}
+
+
+LEG_RIG = ["Hips", "LeftLeg", "LeftShin", "LeftFoot", "RightLeg", "RightShin", "RightFoot"]
+LEG_PARENTS = np.array([-1, 0, 1, 2, 0, 4, 5])
+
+
+def leg_tube(centre_x, low, high, radius, joint, count=64, rows=21):
+    """A tube of skin round a vertical line at `centre_x` from `low` to `high` (its faces wound out), every point on
+    `joint`: (points, faces, joints)."""
+    turns = np.linspace(0.0, 2 * np.pi, count, endpoint=False)
+    heights = np.linspace(low, high, rows)
+    points = np.array([[centre_x + radius * np.cos(turn), height, radius * np.sin(turn)]
+                       for height in heights for turn in turns])
+    faces = []
+    for row in range(rows - 1):
+        for column in range(count):
+            here, right = row * count + column, row * count + (column + 1) % count
+            faces += [[here, here + count, right], [right, here + count, right + count]]
+    return points, np.array(faces), np.full(len(points), joint)
+
+
+def legs_cleared(degrees_in):
+    """frames.legs_cleared of a toy pair of legs (thighs 9 cm round lines 20 cm apart, a 2 cm gap; shins 5 cm), its
+    clip's second frame each leg turned `degrees_in` in at its hip, cleared to 1 cm: [the legs' gap in the clip as it
+    is (cm), the degrees turned out, the gap left (cm), whether each shin and foot keep the clip's turn, how far each
+    ankle moves out (cm)] or the refusal."""
+    from tools.characters.person import frames
+    bind = np.tile(np.eye(4), (len(LEG_RIG), 1, 1))
+    for joint, place in enumerate([(0, 1.0, 0), (0.1, 0.9, 0), (0.1, 0.5, 0), (0.1, 0.1, 0),
+                                   (-0.1, 0.9, 0), (-0.1, 0.5, 0), (-0.1, 0.1, 0)]):
+        bind[joint, :3, 3] = place
+    pieces = [leg_tube(0.1, 0.5, 0.9, 0.09, 1), leg_tube(0.1, 0.1, 0.5, 0.05, 2),
+              leg_tube(-0.1, 0.5, 0.9, 0.09, 4), leg_tube(-0.1, 0.1, 0.5, 0.05, 5)]
+    starts = np.cumsum([0] + [len(piece[0]) for piece in pieces[:-1]])
+    points = np.concatenate([piece[0] for piece in pieces])
+    faces = np.concatenate([piece[1] + start for piece, start in zip(pieces, starts)])
+    weights = np.eye(len(LEG_RIG))[np.concatenate([piece[2] for piece in pieces])]
+    clip = np.stack([bind, frames.legs_turned_out(bind[None], LEG_RIG, LEG_PARENTS, -degrees_in)[0]])
+    before = frames.leg_gap(points, faces, weights, LEG_RIG, clip, bind)
+    try:
+        degrees, gap = frames.legs_cleared(clip, points, faces, weights, (LEG_RIG, LEG_PARENTS, bind), 0.01)
+    except SystemExit as refused:
+        return str(refused)
+    turned = frames.legs_turned_out(clip, LEG_RIG, LEG_PARENTS, degrees)
+    feet = [LEG_RIG.index("LeftFoot"), LEG_RIG.index("RightFoot")]
+    shins = [LEG_RIG.index(f"{side}{part}") for side in ("Left", "Right") for part in ("Shin", "Foot")]
+    return [round(100 * before, 1), degrees, round(100 * gap, 1),
+            bool(np.allclose(turned[:, shins, :3, :3], clip[:, shins, :3, :3])),
+            np.round(100 * np.abs(turned[1, feet, 0, 3] - clip[1, feet, 0, 3]), 1).tolist()]
 
 
 def treadmill():
@@ -434,6 +487,10 @@ MEASURES = {
                                                        if str(word).startswith("drawn=")]])(
         next(step for step in A_STEPS if step.name == name), [step.name for step in A_STEPS]),
     "carry": lambda worlds: np.round(peel.travel(worlds, FEET_NAMES), 6).tolist(),
+    "legs cleared": legs_cleared,
+    "legs clear given": lambda clear: (lambda args: [str(word) for word in args[args.index("--arms-clear"):]])(
+        next(step for step in route.steps_of({**A, "walk": {**A["walk"], **({"legs_clear_m": clear} if clear else {})}},
+                                             SOURCES, A_HOME, ["film"])[0] if step.name == "frames").spec["args"]),
     "tops": lambda drawn: [str(path.relative_to(A_HOME)) for path in route.tops_expected(
         {"garments": [{"name": kind, "drawn": kind} for kind in drawn]}, A_HOME)],
     "denim asked": lambda drawn: set(render_input.DENIM) <= set(render_input.paths_of(
@@ -604,6 +661,13 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          None, [72, 15, 72.0]),
         ("a walk in place is carried forward by its stance foot's slide", "carry", treadmill(),
          [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1], [0.0, 0.0, 0.2]]),
+        ("a clip whose thighs pass into each other has its legs turned out at the hips the least that leaves them its "
+         "room apart, each shin and foot kept as the clip turns them", "legs cleared", 3.0, [-2.0, 3, 2.0, True, [2.1, 2.1]]),
+        ("a clip whose legs keep their room is played as it is", "legs cleared", 0.0, [2.0, 0, 2.0, True, [0.0, 0.0]]),
+        ("a record's legs' room is the frames step's", "legs clear given", 0.009,
+         ["--arms-clear", "0.04", "--legs-clear", "0.009"]),
+        ("a record without the legs' room plays its legs as the clip does", "legs clear given", None,
+         ["--arms-clear", "0.04"]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
 
 

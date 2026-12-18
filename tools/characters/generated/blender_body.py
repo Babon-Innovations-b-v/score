@@ -607,7 +607,7 @@ def main():
     solids = [(work, skin_met(work, hair))] if hair else []
     tone = [float(value) for value in record["skin_srgb"]]
     print(f"one skin: {skinned(work, record, tone, made, library)} over tone {np.round(tone, 3).tolist()}", flush=True)
-    garments, garment_data, arms_out, drawn_by = ({}, {}, 0.0, None)
+    garments, garment_data, arms_out, legs_out, drawn_by = ({}, {}, 0.0, 0.0, None)
     garment = given.garment
     if garment is not None:
         sys.path.insert(0, str(HERE))
@@ -620,10 +620,12 @@ def main():
             else []
         solids += [(garment, None) for garment, _ in garments.values()] if hair else []
         arms_out = float(garment_data.pop("arms_out_deg", [0.0])[0])
+        legs_out = float(garment_data.pop("legs_out_deg", [0.0])[0])
         CLOSE.update(GARMENT_CLOSE)
 
     def at(action, key, index):
-        """The person at `key` frame `index` (blender_cloth.at), the arms turned out as the cloth's run turned them."""
+        """The person at `key` frame `index` (blender_cloth.at), the arms and legs turned out as the cloth's run turned
+        them."""
         if armature.animation_data.action is not action:  # arms_out took it off
             armature.animation_data.action = action
             if hasattr(armature.animation_data, "action_slot") and action.slots:
@@ -633,6 +635,8 @@ def main():
             drawn_by.followed(data, key, index)
         if arms_out:
             blender_garment.arms_out(armature, arms_out)
+        if legs_out:
+            blender_garment.legs_out(armature, legs_out)
         if hair:
             print(f"{key} {index}: strands laid over the clothes and skin {hair_over(hair, solids)}", flush=True)
 

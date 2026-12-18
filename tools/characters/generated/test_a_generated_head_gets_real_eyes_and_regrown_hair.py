@@ -589,6 +589,9 @@ read at its box point, not its copy (`flat[faces]`: a panel's seam corners on th
 sRGB (no `twin.to_linear`: 0.941); a run sewn from another pattern drawn on (the faces' check dropped: not refused);
 the stride's points read on the run's last walk only (`drawn_frames` with `cycle == cycle.max()`: a run cut short in
 its last walk has no passing, 0 frames).
+b's thighs turned out at the hips for his walk (#223 12-18, person/frames.legs_cleared): the drawing keeps the run's
+legs' turn, its arms' turned back in or not. Break (applied once, seen red, reverted, 2026-12-18): `drawn_frames`
+leaving `legs_out_deg` out (KeyError) or taking the arms' turn back off it too ([..., 0.0, -9.0]).
 Its construction marks (#223 wire59: a's jeans drew no seam), each break applied once, seen red, reverted: the marks
 laid a whole cloth's thickness out (`pattern_marks` passing `thickness`, not half: 2.6 mm over the sheet's middle,
 not 1.6); the bind's sewn frame left among the drawn ones (each key's marks a frame off its sheet's); the marks'
@@ -954,6 +957,13 @@ not 12.0).
 People 12-17 (c's roll-neck under her coat kept its picture's hem at 0.90 m against the photo's 0.83, her skin showing
 over her trousers at the front). Break (applied once, seen red, reverted, 2026-12-17): `photo_targets` reading only a
 hidden garment's neck band, as before ([{"gap_m": 0.02}, ...]: no `hem_m`).
+People 12-18 (b's hoodie hem read off his labelled model at 0.9425 m, 9.6 cm over his jacket's, where his photo shows
+its band at 0.886 m): a photo fit's own `hem_m` is its hem target. Break (applied once, seen red, reverted, 2026-12-18):
+`photo_targets` ignoring `hem_m` (the third fit's `hem_m` missing).
+b's hoodie over the walk (#223, it crept 1.0 to 1.8 cm down his trunk in the lead-in turn, hung from its neck alone): a
+banded top is held at its hem's rib alone, near its rest. Breaks (each applied once, seen red, reverted, 2026-12-18):
+`hem_opening` keeping a sleeve's cuff among the openings (the cuff held when the arm reads as trunk); `hem_opening`
+taking the highest opening, not the lowest (the neck held, not the hem).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -4676,7 +4686,9 @@ def worn_frames():
             frames["walking/film/hoodie"][:, 0, 0].tolist(), float(frames["arms_out_deg"][0]),
             bool(np.allclose(frames["walking/film/skinning"], np.eye(4))),
             bool(np.allclose(turned["walking/film/cloth_skinning"], np.eye(4))), bool(hand[0] < 0.4 - 0.05),
-            float(turned["arms_out_deg"][0])]
+            float(turned["arms_out_deg"][0]), float(frames["legs_out_deg"][0]),
+            float(worn.drawn_frames(drape, ["hoodie"], {**body_record, "legs_out_deg": np.array(3.0)}, stride,
+                                    arms_in=12.0)["legs_out_deg"][0])]
 
 
 def worn_sheet_drawn():
@@ -7193,6 +7205,29 @@ def layered_waist_held():
             bool(np.allclose(weights.sum(axis=1), 1.0))]
 
 
+def layered_hem_held():
+    """[a top's sheet (a trunk tube from its hem at 0.25 m to 0.45 m, resting 1 cm in from its start) and its sleeve (a
+    tube 0.3 m off its middle from its cuff at 0.15 m to 0.30 m) over a trunk's and an arm's skin: how many points
+    are held, every one on the trunk's hem at 0.25 m, each within its start's distance from its rest and the slack,
+    every other point free; with the arm's skin read as the trunk's, whether the cuff is held instead]."""
+    trunk_skin, arm_skin = tube(0.10, 0.2, 0.5, count=32, rows=16), tube(0.04, 0.1, 0.35, count=16, rows=12)
+    arm_skin[0][:, 0] += 0.3
+    skin, skin_faces = layered.joined([trunk_skin, arm_skin])
+    trunk, sleeve = tube(0.13, 0.25, 0.45, count=64, rows=21), tube(0.05, 0.15, 0.30, count=32, rows=16)
+    sleeve[0][:, 0] += 0.3
+    start, faces = layered.joined([trunk, sleeve])
+    rest = start.copy()
+    rest[:len(trunk[0])] *= [0.12 / 0.13, 1.0, 0.12 / 0.13]
+    limbs = np.repeat(["trunk", "Leftarm"], [len(trunk_skin[0]), len(arm_skin[0])])
+    weights = np.ones((len(skin), 1))
+    _, tether = layered.hem_held(start, rest, faces, skin, weights, limbs)
+    held = np.isfinite(tether)
+    _, misread = layered.hem_held(start, rest, faces, skin, weights, np.full(len(skin), "trunk"))
+    return [int(held.sum()), bool(np.allclose(start[held, 1], 0.25) and held[:len(trunk[0])].sum() == held.sum()),
+            bool(np.allclose(tether[held], 0.01 + layered.BAND_SLACK_M, atol=1e-6)),
+            bool(np.isfinite(misread[len(trunk[0]):]).any())]
+
+
 def layered_neck_held():
     """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
     hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
@@ -8318,14 +8353,14 @@ def surface_carry_photo_shown():
 
 def surface_carry_hidden_hem():
     """[the photo targets (`photo_targets`) of a garment hidden under another with its trunk shown (c's roll-neck),
-    of one hidden with only its neck band labelled (b's hoodie), and of a seen one, each by a reader giving every
-    measure its labels name]."""
+    of one hidden with only its neck band labelled, of one whose hem its record reads off the photo itself (b's
+    hoodie, `hem_m`), and of a seen one, each by a reader giving every measure its labels name]."""
     def read(fit):
         return {**({"width_m.waist": 0.03, "hem_m": 0.827} if fit.get("trunk") else {}),
                 **({"gap_m": 0.02} if fit.get("neck") else {}),
                 **({"sleeve_past_m.Left": 0.01} if fit.get("sleeves") else {})}
     fits = ({"trunk": ["roll-neck"], "neck": ["roll-neck"], "under": "coat"}, {"neck": ["hood"], "under": "jacket"},
-            {"trunk": ["coat"], "sleeves": ["left sleeve"]})
+            {"neck": ["hood"], "under": "jacket", "hem_m": 0.886}, {"trunk": ["coat"], "sleeves": ["left sleeve"]})
     return [surface_carry.photo_targets(read, fit) for fit in fits]
 
 
@@ -10627,7 +10662,7 @@ def sheet_bound_skirt_hem():
     ("a garment's paint is toned onto the photo's median, its pattern kept", worn_toned, [True, True, 2.0]),
     ("an arm turned out at the shoulder carries its hand round, the other arm kept", worn_arm_turned, [10.0, True]),
     ("the run's keys the drawing reads are the rest, the stride on the last walk and the film after the first",
-     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0, True, True, True, 0.0]),
+     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0, True, True, True, 0.0, 0.0, 3.0]),
     ("a sleeve longer than the body's arm ends just past the wrist, its armhole kept", worn_sleeve_shortened,
      [0.76, True, True, [0.1, 0.01]]),
     ("a short sleeve stays as it is, a long one is drawn to the wrist", worn_sleeve_short, [True, "short", 0.76]),
@@ -10848,6 +10883,8 @@ def sheet_bound_skirt_hem():
      [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
+    ("a banded top is held at its hem alone, never at a sleeve's cuff, near its rest on the moving skin",
+     layered_hem_held, [64, True, True, True]),
     ("a scarf is held at its wrap round the neck, its hanging ends within a hand's slack", layered_neck_held,
      [16, 42.0, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
@@ -10976,8 +11013,8 @@ def sheet_bound_skirt_hem():
                                  {"chest.width": 36.0, "chest.depth": 40.0}]),
     ("a garment the photo hides under another fitted to its neck band and, where the photo shows it, its hem, never "
      "its hidden trunk's widths", surface_carry_hidden_hem,
-     [{"gap_m": 0.02, "hem_m": 0.827}, {"gap_m": 0.02}, {"width_m.waist": 0.03, "hem_m": 0.827,
-                                                         "sleeve_past_m.Left": 0.01}]),
+     [{"gap_m": 0.02, "hem_m": 0.827}, {"gap_m": 0.02}, {"gap_m": 0.02, "hem_m": 0.886},
+      {"width_m.waist": 0.03, "hem_m": 0.827, "sleeve_past_m.Left": 0.01}]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",
