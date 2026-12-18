@@ -1189,7 +1189,9 @@ def carried_back(points, body, frame):
 def worn_in(run, body, lead=LEAD_FRAMES):
     """Each garment of the under `run` as it stood when the lead-in ended (the turn's first kept frame from `lead` on:
     the arms down to the bind, nothing else moved), carried back onto the led-in `body`'s pictured pose
-    (`carried_back`), and the rest its drawn model was laid on (`made_rest`): {name: (points, faces, made)}; refused
+    (`carried_back`), and the rest its drawn model was laid on (`made_rest`), a corner the run brought within the self
+    contact margin of its own rim edge cleared off it in both (`cloth_mesh.rim_caps_cleared`: c's rollneck's left cuff
+    stood 3.0 mm over its 18.2 mm rim edge, worn in): {name: (points, faces, made)}; refused
     when the run blew up or slid before it. Carried back from the clip's start instead, b's trousers crossed themselves
     243 times and his hoodie 273: the body's own frames after the lead-in stand him for the clip (hips 86 mm, legs 8 to
     12 degrees), and a carry by each point's nearest skin folds the cloth between the legs and at the sides; from the
@@ -1198,9 +1200,9 @@ def worn_in(run, body, lead=LEAD_FRAMES):
         raise SystemExit(f"the under run stopped at frame {int(run['blown_at'])} ({run['blown_stage']}): nothing to wear in")
     kept = [int(frame) for frame in run["turn_frames"]]
     at = next(index for index, frame in enumerate(kept) if frame >= lead)
-    return {key[:-len("/faces")]: (carried_back(run[key[:-len("/faces")] + "/turn"][at], body, kept[at]),
-                                   np.asarray(run[key], np.int64), made_rest(run, key[:-len("/faces")]))
-            for key in run if key.endswith("/faces")}
+    return {key[:-len("/faces")]: cloth_mesh.rim_caps_cleared(
+        carried_back(run[key[:-len("/faces")] + "/turn"][at], body, kept[at]), np.asarray(run[key], np.int64),
+        along=[made_rest(run, key[:-len("/faces")])]) for key in run if key.endswith("/faces")}
 
 
 def made_rest(run, name):
@@ -1215,8 +1217,9 @@ def made_rest(run, name):
 def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
     """Every garment's sheet (`given`: [(name, points, faces, depth)] of the placed models, innermost first), each
     outer one over the ones before it, as its start (made clean, wound out) and its rest (the start laid onto its own
-    model, worn.onto_model, and `depth` under it: the size the solver brings it to; its own pairs nearer than the
-    run's self contact laid apart, `rest_apart`), and its record (the start's
+    model, worn.onto_model, and `depth` under it: the size the solver brings it to; a corner it brought within the
+    self contact margin of its own rim edge cleared off it in both, `cloth_mesh.rim_caps_cleared`; its own pairs
+    nearer than the run's self contact laid apart, `rest_apart`), and its record (the start's
     `crossings_of`, `rims_of` and `edge_lengths`; the rest's `apart` and `girths` against the model, and how far the
     start stands off the rest), each lifted out of the drawn shoes' hulls (`out_of_shoes`), a lower garment's model
     hemmed on them first (`hemmed_on_shoes`), the innermost lower
@@ -1266,6 +1269,8 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None):
             start = out_of_shoes(start, faces, shoes, shorter=not under)
             rest = out_of_shoes(rest_of(start, faces, *laid, skin, skin_faces, depth=depth), faces, shoes,
                                 shorter=not under)
+            rest, faces, start = cloth_mesh.rim_caps_cleared(rest, faces, along=[start])  # laid onto its model, a
+            # corner came within the self contact margin of its own rim edge (c's rollneck cuff, 2.25 mm, #223 12-17)
         rest, near_before, near_left = rest_apart(rest, faces, contact_distance())
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)

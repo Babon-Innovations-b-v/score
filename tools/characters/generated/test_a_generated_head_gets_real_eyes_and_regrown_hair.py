@@ -201,7 +201,12 @@ edge collapsed whatever its ends share (`link_holds` all true: [[8, 4], False], 
 edge collapsed to its middle whatever it turns over (`stays_upright` always true: [3], #223 c's rollneck, seen red
 2026-12-11); a remeshed face left turned over (`unfolded` returning its points unmoved: [6, 6, True, 0], #223 c's
 scarf, 2 crossings, seen red 2026-12-11); a capped pair left unflipped (`caps_flipped` returning its faces:
-[1.7, False, True, 3], #223 c's trouser hem, seen red 2026-12-11); the offset
+[1.7, False, True, 3], #223 c's trouser hem, seen red 2026-12-11); a rim cap's change taken whatever it leaves
+(`change_holds` always true: the crowded corners lifted, [1, 0, 5, 6, 0.0, 3.75, True], #223 c's coat start, seen
+red 2026-12-18); no lift (`rim_caps_cleared` trying `cap_laid` first: the cuff's face dropped, seen red 2026-12-18);
+a merged point taken out of the rest alone (`merges_applied` leaving the start unrenumbered, seen red 2026-12-18); no
+opening (`cap_opened` out of the ways: the crowded cap merged away, its row's corner gone), no merge (`cap_merged`
+out: the inner point kept, 8 points), each seen red 2026-12-18; the offset
 added unturned (`carried` without its frame); `anchored` returning `riding` alone.
 Round 4 (2026-11-27), each applied once, seen red, reverted: the normals unturned (`skinned_normals`
 returning its normals: the cloth shaded as it stood); the drawn surface not moved off its skinned place (`displaced`
@@ -2572,6 +2577,70 @@ def cloth_mesh_caps_flipped():
     return [round(float(cloth_mesh.heights(points, faces).min()) * 1000, 1),
             bool(cloth_mesh.heights(points, made_faces).min() > cloth_mesh.CAP_M),
             sorted(faces[2].tolist()) in [sorted(face) for face in made_faces.tolist()], len(made_faces)]
+
+
+def rim_caps_in(points, faces):
+    """How many rim caps a sheet holds: a face's rim edge with its far corner off the rim, nearer it than CAP_M, its
+    foot on it."""
+    sides = faces[:, [[0, 1, 2], [1, 2, 0], [2, 0, 1]]].reshape(-1, 3)
+    _, inverse, counts = np.unique(np.sort(sides[:, :2], axis=1), axis=0, return_inverse=True, return_counts=True)
+    rim = counts[inverse.ravel()] == 1
+    on_rim = np.zeros(len(points), bool)
+    on_rim[sides[rim, :2].ravel()] = True
+    start, along, corner = points[sides[:, 0]], points[sides[:, 1]] - points[sides[:, 0]], points[sides[:, 2]]
+    share = np.einsum("ij,ij->i", corner - start, along) / np.einsum("ij,ij->i", along, along)
+    height = np.linalg.norm(np.cross(along, corner - start), axis=1) / np.linalg.norm(along, axis=1)
+    return int((rim & ~on_rim[sides[:, 2]] & (height < cloth_mesh.CAP_M) & (share > 0) & (share < 1)).sum())
+
+
+def cloth_mesh_rim_caps_cleared(corner_x, top):
+    """[rim caps before; after `cloth_mesh.rim_caps_cleared`, in the rest and the start together; faces after; points
+    after; how far any other point moved in either shape, renumbered, in mm; the corner's height over the rim's line
+    in the rest, in mm; the start's corner where it was]: a corner 2.2 mm over
+    an 18 mm rim edge at `corner_x` m along it (c's rollneck's left cuff, 152 degrees, which blew up in three of four
+    turn runs, #223 12-17), its face the rim's only one, ringed by four faces more with their fifth point at `top`, the
+    sheet's start carried `along` with its corner 5 mm off the rim (no cap there). With room above it, it is lifted
+    to LIFT_SHARE of CAP_M; with a point 4 mm above it (lifted, its edge to it falls under SHORT_LEAST of EDGE_M and
+    that point's height over its edge across under CAP_M), laid onto the rim, its face dropped; 3.2 mm from the rim
+    edge's end as well (laid, its edge to that end 3.2 mm), its face dropped with the corner where it stands (a's
+    jeans' and c's scarf's last caps, #223 12-18). Laid whatever it left, c's coat's start took a least angle of 0.0
+    degrees; laid only, the cuff's was refused (#223 12-18)."""
+    points = np.array([[0.0, 0.0, 0.0], [0.018, 0.0, 0.0], [corner_x, 0.0022, 0.0], [0.0, 0.012, 0.0],
+                       [0.018, 0.012, 0.0], [*top, 0.0]])
+    first, second, corner, left, right, peak = range(6)
+    faces = np.array([[first, second, corner], [second, right, corner], [right, peak, corner], [peak, left, corner],
+                      [left, first, corner]])
+    start = points.copy()
+    start[corner, 1] = 0.005
+    made, made_faces, made_start = cloth_mesh.rim_caps_cleared(points, faces, along=[start])
+    others = np.delete(np.arange(6), corner)
+    moved = max(np.abs(made[others] - points[others]).max(), np.abs(made_start[others] - start[others]).max())
+    return [rim_caps_in(points, faces), rim_caps_in(made, made_faces) + rim_caps_in(made_start, made_faces),
+            len(made_faces), len(made), round(float(moved) * 1000, 1), round(float(made[corner, 1]) * 1000, 2),
+            bool(np.allclose(made_start[corner], start[corner]))]
+
+
+def cloth_mesh_rim_cap_merged():
+    """[rim caps before, in the rest and the start; after `cloth_mesh.rim_caps_cleared`; faces after; points after;
+    the start numbered as the rest (each kept point where it was in both, but the lifted corner in the rest); how far
+    the kept points moved, in mm]: an inner point within CAP_M of its own rim edge, its four faces round it so
+    near that lifting it, laying it onto the rim and opening its face are each refused (`change_holds`), is merged into
+    the rim edge's nearer end (the point taken out of both shapes, the one after it numbered down), and a corner 1.5 mm
+    over the rim edge beside it lifted."""
+    first, second, corner, left, right, top, inner, outer = range(8)
+    points = np.array([[0.0, 0.0, 0.0], [0.018, 0.0, 0.0], [0.002, 0.0015, 0.0], [0.0, 0.012, 0.0],
+                       [0.018, 0.012, 0.0], [0.009, 0.012, 0.0], [0.0, 0.0025, 0.0], [-0.006, 0.004, 0.0]])
+    faces = np.array([[first, second, corner], [second, right, corner], [right, top, corner], [top, left, corner],
+                      [left, inner, corner], [inner, first, corner], [left, outer, inner], [outer, first, inner]])
+    start = points.copy()
+    start[corner, 1] += 0.003
+    made, made_faces, made_start = cloth_mesh.rim_caps_cleared(points, faces, along=[start])
+    kept = np.delete(np.arange(8), inner)
+    still = np.delete(np.arange(7), corner)
+    return [[rim_caps_in(points, faces), rim_caps_in(start, faces)],
+            [rim_caps_in(made, made_faces), rim_caps_in(made_start, made_faces)], len(made_faces), len(made),
+            bool(len(made_start) == len(made) and np.allclose(made_start, start[kept])),
+            round(float(np.abs(made[still] - points[kept][still]).max()) * 1000, 1)]
 
 
 def cloth_mesh_kept_upright():
@@ -10383,6 +10452,14 @@ def sheet_bound_skirt_hem():
     ("a face the remesher turned over is laid back, nothing else moved", cloth_mesh_unfolded, [6, 0, True, 0]),
     ("a corner within the self contact margin of its edge is flipped off it, nothing else changed", cloth_mesh_caps_flipped,
      [1.7, True, True, 3]),
+    ("a corner within the self contact margin of its own rim edge is lifted off it, the start where it is no cap and "
+     "nothing else moved", lambda: cloth_mesh_rim_caps_cleared(0.0108, (0.009, 0.02)), [1, 0, 5, 6, 0.0, 3.75, True]),
+    ("a rim cap whose lift would leave a short edge or a cap is laid onto the rim, its face dropped",
+     lambda: cloth_mesh_rim_caps_cleared(0.0108, (0.0108, 0.0062)), [1, 0, 4, 6, 0.0, 0.0, True]),
+    ("a rim cap whose lay would leave a short edge as well has its face dropped, nothing moved",
+     lambda: cloth_mesh_rim_caps_cleared(0.0032, (0.0035, 0.0062)), [1, 0, 4, 6, 0.0, 2.2, True]),
+    ("a rim cap no lift, lay or opening leaves clean is merged into its rim edge's nearer end, every shape renumbered "
+     "alike", cloth_mesh_rim_cap_merged, [[2, 1], [0, 0], 6, 7, True, 0.0]),
     ("the drawn surface rides its sim mesh exactly at rest and rigidly when it moves; a piece hung by nothing rides "
      "whole; its own normals turn with its skinning", cloth_drawn_rides, [True, True, 1, True, True, True]),
     ("a face hanging from a leg is jacket only above a long coat's hem, never a hand's under its wrist",

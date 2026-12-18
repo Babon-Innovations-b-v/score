@@ -343,7 +343,8 @@ def remeshed(points, faces, edge=EDGE_M):
     """`cloth_mesh.remeshed` a piece at a time, each piece one-sided after its rims are resampled (the whole jacket
     crashed gpytoolbox's remesher while each of its pieces remeshed alone), any face it turned over laid back
     (`cloth_mesh.unfolded`), any corner within the self contact margin of its face's edge across flipped off it
-    (`cloth_mesh.caps_flipped`): (points, faces)."""
+    (`cloth_mesh.caps_flipped`), a corner that near a rim edge cleared off it (`cloth_mesh.rim_caps_cleared`): (points,
+    faces)."""
     import subprocess
     import tempfile
     points, faces = orientable(*cloth_mesh.rims_merged(*cloth_mesh.rims_split(points, faces, edge), edge))
@@ -367,8 +368,8 @@ def remeshed(points, faces, edge=EDGE_M):
             made_faces.append(found["faces"].astype(int) + count)
             count += len(found["points"])
     made_faces = np.concatenate(made_faces)
-    return cloth_mesh.caps_flipped(*cloth_mesh.slivers_collapsed(cloth_mesh.unfolded(np.concatenate(made_points),
-                                                                                      made_faces), made_faces))
+    laid = cloth_mesh.unfolded(np.concatenate(made_points), made_faces)
+    return cloth_mesh.rim_caps_cleared(*cloth_mesh.caps_flipped(*cloth_mesh.slivers_collapsed(laid, made_faces)))
 
 
 def closed_shell(points, faces, voxel=SHELL_VOXEL_M, reach=SHELL_REACH_M, closing=0.0, parted=None):

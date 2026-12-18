@@ -23,7 +23,9 @@ rims metres long. So the cloth is laid over the body instead, and the shell's su
    surface, reprojected onto it; a triangle left with a corner under ANGLE_LEAST or an edge under SHORT_LEAST of
    EDGE_M has its shortest edge collapsed (`slivers_collapsed`: the remesher left a 1e-19 m^2 needle, 2026-11-26, and
    a 1 mm edge by the jeans' rim, 2026-11-27); an inner edge with a corner nearer it than CAP_M is flipped to the
-   other diagonal (`caps_flipped`).
+   other diagonal (`caps_flipped`), and a corner that near a rim edge (no face beyond it to flip with) is lifted off
+   it, laid onto it, its face dropped or merged into the rim edge's end, whichever first leaves the faces round it
+   clean (`rim_caps_cleared`).
 4. `bound` and `displaced`: each point of the detailed render surface (the garment as the shell has it, both walls and
    its specks) bound to its sim mesh's nearest triangle at its barycentric place, and moved off its own skinned place
    by as much as the cloth there stands off its target, so its folds and paint ride along, the rest shape comes back
@@ -68,6 +70,10 @@ CAP_M = 0.003  # a corner nearer its face's edge across than this (garments.THIC
 # apart at its first substep (#223: c's trouser hem's corner 1.7 mm over an 11 mm edge, when such pairs were left out
 # of self contact, folded through the face beyond it in two walk frames)
 CAP_ROUNDS = 10  # at most this many rounds of `caps_flipped`
+LIFT_SHARE = 1.25  # a rim cap's corner is lifted off its rim edge to this share of CAP_M (`rim_caps_cleared`)
+FOOT_SHARE = 0.1  # a rim cap's corner is laid onto its rim edge no nearer either end than this share of it
+ANGLE_MOST = 170.0  # degrees: a face `rim_caps_cleared` changes is refused with a corner over this (or over what it
+# had; #223 12-18: c's coat's start, its corner laid where it stood clear, took faces over 170 degrees)
 REMESH_SECONDS = 300  # a garment remeshes in seconds; past this it has gone wrong
 REMESH_BYTES = 4 << 30  # and never takes more memory than this (a bad mesh grew it until the kernel killed it)
 REMESH_THREADS = 4  # and its maths library this many threads (`memory_capped`)
@@ -480,6 +486,196 @@ def caps_flipped(points, faces, near=CAP_M, rounds=CAP_ROUNDS):
             break
     return points, faces
 
+
+def rim_caps_cleared(points, faces, near=CAP_M, rounds=CAP_ROUNDS, along=(), shortest=SHORT_LEAST * EDGE_M):
+    """Each rim edge with its face's far corner (an inner point) nearer it than `near`, its foot on it (a rim cap:
+    `caps_flipped` cannot flip it, no face lies beyond a rim edge), cleared by the first of four changes that leaves
+    the faces round it clean (`change_holds`): the corner lifted off the rim edge to LIFT_SHARE of CAP_M
+    (`cap_lifted`), else laid onto it with the cap's face dropped (`cap_laid`), else its face dropped with nothing
+    moved (`cap_opened`), else merged into the rim edge's nearer end (`cap_merged`), nearest first, the faces round
+    a change taking no other that round, up to `rounds` rounds; `along` holds the same sheet's other shapes (a sheet's
+    start beside its rest), the corner moving only in those where it is a cap, a face dropped or a point merged in all,
+    every shape renumbered alike: (points, faces, *along). A cap on the rim holds its corner within the worn run's self
+    contact margin of its own rim edge, a pair self contact keeps pushing apart while the rest pulls it back: c's
+    rollneck's left cuff (a corner 2.25 mm over an 18.9 mm rim edge, 152 degrees) blew up there in three of four turn
+    runs; with it laid, two of two ran whole (#223 12-17). Every cap laid whatever it left, c's coat's start took a
+    least angle of 0.0 degrees and her scarf a worst stretch of 3.4; laid only where that left no edge under 2.4 mm,
+    sliver or new cap, the cuff's was refused and every sheet kept caps (#223 12-18)."""
+    shapes = [np.asarray(points, float).copy(), *(np.asarray(shape, float).copy() for shape in along)]
+    faces = np.asarray(faces).copy()
+    for _ in range(rounds):
+        sides, rim, on_rim = rim_sides(faces, len(shapes[0]))
+        feet = [rim_feet(shape, sides) for shape in shapes]
+        shares, tall = np.array([share for share, _ in feet]), np.array([height for _, height in feet])
+        caps = (tall < near) & (shares > 0.0) & (shares < 1.0)
+        capped = np.flatnonzero(rim & ~on_rim[sides[:, 2]] & caps.any(axis=0))
+        if not len(capped):
+            break
+        capped = capped[np.argsort(tall[:, capped].min(axis=0))]
+        around = coo_matrix((np.ones(faces.size), (faces.reshape(-1), np.repeat(np.arange(len(faces)), 3))),
+                            shape=(len(shapes[0]), len(faces))).tocsr()
+        used = np.zeros(len(shapes[0]), bool)
+        dropped = np.zeros(len(faces), bool)
+        into = np.arange(len(shapes[0]))
+        for side in capped:
+            face, point, ends = side // 3, int(sides[side, 2]), sides[side, :2]
+            touched = np.unique(np.concatenate([around[corner].indices for corner in (point, *ends)]))
+            local = np.unique(np.concatenate([around[corner].indices for corner in np.unique(faces[touched])]))
+            if used[faces[local]].any():
+                continue
+            for way in (cap_lifted, cap_laid, cap_opened, cap_merged):
+                change = way(shapes, faces, face, point, ends, caps[:, side], shares[:, side])
+                if change is None or not change_holds(shapes, faces, local, touched, face, *change, near=near,
+                                                      shortest=shortest):
+                    continue
+                shapes, gone, merge = change
+                dropped[gone] = True
+                if merge is not None:
+                    into[merge[0]] = merge[1]
+                used[faces[local]] = True
+                break
+        if not used.any():
+            break
+        shapes, faces = merges_applied(shapes, into[faces[~dropped]], into)
+    return (shapes[0], faces, *shapes[1:])
+
+
+def rim_sides(faces, count):
+    """Each face's three sides (start, end, far corner: point numbers, faces x 3 rows in face order), whether each
+    side's edge is a rim edge (no other face has it) and whether each of `count` points is on a rim edge."""
+    sides = faces[:, [[0, 1, 2], [1, 2, 0], [2, 0, 1]]].reshape(-1, 3)
+    _, inverse, counts = np.unique(np.sort(sides[:, :2], axis=1), axis=0, return_inverse=True, return_counts=True)
+    rim = counts[inverse.ravel()] == 1
+    on_rim = np.zeros(count, bool)
+    on_rim[sides[rim, :2].ravel()] = True
+    return sides, rim, on_rim
+
+
+def cap_lifted(shapes, faces, face, point, ends, caps, shares):
+    """The rim cap's corner `point` moved straight off its rim edge `ends` (from its foot, through itself) to
+    LIFT_SHARE of CAP_M over it, in each shape where it is a cap (`caps`, its foot at `shares` along the edge): (the
+    shapes, no face dropped, no merge), or None where it lies on the rim edge's line (no side to lift it to)."""
+    moved = [shape.copy() for shape in shapes]
+    for shape, cap, share in zip(moved, caps, shares):
+        if cap:
+            foot = shape[ends[0]] + share * (shape[ends[1]] - shape[ends[0]])
+            up = shape[point] - foot
+            if np.linalg.norm(up) < 1e-9:
+                return None
+            shape[point] = foot + up / np.linalg.norm(up) * CAP_M * LIFT_SHARE
+    return moved, [], None
+
+
+def cap_laid(shapes, faces, face, point, ends, caps, shares):
+    """The rim cap's face dropped, so the rim runs through its corner `point`, and the corner moved onto its foot on
+    the rim edge `ends` (kept FOOT_SHARE in from either end) in each shape where it is a cap: (the shapes, [face], no
+    merge)."""
+    moved = [shape.copy() for shape in shapes]
+    for shape, cap, share in zip(moved, caps, np.clip(shares, FOOT_SHARE, 1.0 - FOOT_SHARE)):
+        if cap:
+            shape[point] = shape[ends[0]] + share * (shape[ends[1]] - shape[ends[0]])
+    return moved, [face], None
+
+
+def cap_opened(shapes, faces, face, point, ends, caps, shares):
+    """The rim cap's face dropped and nothing moved, so the rim runs through its corner `point` where it stands: (the
+    shapes, [face], no merge). Where lifting or laying the corner crowds the faces round it (a's jeans' and c's
+    scarf's caps, #223 12-18), this changes no face but takes the one."""
+    return shapes, [face], None
+
+
+def cap_merged(shapes, faces, face, point, ends, caps, shares):
+    """The rim cap's corner `point` merged into its rim edge's nearer end (by its foot's share along it where it is a
+    cap), the faces holding both dropped: (the shapes unmoved, those faces, (point, the end)), or None where the merge
+    would fold the surface (`link_holds`)."""
+    end = int(ends[0] if shares[caps].mean() < 0.5 else ends[1])
+    if not link_holds(faces, len(shapes[0]), np.array([[point, end]]))[0]:
+        return None
+    return shapes, np.flatnonzero((faces == point).any(axis=1) & (faces == end).any(axis=1)), (point, end)
+
+
+def change_holds(shapes, faces, local, touched, target, moved, gone, merge, near=CAP_M,
+                 shortest=SHORT_LEAST * EDGE_M):
+    """Whether a change to a rim cap (`target`, a face number; `moved` the shapes after it, `gone` the faces it drops,
+    `merge` a (point, into) or None) leaves every face of `touched` (those round its corner and its rim edge's ends;
+    `local` every face round their corners) clean in every shape: kept facing as it did (`upright`), no corner under
+    ANGLE_LEAST or over ANGLE_MOST degrees, no edge it changed under `shortest`, no corner nearer its edge across
+    than `near` with its foot on it, none of these worse than the face had before where it had it already, and no
+    rim cap but one the face was before, never `target`'s."""
+    into = np.arange(len(shapes[0]))
+    if merge is not None:
+        into[merge[0]] = merge[1]
+    kept = touched[~np.isin(touched, gone)]
+    before, after = faces[kept], into[faces[kept]]
+    local_after = into[faces[local[~np.isin(local, gone)]]]
+    capped_before = rim_capped(shapes, faces[local], before, near)
+    capped_after = rim_capped(moved, local_after, after, near)
+    if (capped_after & ~capped_before).any() or (capped_after & (kept == target)[None]).any():
+        return False
+    for shape, made in zip(shapes, moved):
+        if not upright_faces(shape, made, before, after):
+            return False
+        angles, angles_after = corner_angles(shape, before), corner_angles(made, after)
+        edges, edges_after = edge_lengths(shape, before), edge_lengths(made, after)
+        heights_before, heights_after = cap_heights(shape, before), cap_heights(made, after)
+        changed = np.abs(edges_after - edges) > 1e-9
+        if ((angles_after.min(1) < np.minimum(ANGLE_LEAST, angles.min(1)) - 1e-9).any()
+                or (angles_after.max(1) > np.maximum(ANGLE_MOST, angles.max(1)) + 1e-9).any()
+                or (changed & (edges_after < np.minimum(shortest, edges) - 1e-12)).any()
+                or (heights_after < np.minimum(near, heights_before) - 1e-12).any()):
+            return False
+    return True
+
+
+def rim_capped(shapes, local, among, near=CAP_M):
+    """Whether each face of `among` (rows of `local`, the faces round all their corners, so each of their edges'
+    faces are counted) is a rim cap in any of `shapes`: a side's edge on the rim, its far corner off it, nearer it
+    than `near` with its foot on it (shapes x faces)."""
+    count = len(shapes[0])
+    _, rim, on_rim = rim_sides(local, count)
+    keys = np.sort(local[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    rim_keys = {tuple(key) for key in keys[rim].tolist()}
+    sides = among[:, [[0, 1, 2], [1, 2, 0], [2, 0, 1]]].reshape(-1, 3)
+    on_edge = np.array([tuple(sorted(side)) in rim_keys for side in sides[:, :2].tolist()], bool)
+    found = []
+    for shape in shapes:
+        share, height = rim_feet(shape, sides)
+        found.append((on_edge & ~on_rim[sides[:, 2]] & (height < near) & (share > 0.0) & (share < 1.0))
+                     .reshape(-1, 3).any(axis=1))
+    return np.array(found).reshape(len(shapes), len(among))
+
+
+def cap_heights(points, faces):
+    """Each face's least height of a corner over its edge across where the corner's foot lies on that edge (inf where
+    none does) (faces)."""
+    sides = faces[:, [[0, 1, 2], [1, 2, 0], [2, 0, 1]]].reshape(-1, 3)
+    share, height = rim_feet(points, sides)
+    return np.where((share > 0.0) & (share < 1.0), height, np.inf).reshape(-1, 3).min(axis=1)
+
+
+def upright_faces(points, moved, before, after):
+    """Whether each face, `before` on `points` and `after` (the same faces, renumbered) on `moved`, faces the same way
+    (none turned over or flat)."""
+    normal = np.cross(points[before[:, 1]] - points[before[:, 0]], points[before[:, 2]] - points[before[:, 0]])
+    normal_after = np.cross(moved[after[:, 1]] - moved[after[:, 0]], moved[after[:, 2]] - moved[after[:, 0]])
+    return bool((np.einsum("ij,ij->i", normal, normal_after) > 0.0).all())
+
+
+def merges_applied(shapes, faces, into):
+    """`faces` (already renumbered by `into`) and every shape with the points merged away (`into` sends them
+    elsewhere) taken out and the rest numbered in order: (shapes, faces)."""
+    kept = into == np.arange(len(into))
+    number = np.cumsum(kept) - 1
+    return [shape[kept] for shape in shapes], number[faces]
+
+
+def rim_feet(points, sides):
+    """Each side's (start, end, far corner: point numbers) corner's foot on its start to end line: the share along it
+    and the corner's height over it (m)."""
+    start, end, corner = (points[sides[:, column]] for column in range(3))
+    towards = end - start
+    share = np.einsum("ij,ij->i", corner - start, towards) / np.maximum(np.einsum("ij,ij->i", towards, towards), 1e-30)
+    return share, np.linalg.norm(corner - start - share[:, None] * towards, axis=1)
 
 def stays_upright(points, ring, start, end, middle):
     """Whether moving `start` and `end` to `middle` keeps every face of `ring` (the faces round them) facing as it
