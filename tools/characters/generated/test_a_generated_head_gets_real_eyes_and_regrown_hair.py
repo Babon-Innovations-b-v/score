@@ -1010,7 +1010,10 @@ p99.9 of 12.8, c's trousers at frame 57 to 8.7, b's at frame 120 to 6.3), the li
 (SHOE_KNEE_CLEAR_M) and falling off no faster than SHOE_SLOPE_MOST; breaks (each applied once, seen red, reverted):
 moved out of the shin line as before ([0, 1.28, 0.0]), the far point eased off at the ring's own slope ([0, 4.0,
 30.2]), SHOE_SLOPE_MOST 10 (the leg folded over on itself: [[0, 0.0, 900], [0, 0.0, 876]]), SHOE_SLOPE_MOST 0.1
-(never steepened: [[0, 125.5, 0], [0, 131.5, 0]] and the ring's top 123.5 mm).
+(never steepened: [[0, 125.5, 0], [0, 131.5, 0]] and the ring's top 123.5 mm). A point's leg is read at the bind
+(`sheet_bound.draw`; 12-18 night: read at the frame, where the legs pass, a's jeans' calf points were lifted with the
+other leg's ring, edges 3.7 to 40 mm at walk frame 138); break (applied once, seen red, reverted): the legs given
+ignored, each point's nearer shin line now ([0, 15.57]).
 A keep-out's move carries its neighbours along the needing points' blended way, over the whole garment (#223 cbulk,
 12-18: carried along their own ways, and only among the points read, the drawn coat, jacket and jeans tore at the
 keep-outs; `sheet_bound.moved_together`, `whole_need`); breaks (each applied once, seen red, reverted): each point
@@ -8853,6 +8856,29 @@ def sheet_bound_shoe_knee():
     return found
 
 
+def sheet_bound_shoe_legs():
+    """[a boot's shaft (a closed tube 6 cm round, 8 cm high, 3 cm off the left shin line) and the left trouser leg's
+    tube of `sheet_bound_shoe_ring` round that line, the right shin line 4 cm beside it (the legs passing in the walk),
+    kept out of the shaft by the draw (`sheet_bound.kept_out_of_shoes`), every point's leg the left as read at the bind:
+    the points the inside gate still counts in the shaft and the leg's edges' most stretch over their rest]."""
+    shaft = trimesh.creation.cylinder(radius=0.06, height=0.08, sections=72)
+    shaft.apply_translation([-0.03, 0.0, 0.04])
+    shaft = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(shaft.vertices, shaft.faces, 0.005), process=True)
+    points = np.asarray(shaft.vertices, float)
+    shoes = drawn_inside.shoes_posed((points, np.asarray(shaft.faces), np.zeros((len(points), 4), int),
+                                      np.column_stack([np.ones(len(points)), np.zeros((len(points), 3))])),
+                                     np.eye(4)[None], np.eye(4)[None])
+    turns, heights = np.meshgrid(np.arange(60) / 60 * 2.0 * np.pi, np.arange(61) * 0.005, indexing="ij")
+    leg = np.column_stack([0.05 * np.cos(turns.ravel()), 0.05 * np.sin(turns.ravel()), heights.ravel()])
+    edges = np.concatenate([np.column_stack([np.arange(60 * 61), (np.arange(60 * 61) + 61) % (60 * 61)]),
+                            np.column_stack([np.arange(60 * 61), np.arange(60 * 61) + 1])[heights.ravel() < 0.2999]])
+    shins = [(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.45), (np.array([0.04, 0.0, 0.0]), np.array([0.0, 0.0, 1.0]), 0.45)]
+    kept = sheet_bound.kept_out_of_shoes(leg, shoes, shins, np.zeros(len(leg), int))
+    stretch = (np.linalg.norm(kept[edges[:, 0]] - kept[edges[:, 1]], axis=1)
+               / np.linalg.norm(leg[edges[:, 0]] - leg[edges[:, 1]], axis=1))
+    return [int(drawn_inside.inside_shoes(kept, shoes).sum()), round(float(stretch.max()), 2)]
+
+
 def sheet_bound_moved_one_way():
     """[a cloth's 11 points in a row 1 mm apart, the first needing 1 cm up and the rest facing sideways (their own
     ways, as the under sheet's normals or a shoe point's turn beside a needing point), moved together
@@ -11276,6 +11302,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_shoe_ring, [0, 1.01, 1.1]),
     ("a trouser leg's lift out of a boot's shaft falls off steepened to fit under the knee, never so steep it folds",
      sheet_bound_shoe_knee, [[0, 12.2, 0], [0, 42.2, 0]]),
+    ("a trouser leg's points are lifted with the leg they are on at the bind, never the shin line nearer now",
+     sheet_bound_shoe_legs, [0, 1.04]),
     ("a needing point's neighbours are carried along its way, over the whole garment",
      sheet_bound_moved_one_way, [1.12, 10.0, [40.0, 70.0]]),
     ("an inside count shared over pods is joined in run order, its worst frame of all, never with a frame missing",

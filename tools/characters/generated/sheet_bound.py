@@ -965,9 +965,11 @@ def finish_kept(saved, count, skins, skin_faces, hidden, unders):
     return {**saved, "frames": frames}
 
 
-def kept_out_of_shoes(placed, shoes, shins, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS):
+def kept_out_of_shoes(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS):
     """`placed` with no point inside the worn `shoes` (`drawn_inside.shoes_posed` at this frame: their points and
-    outward normals): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its nearer shin line) lifted
+    outward normals): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its `legs`, read at the bind
+    by `draw`, else its nearer shin line now: read in the walk, where the legs pass, a's jeans' calf points went to the
+    other leg's ring and were lifted apart from their neighbours, edges 3.7 to 40 mm at walk frame 138, 12-18 night) lifted
     up its shin line as one ring (`ring_moves`), a point the inside gate reads under a shoe (`drawn_inside.shoe_depths`)
     by its way out up that line (`shoe_lifts`), the ring gone SHOE_KNEE_CLEAR_M under the knee: the hem rides up over
     the shoe's top and gathers, never widened round it; read again at most `rounds` times, each read adding to what
@@ -979,7 +981,7 @@ def kept_out_of_shoes(placed, shoes, shins, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS
     shin line as one ring, the hem was widened round the shoe 7 to 15 cm at a 5 to 8 cm radius and tore again: a's
     jeans at frame 105 to 12.8, c's trousers at frame 57 to 8.7, b's at frame 120 to 6.3 (12-18 night)."""
     given = placed
-    legs = legs_of(given, shins)
+    legs = legs_of(given, shins) if legs is None else legs
     asked = np.zeros(len(given))
     for _ in range(rounds):
         depths = drawn_inside.shoe_depths(placed, shoes)[0]
@@ -2479,9 +2481,10 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
     start, skins = int(body["clip_start"]), body["frames"]
     worn_shoes = None if shoes is None else drawn_inside.shoes_of(shoes)
     worlds, binds = np.asarray(body["worlds"], float), np.asarray(body["joints"], float)
+    legs = legs_of(laid, shins_at(binds, names))  # each point's leg read at the bind, where the legs stand apart
     posed = (lambda number: None) if worn_shoes is None else (  # noqa: E731
         lambda number: (drawn_inside.shoes_posed(worn_shoes, worlds[min(start + number, len(worlds) - 1)], binds),
-                        shins_at(worlds[min(start + number, len(worlds) - 1)], names)))
+                        shins_at(worlds[min(start + number, len(worlds) - 1)], names), legs))
     frames = np.stack([drawn_kept(binding, frame, sheet_faces, held, fill, rest,
                                   np.asarray(skins[min(start + number, len(skins) - 1)], float), skin_faces, hidden,
                                   [(np.asarray(low_frames[position], float), low_faces, room)
