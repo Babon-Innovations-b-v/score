@@ -738,7 +738,7 @@ def over_top(shell, shell_faces, model, neck, under=worn.SHELL_VOXEL_M):
 def body_under(under, model, model_faces, skin, skin_faces, hoods, neck):
     """The sheets `under` an outer garment (their (points, faces)) less the faces of a hood lying out over its
     `model` (each sheet's hood band in `hoods`, None for a garment with no hood; worn.lying_over, its neighbours'
-    vote, over the `neck` joint): the hood is its hoodie's own sheet, lying
+    vote, over the hood's own fold round the `neck` joint, worn.over_collar): the hood is its hoodie's own sheet, lying
     over this garment, whose sheet is made over the hoodie's body alone (#223 layer, 12-16: made over the hood the
     man's jacket's sheet stood 7 to 11 cm off his shoulders where its model stands 2.4 to 3.3 cm): ([(points, faces)],
     the lying points)."""

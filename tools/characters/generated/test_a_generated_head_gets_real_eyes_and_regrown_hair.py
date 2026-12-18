@@ -1177,12 +1177,14 @@ An outer garment's collar is turned down under a hood lying out over it before i
 worn.collar_turned; b's jacket's sheet stood its collar 12 cm up into the hood, a crease of 55.7 degrees p99 there,
 23.5 turned). Break (applied once, seen red, reverted, 2026-12-16): `over_sheet` without the turn (the collar left
 standing to 35 cm: [False, False, False, ...]).
-The collar is never turned for a hood (#223 12-18; `worn.collar_turned` and its fold went: on 42 of b's worn-in
-hood's points at his neck joint it turned his dressed jacket's whole collar down, 6515 points, and the jacket sank 2
-cm in the lead-in): a hood lies out over the garment over it from the neck joint up, the collar as its model stands
-it. Breaks (each applied once, seen red, reverted, 2026-12-18): `worn.over_collar` keeping every lying point ([-0.1,
--1.0, True, True]); `over_sheet` lowering the model's cloth from 2 cm under the hood's lowest point by 5 cm while a
-hood lies over it ([True, False, 0.3, True, 0.35]).
+The collar is never turned for a hood (#223 12-18; `worn.collar_turned` went: on 42 of b's worn-in hood's points at
+his neck joint it turned his dressed jacket's whole collar down, 6515 points, and the jacket sank 2 cm in the
+lead-in): a hood lies out over the garment over it from its own fold less 2 cm, the collar as its model stands it.
+Breaks (each applied once, seen red, reverted, 2026-12-18): `worn.over_collar` keeping every lying point ([-0.1,
+0.02, -1.0]); keeping them from the neck joint up all round (its foot at b's shoulders laid out through his jacket's
+standing collar, his hoodie's fit turned 435 faces over, the carry's 106: [0.0, 0.02, -0.01]); `over_sheet` lowering
+the model's cloth from 2 cm under the hood's lowest point by 5 cm while a hood lies over it ([True, False, 0.3, True,
+0.35]).
 The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
@@ -5379,24 +5381,24 @@ def worn_skin_covered():
 
 
 def worn_over_collar():
-    """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint, a hood's drape
-    lying out over them behind from 10 cm under the joint to 10 cm over it (`worn.over_collar`): the lowest of it kept
-    out over the garment (m over the joint) and the highest left in it, every point over the joint kept (laid out down
-    to the drape's foot 8 cm under the joint, b's hood crossed his jacket's back and shoulders at 393 places, #223
-    12-16), and the collar left as it stands (turned down under the hood's fold, b's dressed jacket's whole collar was
-    turned on 42 hood points at his neck joint and the jacket sank 2 cm in the lead-in, #223 12-18)]."""
-    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
-    ring = lambda radius, heights, spread: np.array([  # noqa: E731
-        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
-        for height in heights])
-    outer = np.concatenate([ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi), ring(0.08, np.arange(-0.2, -0.019, 0.01),
-                                                                                  np.pi)])
-    hood = ring(0.15, np.round(np.arange(-0.1, 0.101, 0.01), 3), np.radians(80.0))
-    given = outer.copy()
+    """[a hood's points lying out over the garment over it round a neck joint: behind (within 20 degrees) its drape
+    from 10 cm under the joint to 10 cm over it, at its sides (40 to 80 degrees) its fold from 5 to 10 cm over the
+    joint and its foot at 2 cm (`worn.over_collar`): the lowest kept behind and at the sides and the highest left in
+    behind (m over the joint). The hood lies out from its own fold less 2 cm: laid out down to the drape's foot 8 cm
+    under the joint, b's hood crossed his jacket's back and shoulders at 393 places (#223 12-16); laid out from the
+    joint up all round, its foot at his shoulders went out through his jacket's standing collar and his hoodie's fit
+    turned 435 faces over, the carry's 106 (#223 12-18)]."""
+    def ring(heights, low, high):
+        return np.array([[0.15 * np.sin(np.radians(angle)), height, -0.15 * np.cos(np.radians(angle))]
+                         for angle in np.arange(low, high + 1.0, 5.0) for height in heights])
+    behind = ring(np.round(np.arange(-0.1, 0.101, 0.01), 3), -20.0, 20.0)
+    sides = np.concatenate([ring(np.round(np.r_[0.02, np.arange(0.05, 0.101, 0.005)], 3), low, low + 40.0)
+                            for low in (-80.0, 40.0)])
+    hood = np.concatenate([behind, sides])
     kept = worn.over_collar(hood, np.ones(len(hood), bool), np.zeros(3))
-    height = hood[:, 1]
-    return [round(float(height[kept].min()), 3), round(float(height[~kept].max(initial=-1.0)), 3),
-            bool(kept[height > -1e-9].all()), bool(np.array_equal(outer, given))]
+    height, back = hood[:, 1], np.arange(len(hood)) < len(behind)
+    return [round(float(height[kept & back].min()), 3), round(float(height[kept & ~back].min()), 3),
+            round(float(height[~kept & back].max(initial=-1.0)), 3)]
 
 
 def worn_main_cloth():
@@ -10702,8 +10704,8 @@ def sheet_bound_skirt_hem():
     ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),
     ("skin under a garment is left undrawn, beside the bare skin and past the garment it is drawn", worn_skin_covered,
      [True, False, False, False]),
-    ("a hood lies out over the garment over it only over the neck joint, its drape under that inside it, the "
-     "garment's collar as it stands", worn_over_collar, [0.0, -0.01, True, True]),
+    ("a hood lies out over the garment over it from its own fold round the neck less 2 cm, its foot and drape under "
+     "that inside it", worn_over_collar, [0.0, 0.05, -0.01]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),

@@ -661,10 +661,12 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   depth only under a lying hood (kept between the garments, its projection fought the hold: 1200 to 2100 crossings
   and a blow-up in 20 frames). The
   sleeves are slimmed to the photo's width less twice that depth. A hood lying out over the jacket meets its collar
-  half way up (TRELLIS.2's hood folds out 2.5 cm over the neck joint, the collar stands 8 cm): the collar is turned
-  down outward under the hood's fold and laid on the jacket's back (`collar_turned`), so the hoodie leaves the
-  collar over its top; the hood's `over` is read before the turn, and only its part over the turned collar's top
-  lies out over the jacket (`over_collar`): the rest comes up inside the jacket as the body does (laid out down to
+  half way up (TRELLIS.2's hood folds out 2.5 cm over the neck joint, the collar stands 8 cm): the collar stands as
+  its model stands it, never turned for the hood (b's photo: his collar stands round his hood's foot; turned, his
+  jacket sank 2 cm in the lead-in), and only the hood's part over its own fold round the neck (`fold_line`) less
+  2 cm lies out over the jacket (`over_collar`; laid out from the neck joint up all round, his carry pushed the
+  hood's foot at his shoulders out through the collar and his hoodie's fit turned 435 faces over, 12-18): the rest
+  comes up inside the jacket as the body does (laid out down to
   the drape's foot, 8 cm under the neck joint as TRELLIS.2 joins it, b's sheets crossed 393 times along it), and
   the jacket's sheet ends a shell grid step under its top edge there (`layered.over_top`: made over the hood rising
   out of its collar, it climbed over it to the line where the hood lies out and crossed it 312 times).

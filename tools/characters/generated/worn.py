@@ -23,8 +23,9 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
    sheet it touched, #223 clean step, 2026-12-02; a sleeve's width is its model's, `layered.py`.) `sleeves_to_wrists`: each sleeve shortened
    along its arm to end SLEEVE_PAST_M past the wrist (the body's SOMA arm is some 11 cm shorter than the full-person
    model's: the jacket's cuffs covered half the hand), an under-garment's UNDER_PAST_M, inside the outer cuff.
-4. The labels: a hood lying out over the garment worn over it from the neck joint up (`lying_over`, its `over`
-   points; that garment's collar standing as its own model stands it, `over_collar`); each garment's whole model carried by its sheet's own moves
+4. The labels: a hood lying out over the garment worn over it (`lying_over`, its `over`
+   points, from its own fold less FOLD_UNDER_M up, `over_collar`; that garment's collar standing as its own model
+   stands it); each garment's whole model carried by its sheet's own moves
    (`wall_carried`).
 5. `sheets_fitted` (#223 garment foundation step 8): every sheet fitted at rest in one solve on pieces of MOTOR's
    solver (`../garments/inside/fitting`): onto its model's outer wall, CLEAR_M plus its standoff off the body and the
@@ -172,8 +173,11 @@ OVER_ROUNDS = 8
 OWN_WALLS = 2  # a hooded garment's point with this many walls of its own model under it (a whole layer, TRELLIS.2's
 # two walls) lies over its own body: its hood, never the body under it (`over_own`)
 OWN_START_M = 0.0005  # ... counted from this far in from the point (its own faces never met)
-FOLD_STEP_DEG = 5.0  # an outer garment's top edge round the neck is read at every this many degrees round it
-HOOD_FOLD_LEAST_M = 0.0  # a hood lies out over the garment worn over it from this high over the neck joint up
+FOLD_STEP_DEG = 5.0  # an outer garment's top edge and a hood's fold round the neck are read at every this many degrees
+FOLD_SPAN_DEG = 10.0  # a hood's fold is read from its points within this angle
+FOLD_LOW = 0.1  # its low edge: this share of them lie lower
+FOLD_UNDER_M = 0.02  # a hood lies out over the garment over it from this far under its fold (the gap and that one's
+# drawn depth)
 SPREAD_NEED = 10.0  # a point's pull toward its own move (`spread`)
 SPREAD_ANCHOR = 1.0  # every point's pull toward not moving
 ONTO_STEPS = 4  # a point's way to its model read at so many even steps for the skin under it (`onto_model`)
@@ -1208,8 +1212,8 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood, n
     jacket collar's edge read no, and the hood's side there was pulled 34 mm in through the collar). Never past the
     band: taken as every piece joined to it, b's hoodie standing past his jacket over his shoulders as carried read as
     lying, and it was laid out over the jacket to 36 cm from his middle (on 82% of the skin his photo shows the
-    jacket's body over past 15 cm from it; his photo's hood reaches 16.5). Of those only the points over the `neck`
-    joint (`over_collar`)."""
+    jacket's body over past 15 cm from it; his photo's hood reaches 16.5). Of those only the points over the hood's
+    own fold round the `neck` joint less FOLD_UNDER_M (`over_collar`)."""
     height, place, normal = signed_off(inner, skin, skin_faces)
     outer_height, _ = first_hits(place + normal * 1e-4, normal, outer, outer_faces)
     read = np.isfinite(outer_height)
@@ -1222,19 +1226,40 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood, n
     return over_collar(inner, hood & np.isin(feet, feet[lying]), neck)
 
 
-def over_collar(points, lying, neck, least=HOOD_FOLD_LEAST_M):
-    """Which of the points `lying` out over the outer garment lie over it at `least` or more over the `neck` joint:
-    a hood comes up out of the outer garment's collar and folds out over it from the neck's base, its points there
-    kept out over the collar as the collar stands; under the joint it is the drape hanging down the back, joined to
-    its body inside the outer garment, so it lies inside it like the body (laid out over his jacket down to the
-    drape's foot 8 cm under the joint, b's hood crossed his jacket's back and shoulders at 393 places, #223 sheets,
-    12-16). The outer garment's collar is never turned for the hood: it is turned only as its own model shows it,
-    and his photo shows his jacket's collar standing round his hood's foot. Turned down under the hood's fold wherever
-    some of the hood's points lay out over it at the neck joint (`collar_turned`, gone 12-18), his dressed jacket's
-    whole collar, 6515 points, was turned down from 1.3 cm under the joint on 42 of his worn-in hood's points, and
-    with no stand round his neck the jacket sank 2 cm while his arms came down in the lead-in (3 such points read no
-    fold and it held)."""
-    return lying & (around_neck(points, neck)[1] >= least)
+def over_collar(points, lying, neck, under=FOLD_UNDER_M):
+    """Which of the points `lying` out over the outer garment lie over the hood's own fold round the `neck` joint less
+    `under` (`fold_line`, at each FOLD_STEP_DEG round the neck; none where no fold is read): a hood comes up out of
+    the outer garment's collar and folds out over it, its points from its fold out over the collar as the collar
+    stands; under its fold it is its foot and the drape hanging down the back, joined to its body inside the outer
+    garment, so it lies inside it like the body (laid out over his jacket down to the drape's foot 8 cm under the
+    joint, b's hood crossed his jacket's back and shoulders at 393 places, #223 sheets, 12-16). The collar is never
+    turned for the hood (`collar_turned`, gone 12-18: on 42 of his worn-in hood's points it turned his dressed
+    jacket's whole collar down, 6515 points, and the jacket sank 2 cm in the lead-in; his photo shows the collar
+    standing round his hood's foot). Kept out from the neck joint up all round, b's hood's foot at his shoulders, 0
+    to 5 cm over the joint where his fold lies 5 to 7 cm up, was laid out through his jacket's collar with the rest
+    (50237 points, up to 104.6 mm) and his hoodie's fit turned 435 faces over behind his neck, the carry's 106; from
+    its fold less `under`, 53178 and 51 (#223 12-18)."""
+    angles = np.arange(-180.0, 180.0, FOLD_STEP_DEG)
+    angle = around_neck(points, neck)[0]
+    slot = np.round((angle + 180.0) / FOLD_STEP_DEG).astype(int) % len(angles)
+    cap = fold_line(points[lying], neck, angles)[slot] - under
+    return lying & np.isfinite(cap) & (around_neck(points, neck)[1] > cap)
+
+
+def fold_line(lying_points, neck, angles):
+    """The hood's fold over the outer garment's collar at each of `angles` (degrees round the neck): the height over the
+    neck joint of the low edge (FOLD_LOW share) of the points lying out over the outer cloth within FOLD_SPAN_DEG of
+    it and over the joint, NaN where under 3 are. The hood folds over the collar from the neck's base; under the
+    joint it is the drape hanging down the back (#223, 12-16: with the band reaching the drape's foot, b's fold read
+    6.5 cm under the joint behind)."""
+    angle, height, _ = around_neck(lying_points, neck)
+    angle, height = angle[height >= 0.0], height[height >= 0.0]
+    heights = np.full(len(angles), np.nan)
+    for number, at in enumerate(angles):
+        near = np.abs((angle - at + 180.0) % 360.0 - 180.0) < FOLD_SPAN_DEG
+        if near.sum() >= 3:
+            heights[number] = np.quantile(height[near], FOLD_LOW)
+    return heights
 
 
 def top_edge(outer, points, neck):
