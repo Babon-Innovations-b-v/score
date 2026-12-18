@@ -18,7 +18,7 @@ moves, stiff to loose, trimesh's `nricp_amberg`), never by closest-place project
 - the registration is run to its end (FINE_STEPS' loose last step), then, as a28 did last, the face's skin is pulled
   onto the head model's own skin, unsmoothed (`pulled_on`: each point's closest place by a smooth move, the rims on
   their places exactly, the pull's share falling off across the band to none under the neck ring, the faces it turned
-  relaxed with the lips held, `untangled`, what still turned given back, `unfolded`), but the jaw's underside (`jaw_underside`), which the close-up never saw
+  relaxed with the lips held, `untangled`), but the jaw's underside (`jaw_underside`), which the close-up never saw
   and where TRELLIS.2's skin is its guess pressed by its collar: it is pulled onto the smoothed target. #223 face68,
   2026-12-06, the coordinator's bisect on a: stopped at the stiff step, the face stood 1.5 mm off the head model at the
   median and her ArcFace likeness to her photo was 0.26 against a28's 0.46; one loose step more, 0.7 mm and 0.42.
@@ -62,8 +62,6 @@ PIN_PULL = 10.0  # the rims', nose tip's and menton's pull to their places, over
 # the nose's sides, c's tip a flat stretched cap 12.5 mm off, #223)
 PIN_WEIGHT = 1e5  # the points the pull never reaches (under the neck ring) stay where they are
 UNTANGLE_ROUNDS = 60  # rounds the pull's turned faces are relaxed over (the hollows' rims crossed the skin round them)
-UNFOLD_ROUNDS = 40  # rounds a turned face's corners and their neighbours give back half their pull's move (`unfolded`;
-# 2^-40 of it left: the registered surface, never turned)
 RIM_WEIGHT = 50  # each lid rim and mouth rim point counts this many times in the landmark term
 POINT_WEIGHT = 10  # the nose's tip and the menton
 NOSE_MENTON_MISS_MM = 3.0  # mm: the refined head's nose tip or menton further off its place fails the body step (a's
@@ -358,8 +356,7 @@ def pulled_on(points, faces, masks, skin, rims, pins, lips, jaw=None, smooth=Non
     skin point's closest place there (`on_surface`), the `rims` (point ids) toward their `pins` PIN_PULL as hard, the
     move eased by the head's share (`neck.share`: whole over the jaw ring, falling off across the band, none under
     the neck ring, held there); the rims then laid exactly on their pins and the faces the pull turned relaxed
-    (`untangled`), the `lips` (the mouth rim) held, and what still turned with no held corner given back toward
-    the registered head (`unfolded`). By each point's `jaw` share (`jaw_underside`) the place it is
+    (`untangled`), the `lips` (the mouth rim) held. By each point's `jaw` share (`jaw_underside`) the place it is
     pulled to is on the `smooth` skin (the registration's target, `head_target`) instead (`either_surface`)."""
     share = neck_join.share(points, faces, masks)
     matchable = masks["head"] & ~(masks["eye"] | masks["mouth"])
@@ -371,7 +368,7 @@ def pulled_on(points, faces, masks, skin, rims, pins, lips, jaw=None, smooth=Non
     laid[rims] = pins
     movable = (share > 0.0) & ~lips
     movable[rims] = False
-    return unfolded(points, untangled(points, laid, faces, movable), faces, movable)
+    return untangled(points, laid, faces, movable)
 
 
 def either_surface(first, second, share):
@@ -453,28 +450,6 @@ def untangled(before, after, faces, movable, rounds=UNTANGLE_ROUNDS):
         moving = ((adjacency @ corners + corners) > 0) & movable
         current[moving] += 0.5 * (average @ current - current)[moving]
     return current
-
-
-def unfolded(before, after, faces, movable, rounds=UNFOLD_ROUNDS):
-    """`after` with every face it turned over against `before` given back: each round the corners of the turned faces
-    whose corners are all `movable` (a held corner's faces are the pins', given back they would only spike it) and
-    their movable neighbours keep half their move from `before`, until none is turned (the last word on the
-    pull: c's nose, pulled to its closest places on the head model's unsmoothed skin, folded into a sunken hole, 161
-    faces by the nose turned on the registered head, 841 pulled and 549 relaxed by `untangled`, #223 2026-12-18)."""
-    before, after = np.asarray(before, float), np.asarray(after, float)
-    neighbours = (body.neighbours(faces, len(after)) > 0).astype(float)
-    kept = np.ones(len(after))
-    start = np.cross(before[faces[:, 1]] - before[faces[:, 0]], before[faces[:, 2]] - before[faces[:, 0]])
-    for _ in range(rounds):
-        current = before + kept[:, None] * (after - before)
-        now = np.cross(current[faces[:, 1]] - current[faces[:, 0]], current[faces[:, 2]] - current[faces[:, 0]])
-        over = (np.einsum("ij,ij->i", start, now) < 0) & movable[faces].all(1)
-        if not over.any():
-            return current
-        corners = np.zeros(len(after))
-        corners[faces[over].ravel()] = 1.0
-        kept[((neighbours @ corners + corners) > 0) & movable] *= 0.5
-    return before + kept[:, None] * (after - before)
 
 
 def neck_ratio(points, record, eyes_middle):
