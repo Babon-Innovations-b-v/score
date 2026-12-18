@@ -167,5 +167,11 @@
    },
    "rule": "a person's skin value is her newton record's skin_fibre's row here; a fibre with no row (cotton: none measured in the source) takes cloth_on_cloth's, the gap named"
   }
+ },
+ "outer": {
+  "about": "A worn outer garment's build (the outermost a person wears over another: a coat, a jacket, a puffer; route.newton_set sets it on the job): its row's bending times `bending_times`, damped at `bending_damping_share` of it (Newton's edge_kd). A row is its cloth alone; an outer garment's shoulders, fronts and collar are built stiff by its interfacing, facings and lining over the cloth.",
+  "bending_times": 10.0,
+  "bending_damping_share": 0.01,
+  "source": "measured on the runs, not in a cloth table (named gap): a's puffer's shell at run18's b10, as runs 21 to 28 wore it; b's jacket as plain flannel crept 8 to 23 cm down his shoulders over the 299-frame walk in four runs, held by contact alone (#223); c's coat as plain melton turned its front panel over in the walk (256 faces a frame typical, 2195 at walk frame 129, #223 cbulk 12-18)"
  }
 }

@@ -23,7 +23,7 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    under the outermost alone through the lead-in, and dressed makes the sheets again with them worn in as they
    stood at its end, the outermost's over them, into sheets/ and its gate.
 7. job and newton: the Newton job (layered.py) with the record's own settings on it (`newton_set`: its substeps,
-   a garment's bending times and damping), run by garments/inside/worn.py on a card.
+   its friction, the outer garment's build from data/physics/cloth.json), run by garments/inside/worn.py on a card.
 8. walk: the walk's measures and the walk gate (`walk_faults`).
 9. binds: each garment's model carried on its moving sheet in its fabric (sheet_bound draw), gathered under
    bound/all and gated (each kept off the sheets of the garments listed before it, `under=`, and out of them as drawn,
@@ -226,22 +226,32 @@ def inside_faults(inside):
 
 def newton_set(job, person):
     """The Newton job with the record's settings on it: its substeps, its friction measured (`garments.worn_friction`:
-    cloth on cloth, and on the skin by her record's `skin_fibre`, `skin_mu`), and each garment's bending times its
-    record's `bending_times`, damped at `bending_damping_share` of it."""
+    cloth on cloth, and on the skin by her record's `skin_fibre`, `skin_mu`), and her outer garment's build
+    (`outer_built`)."""
     from tools.characters import garments
     job["substeps"] = person["newton"]["substeps"]
     job["contact"]["mu"], job["contact"]["skin_mu"] = garments.worn_friction(person["newton"]["skin_fibre"])
-    for garment in person["garments"]:
-        settings = garment.get("newton")
-        if not settings:
-            continue
-        worn = next((item for item in job["garments"] if item["name"] == garment["name"]), None)
-        if worn is None:  # the under run's job holds only the garments under the outermost
-            continue
-        material = worn["material"]
-        material["bending"] *= settings["bending_times"]
-        material["bending_damping"] = settings["bending_damping_share"] * material["bending"]
+    outer = outer_of(person)
+    for worn in job["garments"]:
+        if worn["name"] == outer:  # the under run's job holds only the garments under the outermost
+            worn["material"] = outer_built(worn["material"])
     return job
+
+
+def outer_of(person):
+    """The name of the outer garment a person wears over another (her record's last, innermost first), or None when
+    she wears one garment."""
+    return person["garments"][-1]["name"] if len(person["garments"]) > 1 else None
+
+
+def outer_built(material):
+    """An outer garment's Newton `material` with its build (data/physics/cloth.json's `outer`): its bending times
+    `bending_times`, damped at `bending_damping_share` of it. Set per record, a's puffer and b's jacket carried it and
+    c's coat ran as plain melton, its front panel turned over in the walk (#223 cbulk, 12-18)."""
+    from tools.characters import garments
+    built = json.loads(garments.CLOTH_TABLE.read_text())["outer"]
+    bending = material["bending"] * built["bending_times"]
+    return {**material, "bending": bending, "bending_damping": built["bending_damping_share"] * bending}
 
 
 def carried_model(home, name):

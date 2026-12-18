@@ -28,9 +28,10 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - the route dressing a person at once again (the sheets straight into sheets/, no under run, no dressed step), or the
   under run's job keeping the walk's slide stop (it would stop in the lead-in it is run for) or failing on the
   outermost garment it leaves out: the dressed or the under job row turns red;
-- newton_set's `bending_times` multiply dropped, its friction typed rather than read off data/physics/cloth.json's
-  `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
-  cloth): the Newton or the friction row turns red;
+- newton_set's outer build (data/physics/cloth.json's `outer`) dropped, set on every garment, or on a garment worn
+  over nothing (12-18: c's coat ran as plain melton while a's puffer and b's jacket carried it per record), its
+  friction typed rather than read off data/physics/cloth.json's `friction` (the record's 0.4 or 0.6 again), or the
+  record's `skin_fibre` ignored (wool's 0.75 read as cloth on cloth): the Newton, outer or friction row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red;
 - route.CODE without "tools/props" (garm74's miss) or "data/people" (garm75's): every python pod row turns red;
 - the body step's head/../hair input dropped: the body pod row turns red;
@@ -400,6 +401,9 @@ MEASURES = {
     "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
                              + [job["substeps"], job["contact"]["mu"], job["contact"]["skin_mu"]])(
                              route.newton_set(given, A)),
+    "outer": lambda names: [(item["name"], item["material"]) for item in route.newton_set(
+        {**job(), "garments": [{"name": name, "material": {"bending": 2.0}} for name in names]},
+        {**A, "garments": [{"name": name} for name in names]})["garments"]],
     "friction": lambda fibre: (lambda job: (job["contact"]["mu"], job["contact"]["skin_mu"]))(route.newton_set(
         job(), {**A, "newton": {**A["newton"], "skin_fibre": fibre}})),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
@@ -544,6 +548,9 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
           "a_stairwell_woman", "puffer"]),
         ("a's Newton settings", "newton", job(),
          [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.71, 0.71]),
+        ("a coat worn over trousers is built as every outer garment, from the shared cloth list", "outer",
+         ["trousers", "coat"], [("trousers", {"bending": 2.0}), ("coat", {"bending": 20.0, "bending_damping": 0.2})]),
+        ("a garment worn over nothing is its cloth alone", "outer", ["coat"], [("coat", {"bending": 2.0})]),
         ("wool on the skin is measured wool's, cloth on cloth the fabrics' measured", "friction", "wool", (0.71, 0.75)),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
