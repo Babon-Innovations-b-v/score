@@ -1169,6 +1169,14 @@ The last pull holds the nose's tip and the menton on their places with the rims,
 (`head_fit.nose_menton_checked`; #223: left to the skin's pull c's nose tip slid onto the nose's sides, a flat cap
 12.5 mm off). Breaks (each applied once, seen red, reverted): `pull_pins` keeping the rims alone (RIM_WEIGHT only);
 NOSE_MENTON_MISS_MM raised to 4 mm (a 3.5 mm miss passed).
+The fine registration lays SOMA's two nostrils (`head_fit.soma_nostrils`: its points inside a nostril, the two largest
+pieces) moved whole onto the head model's (`head_fit.model_nostrils`: its skin faces inside one, each side's middle)
+and moves the skin round the nose's tip whole with it onto its mark (`head_fit.tip_marks`; #223 cnose: c's model's
+nostrils lay 12 to 14 mm under SOMA's laid ones, so SOMA's nose stayed small inside hers and the pull, its tip pinned,
+stretched SOMA's nose's underside across her nose's front as a dark heart; the tip alone on its mark, held harder,
+stood as a needle 10 mm out of her nose and its front read her model's unseen paint, copper). Breaks (each applied
+once, seen red, reverted): `nostril_marks` giving no marks (0 and NaN); the marks moved by nothing (11.18 mm off);
+`tip_marks` giving the tip alone (TIP_REACH 0); its marks left where they lie; the tip among its own marks.
 The photo is the face texture read at the head model's place the body point reads (`body.PhotoRead`, #223 face68:
 a28's face), by the texture's alpha and how far the photo saw that place (`HeadPaint.seen_on`, skin.npz's front: a
 fold's hidden side wore the photo of the place in front of it), over the head model's own paint lifted
@@ -10422,6 +10430,60 @@ def mouth_spans_photo_lips():
     return [np.round(1000 * columns[[0, -1]], 1).tolist(), round(1000 * float(pins[1, 0]), 1)]
 
 
+def inward_tube(middle, radius=0.003, depth=0.01, sides=16, rows=6):
+    """An open tube along z from `middle` back `depth`, its faces wound toward its axis (a nostril's inside)."""
+    turns = np.linspace(0.0, 2.0 * np.pi, sides, endpoint=False)
+    points = np.array([[middle[0] + radius * np.cos(turn), middle[1] + radius * np.sin(turn), middle[2] - level]
+                       for level in np.linspace(0.0, depth, rows) for turn in turns])
+    faces = []
+    for row in range(rows - 1):
+        for side in range(sides):
+            a, b = row * sides + side, row * sides + (side + 1) % sides
+            faces += [[a, b, a + sides], [b, b + sides, a + sides]]
+    return points, np.array(faces)
+
+
+def nose_laid_by_nostrils():
+    """[how many points `head_fit.tip_marks` moves with the nose's tip on the toy (those within TIP_REACH but the tip),
+    whether the tip is among them, their marks' most off the tip's own move (mm); how many nostrils
+    SOMA's toy shows (`head_fit.soma_nostrils`); the sides the head model's toy shows (`head_fit.model_nostrils`); how
+    many marks `head_fit.nostril_marks` gives and each nostril's marks' middle off its side's head model nostril
+    (mm)]: a skin grid with two tubes into it 8 mm each side of its nose tip, and a head model's skin with two 10 mm
+    lower (#223 cnose: c's model's nostrils lay 12 to 14 mm under SOMA's laid ones and the pull stretched SOMA's
+    nose's underside across her nose's front, a dark heart)."""
+    def joined(pieces):
+        points, faces, start = [], [], 0
+        for piece_points, piece_faces in pieces:
+            points.append(piece_points)
+            faces.append(piece_faces + start)
+            start += len(piece_points)
+        return np.concatenate(points), np.concatenate(faces)
+    grid_points, grid_faces = flat_grid(count=11, step=0.004)
+    grid_points = grid_points - [0.02, 0.02, 0.0]
+    soma_points, soma_faces = joined([(grid_points, grid_faces), inward_tube([-0.008, 0.0, -0.002]),
+                                      inward_tube([0.008, 0.0, -0.002])])
+    tip = 60
+    model_points, model_faces = joined([(grid_points + [0.0, 0.0, 0.004], grid_faces),
+                                        inward_tube([-0.008, -0.01, 0.002]), inward_tube([0.008, -0.01, 0.002])])
+    skin = trimesh.Trimesh(model_points, model_faces, process=False)
+    mark = soma_points[tip] + [0.0, 0.0, 0.004]
+    across = np.array([1.0, 0.0, 0.0])
+    tubes = head_fit.soma_nostrils(soma_points, soma_faces, tip)
+    middles = head_fit.model_nostrils(skin, mark, across)
+    ids, places = head_fit.nostril_marks(soma_points, soma_points, soma_faces, skin, [tip], [mark],
+                                         [head_fit.POINT_WEIGHT], across)
+    misses = []
+    for side in (-1.0, 1.0):
+        chosen = np.sign(soma_points[ids, 0]) == side
+        misses.append(round(float(np.linalg.norm(places[chosen].mean(0) - middles[side])) * 1000.0, 2))
+    weights = [head_fit.RIM_WEIGHT, head_fit.POINT_WEIGHT, head_fit.POINT_WEIGHT]
+    tip_ids, tip_places = head_fit.tip_marks(soma_points, soma_points, [0, tip, 1], [soma_points[0], mark,
+                                                                                    soma_points[1]], weights)
+    shift = np.abs(tip_places - soma_points[tip_ids] - (mark - soma_points[tip])).max() * 1000.0
+    return [len(tip_ids), bool(tip in tip_ids), round(float(shift), 3), len(tubes), sorted(middles), len(ids),
+            misses]
+
+
 def face_pulled_on_head():
     """[whether the face's median lies within 0.1 mm of the head model's skin, the most a point under the neck ring
     moved (mm), the rims' most off their pins (mm), a band point's move over the head's next to it (the head's share
@@ -11513,6 +11575,8 @@ def sheet_bound_skirt_hem():
     ("the mouth's rim spans the lips the photo shows, corner to corner", mouth_spans_photo_lips, [[-20.0, 20.0], 10.0]),
     ("the face is pulled onto the head model's own skin, the rims on their pins, the neck held, the band eased, the "
      "turned faces relaxed with the lips held", face_pulled_on_head, [True, 0.0, 0.0, 0.2, True, 0]),
+    ("the fine registration lays SOMA's nostrils on the head model's and the skin round its nose's tip with the tip",
+     nose_laid_by_nostrils, [14, False, 0.0, 2, [-1.0, 1.0], 160, [0.0, 0.0]]),
     ("the photo is read at the head model's place over the head's own paint (a28's face), none where the band keeps "
      "none of the face or the photo did not see, and only skin wears the skin's paint", photo_read_at_place,
      [[1.0, 0.0, 0.0], True, [1.0, 0.0, 0.5, 0.0], [True, False, False], [True, True, False]]),
