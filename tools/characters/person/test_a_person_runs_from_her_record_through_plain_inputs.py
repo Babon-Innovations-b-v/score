@@ -74,6 +74,11 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   the thighs in, or leaving the shins turned with them (the feet out 1.6 cm a degree, not 0.8): the thighs' row turns
   red; legs_cleared turning every frame the most any needs, or legs_eased holding no frame round a need (a frame
   turned less than it needs, short of the room; 12-18): the thighs' row turns red; the frames step without the record's `legs_clear_m`: the legs' room row turns red;
+- frames.arms_clearance laying each garment once (its sleeve's or its body's, not both): the arms' room rows turn red;
+  over_trunk leaving out a garment hidden under a top (a's tee, b's hoodie): a's and b's rows turn red; the route
+  reading the garments' room over a record's own `arms_clear_m`: the override row turns red;
+- peel.filmed from run frame 0 (the peel 59 frames out of step with the dressed film, #223 12-19): the peel row
+  turns red;
 - tops_expected asking the zip's marks of every person (b and c wear no nylon, so their tops step never ends): the
   man's tops row turns red;
 - render_input.paths_of asking the denim's fabrics and tones of every render (b and c wear none): the no-denim row
@@ -124,7 +129,7 @@ import sys
 import numpy as np
 import pytest
 
-from tools.characters.person import peel, record, render_input, route
+from tools.characters.person import frames, peel, record, render_input, route
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -621,8 +626,14 @@ MEASURES = {
     "strides": lambda _: strides_kept(),
     "pelvis": lambda _: pelvis_calmed(),
     "arms cleared": arms_cleared,
+    "arms room": lambda name: (lambda found: [round(1000 * found[0], 1), found[1]])(
+        frames.arms_clearance(record.read(name)["garments"])),
+    "arms room given": lambda clear: route.arms_clear_of({**A, "walk": {"arms_clear_m": clear}}),
+    "peel film": lambda span: peel.filmed({"worlds": np.zeros(span[0] + span[2]), "clip_start": span[0],
+                                           "film_start": span[1]}),
     "legs clear given": lambda clear: (lambda args: [str(word) for word in args[args.index("--arms-clear"):]])(
-        next(step for step in route.steps_of({**A, "walk": {**A["walk"], **({"legs_clear_m": clear} if clear else {})}},
+        next(step for step in route.steps_of({**A, "walk": {**A.get("walk", {}),
+                                                             **({"legs_clear_m": clear} if clear else {})}},
                                              SOURCES, A_HOME, ["film"])[0] if step.name == "frames").spec["args"]),
     "tops": lambda drawn: [str(path.relative_to(A_HOME)) for path in route.tops_expected(
         {"garments": [{"name": kind, "drawn": kind} for kind in drawn]}, A_HOME)],
@@ -814,11 +825,20 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a clip whose legs keep their room is played as it is", "legs cleared", 0.0,
          [2.0, [0.0] * 11, 2.0, True, [0.0, 0.0]]),
         ("a record's legs' room is the frames step's", "legs clear given", 0.009,
-         ["--arms-clear", "0.04", "--legs-clear", "0.009", "--run-frames", "299"]),
+         ["--arms-clear", "0.0412", "--legs-clear", "0.009", "--run-frames", "299"]),
         ("a record without the legs' room plays its legs as the clip does", "legs clear given", None,
-         ["--arms-clear", "0.04", "--run-frames", "299"]),
+         ["--arms-clear", "0.0412", "--run-frames", "299"]),
         ("the film starts at the walk's first frame, the rest and bridge before it the cloth's", "film frames",
          (59, 62), [59, 60, 61]),
+        ("the peel draws the dressed film's frames, from the walk's first", "peel film", (61, 59, 62), [59, 60, 61]),
+        ("a's arms keep what her tee and puffer lay between arm and trunk skin: each twice at its drawn build (2.1 and "
+         "9.5 mm), 4.5 mm off each skin and 3 mm between sheets", "arms room", "a_stairwell_woman",
+         [41.2, ["tee", "puffer"]]),
+        ("b's arms keep what his hoodie and jacket lay there (3.0 and 2.5 mm)", "arms room", "b_hoodie_man",
+         [29.0, ["hoodie", "jacket"]]),
+        ("c's arms keep what her roll-neck and coat lay there (2.5 and 4.0 mm), never her scarf or trousers",
+         "arms room", "c_older_woman", [31.0, ["rollneck", "coat"]]),
+        ("a record's own arms' room overrides her garments'", "arms room given", 0.05, 0.05),
         ("a walk on the spot keeps its stance foot going back at one speed, its hips only their way off it", "belt",
          None, [[0.0, -2.5, 0.0, -2.5, 0.0], [-7.5, -7.5, -7.5, -7.5]]),
         ("a cut walk closes round: its last frame's miss taken out an even share a frame", "closed", None,

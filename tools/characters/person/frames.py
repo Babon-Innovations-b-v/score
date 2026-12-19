@@ -318,6 +318,39 @@ def eased_turns(need, ease, closes):
     return uniform_filter1d(held, size=2 * ease + 1, mode=mode)
 
 
+def over_trunk(outfit):
+    """The names of a record's garments (`outfit`, under to over) worn over the trunk and arms: each whose `photo_fit`
+    names its `trunk` or `sleeves`, or that the photo hides `under` one of those (a tee under a puffer, a hoodie under
+    a jacket); a scarf (its `neck` alone) and trousers (their `legs`) are not."""
+    found = []
+    for garment in reversed(outfit):
+        fit = garment.get("photo_fit", {})
+        if fit.get("trunk") or fit.get("sleeves") or fit.get("under") in found:
+            found.append(garment["name"])
+    return found[::-1]
+
+
+def arms_clearance(outfit):
+    """The room (m) the arms keep off the trunk and legs (`arms_cleared`): what lies between arm skin and trunk skin
+    where they meet, so the cloth passes there without being crushed. Each garment worn over the trunk (`over_trunk`)
+    lies there twice, as sleeve and as body, each its drawn build (`sheet_bound.drawn_build` of its `drawn` cloth:
+    how far its sheet's rest is laid under its drawn model), and each touching pair keeps the cloth run's contact
+    thickness: an innermost sheet its particle radius (people_cloth.material_of's, half garments.THICKNESS_M) and the
+    contact margin (garments.DRAPE's) off its skin, a sheet the run's self contact distance
+    (`layered.contact_distance`) off the sheet beside it (2n - 1 such pairs for n garments a side). The 4 cm held
+    before was no fabric's (2026-11-30, c1, set after a jacket tore where the hands crushed it): with it c's arms
+    were turned out 7.4 to 10 degrees at every frame, her upper arms 26 and 31 degrees out as her film began and her
+    hands 0.59 to 0.71 m apart, an A where a plain walk's hang some 0.52 apart (#223 12-19). `outfit`: a record's
+    garments; (metres, the names worn over the trunk)."""
+    from tools.characters.generated import layered, sheet_bound
+    worn = over_trunk(outfit)
+    if not worn:
+        return 0.0, []
+    skin = garments.THICKNESS_M / 2.0 + garments.DRAPE["contact"]["margin"]
+    builds = sum(sheet_bound.drawn_build(garment["drawn"]) for garment in outfit if garment["name"] in worn)
+    return 2.0 * skin + (2 * len(worn) - 1) * layered.contact_distance() + 2.0 * builds, worn
+
+
 def arms_cleared(clip_worlds, points, weights, skeleton, arms_clear_m, closes=False, ease=ARMS_EASE_FRAMES):
     """The turn out at the shoulders at each clip frame that leaves its arms `arms_clear_m` off the trunk and legs
     (`skeleton`: names, parents, bind; `arms_turned_out`), as `cleared_turns` finds it (up to ARMS_OUT_MOST), turned

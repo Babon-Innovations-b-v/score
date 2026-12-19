@@ -7,8 +7,9 @@ A record holds:
   `collar_depth`, `hood_open_front`, `dressed`, `dressed_in`, `tether`);
 - `sources`: each input the route reads by its key, a path under the sources folder the route is given (`sources_why`:
   where one not plain from its name came from);
-- `walk` (`arms_clear_m`, the arms' least gap to the trunk and legs, and `legs_clear_m` when the thighs must be kept
-  that far apart, person/frames.py), `garments` (under to over: each its `name`, `model` source path, `placed_by`
+- `walk` (optional: `arms_clear_m`, the arms' least gap to the trunk and legs, only to override what her garments lay
+  between arm and trunk skin, person/frames.arms_clearance, and `legs_clear_m` when the thighs must be kept that far
+  apart, person/frames.py), `garments` (under to over: each its `name`, `model` source path, `placed_by`
   source key (placing the model on the library body, for the carry; only the fit's starting place), `photo_fit` when
   the carry fits it to her photo (surface_carry.fitted: the labels of her whole model's `labels` source that are its
   `trunk`, its `sleeves`, its `legs` (a lower garment's, fitted where the photo shows them) and its `neck` band (a

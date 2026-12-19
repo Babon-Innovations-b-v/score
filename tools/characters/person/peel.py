@@ -24,8 +24,9 @@ the SOMA body body.py's one skin was made on; its posture's 27 kept joints are t
   foot's slide (`travel`: each frame the lower foot's move along the floor taken back off the whole body), which keeps
   the stance foot still and changes no joint's turn; <out>/motor/travel.npy holds that carry per frame, so the drawing
   takes it off again and MOTOR's body stands where the film's does;
-- <out>/motor/frames.json: the film's run frames (every `render_input.FILM_STEP`-th of `--film-frames`, by default
-  the whole walk from its clip start: the record's Newton frames), the frames MOTOR's prepare step draws.
+- <out>/motor/frames.json: the dressed film's run frames (`filmed`: every `render_input.FILM_STEP`-th from the walk's
+  `film_start` up to `--film-frames`, by default the whole walk from its clip start: the record's Newton frames), the
+  frames MOTOR's prepare step draws.
 Last line PEEL MADE (or LODS MADE).
 """
 import argparse
@@ -149,6 +150,15 @@ def skinned_lowest(rig, worlds):
     return np.array(lowest)
 
 
+def filmed(walk, film_frames=None):
+    """The run frames (from its clip start) the dressed film draws of `walk` (shod.npz or led_in.npz), so each peel
+    picture is the dressed film's of the same number: `render_input.film_indices` from its `film_start` (the walk's
+    first frame) up to `film_frames` (by default the whole walk)."""
+    from tools.characters.person import render_input
+    run_frames = film_frames or len(walk["worlds"]) - int(walk["clip_start"])
+    return list(render_input.film_indices(int(walk["film_start"]), run_frames))
+
+
 def made(home, own_path, lods_path, out, film_frames):
     """Every input of the peel's inner layers (module docstring) under `out`."""
     home, out = pathlib.Path(home), pathlib.Path(out)
@@ -165,8 +175,7 @@ def made(home, own_path, lods_path, out, film_frames):
     name = home.name
     job, kg, height = motor_job(rig, carried(worlds, carry), name, out / "motor" / name)
     np.save(out / "motor/travel.npy", carry)
-    from tools.characters.person import render_input
-    film = list(range(0, film_frames or len(worlds), render_input.FILM_STEP))
+    film = filmed(walk, film_frames)
     (out / "motor/frames.json").write_text(json.dumps(film))
     lowest = skinned_lowest(rig, worlds[film])
     print(f"soma: {len(own['points'])} points; motor: {len(worlds)} frames from the clip start, {kg} kg, "

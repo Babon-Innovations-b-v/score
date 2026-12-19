@@ -313,12 +313,23 @@ def body_steps(person, sources, home):
     return [body] + after_body(person, sources, home)
 
 
+def arms_clear_of(person):
+    """The arms' room off the trunk and legs the frames step keeps (m): her record's `walk` `arms_clear_m` when it
+    sets one, else what her garments lay between arm and trunk skin (frames.arms_clearance), to a tenth of a mm."""
+    walk = person.get("walk", {})
+    if "arms_clear_m" in walk:
+        return walk["arms_clear_m"]
+    from tools.characters.person import frames
+    return round(frames.arms_clearance(person["garments"])[0], 4)
+
+
 def after_body(person, sources, home):
     """The body's frames and its shoes."""
     made = home / "body"
-    legs = ["--legs-clear", person["walk"]["legs_clear_m"]] if "legs_clear_m" in person["walk"] else []
+    walk = person.get("walk", {})
+    legs = ["--legs-clear", walk["legs_clear_m"]] if "legs_clear_m" in walk else []
     frames = python_step("frames", "tools.characters.person.frames",
-                         [made / "body.glb", home / "frames", "--arms-clear", person["walk"]["arms_clear_m"], *legs,
+                         [made / "body.glb", home / "frames", "--arms-clear", arms_clear_of(person), *legs,
                           "--run-frames", person["newton"]["frames"]],
                          [made / "body.glb"], [home / "frames/body.npz", home / "frames/measured.json"], 20,
                          brought=[home / "frames"])

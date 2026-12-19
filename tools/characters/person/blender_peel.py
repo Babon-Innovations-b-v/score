@@ -11,7 +11,8 @@ film frame drawn as `blender_render.py`'s park film draws her dressed, so the fo
 
 The input: {"made", "head", "hair", "library", "shoes": as the render input's; "run_body": the walk's body (shod.npz or
 the sheets' led_in.npz: the same joint worlds from its clip start); "swing": the hair rods' swing.npz or null (the
-strands ride the head); "frames": the run's frames (the film draws every `render_input.FILM_STEP`-th);
+strands ride the head); "frames": the run's frames (the film draws every `render_input.FILM_STEP`-th from its
+`film_start`, as the dressed film does);
 "film_samples"; "soma"; "motor" (clip.npz, its pictures the film's, in order); "travel" (travel.npy); "figures": MOTOR's paper/motor/figures;
 "layers": any of skin, soma, motor; "out"}.
 
@@ -171,7 +172,8 @@ def sensor_width(data):
 
 
 def film(scene, state, camera, standing, given, teaser):
-    """Every run frame (render_input.FILM_STEP) from FILM_TURN_DEG round her front, each asked layer,
+    """Every run frame the dressed film draws (render_input.film_indices: from the run body's `film_start`, the walk's
+    first) from FILM_TURN_DEG round her front, each asked layer,
     <out>/<layer>/<nnn>.png; every frame's camera in MOTOR's frame (all frames, whichever share)."""
     front, low, high, middle = standing
     scene.cycles.samples, scene.cycles.use_denoising = int(given["film_samples"]), True
@@ -180,7 +182,8 @@ def film(scene, state, camera, standing, given, teaser):
     for layer in given["layers"]:
         (out / layer).mkdir(parents=True, exist_ok=True)
     cameras = []
-    for number, index in enumerate(range(0, state["frames"], blender_render.render_input.FILM_STEP)):
+    for number, index in enumerate(blender_render.render_input.film_indices(int(state["body"]["film_start"]),
+                                                                            state["frames"])):
         blender_render.staged_at(state, index)  # every frame, drawn or not: the camera follows her hips
         render.framed(camera, middle, high, render.MARGIN, blender_render.CAMERA_SHARE * (high.z - low.z),
                       render.STOPS["side"])

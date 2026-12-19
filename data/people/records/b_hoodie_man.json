@@ -10,8 +10,6 @@
  "dressed_why": "v2/1's walk is a 36-key cycle tiled (a jerk at every seam, the owner's peel draft); v2/2 is v2/1 with a's 240 keys of walk_b (Kimodo, the same 27-joint skeleton) in its walking clip, played on his own bones (2026-12-10)",
  "dressed_in": "props",
  "walk": {
-  "arms_clear_m": 0.04,
-  "why": "two garments over the arms and trunk, as a's (wdress's 4 cm)",
   "legs_clear_m": 0.012,
   "legs_clear_why": "his trousers' two legs between his thighs: each cloth point held its radius and the contact margin off the skin (1.5 and 3 mm, his job's) and 3 mm off the other leg's (self gap). Played as the clip has them his thighs passed up to 1.46 cm into each other at 13 to 15 cm under his hip joints (22.6 cm apart, his thighs 10 to 11 cm across their inner side off the bone) as each foot landed, the clip's legs 7 to 8 degrees in, and his trousers pinched between them blew at frame 262 (#223 12-18; a's and c's clip turns the same, a's thighs keep 0.46 cm)"
  },
