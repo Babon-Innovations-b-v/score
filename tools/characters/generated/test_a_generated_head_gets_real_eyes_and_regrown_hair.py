@@ -1018,6 +1018,9 @@ The drawn garments are counted inside the worn shoes (#223 cbulk, 12-18: c's tro
 boots' shafts at 94 of 100 walk frames read, the skin under the shoes never read). Breaks (each applied once, seen
 red, reverted): `inside_shoes` reading the sign the other way (the hem's 4 outside points counted: 4); `shoes_posed`
 leaving the shoes at the bind (the moved foot's shoe still round the hem: 3).
+A point outside the shoes' hulls is never in them (#223 n19, 12-19: c's remake counted 794 trouser and 247 coat
+points 32 to 50 mm off her boots and outside their hulls, read along a far shoe point's normal). Break (applied once,
+seen red, reverted): `drawn_inside.hulls_off` reading every point inside a hull ([1, 1]: the point over the box's top counted).
 The bind's drawn stretch is measured on the frames it saved (#223 cbulk, 12-18: c's coat's sheet p99.9 1.04 and its
 drawn coat 5.37 against frame 0, no gate reading it; read off the bind's record, written before its keep-off-drawn
 step, b's jacket gave 3.42 where its saved frame read 6.51; `drawn_inside.drawn_stretch`, the inside step's
@@ -9049,6 +9052,18 @@ def drawn_inside_shoes():
     return [*counts, bare]
 
 
+def drawn_inside_shoe_hull():
+    """[a shoe (a closed box 10 by 10 by 4 cm, its 8 corners its points) and two drawn points: one 5 mm inside it by its
+    corner, and one 3 mm over its top and 4.5 cm off that corner, behind the corner's outward normal (read along it
+    17.9 mm under the shoe): whether the inside gate counts each in it (`drawn_inside.inside_shoes`)]."""
+    box = trimesh.creation.box(extents=(0.1, 0.1, 0.04))
+    points = np.asarray(box.vertices, float)
+    shoes = drawn_inside.shoes_posed((points, np.asarray(box.faces), np.zeros((len(points), 4), int),
+                                      np.column_stack([np.ones(len(points)), np.zeros((len(points), 3))])),
+                                     np.eye(4)[None], np.eye(4)[None])
+    drawn = np.array([[0.045, 0.045, 0.015], [0.006, 0.053, 0.03]])
+    return [int(inside) for inside in drawn_inside.inside_shoes(drawn, shoes)]
+
 def surface_carry_body_bounds():
     """[a trunk (a box 0.30 m wide, 0.20 deep, a bust 3 cm out in front of it 10 to 14 cm over the waist), a left leg
     (a tube 0.12 m across from hip to ankle) and a left arm (a tube 0.08 m across hanging from its shoulder joint) as
@@ -11735,6 +11750,8 @@ def sheet_bound_skirt_hem():
     ("a drawn garment's points inside the worn shoes are counted, against them or outside never",
      drawn_inside_shoes, [{"trousers": {"skin": 0, "shoes": 3}}, {"trousers": {"skin": 0, "shoes": 0}},
                           {"trousers": {"skin": 0}}]),
+    ("a drawn point outside a shoe's convex hull is never inside it, however its nearest shoe point's normal reads",
+     drawn_inside_shoe_hull, [1, 0]),
     ("a depth and an unseen thigh past the body's own and the photo's room are brought to it, a span under it never",
      surface_carry_body_bounds, {"depth_m.hip": 0.24, "leg_width_m.Left.thigh": 0.16,
                                  "sleeve_width_m.Left.upper": 0.12}),

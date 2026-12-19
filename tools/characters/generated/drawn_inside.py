@@ -27,6 +27,11 @@ At each drawn frame (frame 0 the clip's first, standing; the body is the led-in 
   drawn and was never read here, so a hem drawn into a boot's shaft counted nothing (#223 cbulk, 12-18: c's trousers
   had drawn points inside her boots at 94 of 100 walk frames read, up to 84 at once and 22.5 mm deep, her sheet
   outside the shoes' hull to 6.5 mm; b's at 13 of 41, 49 and 19 mm; the render drew the trouser leg through the shaft).
+  A point outside both shoes' convex hulls is never under them (`shoes_posed`'s hulls, `hulls_off`): read off a shoe
+  point 3 to 5 cm away, whose normal does not point at it, c's n19 remake (#223, 12-19) counted 794 trouser points
+  (18 standing, her left leg 4 cm over her boot's top, read 10 to 18 mm deep off its front rim's forward normal) and
+  247 coat points (most 72 at walk frame 130), every one 32 to 50 mm off the shoe's surface and outside its hull; the
+  bind's keep-out (`sheet_bound.kept_out_of_shoes`) reads the same depth and lifted what it read.
 - stretched by the bind: the drawn model's edges past EDGE_TORN times their drawn rest, at a frame whose p99.9 of
   that is past `STRETCHED_P999_MOST`, read off the saved frames themselves (`drawn_stretch`): the sheet moved
   cleanly and the drawing tore the model over it (#223 cbulk, 12-18: c's coat's sheet p99.9 1.04 over the walk, its
@@ -171,39 +176,56 @@ def inside_shoes(points, shoes, contact=CONTACT_M, reach=SHOE_REACH_M):
 
 def shoe_depths(points, shoes, reach=SHOE_REACH_M):
     """How deep each of `points` lies under the drawn `shoes`' surface (their points and outward point normals,
-    posed), read along the normal of the shoe point nearest it, and that normal: (depths, m, 0 or less outside or
-    farther than `reach` off the shoe; normals, zero there)."""
-    surface, normals = shoes
+    posed, `shoes_posed`), read along the normal of the shoe point nearest it, never less far out than it lies outside
+    every shoe's convex hull (`hulls_off`: the shoe lies inside its hull), and that normal: (depths, m, 0 or less
+    outside or farther than `reach` off the shoe; normals, zero there)."""
+    surface, normals, hulls = shoes
     distance, nearest = cKDTree(surface).query(points, distance_upper_bound=reach)
     near = distance < np.inf
     depths, ways = np.zeros(len(points)), np.zeros((len(points), 3))
     ways[near] = normals[nearest[near]]
-    depths[near] = -np.einsum("ij,ij->i", points[near] - surface[nearest[near]], ways[near])
+    depths[near] = np.minimum(-np.einsum("ij,ij->i", points[near] - surface[nearest[near]], ways[near]),
+                              -hulls_off(points[near], hulls))
     return depths, ways
+
+
+def hulls_off(points, hulls):
+    """How far each of `points` lies outside every one of the convex `hulls` (each its facets' outward plane
+    equations, `shoes_posed`), read as its farthest facet plane (m, at most its distance to the hull; 0 or less
+    inside one)."""
+    off = np.full(len(points), np.inf)
+    for planes in hulls:
+        off = np.minimum(off, (points @ planes[:, :3].T + planes[:, 3]).max(axis=1))
+    return off
 
 
 def shoes_of(folder):
     """The worn shoes (`folder`'s shoe_<side>_render.glb and _skin.npz, `shoes.py`'s), joined: (points at the bind,
-    faces, each point's joints and shares)."""
-    points, faces, joints, shares, first = [], [], [], [], 0
-    for side in SIDES:
+    faces, each point's joints and shares, each point's shoe)."""
+    points, faces, joints, shares, sides, first = [], [], [], [], [], 0
+    for number, side in enumerate(SIDES):
         mesh = trimesh.load(pathlib.Path(folder) / f"shoe_{side}_render.glb", force="mesh", process=False)
         skin = np.load(pathlib.Path(folder) / f"shoe_{side}_skin.npz")
         points.append(np.asarray(mesh.vertices, float))
         faces.append(np.asarray(mesh.faces) + first)
         joints.append(np.asarray(skin["joints"]))
         shares.append(np.asarray(skin["shares"], float))
+        sides.append(np.full(len(mesh.vertices), number))
         first += len(mesh.vertices)
-    return np.concatenate(points), np.concatenate(faces), np.concatenate(joints), np.concatenate(shares)
+    return (np.concatenate(points), np.concatenate(faces), np.concatenate(joints), np.concatenate(shares),
+            np.concatenate(sides))
 
 
 def shoes_posed(shoes, world, binds):
-    """The joined `shoes` (`shoes_of`) skinned to one frame's joint `world`s from their `binds`: (points, outward
-    point normals)."""
+    """The joined `shoes` (`shoes_of`; without its points' shoes, one shoe) skinned to one frame's joint `world`s from
+    their `binds`: (points, outward point normals, each shoe's convex hull as its facets' outward plane equations)."""
+    from scipy.spatial import ConvexHull
     from tools.characters.generated.shoes import skinned
-    points, faces, joints, shares = shoes
+    points, faces, joints, shares = shoes[:4]
+    sides = shoes[4] if len(shoes) > 4 else np.zeros(len(points), int)
     posed = skinned(points, joints, shares, world[None], binds)[0]
-    return posed, np.asarray(trimesh.Trimesh(posed, faces, process=False).vertex_normals)
+    hulls = [ConvexHull(posed[sides == side]).equations for side in np.unique(sides)]
+    return posed, np.asarray(trimesh.Trimesh(posed, faces, process=False).vertex_normals), hulls
 
 
 def rest_edges(rest, faces, least=EDGE_LEAST_M):

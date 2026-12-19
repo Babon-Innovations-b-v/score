@@ -992,8 +992,8 @@ def finish_kept(saved, count, skins, skin_faces, hidden, unders):
 
 
 def kept_out_of_shoes(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS):
-    """`placed` with no point inside the worn `shoes` (`drawn_inside.shoes_posed` at this frame: their points and
-    outward normals): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its `legs`, read at the bind
+    """`placed` with no point inside the worn `shoes` (`drawn_inside.shoes_posed` at this frame: their points,
+    outward normals and hulls): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its `legs`, read at the bind
     by `draw`, else its nearer shin line now: read in the walk, where the legs pass, a's jeans' calf points went to the
     other leg's ring and were lifted apart from their neighbours, edges 3.7 to 40 mm at walk frame 138, 12-18 night) lifted
     up its shin line as one ring (`ring_moves`), a point the inside gate reads under a shoe (`drawn_inside.shoe_depths`)
@@ -1005,7 +1005,11 @@ def kept_out_of_shoes(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=
     point by point along the shoe's normals (its rim's turned up and in), the hem round a boot's shaft was pulled 4 to
     9 cm apart and tore: c's trousers at walk frame 294 to an edge p99.9 of 8.1 times its drawn rest. Moved out of the
     shin line as one ring, the hem was widened round the shoe 7 to 15 cm at a 5 to 8 cm radius and tore again: a's
-    jeans at frame 105 to 12.8, c's trousers at frame 57 to 8.7, b's at frame 120 to 6.3 (12-18 night)."""
+    jeans at frame 105 to 12.8, c's trousers at frame 57 to 8.7, b's at frame 120 to 6.3 (12-18 night). The same read
+    off a shoe point 3 to 5 cm away counted 1041 of c's points outside her boots' hulls (`drawn_inside`), and her
+    coat, a skirt over both legs' rings, tore along the line between them (234 and 240 of its 240 hem edges across
+    it past 4 times their drawn rest at walk frames 244 and 261, its p99.9 to 4.94; its sheet's there 3.1 at most;
+    #223 n19, 12-19): a point outside every hull is never read under a shoe (`drawn_inside.hulls_off`)."""
     given = placed
     legs = legs_of(given, shins) if legs is None else legs
     asked = np.zeros(len(given))
