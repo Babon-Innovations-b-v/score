@@ -462,6 +462,14 @@ UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it i
 DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
 SHOE_ROOM_M = 0.002  # a drawn point inside a worn shoe is moved this far out over its surface (`kept_out_of_shoes`: the
 # inside gate's CONTACT_M, so a point laid on the shoe never counts in it)
+SHOE_PUSH_MOST_M = 0.005  # a point inside a worn shoe that this move along the shoe's normal sets out of it, or one
+# a leg's lift carried into it, ...
+SHOE_PUSH_LIFT_M = 0.02  # ... whose whole lift up its shin line, read again, comes to more than this is pushed out
+# along that normal, its neighbours carried, never lifted more (`kept_out_of_shoes`): a's jeans' hem lay 0.2 to 0.8 mm
+# under her shoes (the pitched foot's toe box, the standing foot's instep) at walk frame 216 (#223 n19, 12-19); lifted,
+# each read carried the hem's neighbours further in along the shoe, the lifts read again took the leg's ring 188 mm up
+# her shin into her calf, and the skin's keep-out tore the leg (5,350 edges past twice their drawn rest, its p99.9 8.78;
+# its sheet's 1.72); a lift as short as this keeps the leg's cloth moving as one ring
 SHOE_ROUNDS = 32  # ... read again at most this many times (a neighbour carried out along its own line can meet the shoe;
 # the ring lifts a leg's points past the shoe's surface into it where the shin leans over the shoe: b's trousers' hem
 # points 7 to 20 mm outside his shoes went 5 to 14 mm into them at walk frames 54, 72, 114 and 117 and were left there
@@ -991,7 +999,8 @@ def finish_kept(saved, count, skins, skin_faces, hidden, unders):
     return {**saved, "frames": frames}
 
 
-def kept_out_of_shoes(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS):
+def kept_out_of_shoes(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS,
+                      push_most=SHOE_PUSH_MOST_M, push_lift=SHOE_PUSH_LIFT_M):
     """`placed` with no point inside the worn `shoes` (`drawn_inside.shoes_posed` at this frame: their points,
     outward normals and hulls): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its `legs`, read at the bind
     by `draw`, else its nearer shin line now: read in the walk, where the legs pass, a's jeans' calf points went to the
@@ -1009,22 +1018,32 @@ def kept_out_of_shoes(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=
     off a shoe point 3 to 5 cm away counted 1041 of c's points outside her boots' hulls (`drawn_inside`), and her
     coat, a skirt over both legs' rings, tore along the line between them (234 and 240 of its 240 hem edges across
     it past 4 times their drawn rest at walk frames 244 and 261, its p99.9 to 4.94; its sheet's there 3.1 at most;
-    #223 n19, 12-19): a point outside every hull is never read under a shoe (`drawn_inside.hulls_off`)."""
+    #223 n19, 12-19): a point outside every hull is never read under a shoe (`drawn_inside.hulls_off`). A point
+    set out of the shoe by SHOE_PUSH_MOST_M along its normal, or carried into it by the lift, is pushed out along that
+    normal once its whole lift read again passes SHOE_PUSH_LIFT_M, its neighbours carried (`moved_together`), each
+    read's push kept over the lifts after it; what is left at most SHOE_PUSH_MOST_M in is pushed out last
+    (`pushed_out_of_shoes`). Lifted alone, a's jeans' hem 0.2 to 0.8 mm under her shoes at walk frame 216 carried its
+    neighbours further in along the shoe at each read, the ring rose 188 mm into her calf and the skin's keep-out
+    tore the leg (#223 n19, 12-19)."""
     given = placed
     legs = legs_of(given, shins) if legs is None else legs
-    asked = np.zeros(len(given))
+    asked, pushed = np.zeros(len(given)), np.zeros((len(given), 3))
+    outside = drawn_inside.shoe_depths(given, shoes)[0] <= 0.0  # in the shoe only where a lift carried it
     for _ in range(rounds):
-        depths = drawn_inside.shoe_depths(placed, shoes)[0]
+        depths, normals = drawn_inside.shoe_depths(placed, shoes)
         inside = depths > 0.0
         if not inside.any():
             break
-        moved = given.copy()
+        moved, pushing = given.copy(), np.zeros(len(given), bool)
         for leg, (ankle, up, length) in enumerate(shins):
             own = np.flatnonzero(legs == leg)
             heights, _, turns = shin_frame(given[own], ankle, up)
             ups = np.tile(up, (len(own), 1))
             need = np.zeros(len(own))
             need[inside[own]] = shoe_lifts(placed[own[inside[own]]], up, shoes, room)
+            lift = np.einsum("pa,pa->p", placed[own] - given[own], ups) + need  # its whole lift up the shin
+            pushing[own] = inside[own] & ((depths[own] + room <= push_most) | outside[own]) & (lift > push_lift)
+            need[pushing[own]] = 0.0
             mine = asked_again(placed[own] - given[own], asked[own], ups, need, ups)[0]
             asked[own] = mine
             lying = mine > 0.0
@@ -1037,7 +1056,21 @@ def kept_out_of_shoes(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=
             ring = ring_moves(heights, turns, mine, max(float(np.median(radii[lying])), SHOE_RING_LEAST_M), slope)
             beyond = np.maximum(radii - radii[lying].max(), 0.0)  # out past the ring it eases off at the most slope
             moved[own] += np.maximum(ring - SHOE_SLOPE_MOST * beyond, 0.0)[:, None] * up
-        placed = moved
+        pushed += moved_together(placed, np.where(pushing, depths + room, 0.0), normals) - placed
+        placed = moved + pushed
+    return pushed_out_of_shoes(placed, shoes, room, push_most, rounds)
+
+
+def pushed_out_of_shoes(placed, shoes, room=SHOE_ROOM_M, most=SHOE_PUSH_MOST_M, rounds=SHOE_ROUNDS):
+    """`placed` with each point still at most `most` inside the `shoes` (`drawn_inside.shoe_depths`) pushed `room` out
+    along the shoe's normal, its neighbours carried (`moved_together`), read again at most `rounds` times: what the
+    ring's lift asked of it and never gave (its ring read back between its cells' asks)."""
+    for _ in range(rounds):
+        depths, normals = drawn_inside.shoe_depths(placed, shoes)
+        shallow = (depths > 0.0) & (depths <= most)
+        if not shallow.any():
+            break
+        placed = moved_together(placed, np.where(shallow, depths + room, 0.0), normals)
     return placed
 
 
