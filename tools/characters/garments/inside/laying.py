@@ -681,17 +681,21 @@ def top_sunk(points, skin, read):
     return (top - float(points[part, 1].mean())) - (low - float(skin[under, 1].mean()))
 
 
-def sunk(rest, weights, sinks, moves):
-    """How far each held point's skinned place is lowered (m, 0 or under; inside/worn.py's `Tether`): as far as its
-    `rest` point skinned by its `sinks` (its skin's own weights, generated/layered.py's `yoke_sinks`) lies under it
-    skinned by its `weights` (the trunk's), with each joint's `moves` (joints x 4 x 4, from the bind), never raised; a
-    point with no sinking weights is not lowered. A
+def held_shift(rest, weights, sinks, moves):
+    """How far each held point's skinned place is moved off its trunk-carried one (points x 3, m; inside/worn.py's
+    `Tether`): as far as its `rest` point skinned by its `sinks` (its skin's own weights, generated/layered.py's
+    `yoke_sinks`) lies from it skinned by its `weights` (the trunk's), with each joint's `moves` (joints x 4 x 4, from
+    the bind), along the ground whole and down only, never raised; a point with no sinking weights is not moved. A
     yoke carried by the Chest alone stays where the shoulders' tops stood as they drop with the arms (b's jacket 4.5 cm
-    high on its tethers, #223 12-19)."""
+    high on its tethers, #223 12-19), and where they stood as they come forward: a's shoulder skin came 2.3 cm forward
+    and 5.3 cm down from the bind to the walk's start while her puffer's Chest-carried yoke went 1 cm back (its places
+    up to 4.7 cm off its skin along the ground, its tethers 18 mm), and her tee, pinched between the two over her
+    right shoulder, tore along its armhole to 5.35 times an edge's rest (#223 12-19 afix)."""
     rest, moves = np.asarray(rest, float), np.asarray(moves, float)
     apart = np.asarray(sinks, float) - np.asarray(weights, float)  # the two skinnings' difference, linear in the moves
-    under = np.einsum("nj,jk,nk->n", apart, moves[:, 1, :3], rest) + apart @ moves[:, 1, 3]
-    return np.where(np.asarray(sinks, float).any(axis=1), np.minimum(under, 0.0), 0.0)
+    shift = np.einsum("nj,jak,nk->na", apart, moves[:, :3, :3], rest) + apart @ moves[:, :3, 3]
+    shift[:, 1] = np.minimum(shift[:, 1], 0.0)
+    return np.where(np.asarray(sinks, float).any(axis=1)[:, None], shift, 0.0)
 
 
 def skin_shape_mu(contact):

@@ -402,22 +402,23 @@ def surface(garment, faces, owner, kept, side, face_room, particle_room, gap, re
 
 @wp.kernel
 def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest: wp.array[wp.vec3],
-             moves: wp.array[wp.mat44], lowered: wp.array[wp.float32], first: int, rate: float,
+             moves: wp.array[wp.mat44], shifted: wp.array[wp.vec3], first: int, rate: float,
              positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3]):
     """Each point's velocity aimed, before the solver's step, so its inertia target (its position plus its velocity's
     step, `rate` the substeps a second) lies within its tether of its skinned place at the step's end (its rest point
-    moved by its joints' `moves`, then `lowered` that far, laying.sunk): the step moves it there under VBD's contact and truncation. Its position is never
-    set: drawn back after the step, past the solver's contact, the hoodie man's held jacket collar was put into the
-    hood lying over it and through it at walk frame 130 (the collar 14.5 mm across, the hood 3.4 mm, #223): of the
-    hoodie points near a jacket triangle with a corner at its tether, 5% stood under 2.9 mm of it (the self contact
-    gap 3 mm, the nearest 0.6 mm); near every other, 20 in 327,000 (the nearest 2.0 mm)."""
+    moved by its joints' `moves`, then `shifted` that far, laying.held_shift): the step moves it there under VBD's
+    contact and truncation. Its position is never set: drawn back after the step, past the solver's contact, the hoodie
+    man's held jacket collar was put into the hood lying over it and through it at walk frame 130 (the collar 14.5 mm
+    across, the hood 3.4 mm, #223): of the hoodie points near a jacket triangle with a corner at its tether, 5% stood
+    under 2.9 mm of it (the self contact gap 3 mm, the nearest 0.6 mm); near every other, 20 in 327,000 (the nearest
+    2.0 mm)."""
     index = wp.tid()
     place = wp.vec3(0.0, 0.0, 0.0)
     for joint in range(moves.shape[0]):
         weight = weights[index, joint]
         if weight > 0.0:
             place = place + weight * wp.transform_point(moves[joint], rest[index])
-    place = place + wp.vec3(0.0, lowered[index], 0.0)
+    place = place + shifted[index]
     particle = first + index
     off = positions[particle] + velocities[particle] / rate - place
     length = wp.length(off)
@@ -448,8 +449,8 @@ def aired(triangles: wp.array2d[wp.int32], positions: wp.array[wp.vec3], velocit
 class Tether:
     """A garment's hold, as the cloth code's tether (tools/characters/generated/cloth_tether.py, game cloth's max
     distance): each point aimed within its tether of its skinned place before each step (`tethered`), a point with
-    `sinks` (its skin's own weights) lowered as its skin sinks under its trunk-carried place (`laying.sunk`); nothing
-    pinned."""
+    `sinks` (its skin's own weights) moved with its skin off its trunk-carried place, never up (`laying.held_shift`);
+    nothing pinned."""
 
     def __init__(self, weights, tether, rest, first, sinks=None):
         self.weights = wp.array(np.asarray(weights, np.float32), dtype=wp.float32)
@@ -460,14 +461,14 @@ class Tether:
         self.read = None if not len(self.sinking) else (np.asarray(rest, float)[self.sinking],
                                                         np.asarray(weights, float)[self.sinking],
                                                         np.asarray(sinks, float)[self.sinking])
-        self.drops = np.zeros(len(rest), np.float32)
-        self.lowered = wp.array(self.drops, dtype=wp.float32)
+        self.shifts = np.zeros((len(rest), 3), np.float32)
+        self.shifted = wp.array(self.shifts, dtype=wp.vec3)
 
     def held(self, moves, matrices, rate, positions, velocities):
-        if self.read is not None:  # each sinking point's drop at these `matrices` (`moves` as numpy)
-            self.drops[self.sinking] = laying.sunk(*self.read, matrices)
-            self.lowered.assign(self.drops)
-        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.rest, moves, self.lowered,
+        if self.read is not None:  # each sinking point's shift at these `matrices` (`moves` as numpy)
+            self.shifts[self.sinking] = laying.held_shift(*self.read, matrices)
+            self.shifted.assign(self.shifts)
+        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.rest, moves, self.shifted,
                                                         self.first, rate, positions, velocities])
 
 
@@ -613,11 +614,11 @@ def run(job_path, out_path):
                 out[f"{name}/before_blown"], out[f"{name}/last_finite"] = before, last
                 out[f"{name}/fastest"] = laying.fastest(before, last)
             if stage not in ("", "slid") and world.blown is not None:  # the blown state and its edges past the stop
-                blown = world.blown[garment["first"]:garment["first"] + garment["count"]]
+                blown_points = world.blown[garment["first"]:garment["first"] + garment["count"]]
                 edges = laying.edges_of(garment["faces"])
                 lengths = np.linalg.norm(garment["rest"][edges[:, 0]] - garment["rest"][edges[:, 1]], axis=1)
-                found_edges, multiple, middle = laying.blown_edges(blown, edges, lengths)
-                out[f"{name}/blown"], out[f"{name}/blown_edges"] = blown, edges[found_edges]
+                found_edges, multiple, middle = laying.blown_edges(blown_points, edges, lengths)
+                out[f"{name}/blown"], out[f"{name}/blown_edges"] = blown_points, edges[found_edges]
                 out[f"{name}/blown_multiple"], out[f"{name}/blown_middle_m"] = multiple, middle
         out["blown_at"], out["blown_stage"] = np.array(blown), np.array(stage)
         out["retried_at"] = np.asarray([frame for frame, _ in world.retried], int)
