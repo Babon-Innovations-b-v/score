@@ -952,7 +952,8 @@ People 12-15 (c's coat fitted into a tent: its photo model's guessed depth and g
 1.83, her upper sleeves at 0.20 and 0.47 of their way off the arm, a lone chest width at 4.0). A photo's targets are
 only what a front picture shows, a sleeve's measure its width across the arm. Breaks (each applied once, seen red,
 reverted, 2026-12-15): `photo_measures` reading the trunk's girths again (girth keys among the targets);
-`photo_measures` reading the chest's width (`width_m.chest` among them); `photo_measures` reading the upper sleeve
+`photo_measures` reading the chest's width (`width_m.chest` among them); "skirt" out of SHOWN_LEVELS (c's coat's
+flare 3.4 to 5.0 cm over her photo, #223 12-19: `width_m.skirt` missing); `photo_measures` reading the upper sleeve
 (`sleeve_width_m.<side>.upper` among them); `scales_fitted` giving a lone width no scale (the toy's width 40.0, not
 36.0); `sleeves_moved` laying a sleeve's points along their smoothed way off the skin (the toy's upper width 14.3,
 not 12.0).
@@ -1019,8 +1020,12 @@ step, b's jacket gave 3.42 where its saved frame read 6.51; `drawn_inside.drawn_
 `stretched`); breaks (each applied once, seen red, reverted): the inside step counting every frame's edges, its
 p99.9 unread ([..., [0, 2, 2]]); EDGE_TORN 4 ([..., [0, 0, 2], ...]: the pulled frame's 2.2 and 3.5 uncounted).
 The fit bounds what no picture shows by the body's own and the photo's room (#223 cbulk, 12-18: c's coat 0.33 to
-0.36 m deep on 0.21 to 0.26 m of her, never fitted; `surface_carry.body_bounds`); break (applied once, seen red,
-reverted): the room left out, the body's span alone ({"depth_m.hip": 0.2, "leg_width_m.Left.thigh": 0.12}).
+0.36 m deep on 0.21 to 0.26 m of her, never fitted; `surface_carry.body_bounds`); a trunk's depth by the depth hanging
+from the body above it and a layer's room for each worn under it, an upper sleeve by the arm and the forearm's room
+(#223 12-19: c's coat 31.3 cm deep at the waist on 21.6 of her, her upper sleeves 4.0 cm off her arm); breaks (each
+applied once, seen red, reverted): the room left out, the body's span alone ({..., "leg_width_m.Left.thigh": 0.12});
+the layers under left out ({"depth_m.hip": 0.23, ...}); the forearm's room left out of the upper sleeve's
+({..., "sleeve_width_m.Left.upper": 0.08}).
 A model is bound on its made sheet taken at the run's settled shape where the run strained it (`sheet_bound.made_as_settled`,
 #223 cbulk 12-18: a's tee's sheet settled into her armpits up to 6.9 times its made length and her drawn tee stood 4.74
 times its drawn rest at walk frame 93); break (applied once, seen red, reverted): bound on the made sheet ([3.6, 0.0]).
@@ -8562,8 +8567,8 @@ def surface_carry_photo_narrowed():
 
 
 def surface_carry_photo_shown():
-    """[a toy labelled whole model (a trunk tube 20 cm round from 0.7 to 1.5 m over a body 15 cm round, each arm's
-    sleeve a tube 6 cm round hanging 30 cm out from 1.4 to 0.8 m) read by `photo_measures`: its targets' keys; a tube
+    """[a toy labelled whole model (a trunk tube 20 cm round from 0.7 to 1.5 m over a body 15 cm round, its thighs'
+    middle at 0.75 m, each arm's sleeve a tube 6 cm round hanging 30 cm out from 1.4 to 0.8 m) read by `photo_measures`: its targets' keys; a tube
     20 cm round on a skin 15 cm round (at 1 m, the chest level) fitted to a lone width of 36 cm: its width and depth
     (cm) after]."""
     angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
@@ -8587,7 +8592,8 @@ def surface_carry_photo_shown():
              "Spine2": np.array([0.0, 1.1, 0.0]), "Neck1": np.array([0.0, 1.6, 0.0])}
     for side, x in (("Left", 0.3), ("Right", -0.3)):
         joint.update({side + "Arm": np.array([x, 1.4, 0.0]), side + "ForeArm": np.array([x, 1.1, 0.0]),
-                      side + "Hand": np.array([x, 0.8, 0.0])})
+                      side + "Hand": np.array([x, 0.8, 0.0]), side + "Leg": np.array([x / 3.0, 0.95, 0.0]),
+                      side + "Shin": np.array([x / 3.0, 0.55, 0.0])})
     skin = trimesh.creation.cylinder(radius=0.15, height=1.6, sections=96)
     skin.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
     skin.apply_translation([0.0, 0.8, 0.0])
@@ -8945,27 +8951,43 @@ def drawn_inside_shoes():
 
 
 def surface_carry_body_bounds():
-    """[a trunk (a box 0.30 m wide, 0.20 deep) and a left leg (a tube 0.12 m across from hip to ankle) as the skin, a
-    garment's photo targets the hip's and waist's width (0.36: 3 cm of room a side) and the shin's (0.16: 2 cm a side),
-    as measured 0.33 and 0.22 deep at the hip and waist and its thigh 0.20 across: the bounds the fit takes
-    (`surface_carry.body_bounds`), rounded to mm]."""
+    """[a trunk (a box 0.30 m wide, 0.20 deep, a bust 3 cm out in front of it 10 to 14 cm over the waist), a left leg
+    (a tube 0.12 m across from hip to ankle) and a left arm (a tube 0.08 m across hanging from its shoulder joint) as
+    the skin, a garment's photo targets the hip's and waist's width, the shin's (0.16: 2 cm a side) and the forearm's
+    (0.12: 4 cm over the arm), as measured 0.33 and 0.22 deep at the hip and waist, its thigh 0.20 across and its upper
+    sleeve 0.18, one layer worn under it at the hip: the bounds the fit takes (`surface_carry.body_bounds`: the depth
+    hanging from the bust and back plus a layer's room front and back, the thigh the body's and the photo's room, the
+    upper sleeve the arm's and the forearm's room), rounded to mm]."""
     from tools.characters.generated import surface_carry
     box = trimesh.creation.box(extents=(0.30, 0.40, 0.20))
     box.apply_translation([0.0, 1.05, 0.0])
+    bust = trimesh.creation.box(extents=(0.20, 0.04, 0.03))
+    bust.apply_translation([0.0, 1.22, 0.115])
     tube = trimesh.creation.cylinder(radius=0.06, height=0.8, sections=32)
     tube.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
     tube.apply_translation([0.1, 0.5, 0.0])
-    parts = [trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(mesh.vertices, mesh.faces, 0.02)) for mesh in (box, tube)]
+    arm = trimesh.creation.cylinder(radius=0.04, height=0.5, sections=32)
+    arm.apply_transform(trimesh.transformations.rotation_matrix(np.pi / 2.0, [1.0, 0.0, 0.0]))
+    arm.apply_translation([0.3, 1.0, 0.0])
+    parts = [trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(mesh.vertices, mesh.faces, 0.02))
+             for mesh in (box, tube, arm, bust)]
+    starts = np.cumsum([0] + [len(part.vertices) for part in parts])
     skin = np.vstack([part.vertices for part in parts])
-    faces = np.vstack([parts[0].faces, parts[1].faces + len(parts[0].vertices)])
-    leg = np.zeros((len(skin), 2))
-    leg[len(parts[0].vertices):, 0] = 1.0
+    faces = np.vstack([part.faces + start for part, start in zip(parts, starts)])
+    leg, arms = np.zeros((len(skin), 2)), np.zeros((len(skin), 2))
+    leg[starts[1]:starts[2], 0] = 1.0
+    arms[starts[2]:starts[3], 0] = 1.0
     joint = {"LeftLeg": np.array([0.1, 0.9, 0.0]), "LeftShin": np.array([0.1, 0.5, 0.0]),
-             "LeftFoot": np.array([0.1, 0.1, 0.0])}
-    targets = {"width_m.hip": 0.36, "width_m.waist": 0.36, "leg_width_m.Left.shin": 0.16}
-    measured = {"depth_m.hip": 0.33, "depth_m.waist": 0.22, "leg_width_m.Left.thigh": 0.20}
-    bounds = surface_carry.body_bounds(targets, measured, skin, faces, np.zeros((len(skin), 2)), leg, joint,
-                                       {"hip": 1.0, "waist": 1.1})
+             "LeftFoot": np.array([0.1, 0.1, 0.0]), "Hips": np.array([0.0, 0.9, 0.0]),
+             "Chest": np.array([0.0, 1.2, 0.0]), "LeftArm": np.array([0.3, 1.25, 0.0]),
+             "RightArm": np.array([-0.3, 1.25, 0.0]), "LeftForeArm": np.array([0.3, 1.0, 0.0]),
+             "LeftHand": np.array([0.3, 0.75, 0.0])}
+    targets = {"width_m.hip": 0.36, "width_m.waist": 0.36, "leg_width_m.Left.shin": 0.16,
+               "sleeve_width_m.Left.fore": 0.12}
+    measured = {"depth_m.hip": 0.33, "depth_m.waist": 0.22, "leg_width_m.Left.thigh": 0.20,
+                "sleeve_width_m.Left.upper": 0.18}
+    bounds = surface_carry.body_bounds(targets, measured, skin, faces, arms, leg, joint, {"hip": 1.0, "waist": 1.1},
+                                       {"hip": 1, "waist": 0})
     return {key: round(value, 3) for key, value in sorted(bounds.items())}
 
 
@@ -11562,11 +11584,12 @@ def sheet_bound_skirt_hem():
      "over the model's there, and a leg under the coat is never shown",
      surface_carry_photo_narrowed, [{"width_m.chest": 0.9, "leg_width_m.Left.shin": 0.71}, [False, True],
                                     {"width_m.chest": 0.36, "leg_width_m.Left.shin": 0.1}]),
-    ("a photo's targets only what a front picture shows (a trunk's widths under the arms, never its depths or "
+    ("a photo's targets only what a front picture shows (a trunk's widths under the arms, a long one's skirt's "
+     "under the hands too, never its depths or "
      "girths; a sleeve's forearm, never its upper sleeve against the trunk), and a lone width fitted with its depth "
      "kept as carried",
      surface_carry_photo_shown, [["hem_m", "sleeve_past_m.Left", "sleeve_past_m.Right", "sleeve_width_m.Left.fore",
-                                  "sleeve_width_m.Right.fore", "width_m.hip", "width_m.waist"],
+                                  "sleeve_width_m.Right.fore", "width_m.hip", "width_m.skirt", "width_m.waist"],
                                  {"chest.width": 36.0, "chest.depth": 40.0}]),
     ("a garment the photo hides under another fitted to its neck band and, where the photo shows it, its hem, never "
      "its hidden trunk's widths", surface_carry_hidden_hem,
@@ -11580,7 +11603,8 @@ def sheet_bound_skirt_hem():
      drawn_inside_shoes, [{"trousers": {"skin": 0, "shoes": 3}}, {"trousers": {"skin": 0, "shoes": 0}},
                           {"trousers": {"skin": 0}}]),
     ("a depth and an unseen thigh past the body's own and the photo's room are brought to it, a span under it never",
-     surface_carry_body_bounds, {"depth_m.hip": 0.26, "leg_width_m.Left.thigh": 0.16}),
+     surface_carry_body_bounds, {"depth_m.hip": 0.24, "leg_width_m.Left.thigh": 0.16,
+                                 "sleeve_width_m.Left.upper": 0.12}),
     ("a saved drawn frame's edges are measured over their drawn rest, the inside step counting them past the most",
      drawn_inside_stretched, [[1.5, 3.49, 7.99], [0, 2, 2], [0, 0, 2]]),
     ("a drawn garment is kept out of the worn shoes, its points inside laid over them, the far ones left",
