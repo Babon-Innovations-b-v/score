@@ -46,6 +46,8 @@
   {
    "name": "jeans",
    "model": "foundation/gf/hem/a/fit/jeans_render.glb",
+   "bind_pods": 16,
+   "bind_pods_why": "on 4 pods its bind passed the step's 60 minutes (2026-12-19 morning) and then its 120 (evening, the 299-frame walk kept out of her shoes over 32 rounds a frame); on 16 each draws 18 or 19 frames",
    "placed_by": "identity",
    "photo_fit": {
     "legs": [
