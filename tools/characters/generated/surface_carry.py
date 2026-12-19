@@ -1456,14 +1456,18 @@ def layered_in(points, faces, over, skin, skin_faces, hood, seen, neck, room=LAY
 NECK_SKIN = ("Neck1", "Neck2", "Head")  # the skin a garment's neck band lies over: its points these bones carry most
 
 
-def neck_band(points, skin, weights, names, height, bones=NECK_SKIN):
+def neck_band(points, skin, weights, names, height, hood=None, bones=NECK_SKIN):
     """A garment's neck band, the part its photo's neck measure (`gap_m`) sees: its points over `height` (the neck
-    band's floor) whose nearest skin point the neck's `bones` carry most, never the shoulders' tops beside it. Taken as
-    every point over that height, half of c's roll-neck's (5,111 of 10,127) lay over her shoulders, which rise past
-    it, were never laid inside her coat, and stood 22 mm over her left shoulder's ridge (median) against her coat's
-    14, its hidden target 9.5; her coat's sheet, made over it, rose 4.4 cm there (#223 12-19)."""
+    band's floor) whose nearest skin point the neck's `bones` carry most, never the shoulders' tops beside it, and its
+    `hood` (worn.hood_band's points, a hoodie's: its photo's neck is its hood). Taken as every point over that height,
+    half of c's roll-neck's (5,111 of 10,127) lay over her shoulders, which rise past it, were never laid inside her
+    coat, and stood 22 mm over her left shoulder's ridge (median) against her coat's 14, its hidden target 9.5; her
+    coat's sheet, made over it, rose 4.4 cm there (#223 12-19). Taken without its hood, b's hood was laid inside his
+    jacket with his hoodie's trunk: its way off his neck 2.7 cm against his photo's 5.65, and 456 of its faces turned
+    over (the carry's 105; with it, 5.6 cm and 11, #223 12-19)."""
     carried = np.isin(np.asarray(names)[np.argmax(weights, axis=1)], bones)
-    return (points[:, 1] >= height) & carried[cKDTree(skin).query(points, workers=-1)[1]]
+    band = (points[:, 1] >= height) & carried[cKDTree(skin).query(points, workers=-1)[1]]
+    return band | hood if hood is not None else band
 
 
 def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over=None, passes=FIT_PASSES,
@@ -1515,7 +1519,7 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
         state = read(points, state[3:])
     if over is not None:
         hood = worn.hood_band(points, posed, names) if hooded else np.zeros(len(points), bool)
-        seen = (neck_band(points, skin, weights, names, levels["neck"]) if "gap_m" in shown
+        seen = (neck_band(points, skin, weights, names, levels["neck"], hood) if "gap_m" in shown
                 else np.zeros(len(points), bool))
         points, layer = layered_in(points, faces, over, skin, skin_faces, hood, seen,
                                    posed[names.index("Neck1")][:3, 3])
