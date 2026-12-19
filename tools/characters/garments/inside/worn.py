@@ -613,11 +613,11 @@ def run(job_path, out_path):
                 out[f"{name}/before_blown"], out[f"{name}/last_finite"] = before, last
                 out[f"{name}/fastest"] = laying.fastest(before, last)
             if stage not in ("", "slid") and world.blown is not None:  # the blown state and its edges past the stop
-                blown = world.blown[garment["first"]:garment["first"] + garment["count"]]
+                blown_points = world.blown[garment["first"]:garment["first"] + garment["count"]]
                 edges = laying.edges_of(garment["faces"])
                 lengths = np.linalg.norm(garment["rest"][edges[:, 0]] - garment["rest"][edges[:, 1]], axis=1)
-                found_edges, multiple, middle = laying.blown_edges(blown, edges, lengths)
-                out[f"{name}/blown"], out[f"{name}/blown_edges"] = blown, edges[found_edges]
+                found_edges, multiple, middle = laying.blown_edges(blown_points, edges, lengths)
+                out[f"{name}/blown"], out[f"{name}/blown_edges"] = blown_points, edges[found_edges]
                 out[f"{name}/blown_multiple"], out[f"{name}/blown_middle_m"] = multiple, middle
         out["blown_at"], out["blown_stage"] = np.array(blown), np.array(stage)
         out["retried_at"] = np.asarray([frame for frame, _ in world.retried], int)
