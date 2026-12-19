@@ -31,6 +31,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - newton_set's `bending_times` multiply dropped, its friction typed rather than read off data/physics/cloth.json's
   `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
   cloth): the Newton or the friction row turns red;
+- the sheets step's rows given a garment's drawn fabric only where its record names a `sheet_rest` (c's garments' rests
+  laid on their models, her drawn coat 4 mm outside it, #223 12-19): the sheet rests row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red;
 - route.CODE without "tools/props" (garm74's miss) or "data/people" (garm75's): every python pod row turns red;
 - the body step's head/../hair input dropped: the body pod row turns red;
@@ -519,6 +521,9 @@ MEASURES = {
                                                                                "puffer" else {})}
                                                                 for garment in A["garments"]]}, SOURCES, A_HOME,
                                              ["film"])[0] if step.name == "sheets").spec["args"]),
+    "sheet rests": lambda name: [arg.split("=")[0::3] for arg in next(
+        step for step in route.steps_of(record.read(name), SOURCES, A_HOME, ["film"])[0] if step.name == "sheets"
+    ).spec["args"] if str(arg).count("=") == 3],
     "neck held": lambda held: (lambda args: args[args.index("--wrapped"):args.index("--wrapped") + 2]
                                if "--wrapped" in args else False)(
         next(step for step in route.steps_of({**A, "garments": [{**garment, **({"neck_held": True} if held and
@@ -654,6 +659,9 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a garment whose rules name a scarf is held at its wrap round the neck", "wrapped", ["scarf"],
          ["--wrapped", "puffer"]),
         ("a garment with no scarf rule asks no wrap held", "wrapped", ["skirt"], False),
+        ("every garment's sheet rests its drawn fabric's build under its model, named in a record or not",
+         "sheet rests", "c_older_woman", [["trousers", "wool_twill"], ["rollneck", "rib"], ["scarf", "chunky_knit"],
+                                          ["coat", "melton"]]),
         ("a garment whose record holds its collar at the neck is held at its wrap round the neck", "neck held", True,
          ["--wrapped", "puffer"]),
         ("a garment whose record does not hold its collar asks no wrap held", "neck held", False, False),
@@ -663,7 +671,7 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a seated garment whose record does not keeps its cuffs open", "cuffs", False, []),
         ("c's scarf is made again round her neck off its carried piece, and her sheets read it", "wound",
          "c_older_woman", [["scarf.glb", "rollneck.glb", "shod.npz", "coat_open.glb", "scarf.glb", "chunky_knit"],
-                           ["scarf=/people/a/wound/scarf.glb=/sources/foundation/gf/clean/c/identity.npz"], True]),
+                           ["scarf=/people/a/wound/scarf.glb=/sources/foundation/gf/clean/c/identity.npz=chunky_knit"], True]),
         ("c's coat is cut open by her photo with her own drape and no zip", "open words", "c_older_woman",
          [("coat", ["drape=0.6,0.8,0.0", "bare=melton"])]),
         ("a's puffer is cut open as before, zipped", "open words", "a_stairwell_woman", [("puffer", [])]),

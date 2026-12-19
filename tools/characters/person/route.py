@@ -445,8 +445,10 @@ def cloth_steps(person, sources, home):
     shod, models = home / "shoes/shod.npz", garment_models(person, home)
     sheets, run, placement = home / "sheets", home / "run", records.source(person, CARRIED, sources)
     names = [garment["name"] for garment in person["garments"]]
-    given = [f"{garment['name']}={models[garment['name']][1]}={placement}"
-             + (f"={garment['sheet_rest']}" if garment.get("sheet_rest") else "") for garment in person["garments"]]
+    given = [f"{garment['name']}={models[garment['name']][1]}={placement}={garment['drawn']}"
+             for garment in person["garments"]]  # every sheet's rest its drawn fabric's build under its model
+    # (layered.under_model; given only where a record named it, c's garments' rests lay on their models and her drawn
+    # coat stood its 4 mm build outside them, #223 12-19)
     inputs = [shod, *(models[name][1] for name in names), placement]
     sheet_files = [sheets / "sheets.json", sheets / "led_in.npz", *(sheets / f"{name}_sim.npz" for name in names)]
     wrapped = [garment["name"] for garment in person["garments"]
