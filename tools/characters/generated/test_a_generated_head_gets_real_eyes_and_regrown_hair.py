@@ -939,6 +939,10 @@ reverted, 2026-12-17): `layer_field` on the cotangent weights as clipped, its ne
 A thinned wall (#223, 12-16: c's coat's sheet failed the sheets gate on a 3 cm hole the thinning's cleaning opened
 on an edge three faces shared). Break (applied once, seen red, reverted, 2026-12-16): `worn.thinned` without
 `holes_closed` ([1, [1.6]]).
+A cuff round a wrist (#223 12-19: c's roll-neck's, held inside her seated coat's to end at her 16 cm wrist, ran 19.4 cm
+round and failed the sheets gate as a hole). Breaks (each applied once, seen red, reverted, 2026-12-19): `round_bone`
+saying no rim goes round a bone ([2, 1]); `bone_segments` without the end joint's own, the cuff past the forearm's end
+([2, 1]).
 `folded` counting needle faces (a's puffer's fit failed its gate on 7 faces under 0.25 mm high): 2.
 `unturned` leaving a turned face's corners on their own moves (a's puffer's fit failed its gate on 3 faces 0.6 to
 1.3 mm high, the carry's 1): the small fan stays folded. `unturned` without its `most` (a real fold hidden): the
@@ -1302,7 +1306,10 @@ The trousers' legs are fitted to the photo, and every width target is the photo'
 unfitted trouser legs drawn 0.15 m across against her photo's 0.11). Breaks (each applied once, seen red, reverted):
 `legs_moved` moving nothing (the toy's trouser leg kept at 18.0 and 18.0); `photo_narrowed` leaving the targets as read
 (0.40 and 0.14); `leg_shown` reading the leg's own cut alone (the thigh under the coat shown: [True, True]);
-`photo_ratios` reading a row whatever its runs (the waist's trunk and arm as one: a ratio of 1.55 read there).
+`photo_ratios` reading a row whatever its runs (the waist's trunk and arm as one: a ratio of 1.55 read there);
+`photo_ratios` reading only rows parted into as many runs as the cut (#223 12-19, c's coat's skirt unread under her
+hands, its target the model's own 46.9 cm against her photo's 44.0: no skirt ratio); `run_alone` passing every run (a
+hand apart in the photo but within the model's trunk run read as no part of it: a ratio of 0.57 read at 1.31 m).
 The walk looks ahead (#223 12-17, `body.gaze_levelled`: the library walk carried the Head 16.6 degrees up). Breaks
 (each applied once, seen red, reverted): the mean pitch left in (the walk's face [-10.0, -20.0, -30.0]); every clip
 levelled, the bench's work in front too (its Head keys not kept: [[10.0, 0.0, -10.0], True, False]).
@@ -8557,9 +8564,11 @@ def surface_carry_photo_narrowed():
     """[a toy whole model (a trunk 40 cm across from 0.7 to 1.6 m, a coat 44 cm across over it from 0.45 to 1.5, two
     legs 14 cm across from the floor to 0.75, two arms 8 cm across, 35 cm out, from 1.0 to 1.4) against its photo's
     silhouette (1000 rows a metre: an arm against the trunk at 1.2 m, the trunk 36 cm
-    across, each leg 10): the photo's width over the model's at the trunk's middle at 1.55 m and the left shin's at 0.25
-    (rounded), whether the left thigh (at 0.55, under the coat) and the shin (at 0.25) are shown, and a target of 0.40
-    at the trunk and 0.14 at the shin narrowed by them (m)]."""
+    across, each leg 10, at 0.61 m the coat 40 cm across with a hand apart on each side, at 1.31 m a hand apart from
+    the trunk where the model's lies within it): the photo's width over the model's at the trunk's middle at 1.55 m,
+    the left shin's at 0.25, the coat's at 0.61 and the trunk's at 1.31 (rounded), whether the
+    left thigh (at 0.55, under the coat) and the shin (at 0.25) are shown, and a target of 0.40 at the trunk and 0.14
+    at the shin narrowed by them (m)]."""
     angles = np.linspace(0.0, 2.0 * np.pi, 96, endpoint=False)
 
     def tube(radius, heights, middle):
@@ -8587,9 +8596,14 @@ def surface_carry_photo_narrowed():
     mask[850:1601, 650:751] = True  # ... and the right
     mask[0, 800] = True
     mask[400, 580:1200] = True  # at 1.2 m an arm against the trunk (on the model 13 cm apart)
+    mask[990, 600:1001] = True  # at 0.61 m the coat, 40 cm across, its hands apart beside it (none on the model)
+    mask[990, 400:451] = mask[990, 1150:1201] = True
+    mask[290] = False  # at 1.31 m a hand apart from the trunk in the photo, on the model within its trunk's run
+    mask[290, 650:901] = mask[290, 920:981] = mask[290, 400:451] = mask[290, 1150:1201] = True
     centre = np.array([0.0, 1.55, 0.0])
     places = {"width_m.chest": centre, "leg_width_m.Left.shin": np.array([0.1, 0.25, 0.0]),
-              "width_m.waist": np.array([0.0, 1.2, 0.0])}
+              "width_m.waist": np.array([0.0, 1.2, 0.0]), "width_m.skirt": np.array([0.0, 0.61, 0.0]),
+              "width_m.hip": np.array([0.0, 1.31, 0.0])}
     ratios = surface_carry.photo_ratios(points, faces, mask, places, centre)
     shown = [surface_carry.leg_shown(points, faces, leg_faces, np.array([0.1, height, 0.0])) for height in (0.55, 0.25)]
     narrowed = surface_carry.photo_narrowed({"width_m.chest": 0.40, "leg_width_m.Left.shin": 0.14}, ratios)
@@ -8835,6 +8849,30 @@ def worn_thinned_closed():
                   [[middle, middle + 42, len(grid) - 1]]]
     rims = layered.rims_of(*worn.thinned(grid, faces, 3000))
     return [rims["holes"], rims["openings_m"]]
+
+
+def layered_rims_round_bone():
+    """[a cuff 18 cm round and 4 cm long, 1 to 5 cm past a forearm's end joint (its hand, a leaf, the skin it carries
+    reaching 8 cm on), and a flat sheet 30 cm square 3 cm over that forearm with a 4 cm square hole: each one's holes
+    (`layered.rims_of` given the body's `bone_segments`)]."""
+    turns = np.linspace(0.0, 2.0 * np.pi, 48, endpoint=False)
+    radius = 0.18 / (2.0 * np.pi)
+    ring = np.array([[x, radius * np.cos(turn), radius * np.sin(turn)] for x in (0.26, 0.28, 0.30) for turn in turns])
+    cuff = np.array([[row * 48 + col, row * 48 + (col + 1) % 48, (row + 1) * 48 + col] for row in range(2)
+                     for col in range(48)] + [[row * 48 + (col + 1) % 48, (row + 1) * 48 + (col + 1) % 48,
+                                               (row + 1) * 48 + col] for row in range(2) for col in range(48)])
+    side = np.linspace(0.0, 0.3, 31)
+    grid = np.array([[x, y - 0.15, 0.03] for y in side for x in side])
+    cells = [(row, col) for row in range(30) for col in range(30) if not (13 <= row < 17 and 13 <= col < 17)]
+    sheet = np.array([face for row, col in cells for face in (
+        [row * 31 + col, row * 31 + col + 1, (row + 1) * 31 + col + 1],
+        [row * 31 + col, (row + 1) * 31 + col + 1, (row + 1) * 31 + col])])
+    posed = np.stack([np.eye(4), np.eye(4)])
+    posed[1, 0, 3] = 0.25
+    skin = np.array([[x, 0.0, 0.0] for x in np.linspace(0.0, 0.33, 34)])
+    weights = np.stack([skin[:, 0] < 0.25, skin[:, 0] >= 0.25], axis=1).astype(float)
+    bones = layered.bone_segments(posed, np.array([-1, 0]), skin, weights)
+    return [layered.rims_of(ring, cuff, bones)["holes"], layered.rims_of(grid, sheet, bones)["holes"]]
 
 
 def surface_carry_seam_welded():
@@ -11588,6 +11626,8 @@ def sheet_bound_skirt_hem():
      [9.0, [6.0, 6.0], 0, 0.0]),
     ("a seam's copies moved as one point, never apart", surface_carry_seam_welded, [7.45, 0.0]),
     ("a thinned wall's holes its cleaning opens closed, its openings kept", worn_thinned_closed, [0, [1.6]]),
+    ("a cuff round a bone is an opening however short, a hole beside the bone stays a hole", layered_rims_round_bone,
+     [0, 1]),
     ("a girth only where the cut goes round the trunk's middle: a tube's and an open coat's, never a strip's hanging "
      "over it", surface_carry_round_levels,
      [["girth_m.chest", "girth_m.hip", "girth_m.waist"], ["girth_m.chest", "girth_m.hip", "girth_m.waist"], []]),
@@ -11613,7 +11653,8 @@ def sheet_bound_skirt_hem():
                                 {"Left.thigh": 14.0, "Left.shin": 12.0}]),
     ("the photo's widths are its silhouette's, not the whole model's: each width target is brought to the photo's "
      "over the model's there, and a leg under the coat is never shown",
-     surface_carry_photo_narrowed, [{"width_m.chest": 0.9, "leg_width_m.Left.shin": 0.71}, [False, True],
+     surface_carry_photo_narrowed, [{"width_m.chest": 0.9, "leg_width_m.Left.shin": 0.71, "width_m.skirt": 0.91},
+                                    [False, True],
                                     {"width_m.chest": 0.36, "leg_width_m.Left.shin": 0.1}]),
     ("a photo's targets only what a front picture shows (a trunk's widths under the arms, a long one's skirt's "
      "under the hands too, never its depths or "

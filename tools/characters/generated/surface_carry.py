@@ -1061,9 +1061,13 @@ def photo_ratios(points, faces, mask, places, centre):
     photo's in its `mask`'s row there (the person's cutout, scaled sole to top onto the model's floor to top, its
     column off the model's `centre` (x, y, z) laid on the median column of the mask's row at that height), only where
     the row parts into as many runs as the cut (an arm against the trunk in the photo but apart on the model joins
-    the trunk's run: c's waist read 1.48 times the model's): {key: ratio}, a place either misses left out. TRELLIS.2
-    draws the person wider than her photo: the fit's targets read off the model alone stood 2 to 3 cm over the photo's
-    at c's coat and 1.5 to 2.5 cm a leg (her head, 0.24 m across, within 1%; #223 cbulk, 12-18)."""
+    the trunk's run: c's waist read 1.48 times the model's, b's jacket's 1.35), or into more, none of them over the
+    model's run holding the place and that one's over none of the cut's others (`run_alone`: a hand apart in the
+    photo beside a trunk the model draws without it; unread, her coat's skirt under her hands kept the model's own
+    width as its target, 46.9 cm against her photo's 44.0, #223 12-19): {key: ratio}, a place either misses left
+    out. TRELLIS.2 draws the person wider than her photo: the fit's targets read off the model alone stood
+    2 to 3 cm over the photo's at c's coat and 1.5 to 2.5 cm a leg (her head, 0.24 m across, within 1%; #223 cbulk,
+    12-18)."""
     rows = np.flatnonzero(mask.any(axis=1))
     top, sole = rows[0], rows[-1]
     floor = points[:, 1].min()
@@ -1076,12 +1080,18 @@ def photo_ratios(points, faces, mask, places, centre):
     found = {}
     for key, place in places.items():
         cut = cut_runs(points, faces, place[1])
-        row = runs_of(np.flatnonzero(mask[row_of(place[1])]), MODEL_GAP_M * per_m)
-        model = run_at(cut, place[0])
-        photo = run_at(row, centre_col + (place[0] - centre[0]) * per_m, MODEL_GAP_M * per_m)
-        if model is not None and photo is not None and model[1] > model[0] and len(row) == len(cut):
-            found[key] = float((photo[1] - photo[0]) / per_m / (model[1] - model[0]))
+        row = [((start - centre_col) / per_m + centre[0], (end - centre_col) / per_m + centre[0])
+               for start, end in runs_of(np.flatnonzero(mask[row_of(place[1])]), MODEL_GAP_M * per_m)]
+        model, photo = run_at(cut, place[0]), run_at(row, place[0], MODEL_GAP_M)
+        if model is not None and photo is not None and model[1] > model[0] and (len(row) == len(cut) or (
+                len(row) > len(cut) and run_alone(model, photo, row) and run_alone(photo, model, cut))):
+            found[key] = float((photo[1] - photo[0]) / (model[1] - model[0]))
     return found
+
+
+def run_alone(run, other, runs):
+    """Whether `run` overlaps none of `runs` but `other` (the run matched to it there)."""
+    return not any(start <= run[1] and end >= run[0] for start, end in runs if (start, end) != other)
 
 
 def photo_narrowed(targets, ratios):

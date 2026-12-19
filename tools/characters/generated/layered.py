@@ -102,7 +102,9 @@ CARRY_ROUNDS = 40  # a worn-in cloth's skin weights are averaged with its own ne
 OUTERMOST_REACH_M = 0.05  # a shell face with the shell over it within this (along its normal) is under a layer
 OUTERMOST_START_M = 0.002  # read from this far off the face (its own neighbours never counted)
 SHEET_RAY_M = 0.10  # a shell face covers the limb its inward ray meets within this (`covered_limbs`)
-OPENING_M = 0.20  # a rim at least this long is an opening (neck, hem, cuff, front); a shorter one is a hole
+OPENING_M = 0.20  # a rim at least this long is an opening (neck, hem, cuff, front); a shorter one is a hole, unless a
+# bone passes through it (`round_bone`: a cuff round a wrist; c's roll-neck's, held inside her seated coat's cuff to end
+# at her 16 cm wrist, ran 19.4 cm round and failed the sheets gate as a hole, #223 12-19)
 CLOSING_M = worn.EDGE_M  # a gap or crease in a sheet's shell narrower than twice this is filled (`worn.closed_field`):
 # the cloth's edge cannot show it, and the remesh folded at the necks such gaps leave in the kept side (the hoodie's
 # drawstring top, its pocket corner: 5 to 11 crossings however it was thinned)
@@ -854,9 +856,9 @@ def crossings_of(sheet, under):
     return own, between
 
 
-def rims_of(points, faces):
-    """The sheet's rims: their lengths at least OPENING_M (its openings, longest first), the shorter ones' count (its
-    holes) and its pieces."""
+def rims_of(points, faces, bones=()):
+    """The sheet's rims: their lengths at least OPENING_M or a bone passing through them (`bones`, `round_bone`: a
+    cuff round a wrist) (its openings, longest first), the other ones' count (its holes) and its pieces."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
@@ -865,10 +867,47 @@ def rims_of(points, faces):
     graph = coo_matrix((np.ones(len(single)), (single[:, 0], single[:, 1])), shape=(len(points),) * 2)
     label = connected_components(graph, directed=False)[1][single[:, 0]]
     lengths = np.bincount(label, weights=np.linalg.norm(points[single[:, 0]] - points[single[:, 1]], axis=1))
-    lengths = lengths[np.unique(label)]
-    return {"openings_m": sorted(np.round(lengths[lengths >= OPENING_M], 2).tolist(), reverse=True),
-            "holes": int((lengths < OPENING_M).sum()), "pieces": int(len(np.unique(cloth_mesh.pieces_of(
+    loops = np.unique(label)
+    lengths = lengths[loops]
+    opening = np.array([length >= OPENING_M or round_bone(points, single[label == loop], bones)
+                        for loop, length in zip(loops, lengths)], bool)
+    return {"openings_m": sorted(np.round(lengths[opening], 2).tolist(), reverse=True),
+            "holes": int((~opening).sum()), "pieces": int(len(np.unique(cloth_mesh.pieces_of(
                 faces, len(points))))), "nonmanifold_edges": int((counts > 2).sum())}
+
+
+def round_bone(points, edges, bones):
+    """Whether a rim (its `edges`, point index pairs into `points`) goes round a bone: one of the `bones` ((head, tail)
+    pairs, `bone_segments`) passes through the fan its edges make with its middle. A hole in the cloth lies over the
+    body, every bone under it; a cuff's rim goes round the forearm."""
+    if not len(bones):
+        return False
+    middle = points[np.unique(edges)].mean(axis=0)
+    fan = np.concatenate([np.repeat(middle[None], len(edges), axis=0)[:, None], points[edges]], axis=1)
+    mesh = trimesh.Trimesh(fan.reshape(-1, 3), np.arange(3 * len(edges)).reshape(-1, 3), process=False)
+    heads, tails = (np.asarray([bone[end] for bone in bones], float) for end in (0, 1))
+    reach = np.linalg.norm(tails - heads, axis=1)
+    heads, tails, reach = heads[reach > 0.0], tails[reach > 0.0], reach[reach > 0.0]
+    hits, rays, _ = mesh.ray.intersects_location(heads, (tails - heads) / reach[:, None])
+    return bool(len(hits)) and bool((np.linalg.norm(hits - heads[rays], axis=1) <= reach[rays]).any())
+
+
+def bone_segments(posed, parents, skin, weights):
+    """Each bone of the `posed` joints as its (parent joint's place, joint's place) pair (`parents`: each joint's
+    parent's index, under 0 for a root), and each end joint's own (a hand's): from it on along its parent's bone to
+    the farthest of the `skin` its `weights` give it most. Ended at the wrist joint, c's roll-neck's cuff a few mm past
+    it read as going round no bone."""
+    segments, owner = [], np.argmax(weights, axis=1)
+    for index, parent in enumerate(parents):
+        if parent < 0:
+            continue
+        head, tail = posed[parent][:3, 3], posed[index][:3, 3]
+        segments.append((head, tail))
+        own = skin[owner == index]
+        if index not in parents and len(own) and np.linalg.norm(tail - head) > 0.0:
+            way = (tail - head) / np.linalg.norm(tail - head)
+            segments.append((tail, tail + max(float(((own - tail) @ way).max()), 0.0) * way))
+    return segments
 
 
 def openings_of(points, faces):
@@ -1583,7 +1622,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),
-                         **rims_of(start, faces), "edge_m": edge_lengths(start, faces),
+                         **rims_of(start, faces, bone_segments(posed, body["parents"], skin, body["weights"])), "edge_m": edge_lengths(start, faces),
                          "rest": {**apart(rest, faces, model, model_faces), "edge_m": edge_lengths(rest, faces),
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],
