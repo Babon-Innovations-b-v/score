@@ -102,7 +102,9 @@ CARRY_ROUNDS = 40  # a worn-in cloth's skin weights are averaged with its own ne
 OUTERMOST_REACH_M = 0.05  # a shell face with the shell over it within this (along its normal) is under a layer
 OUTERMOST_START_M = 0.002  # read from this far off the face (its own neighbours never counted)
 SHEET_RAY_M = 0.10  # a shell face covers the limb its inward ray meets within this (`covered_limbs`)
-OPENING_M = 0.20  # a rim at least this long is an opening (neck, hem, cuff, front); a shorter one is a hole
+OPENING_M = 0.20  # a rim at least this long is an opening (neck, hem, cuff, front); a shorter one is a hole, unless a
+# bone passes through it (`round_bone`: a cuff round a wrist; c's roll-neck's, held inside her seated coat's cuff to end
+# at her 16 cm wrist, ran 19.4 cm round and failed the sheets gate as a hole, #223 12-19)
 CLOSING_M = worn.EDGE_M  # a gap or crease in a sheet's shell narrower than twice this is filled (`worn.closed_field`):
 # the cloth's edge cannot show it, and the remesh folded at the necks such gaps leave in the kept side (the hoodie's
 # drawstring top, its pocket corner: 5 to 11 crossings however it was thinned)
@@ -184,6 +186,11 @@ TORSO_BONES = ("Spine1", "Spine2", "Chest")  # the skin a top hangs over (`torso
 # hips and buttocks in, her tee's back stood 3 to 5 cm off her lumbar, #223 tee29)
 HANG_SLOPE = 0.5  # a top's move out of the torso's hull changes by at most this a metre between neighbours (`hung`)
 HANG_NEIGHBOURS = 12  # ... read over each point's this many nearest model points
+HANG_ROOM_M = 0.005  # ... and its girth at each height kept within the model's (never under the torso skin's) plus
+# this round (a layer's room, surface_carry.LAYER_ROOM_M; `girth_capped`): hung free, c's roll-neck's waist stood 25.1
+# cm deep against its fitted model's 20.2 and her body's 21.6, and her coat's sheet was made out over it (#223 12-19)
+HANG_SLAB_M = 0.02  # ... read in level slabs this high
+HANG_SHARE_STEPS = 12  # ... each slab's share of the move found by halving this many times
 ENVELOPE_TOLERANCE_M = 1e-6  # ... spread until no point's move changes by more than this
 SPINE_BONES = ("Hips", "Spine1", "Spine2", "Chest", "Neck1")  # the torso's axis a top is hung out from (`hung`)
 NECK_BONES = ("Neck1", "Neck2")  # a top's point inside the skin these bones carry most is inside the neck
@@ -849,9 +856,9 @@ def crossings_of(sheet, under):
     return own, between
 
 
-def rims_of(points, faces):
-    """The sheet's rims: their lengths at least OPENING_M (its openings, longest first), the shorter ones' count (its
-    holes) and its pieces."""
+def rims_of(points, faces, bones=()):
+    """The sheet's rims: their lengths at least OPENING_M or a bone passing through them (`bones`, `round_bone`: a
+    cuff round a wrist) (its openings, longest first), the other ones' count (its holes) and its pieces."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
@@ -860,10 +867,47 @@ def rims_of(points, faces):
     graph = coo_matrix((np.ones(len(single)), (single[:, 0], single[:, 1])), shape=(len(points),) * 2)
     label = connected_components(graph, directed=False)[1][single[:, 0]]
     lengths = np.bincount(label, weights=np.linalg.norm(points[single[:, 0]] - points[single[:, 1]], axis=1))
-    lengths = lengths[np.unique(label)]
-    return {"openings_m": sorted(np.round(lengths[lengths >= OPENING_M], 2).tolist(), reverse=True),
-            "holes": int((lengths < OPENING_M).sum()), "pieces": int(len(np.unique(cloth_mesh.pieces_of(
+    loops = np.unique(label)
+    lengths = lengths[loops]
+    opening = np.array([length >= OPENING_M or round_bone(points, single[label == loop], bones)
+                        for loop, length in zip(loops, lengths)], bool)
+    return {"openings_m": sorted(np.round(lengths[opening], 2).tolist(), reverse=True),
+            "holes": int((~opening).sum()), "pieces": int(len(np.unique(cloth_mesh.pieces_of(
                 faces, len(points))))), "nonmanifold_edges": int((counts > 2).sum())}
+
+
+def round_bone(points, edges, bones):
+    """Whether a rim (its `edges`, point index pairs into `points`) goes round a bone: one of the `bones` ((head, tail)
+    pairs, `bone_segments`) passes through the fan its edges make with its middle. A hole in the cloth lies over the
+    body, every bone under it; a cuff's rim goes round the forearm."""
+    if not len(bones):
+        return False
+    middle = points[np.unique(edges)].mean(axis=0)
+    fan = np.concatenate([np.repeat(middle[None], len(edges), axis=0)[:, None], points[edges]], axis=1)
+    mesh = trimesh.Trimesh(fan.reshape(-1, 3), np.arange(3 * len(edges)).reshape(-1, 3), process=False)
+    heads, tails = (np.asarray([bone[end] for bone in bones], float) for end in (0, 1))
+    reach = np.linalg.norm(tails - heads, axis=1)
+    heads, tails, reach = heads[reach > 0.0], tails[reach > 0.0], reach[reach > 0.0]
+    hits, rays, _ = mesh.ray.intersects_location(heads, (tails - heads) / reach[:, None])
+    return bool(len(hits)) and bool((np.linalg.norm(hits - heads[rays], axis=1) <= reach[rays]).any())
+
+
+def bone_segments(posed, parents, skin, weights):
+    """Each bone of the `posed` joints as its (parent joint's place, joint's place) pair (`parents`: each joint's
+    parent's index, under 0 for a root), and each end joint's own (a hand's): from it on along its parent's bone to
+    the farthest of the `skin` its `weights` give it most. Ended at the wrist joint, c's roll-neck's cuff a few mm past
+    it read as going round no bone."""
+    segments, owner = [], np.argmax(weights, axis=1)
+    for index, parent in enumerate(parents):
+        if parent < 0:
+            continue
+        head, tail = posed[parent][:3, 3], posed[index][:3, 3]
+        segments.append((head, tail))
+        own = skin[owner == index]
+        if index not in parents and len(own) and np.linalg.norm(tail - head) > 0.0:
+            way = (tail - head) / np.linalg.norm(tail - head)
+            segments.append((tail, tail + max(float(((own - tail) @ way).max()), 0.0) * way))
+    return segments
 
 
 def openings_of(points, faces):
@@ -1042,7 +1086,9 @@ def hung(model, skin, hull, clear=None, slope=HANG_SLOPE, neighbours=HANG_NEIGHB
     point onto her skin, which it followed into the hollow under the bust and her navel: drawn, it clung there (11 mm
     off her skin under her right breast, 14 mm at her navel, where her photo's tee hangs straight down from the bust,
     #223 tee29). Laid on the hull, the model bridges the bust down as the model's own flat front does on the person
-    it was drawn on."""
+    it was drawn on, its girth at each height never past the model's (or the torso skin's) by more than a layer's room
+    round (`girth_capped`): hung free, c's roll-neck's waist stood 4.9 cm deeper than its fitted model's, its coat's
+    sheet made out over it (#223 12-19)."""
     if clear is None:
         from tools.characters import garments
         clear = garments.THICKNESS_M
@@ -1060,8 +1106,69 @@ def hung(model, skin, hull, clear=None, slope=HANG_SLOPE, neighbours=HANG_NEIGHB
     if not need.any():
         return points, 0
     move = envelope(points, need, slope, neighbours)
+    move = girth_capped(points, move, way, skin[hull[1]], clear, slope, neighbours)
     points += move[:, None] * way
     return points, int((move > 0.0).sum())
+
+
+def perimeter(points):
+    """The perimeter (m) of `points`' convex hull across (x, z); 0 with too few to span it."""
+    flat = np.asarray(points, float)[:, [0, 2]]
+    if len(flat) < 3 or np.linalg.matrix_rank(flat - flat.mean(axis=0)) < 2:
+        return 0.0
+    return float(ConvexHull(flat).area)  # a hull's 'area' in two dimensions is its perimeter
+
+
+def girth_capped(points, move, way, torso, clear, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS, room=HANG_ROOM_M,
+                 slab=HANG_SLAB_M, steps=HANG_SHARE_STEPS):
+    """The hang's `move` (each point's, along its level `way` out from the spine) kept to the girth it may add: each
+    point always leaves its level slab's `torso` skin (that slab's hull across grown by `clear`, the least of those
+    needs enveloped as the hang is, `slab_needs`, never past its own move: so a bust's bridge holds within the hang's
+    slope of it, #223 tee29), and of the rest a slab (`slab` high) takes
+    the most share (halved `steps` times) that keeps its points' girth across (`perimeter`) within its girth before the
+    hang, never under the torso skin's there, plus 2 pi `room`; each point's share read between the slabs' middles by
+    its height, then the most under that changing by at most `slope` a metre between twice its `neighbours` (over the
+    hang's own, a move eased between two slabs stepped 0.54 a metre along a row's diagonal edge). Scaled whole, a
+    slab's back was drawn back inside the skin."""
+    least = np.minimum(envelope(points, slab_needs(points, way, torso, clear, slab), slope, neighbours), move)
+    heights, middles, shares = points[:, 1], [], []
+    for low in np.arange(heights.min(), heights.max() + slab, slab):
+        inside = (heights >= low) & (heights < low + slab)
+        if not (move[inside] > least[inside]).any():
+            continue
+        lying = torso[(torso[:, 1] >= low) & (torso[:, 1] < low + slab)]
+        allowed = max(perimeter(points[inside]), perimeter(lying)) + 2.0 * np.pi * room
+        spare = (move[inside] - least[inside])[:, None] * way[inside]
+        start = points[inside] + least[inside, None] * way[inside]
+        low_share, high_share = 0.0, 1.0
+        if perimeter(start + spare) > allowed:
+            for _ in range(steps):
+                middle = (low_share + high_share) / 2.0
+                fits = perimeter(start + middle * spare) <= allowed
+                low_share, high_share = (middle, high_share) if fits else (low_share, middle)
+        else:
+            low_share = 1.0
+        middles.append(low + slab / 2.0)
+        shares.append(low_share)
+    share = np.interp(heights, middles, shares) if middles else np.ones(len(points))
+    return -envelope(points, -(least + share * (move - least)), slope, 2 * neighbours)  # the most under it as smooth
+
+
+def slab_needs(points, way, torso, clear, slab=HANG_SLAB_M):
+    """Each point's need (m) along its level `way` to leave the hull across of the `torso` skin in its level slab
+    (`slab` high) grown by `clear` (none where that slab holds no torso, or it lies out of it)."""
+    need = np.zeros(len(points))
+    for low in np.arange(points[:, 1].min(), points[:, 1].max() + slab, slab):
+        inside = np.flatnonzero((points[:, 1] >= low) & (points[:, 1] < low + slab))
+        flat = torso[(torso[:, 1] >= low) & (torso[:, 1] < low + slab)][:, [0, 2]]
+        if not len(inside) or len(flat) < 3 or np.linalg.matrix_rank(flat - flat.mean(axis=0)) < 2:
+            continue
+        planes = ConvexHull(flat).equations
+        heights = points[inside][:, [0, 2]] @ planes[:, :2].T + planes[:, 2]
+        facing = way[inside][:, [0, 2]] @ planes[:, :2].T
+        reach = np.where(facing > 1e-9, (clear - heights) / np.maximum(facing, 1e-9), np.inf).min(axis=1)
+        need[inside] = np.where((heights.max(axis=1) < clear) & np.isfinite(reach), np.maximum(reach, 0.0), 0.0)
+    return need
 
 
 def envelope(points, need, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS):
@@ -1515,7 +1622,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
         own, between = crossings_of((start, faces), under)
         off = np.linalg.norm(start - rest, axis=1)
         records[name] = {"self_crossings": own, "crossings_with_under": dict(zip([low for low, *_ in made], between)),
-                         **rims_of(start, faces), "edge_m": edge_lengths(start, faces),
+                         **rims_of(start, faces, bone_segments(posed, body["parents"], skin, body["weights"])), "edge_m": edge_lengths(start, faces),
                          "rest": {**apart(rest, faces, model, model_faces), "edge_m": edge_lengths(rest, faces),
                                   "girths_m": girths(rest, model, posed, names, body["parents"])},
                          "start_off_rest_m": [round(float(np.quantile(off, q)), 4) for q in (0.5, 0.95, 1.0)],

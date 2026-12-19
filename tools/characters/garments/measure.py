@@ -203,11 +203,11 @@ def fit_levels(joint):
             "hip": joint["Hips"][1] - HIP_UNDER_HIPS_M, "neck": joint["Neck1"][1] + NECK_OVER_M}
 
 
-def covered_girths(points, faces, levels):
-    """The girth (m) of the cloth (`points`, `faces`) at each of GIRTH_LEVELS among `levels` it covers, reaching
-    COVER_M under and over it: {level: girth}."""
+def covered_girths(points, faces, levels, names=GIRTH_LEVELS):
+    """The girth (m) of the cloth (`points`, `faces`) at each of `names` (GIRTH_LEVELS) among `levels` it covers,
+    reaching COVER_M under and over it: {level: girth}."""
     heights = points[np.unique(faces), 1] if len(faces) else np.zeros(0)
-    return {level: girth(points, faces, [0.0, levels[level], 0.0], [0.0, 1.0, 0.0]) for level in GIRTH_LEVELS
+    return {level: girth(points, faces, [0.0, levels[level], 0.0], [0.0, 1.0, 0.0]) for level in names
             if level in levels and len(heights) and heights.min() <= levels[level] - COVER_M
             and heights.max() >= levels[level] + COVER_M}
 
