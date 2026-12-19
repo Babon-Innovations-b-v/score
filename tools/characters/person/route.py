@@ -75,6 +75,7 @@ INSIDE_MEMORY = "8Gi"  # the inside count's pod: a's 299-frame walk measured 3.4
 # memory handed back (#223 garm85; at 40Gi it waited 94 min for room on the one L4 node Scaleway could give)
 BIND_MEMORY = "8Gi"  # a bind pod of 75 frames: 2 to 4.4 GB measured, and the drawn garments under it read whole (#223 garm85)
 # (a garment's record may name its own `bind_memory`, measured: b's hoodie's pods reached 31 GB and took a node down)
+BIND_MINUTES = 120  # a bind pod's time: a's jeans, kept out of her shoes over 32 rounds a frame, passed 60 minutes on each of its 4 pods (#223 12-19)
 BIND_CPU = "1.5"  # and 1.4 cores of it (one numpy process): asked 4, two filled an L4 node's 7.8
 TIMED_FRAMES = 96  # the run frames the steps' minutes below were measured at (a's run, garm80)
 TIMED_GARMENTS = 3  # and the garments (a's tee, jeans, puffer): the walk's gate counts each garment's crossings and
@@ -530,7 +531,7 @@ def bind_steps(person, sources, home):
         files = [out / f"{name}_bound.npz", out / f"{name}_bound.json"]
         pods = garment.get("bind_pods", bind_pods(person))  # a garment's own when its frames draw slower (record)
         bind = python_step(f"bind_{name}", "tools.characters.generated.sheet_bound", arguments,
-                           [run, models[name][1], led_in, *extra, *drawn, shoes], files, 60,
+                           [run, models[name][1], led_in, *extra, *drawn, shoes], files, BIND_MINUTES,
                            garment.get("bind_memory", BIND_MEMORY), brought=[out],
                            after=lambda log, garment=garment, pods=pods: bind_joined(home, garment, pods),
                            beside=None if number else binds)  # kept out of those drawn under it: after them
