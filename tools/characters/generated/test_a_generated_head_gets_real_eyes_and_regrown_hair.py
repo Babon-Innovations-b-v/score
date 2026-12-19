@@ -1028,7 +1028,9 @@ the bust (`layered.girth_capped`, #223 12-19); break (applied once, seen red, re
 row's girth False).
 A hidden garment's seen neck band lies over the neck's skin alone (#223 12-19: half of c's roll-neck's points over the
 band's floor lay over her shoulders and were never laid inside her coat; `surface_carry.neck_band`); break (applied
-once, seen red, reverted): the band every point over its floor ([48, 48]).
+once, seen red, reverted): the band every point over its floor ([48, 48, 48]). A hooded garment's band is every point over
+its floor (#223 12-19: b's photo reads its neck measure off the hood's foot); break (applied once, seen red, reverted):
+the hooded band the neck's skin alone ([48, 0, 0]).
 The fit bounds what no picture shows by the body's own and the photo's room (#223 cbulk, 12-18: c's coat 0.33 to
 0.36 m deep on 0.21 to 0.26 m of her, never fitted; `surface_carry.body_bounds`); a trunk's depth by the depth hanging
 from the body above it and a layer's room for each worn under it, an upper sleeve by the arm and the forearm's room
@@ -8481,7 +8483,8 @@ def surface_carry_neck_band():
     """[a neck (a tube 5 cm round from 30 to 40 cm, Neck1's) on shoulders (a disc at 30 cm out to 20 cm, the Chest's)
     under a roll-neck's collar (a ring 7 cm round at 35 cm) and its shoulders' tops (a ring 15 cm round at 32 cm),
     both over the neck band's floor at 31 cm: how many of the collar's and of the shoulders' points are its neck band
-    (`surface_carry.neck_band`), the part the photo's neck measure sees and the layer never moves in]."""
+    (`surface_carry.neck_band`), the part the photo's neck measure sees and the layer never moves in, and how many of
+    the shoulders' are a hooded garment's]."""
     angles = np.linspace(0.0, 2.0 * np.pi, 48, endpoint=False)
 
     def ring(radius, height):
@@ -8492,8 +8495,10 @@ def surface_carry_neck_band():
     skin, names = np.vstack([neck, shoulders]), ["Chest", "Neck1"]
     weights = np.zeros((len(skin), 2))
     weights[:len(neck), 1], weights[len(neck):, 0] = 1.0, 1.0
-    band = surface_carry.neck_band(np.vstack([ring(0.07, 0.35), ring(0.15, 0.32)]), skin, weights, names, 0.31)
-    return [int(band[:48].sum()), int(band[48:].sum())]
+    worn = np.vstack([ring(0.07, 0.35), ring(0.15, 0.32)])
+    band = surface_carry.neck_band(worn, skin, weights, names, 0.31)
+    hood = surface_carry.neck_band(worn, skin, weights, names, 0.31, hooded=True)
+    return [int(band[:48].sum()), int(band[48:].sum()), int(hood[48:].sum())]
 
 
 def surface_carry_sleeve_widths():
@@ -11694,7 +11699,7 @@ def sheet_bound_skirt_hem():
                                   "sleeve_width_m.Right.fore", "width_m.hip", "width_m.skirt", "width_m.waist"],
                                  {"chest.width": 36.0, "chest.depth": 40.0}]),
     ("a hidden garment's neck band is what lies over the neck's skin, never its shoulders' tops over the band's floor",
-     surface_carry_neck_band, [48, 0]),
+     surface_carry_neck_band, [48, 0, 48]),
     ("a garment the photo hides under another fitted to its neck band and, where the photo shows it, its hem, never "
      "its hidden trunk's widths", surface_carry_hidden_hem,
      [{"gap_m": 0.02, "hem_m": 0.827}, {"gap_m": 0.02}, {"gap_m": 0.02, "hem_m": 0.886},

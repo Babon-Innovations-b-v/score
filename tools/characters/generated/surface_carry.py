@@ -1487,12 +1487,17 @@ def layered_in(points, faces, over, skin, skin_faces, hood, seen, neck, room=LAY
 NECK_SKIN = ("Neck1", "Neck2", "Head")  # the skin a garment's neck band lies over: its points these bones carry most
 
 
-def neck_band(points, skin, weights, names, height, bones=NECK_SKIN):
+def neck_band(points, skin, weights, names, height, bones=NECK_SKIN, hooded=False):
     """A garment's neck band, the part its photo's neck measure (`gap_m`) sees: its points over `height` (the neck
     band's floor) whose nearest skin point the neck's `bones` carry most, never the shoulders' tops beside it. Taken as
     every point over that height, half of c's roll-neck's (5,111 of 10,127) lay over her shoulders, which rise past
     it, were never laid inside her coat, and stood 22 mm over her left shoulder's ridge (median) against her coat's
-    14, its hidden target 9.5; her coat's sheet, made over it, rose 4.4 cm there (#223 12-19)."""
+    14, its hidden target 9.5; her coat's sheet, made over it, rose 4.4 cm there (#223 12-19). A hooded garment's band
+    stays every point over that height: its photo reads the neck measure off the hood's foot, and held to the neck's
+    skin alone b's hood was pressed into his jacket and its top turned 246 faces over, the carry's 105; no rule tried
+    tells a hood's inner wall from the body's there (#223 12-19, four rounds)."""
+    if hooded:
+        return points[:, 1] >= height
     carried = np.isin(np.asarray(names)[np.argmax(weights, axis=1)], bones)
     return (points[:, 1] >= height) & carried[cKDTree(skin).query(points, workers=-1)[1]]
 
@@ -1552,7 +1557,7 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
             targets = {**targets, **bounded}
     if over is not None:
         hood = worn.hood_band(points, posed, names) if hooded else np.zeros(len(points), bool)
-        seen = (neck_band(points, skin, weights, names, levels["neck"]) if "gap_m" in shown
+        seen = (neck_band(points, skin, weights, names, levels["neck"], hooded=hooded) if "gap_m" in shown
                 else np.zeros(len(points), bool))
         points, layer = layered_in(points, faces, over, skin, skin_faces, hood, seen,
                                    posed[names.index("Neck1")][:3, 3])
