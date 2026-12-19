@@ -69,7 +69,9 @@ stops as "slid" on it, #223) read on heights alone (the skin's own sink counted 
 than the top part (the hem's fall counted), or against the skin nearest the rest rather than the settled points; a worn
 run's held yoke (`laying.sunk`, #223 12-19: b's jacket held 4.5 cm high on its Chest-carried tethers as his shoulders
 dropped) lowered by its sinking weights' place alone rather than its difference from the trunk's, raised where the
-shoulders rise, or a point with no sinking weights lowered (seen red 2026-12-19). A worn run's self contact left at Newton's default 2-ring filter (a
+shoulders rise, or a point with no sinking weights lowered (seen red 2026-12-19); a worn run's cloth with no air
+drag (VBD reads none: b's kicked jacket front flew on 15 cm off his trousers, #223 b11), or its drag added after the
+solver's step that reads the forces (seen red 2026-12-19). A worn run's self contact left at Newton's default 2-ring filter (a
 fold sharper than an edge closes through itself unseen, #223 fixself), or leaving out of it a pair near at rest that
 does not cross, two garments' (a jacket through the hoodie under it, #223) or one garment's own (b's lapel edge and c's
 waistband rim through their own cloth as the walk closed them, #223 fit);
@@ -1156,6 +1158,25 @@ def tether_aimed(source=None):
     return "positions" in stores, "velocities" in stores, calls["held"] < calls["step"]
 
 
+def worn_run_aired(source=None):
+    """Whether worn.py's `Worn.frame` launches the still air's drag (`aired`) after the step's forces are cleared and
+    before the solver's step, whether `aired` adds to the forces, and its drag coefficient and air density. Read off the
+    source (Newton and Warp are not in the test's venv)."""
+    import ast
+    tree = ast.parse(source or (pathlib.Path(__file__).parent / "inside" / "worn.py").read_text())
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    calls = {}
+    for node in ast.walk(functions["frame"]):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            named = node.args[0].id if node.func.attr == "launch" and isinstance(node.args[0], ast.Name) else None
+            calls.setdefault(named or node.func.attr, node.lineno)
+    added = any(isinstance(node, ast.Attribute) and node.attr == "atomic_add" for node in ast.walk(functions["aired"]))
+    constants = {target.id: node.value.value for node in tree.body if isinstance(node, ast.Assign)
+                 for target in node.targets if isinstance(target, ast.Name) and isinstance(node.value, ast.Constant)}
+    return ("aired" in calls and calls["clear_forces"] < calls["aired"] < calls["step"], added,
+            constants.get("AIR_DRAG"), constants.get("AIR_DENSITY"))
+
+
 def worn_run_floor():
     """A walking body's lowest point 1 cm under the floor at every frame but one, where the foot dips 3 cm through it:
     the floor `laying.floor_of` reads (m)."""
@@ -1445,6 +1466,7 @@ def worn_run_fastest():
      ([[[1, 3], [2, 3]], [6.0, 5.1], [[1, 3], [2, 3]], [None, None]], ["restored", "frame", "finite"], True, False)),
     (1.0, "a worn run's top sink, the skin's own aside", [[8, 9], 0.04, 0.03, [7, 8]]),
     (1.0, "a worn run's held yoke sinks with the shoulders' tops, never raised by them", [-21.6, 0.0, 0.0]),
+    (1.0, "a worn run's cloth dragged by still air each substep", (True, True, 1.17, 1.225)),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
     (1.0, "a quilted panel lofted between its stitch lines, eased in at its edges",
@@ -1564,6 +1586,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("a worn run's held yoke"):
         # 72% on the shoulder dropping 3 cm lowers it 2.16 cm; a rise lifts nothing; an unheld point is never moved
         assert worn_run_yoke_sunk() == failed
+        return
+    if wear.startswith("a worn run's cloth dragged"):
+        # a flat plate's drag broadside (Hoerner 1965) at sea-level air, before the step that reads the forces
+        assert worn_run_aired() == failed
         return
     if wear.startswith("a worn run's top sink"):
         # the top part's mean fall from settled less the skin's under it; the hem's fall never read

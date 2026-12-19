@@ -42,7 +42,8 @@ one's surface, a hood lying out over the outer one kept out from its drawn model
 `self.on` says (it threw the jacket's own layers apart and him out of it, 2026-11-30), and when on, the pairs already
 crossing as laid are left out of it (`laying.crossing_filters`: self contact holds a crossed pair crossed); a pair
 near at rest keeps its contact (`laying.self_contact`). A point is kept off its neighbours' triangles too (`laying.self_contact`). The body's mesh points and
-velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed.
+velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed. Still air
+drags every cloth triangle each substep along its normal (`aired`, AIR_DRAG): VBD reads no triangle drag of its own.
 
 out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end, the first the standing rest),
 `<name>/rest` (the worn shape), `<name>/made` (the sim's `made`, when it has one), `<name>/settled` (after settling), `<name>/turn` (the turn's frames, one in ten, at
@@ -78,6 +79,12 @@ LAYER_REACH_M = 0.016  # how far through the other garment's surface a point is 
 WORN_SO_FAR = {}  # each garment's frames so far and the settled points: written when the cloth blows up
 SLID_EVERY = 30  # clip frames between two reads of whether a garment has slid (`slid`)
 RETRY_SUBSTEPS = 2  # a frame that blows up is stepped again once at this many times the substeps (`Worn.stepped`)
+AIR_DENSITY = 1.225  # kg/m3, still air at sea level, 15 C (ISO 2533 standard atmosphere)
+AIR_DRAG = 1.17  # drag coefficient of a sheet broadside to the air: a square flat plate normal to the flow (Hoerner,
+# Fluid-Dynamic Drag, 1965, ch. 3); a fibrous screen of high solidity (woven or knit cloth) measures at or above a
+# solid plate's (Marchand et al., J. Fluid Mech. 987 A20, 2024), its open area taking drag off only where it is large
+# (Steiros & Hultmark, J. Fluid Mech. 853 R3, 2018). Newton's VBD reads no triangle drag (only Style3D's tri_drag), so
+# with none a kicked jacket front flew on 15 cm off the trousers and lifted its hem 5.5 cm (#223 b11): `aired`
 
 
 def arguments():
@@ -227,6 +234,9 @@ class Worn:
                 matrices = worlds @ self.unbound
                 moves = wp.array(matrices.astype(np.float32), dtype=wp.mat44)
             self.now.clear_forces()
+            wp.launch(aired, dim=self.model.tri_count, inputs=[self.model.tri_indices, self.now.particle_q,
+                                                               self.now.particle_qd, 0.5 * AIR_DENSITY * AIR_DRAG,
+                                                               self.now.particle_f])
             for tether in self.tethers:  # before the step, so its contact keeps the tether's move off other cloth
                 tether.held(moves, matrices, self.rate * substeps, self.now.particle_q, self.now.particle_qd)
             self.pipeline.collide(self.now, self.contacts)
@@ -413,6 +423,26 @@ def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest
     length = wp.length(off)
     if length > tether[index]:
         velocities[particle] = (place + off * (tether[index] / length) - positions[particle]) * rate
+
+
+@wp.kernel
+def aired(triangles: wp.array2d[wp.int32], positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3],
+          pressure: float, forces: wp.array[wp.vec3]):
+    """Still air's drag on each cloth triangle, a third on each corner, added to the step's external forces (VBD's
+    inertia target carries them): `pressure` (half the air's density times AIR_DRAG) times the triangle's area times
+    its speed along its normal squared, against that speed; a triangle sliding along its own plane meets none."""
+    index = wp.tid()
+    first, second, third = triangles[index, 0], triangles[index, 1], triangles[index, 2]
+    across = wp.cross(positions[second] - positions[first], positions[third] - positions[first])
+    twice = wp.length(across)
+    if twice == 0.0:
+        return
+    normal = across / twice
+    speed = wp.dot((velocities[first] + velocities[second] + velocities[third]) / 3.0, normal)
+    share = normal * (-pressure * 0.5 * twice * wp.abs(speed) * speed / 3.0)
+    wp.atomic_add(forces, first, share)
+    wp.atomic_add(forces, second, share)
+    wp.atomic_add(forces, third, share)
 
 
 class Tether:
