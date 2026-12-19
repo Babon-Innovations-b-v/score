@@ -117,7 +117,7 @@ stretch multiple moved off five times the rest (b's under run at friction 0.001 
 unblown, #223 2026-12-17); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
 fixcontact) or a shoe's piece with no volume taken for a hull (qhull refuses it: b's 3-point sliver stopped his
-sheets, #223), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
+sheets, #223; again at its drawn points, read flat by numpy's rank's own tolerance, 12-19), or its collider's box read off the bind alone or off every shape's points (Newton culls a contact
 outside it: c's calf swung back past it through her trousers and coat, seen red 2026-12-03, #223 fixcoat). In
 inside/quilting.py (#223 garm51): a channel's loft drawn as a parabola rather than its circular arc, the shell laid in
 toward the body rather than out, its lining's normals turned toward the body, or a hinge's second normal wound the other way from Newton's (each seen red
@@ -1229,7 +1229,9 @@ def worn_run_colliders():
     box = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6],
                     [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
     shoe = np.concatenate([corners * 0.2, corners * 0.2 + [0.5, 0.0, 0.0], [[0.1, 0.3, 0.1], [0.6, 0.3, 0.1]],
-                           [[0.3, 0.4, 0.0], [0.309, 0.4, 0.0], [0.3, 0.403, 0.0015]]])
+                           [[0.18270364714707626, 0.10057753903929506, 0.04930409923120314],
+                            [0.17225393835972172, 0.10588986141168565, 0.04968644949426025],
+                            [0.17804887429319585, 0.10303428759350074, 0.04896453386033713]]])  # b's, as drawn
     flaps = np.array([[0, 1, 16], [1, 0, 16], [8, 9, 17], [9, 8, 17], [18, 19, 20], [19, 18, 20]])
     shoe_faces = np.concatenate([box, box + 8, flaps])
     body = laying.shoes_joined({"bind": corners * 3.0, "faces": box, "frames": (corners * 3.0)[None],
