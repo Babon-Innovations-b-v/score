@@ -1271,10 +1271,10 @@ across shortened, not only its way beyond the skin (the inner wall drawn under t
 a's puffer 584 and 1,185 more points inside her wrists).
 c's scarf over the walk (#223 scarf): a wrapped garment is held at its wrap round the neck, its hanging ends free.
 Breaks (each applied once, seen red, reverted, 2026-12-11): `wrap_of` without its height test, the ends under the
-neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]). Its ends left free
-(12-14, c's scarf ends whipped from the held wrap over her shoulder): [16, inf, True, True]. Each end slacked by its
-hang (12-18: tied within 4 cm, c's ends rode her chest); break (applied once, seen red, reverted): ENDS_SWING_SHARE 0,
-every end within 4 cm ([16, [42.0, 42.0], True, True]).
+neck's foot held too ([16, 2, True, True]); `neck_held` holding no point ([0, 0, True, True]). Its ends tied to the
+body again (12-14 to 12-18, while the cloth ran undamped; tied, c's ends rode her chest, 'stuck to her'), freed once
+every fabric is damped by its own measured swing (12-19); break (applied once, seen red, reverted): the ends held
+within 4 cm of their rest places ([16, [42.0, 42.0], True, True]).
 c's scarf made again round her neck (#223 scarf, 12-16, `scarf.py`): a band's inner face is laid CLEAR_M on the
 surface under it by its most standing point, and a hanging end falls straight from its most forward point. Breaks
 (each applied once, seen red, reverted): `laid` moving a section by its least standing point (the band's edges on a
@@ -7378,8 +7378,7 @@ def layered_trunk_held():
 def layered_neck_held():
     """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
     hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
-    held within its start's distance from its rest and the band's slack, each end's slack (mm: the upper end, 16 cm
-    from the ring, the 4 cm least, the lower, 25 cm from it, a quarter of that);
+    held within its start's distance from its rest and the band's slack, each end free (mm: no tether);
     its weights its nearest skin points' (rows summing to 1)]."""
     turns = np.linspace(0.0, 2.0 * np.pi, 16, endpoint=False)
     ring = np.stack([0.10 * np.cos(turns), np.full(16, 1.45), 0.10 * np.sin(turns)], axis=1)
@@ -11433,8 +11432,8 @@ def sheet_bound_skirt_hem():
     ("a hold's held points ride the trunk: a hem never dropped by a flexed thigh, a yoke never lifted by a shrug",
      layered_trunk_held, [37.3, 0.0, 1.0, 1.0]),
     ("a held yoke keeps its skin's own weights to sink with the shoulders' tops", layered_yoke_sinks, [True, True]),
-    ("a scarf is held at its wrap round the neck, its hanging ends within a hand's slack", layered_neck_held,
-     [16, [42.0, 65.7], True, True]),
+    ("a scarf is held at its wrap round the neck, its hanging ends free", layered_neck_held,
+     [16, [float("inf"), float("inf")], True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
      [[45.0, 45.0], [22.5, 22.5], 11, True, True]),
     ("a garment's model is rebuilt at rest on its sheet and turns and moves with it", sheet_bound_carried,
