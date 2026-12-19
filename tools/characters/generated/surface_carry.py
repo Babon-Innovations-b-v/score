@@ -1443,6 +1443,19 @@ def layered_in(points, faces, over, skin, skin_faces, hood, seen, neck, room=LAY
                    "most_mm": round(float(way.max(initial=0.0)) * 1000, 1)}
 
 
+NECK_SKIN = ("Neck1", "Neck2", "Head")  # the skin a garment's neck band lies over: its points these bones carry most
+
+
+def neck_band(points, skin, weights, names, height, bones=NECK_SKIN):
+    """A garment's neck band, the part its photo's neck measure (`gap_m`) sees: its points over `height` (the neck
+    band's floor) whose nearest skin point the neck's `bones` carry most, never the shoulders' tops beside it. Taken as
+    every point over that height, half of c's roll-neck's (5,111 of 10,127) lay over her shoulders, which rise past
+    it, were never laid inside her coat, and stood 22 mm over her left shoulder's ridge (median) against her coat's
+    14, its hidden target 9.5; her coat's sheet, made over it, rose 4.4 cm there (#223 12-19)."""
+    carried = np.isin(np.asarray(names)[np.argmax(weights, axis=1)], bones)
+    return (points[:, 1] >= height) & carried[cKDTree(skin).query(points, workers=-1)[1]]
+
+
 def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over=None, passes=FIT_PASSES,
            hooded=False, layers=None):
     """A carried garment fitted to its photo's `targets` on the skin it is carried onto (its `posed` joints), `passes`
@@ -1492,7 +1505,8 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
         state = read(points, state[3:])
     if over is not None:
         hood = worn.hood_band(points, posed, names) if hooded else np.zeros(len(points), bool)
-        seen = points[:, 1] >= levels["neck"] if "gap_m" in shown else np.zeros(len(points), bool)  # its neck band
+        seen = (neck_band(points, skin, weights, names, levels["neck"]) if "gap_m" in shown
+                else np.zeros(len(points), bool))
         points, layer = layered_in(points, faces, over, skin, skin_faces, hood, seen,
                                    posed[names.index("Neck1")][:3, 3])
         state = read(points, state[3:])

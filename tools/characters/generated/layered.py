@@ -184,6 +184,11 @@ TORSO_BONES = ("Spine1", "Spine2", "Chest")  # the skin a top hangs over (`torso
 # hips and buttocks in, her tee's back stood 3 to 5 cm off her lumbar, #223 tee29)
 HANG_SLOPE = 0.5  # a top's move out of the torso's hull changes by at most this a metre between neighbours (`hung`)
 HANG_NEIGHBOURS = 12  # ... read over each point's this many nearest model points
+HANG_ROOM_M = 0.005  # ... and its girth at each height kept within the model's (never under the torso skin's) plus
+# this round (a layer's room, surface_carry.LAYER_ROOM_M; `girth_capped`): hung free, c's roll-neck's waist stood 25.1
+# cm deep against its fitted model's 20.2 and her body's 21.6, and her coat's sheet was made out over it (#223 12-19)
+HANG_SLAB_M = 0.02  # ... read in level slabs this high
+HANG_SHARE_STEPS = 12  # ... each slab's share of the move found by halving this many times
 ENVELOPE_TOLERANCE_M = 1e-6  # ... spread until no point's move changes by more than this
 SPINE_BONES = ("Hips", "Spine1", "Spine2", "Chest", "Neck1")  # the torso's axis a top is hung out from (`hung`)
 NECK_BONES = ("Neck1", "Neck2")  # a top's point inside the skin these bones carry most is inside the neck
@@ -1042,7 +1047,9 @@ def hung(model, skin, hull, clear=None, slope=HANG_SLOPE, neighbours=HANG_NEIGHB
     point onto her skin, which it followed into the hollow under the bust and her navel: drawn, it clung there (11 mm
     off her skin under her right breast, 14 mm at her navel, where her photo's tee hangs straight down from the bust,
     #223 tee29). Laid on the hull, the model bridges the bust down as the model's own flat front does on the person
-    it was drawn on."""
+    it was drawn on, its girth at each height never past the model's (or the torso skin's) by more than a layer's room
+    round (`girth_capped`): hung free, c's roll-neck's waist stood 4.9 cm deeper than its fitted model's, its coat's
+    sheet made out over it (#223 12-19)."""
     if clear is None:
         from tools.characters import garments
         clear = garments.THICKNESS_M
@@ -1060,8 +1067,69 @@ def hung(model, skin, hull, clear=None, slope=HANG_SLOPE, neighbours=HANG_NEIGHB
     if not need.any():
         return points, 0
     move = envelope(points, need, slope, neighbours)
+    move = girth_capped(points, move, way, skin[hull[1]], clear, slope, neighbours)
     points += move[:, None] * way
     return points, int((move > 0.0).sum())
+
+
+def perimeter(points):
+    """The perimeter (m) of `points`' convex hull across (x, z); 0 with too few to span it."""
+    flat = np.asarray(points, float)[:, [0, 2]]
+    if len(flat) < 3 or np.linalg.matrix_rank(flat - flat.mean(axis=0)) < 2:
+        return 0.0
+    return float(ConvexHull(flat).area)  # a hull's 'area' in two dimensions is its perimeter
+
+
+def girth_capped(points, move, way, torso, clear, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS, room=HANG_ROOM_M,
+                 slab=HANG_SLAB_M, steps=HANG_SHARE_STEPS):
+    """The hang's `move` (each point's, along its level `way` out from the spine) kept to the girth it may add: each
+    point always leaves its level slab's `torso` skin (that slab's hull across grown by `clear`, the least of those
+    needs enveloped as the hang is, `slab_needs`, never past its own move: so a bust's bridge holds within the hang's
+    slope of it, #223 tee29), and of the rest a slab (`slab` high) takes
+    the most share (halved `steps` times) that keeps its points' girth across (`perimeter`) within its girth before the
+    hang, never under the torso skin's there, plus 2 pi `room`; each point's share read between the slabs' middles by
+    its height, then the most under that changing by at most `slope` a metre between twice its `neighbours` (over the
+    hang's own, a move eased between two slabs stepped 0.54 a metre along a row's diagonal edge). Scaled whole, a
+    slab's back was drawn back inside the skin."""
+    least = np.minimum(envelope(points, slab_needs(points, way, torso, clear, slab), slope, neighbours), move)
+    heights, middles, shares = points[:, 1], [], []
+    for low in np.arange(heights.min(), heights.max() + slab, slab):
+        inside = (heights >= low) & (heights < low + slab)
+        if not (move[inside] > least[inside]).any():
+            continue
+        lying = torso[(torso[:, 1] >= low) & (torso[:, 1] < low + slab)]
+        allowed = max(perimeter(points[inside]), perimeter(lying)) + 2.0 * np.pi * room
+        spare = (move[inside] - least[inside])[:, None] * way[inside]
+        start = points[inside] + least[inside, None] * way[inside]
+        low_share, high_share = 0.0, 1.0
+        if perimeter(start + spare) > allowed:
+            for _ in range(steps):
+                middle = (low_share + high_share) / 2.0
+                fits = perimeter(start + middle * spare) <= allowed
+                low_share, high_share = (middle, high_share) if fits else (low_share, middle)
+        else:
+            low_share = 1.0
+        middles.append(low + slab / 2.0)
+        shares.append(low_share)
+    share = np.interp(heights, middles, shares) if middles else np.ones(len(points))
+    return -envelope(points, -(least + share * (move - least)), slope, 2 * neighbours)  # the most under it as smooth
+
+
+def slab_needs(points, way, torso, clear, slab=HANG_SLAB_M):
+    """Each point's need (m) along its level `way` to leave the hull across of the `torso` skin in its level slab
+    (`slab` high) grown by `clear` (none where that slab holds no torso, or it lies out of it)."""
+    need = np.zeros(len(points))
+    for low in np.arange(points[:, 1].min(), points[:, 1].max() + slab, slab):
+        inside = np.flatnonzero((points[:, 1] >= low) & (points[:, 1] < low + slab))
+        flat = torso[(torso[:, 1] >= low) & (torso[:, 1] < low + slab)][:, [0, 2]]
+        if not len(inside) or len(flat) < 3 or np.linalg.matrix_rank(flat - flat.mean(axis=0)) < 2:
+            continue
+        planes = ConvexHull(flat).equations
+        heights = points[inside][:, [0, 2]] @ planes[:, :2].T + planes[:, 2]
+        facing = way[inside][:, [0, 2]] @ planes[:, :2].T
+        reach = np.where(facing > 1e-9, (clear - heights) / np.maximum(facing, 1e-9), np.inf).min(axis=1)
+        need[inside] = np.where((heights.max(axis=1) < clear) & np.isfinite(reach), np.maximum(reach, 0.0), 0.0)
+    return need
 
 
 def envelope(points, need, slope=HANG_SLOPE, neighbours=HANG_NEIGHBOURS):

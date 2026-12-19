@@ -1019,6 +1019,12 @@ drawn coat 5.37 against frame 0, no gate reading it; read off the bind's record,
 step, b's jacket gave 3.42 where its saved frame read 6.51; `drawn_inside.drawn_stretch`, the inside step's
 `stretched`); breaks (each applied once, seen red, reverted): the inside step counting every frame's edges, its
 p99.9 unread ([..., [0, 2, 2]]); EDGE_TORN 4 ([..., [0, 0, 2], ...]: the pulled frame's 2.2 and 3.5 uncounted).
+A top's hang keeps its girth within its model's or the torso skin's and a layer's room past the hang's slope from
+the bust (`layered.girth_capped`, #223 12-19); break (applied once, seen red, reverted): the cap left out (the hang
+row's girth False).
+A hidden garment's seen neck band lies over the neck's skin alone (#223 12-19: half of c's roll-neck's points over the
+band's floor lay over her shoulders and were never laid inside her coat; `surface_carry.neck_band`); break (applied
+once, seen red, reverted): the band every point over its floor ([48, 48]).
 The fit bounds what no picture shows by the body's own and the photo's room (#223 cbulk, 12-18: c's coat 0.33 to
 0.36 m deep on 0.21 to 0.26 m of her, never fitted; `surface_carry.body_bounds`); a trunk's depth by the depth hanging
 from the body above it and a layer's room for each worn under it, an upper sleeve by the arm and the forearm's room
@@ -6963,7 +6969,10 @@ def layered_hood_room_reaches_left_out_faces():
 def layered_hung_over_torso():
     """[a top's model, a tube 11 cm round drawn 1 cm inside a torso's skin (a tube 12 cm round) and 5 to 7 cm inside
     its bust (a bump 6 cm out in front between 30 and 36 cm up), hung over the torso's hull (`layered.hung`): every
-    point at least the cloth's thickness over the hull; 4 cm under the bust it hangs more than 3 cm off the skin
+    point at least the cloth's thickness off the torso's tube; its girth 15 cm under the bust, past the hang's slope
+    from it, within the skin's there and a layer's room round (`girth_capped`, HANG_ROOM_M; hung free onto the hull,
+    c's roll-neck's waist stood 4.9 cm deeper than its fitted model's, #223 12-19); 4 cm under the bust it hangs more
+    than 3 cm off the skin
     (lifted onto the skin point by point it lay 3 mm off it, #223 tee29: a's tee clung under her bust); its back at
     the skin's 12 cm and the cloth's thickness; neighbours stay neighbours, no edge more than twice its length (moved
     out along the hull's face each lay nearest under, the front deep in the bust went partly forward and partly to
@@ -6978,14 +6987,17 @@ def layered_hung_over_torso():
     spine = np.array([[0.0, 0.0, 0.0], [0.0, 0.5, 0.0]])
     hull = (ConvexHull(skin).equations, np.ones(len(skin), bool), spine)
     hung, _ = layered.hung(model, skin, hull)
-    over = (hung @ hull[0][:, :3].T + hull[0][:, 3]).max(axis=1)
+    out = np.linalg.norm(hung[:, [0, 2]], axis=1).min() >= 0.12 + garments.THICKNESS_M - 1e-6
+    slab = (hung[:, 1] >= 0.14) & (hung[:, 1] < 0.16)
+    lying = skin[(skin[:, 1] >= 0.14) & (skin[:, 1] < 0.16)]
+    girth = layered.perimeter(hung[slab]) <= layered.perimeter(lying) + 2.0 * np.pi * layered.HANG_ROOM_M + 1e-6
     under_bust = np.flatnonzero((np.abs(model[:, 1] - 0.29) < 0.006) & (model[:, 2] > 0.109))
     back = np.flatnonzero(model[:, 2] < -0.109)
     edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
     growth = (np.linalg.norm(hung[edges[:, 0]] - hung[edges[:, 1]], axis=1)
               / np.linalg.norm(model[edges[:, 0]] - model[edges[:, 1]], axis=1))
     thick = garments.THICKNESS_M
-    return [bool(over.min() >= thick - 1e-9), bool(hung[under_bust, 2].min() - 0.12 > 0.03),
+    return [bool(out), bool(girth), bool(hung[under_bust, 2].min() - 0.12 > 0.03),
             bool(np.abs(np.linalg.norm(hung[back][:, [0, 2]], axis=1) - 0.12 - thick).max() < 0.002),
             bool(growth.max() < 2.0)]
 
@@ -8453,6 +8465,25 @@ def surface_carry_layered_in():
                 points[seen][:, [0, 2]], axis=1))) * 1000, 1),
             {key: round(value, 4) for key, value in surface_carry.hidden_targets(
                 {"shoulder_m.Left": 0.03, "gap_m": 0.04}, {"shoulder_m.Left": 0.05, "gap_m": 0.02})[0].items()}]
+
+
+def surface_carry_neck_band():
+    """[a neck (a tube 5 cm round from 30 to 40 cm, Neck1's) on shoulders (a disc at 30 cm out to 20 cm, the Chest's)
+    under a roll-neck's collar (a ring 7 cm round at 35 cm) and its shoulders' tops (a ring 15 cm round at 32 cm),
+    both over the neck band's floor at 31 cm: how many of the collar's and of the shoulders' points are its neck band
+    (`surface_carry.neck_band`), the part the photo's neck measure sees and the layer never moves in]."""
+    angles = np.linspace(0.0, 2.0 * np.pi, 48, endpoint=False)
+
+    def ring(radius, height):
+        return np.column_stack([radius * np.cos(angles), np.full(len(angles), height), radius * np.sin(angles)])
+
+    neck = np.vstack([ring(0.05, height) for height in np.linspace(0.30, 0.40, 11)])
+    shoulders = np.vstack([ring(radius, 0.30) for radius in np.linspace(0.06, 0.20, 15)])
+    skin, names = np.vstack([neck, shoulders]), ["Chest", "Neck1"]
+    weights = np.zeros((len(skin), 2))
+    weights[:len(neck), 1], weights[len(neck):, 0] = 1.0, 1.0
+    band = surface_carry.neck_band(np.vstack([ring(0.07, 0.35), ring(0.15, 0.32)]), skin, weights, names, 0.31)
+    return [int(band[:48].sum()), int(band[48:].sum())]
 
 
 def surface_carry_sleeve_widths():
@@ -11420,8 +11451,8 @@ def sheet_bound_skirt_hem():
      "the hood's foot", aside(layered_collar_stands_under_hood), [True, True, 0.26, True, 0.35]),
     ("a hood's room under the sheet worn over it reaches every corner of the faces left out with it",
      layered_hood_room_reaches_left_out_faces, [0.14, 0.25]),
-    ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
-     "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
+    ("a top's model hangs from the bust: off the skin everywhere, its girth past the hang's slope within the skin's "
+     "and a layer's room, off the skin under the bust, its back on the skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
      sheet_bound_rest_hung, [True, True, True]),
     ("a top's model is cut where it lies inside the neck, its cut's edge on a clean line and finished as a neckline",
@@ -11591,6 +11622,8 @@ def sheet_bound_skirt_hem():
      surface_carry_photo_shown, [["hem_m", "sleeve_past_m.Left", "sleeve_past_m.Right", "sleeve_width_m.Left.fore",
                                   "sleeve_width_m.Right.fore", "width_m.hip", "width_m.skirt", "width_m.waist"],
                                  {"chest.width": 36.0, "chest.depth": 40.0}]),
+    ("a hidden garment's neck band is what lies over the neck's skin, never its shoulders' tops over the band's floor",
+     surface_carry_neck_band, [48, 0]),
     ("a garment the photo hides under another fitted to its neck band and, where the photo shows it, its hem, never "
      "its hidden trunk's widths", surface_carry_hidden_hem,
      [{"gap_m": 0.02, "hem_m": 0.827}, {"gap_m": 0.02}, {"gap_m": 0.02, "hem_m": 0.886},
