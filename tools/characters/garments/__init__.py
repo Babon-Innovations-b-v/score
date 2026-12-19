@@ -210,6 +210,24 @@ def fabric_thickness(recipe, table=CLOTH_TABLE):
     return float(thickness)
 
 
+def damping_time(recipe, table=CLOTH_TABLE):
+    """A recipe's damping time (s): its row's measured damping ratio and damped period of a hanging strip swinging free
+    (damping_ratio, damping_period_s, their source in damping_source; data/physics/cloth.json), turned into damping in
+    proportion to stiffness matched to that swing (Rayleigh's stiffness-proportional damping, c = a1 k with
+    a1 = 2 zeta / omega_n: Chopra, Dynamics of Structures, ch. 11 'Damping in structures', Rayleigh damping), its
+    natural frequency omega_n = 2 pi / (period sqrt(1 - zeta^2)). Undamped, c's coat and scarf rims never came to rest
+    while she stood still (3.8 and 3.3 mm a frame at their 95th percentile, half their steps reversing; #223 12-19). A
+    row without a sourced ratio and period, or a ratio outside 0 to 1, refuses only the garment made of it."""
+    row = json.loads(pathlib.Path(table).read_text())["recipes"].get(recipe, {})
+    ratio, period, source = row.get("damping_ratio"), row.get("damping_period_s"), row.get("damping_source")
+    if ratio is None or period is None or not source:
+        raise SystemExit(f"{recipe}: no sourced damping_ratio and damping_period_s in {pathlib.Path(table).name}")
+    if not 0.0 < ratio < 1.0 or period <= 0.0:
+        raise SystemExit(f"{recipe}: damping_ratio {ratio} or damping_period_s {period} is no underdamped swing")
+    natural = 2.0 * np.pi / (period * np.sqrt(1.0 - ratio ** 2))
+    return float(2.0 * ratio / natural)
+
+
 def worn_friction(skin_fibre, table=CLOTH_TABLE):
     """The worn run's friction for a person whose skin is mostly under `skin_fibre`: (cloth on cloth, cloth on skin),
     data/physics/cloth.json's `friction` (each value with its source there): its cloth_on_cloth static, and its skin

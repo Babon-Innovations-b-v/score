@@ -28,8 +28,10 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - the route dressing a person at once again (the sheets straight into sheets/, no under run, no dressed step), or the
   under run's job keeping the walk's slide stop (it would stop in the lead-in it is run for) or failing on the
   outermost garment it leaves out: the dressed or the under job row turns red;
-- newton_set's `bending_times` multiply dropped, its friction typed rather than read off data/physics/cloth.json's
-  `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
+- newton_set's `bending_times` multiply dropped, a garment damped only where its record holds a `newton` block or
+  by a typed share rather than its fabric's measured swing (data/physics/cloth.json's damping_ratio and
+  damping_period_s, `garments.damping_time`; seen red 2026-12-19: the tee undamped), its friction typed rather than
+  read off data/physics/cloth.json's `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
   cloth): the Newton or the friction row turns red;
 - render_input.expected's non-denim masks dropped: the front row turns red;
 - route.CODE without "tools/props" (garm74's miss) or "data/people" (garm75's): every python pod row turns red;
@@ -298,9 +300,10 @@ def treadmill():
 
 
 def job():
-    """A Newton job as layered.py writes it, the puffer's bending 2."""
-    return {"substeps": 40, "contact": {"mu": 0.2}, "garments": [{"name": "tee", "material": {"bending": 1.0}},
-                                         {"name": "puffer", "material": {"bending": 2.0}}]}
+    """A Newton job as layered.py writes it, the tee's bending 1 and mu 2, the puffer's bending 2 and mu 4."""
+    return {"substeps": 40, "contact": {"mu": 0.2}, "garments": [
+        {"name": "tee", "material": {"bending": 1.0, "mu": 2.0}},
+        {"name": "puffer", "material": {"bending": 2.0, "mu": 4.0}}]}
 
 
 def under_job(slid):
@@ -457,7 +460,9 @@ MEASURES = {
     "fit arguments": lambda name: (lambda args: [pathlib.Path(str(word)).name for word in args[args.index("--fit"):]]
                                    if "--fit" in args else False)(
         next(step for step in A_STEPS if step.name == name).spec["args"]),
-    "newton": lambda given: (lambda job: [(item["name"], item["material"]) for item in job["garments"]]
+    "newton": lambda given: (lambda job: [(item["name"], {key: round(value, 6)
+                                                          for key, value in item["material"].items()})
+                                          for item in job["garments"]]
                              + [job["substeps"], job["contact"]["mu"], job["contact"]["skin_mu"]])(
                              route.newton_set(given, A)),
     "friction": lambda fibre: (lambda job: (job["contact"]["mu"], job["contact"]["skin_mu"]))(route.newton_set(
@@ -610,7 +615,9 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          "fit arguments", "carry_tee", ["--fit", "a_stairwell_woman.glb", "labels.npz", "a_stairwell_woman.npz", "cutout.png",
                                         "SOMA_neutral.npz", "a_stairwell_woman", "tee", "--over", "puffer_seated.glb"]),
         ("a's Newton settings", "newton", job(),
-         [("tee", {"bending": 1.0}), ("puffer", {"bending": 20.0, "bending_damping": 0.2}), 80, 0.71, 0.71]),
+         [("tee", {"bending": 1.0, "mu": 2.0, "bending_damping": 0.03181, "stretch_damping": 0.03181}),
+          ("puffer", {"bending": 20.0, "mu": 4.0, "bending_damping": 0.715437, "stretch_damping": 0.071544}),
+          80, 0.71, 0.71]),
         ("wool on the skin is measured wool's, cloth on cloth the fabrics' measured", "friction", "wool", (0.71, 0.75)),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),

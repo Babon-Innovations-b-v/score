@@ -228,21 +228,22 @@ def inside_faults(inside):
 
 def newton_set(job, person):
     """The Newton job with the record's settings on it: its substeps, its friction measured (`garments.worn_friction`:
-    cloth on cloth, and on the skin by her record's `skin_fibre`, `skin_mu`), and each garment's bending times its
-    record's `bending_times`, damped at `bending_damping_share` of it."""
+    cloth on cloth, and on the skin by her record's `skin_fibre`, `skin_mu`), each garment's bending times its
+    record's `bending_times`, and every garment damped in proportion to its stiffness by its fabric's measured swing
+    (`garments.damping_time` of its `sim` recipe: Newton's edge_kd the time times the hinge's stiffness, its tri_kd
+    half the time times mu, as Newton's damping of the strain rate weighs it)."""
     from tools.characters import garments
     job["substeps"] = person["newton"]["substeps"]
     job["contact"]["mu"], job["contact"]["skin_mu"] = garments.worn_friction(person["newton"]["skin_fibre"])
     for garment in person["garments"]:
-        settings = garment.get("newton")
-        if not settings:
-            continue
         worn = next((item for item in job["garments"] if item["name"] == garment["name"]), None)
         if worn is None:  # the under run's job holds only the garments under the outermost
             continue
         material = worn["material"]
-        material["bending"] *= settings["bending_times"]
-        material["bending_damping"] = settings["bending_damping_share"] * material["bending"]
+        material["bending"] *= garment.get("newton", {}).get("bending_times", 1.0)
+        time = garments.damping_time(garment["sim"])
+        material["bending_damping"] = time * material["bending"]
+        material["stretch_damping"] = time * material["mu"] / 2.0
     return job
 
 
