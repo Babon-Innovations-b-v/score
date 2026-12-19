@@ -106,8 +106,7 @@
    "seat": true,
    "newton": {
     "bending_times": 10.0,
-    "bending_damping_share": 0.01,
-    "why": "a's puffer's measured setting (run18's b10): his jacket crept 8 to 23 cm down his shoulders over the 299-frame walk in four runs as plain flannel, held by contact alone; a jacket's shoulders are built stiff"
+    "why": "a's puffer's measured setting (run18's b10): his jacket crept 8 to 23 cm down his shoulders over the 299-frame walk in four runs as plain flannel, held by contact alone; a jacket's shoulders are built stiff (its damping is its fabric's, data/physics/cloth.json, as every garment's: route.newton_set)"
    },
    "rules": [
     "skirt"

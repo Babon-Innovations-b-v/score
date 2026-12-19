@@ -91,7 +91,9 @@ __init__.py: a fabric's thickness read off another key than thickness_m, a row w
 figure out of its range (a thickness written in mm) taken; in data/physics/cloth.json, a row left without its sourced
 thickness_m (each seen red 2026-12-01, #223 step 4), or a woven row's membrane outside a real woven swatch's measured
 range (the twill row at Wang 2011's origin, young 609.6: the man's trousers stretched like rubber, seen red 2026-12-02,
-#223 fixcloth). In inside/laying.py: a waist ring's plane taken at the ring's mean height, not a centimetre
+#223 fixcloth), or a row left without its sourced damping_ratio and damping_period_s, or the damping time read as the
+ratio over the damped frequency rather than twice it over the natural one (`damping_time` at zeta / omega_d, seen red
+2026-12-19, #223 damp). In inside/laying.py: a waist ring's plane taken at the ring's mean height, not a centimetre
 under each point as laid (#223 garm46). In inside/pattern.py for a photo read (#223 garm48): the rise read off the
 top without the band taken off, the length as the hem's share of the leg rather than one less it, a leg's girth read
 as its width across (not a tube's, pi times), the width let under GarmentCode's least, the flare read off the hem
@@ -1072,6 +1074,27 @@ def fabric_thicknesses(folder):
     return real, given
 
 
+def fabric_dampings(folder):
+    """Every cloth.json row's damping time (ms, by recipe), and what a toy table's rows give: a sourced swing (ratio
+    0.2 at 0.5 s), one with no source, one with no period, one overdamped."""
+    from tools.characters import garments
+    table = json.loads(garments.CLOTH_TABLE.read_text())["recipes"]
+    real = {name: round(garments.damping_time(name) * 1000.0, 2) for name in table}
+    toy = folder / "cloth.json"
+    swing = {"damping_ratio": 0.2, "damping_period_s": 0.5, "damping_source": "a measured swing"}
+    toy.write_text(json.dumps({"recipes": {
+        "sourced": swing, "unsourced": {**swing, "damping_source": ""},
+        "no period": {key: value for key, value in swing.items() if key != "damping_period_s"},
+        "overdamped": {**swing, "damping_ratio": 1.2}}}))
+    given = {}
+    for name in ("sourced", "unsourced", "no period", "overdamped"):
+        try:
+            given[name] = round(garments.damping_time(name, toy) * 1000.0, 2)
+        except SystemExit:
+            given[name] = "refused"
+    return real, given
+
+
 def woven_membranes():
     """Each woven cloth.json row's membrane (young, N/m) beside a real woven swatch's measured range (Larionov et al.
     2022, Table 3: cotton 1840 to 2019, polyester 1028 to 3271, denim 3793 to 20590): whether it lies in it."""
@@ -1439,6 +1462,10 @@ def worn_run_fastest():
      ({"cloth": 0.61, "denim": 0.68, "flannel": 0.5, "jersey": 0.786, "twill": 0.7, "puffer_shell": 0.03,
        "melton": 1.45, "cable_knit": 1.8, "rib_knit": 0.688, "puffer_down": 0.06},
       {"sourced": 0.0007, "unsourced": "refused", "none": "refused", "in mm": "outside"})),
+    (1.0, "fabric dampings sourced, a woven's and a knit's measured swing",
+     ({"cloth": 35.77, "denim": 35.77, "flannel": 35.77, "jersey": 31.81, "twill": 35.77, "puffer_shell": 35.77,
+       "melton": 35.77, "cable_knit": 31.81, "rib_knit": 31.81, "puffer_down": 35.77},
+      {"sourced": 31.19, "unsourced": "refused", "no period": "refused", "overdamped": "refused"})),
     (1.0, "woven rows' membranes within a real woven swatch's measured range",
      {"twill": True, "flannel": True, "melton": True, "puffer_shell": True}),
     (1.0, "projections after the solver's step carry their move into the velocity", []),
@@ -1610,6 +1637,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("fabric thicknesses"):
         # each row's measured figure as its source gives it; a toy row without a sourced one, or one in mm, refused
         assert fabric_thicknesses(tmp_path) == failed
+        return
+    if wear.startswith("fabric dampings"):
+        # each row's damping time from its source's measured ratio and period; a toy row without either refused
+        assert fabric_dampings(tmp_path) == failed
         return
     if wear.startswith("woven rows"):
         # every woven row's young within the measured wovens' range (Wang 2011's origin values read 20 times softer)

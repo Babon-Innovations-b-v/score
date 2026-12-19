@@ -20,6 +20,10 @@ runs them (an outfit file per look in `data/people/outfits/`).
   `skin_fibre` (wool 0.75, Ramalho et al. 2013), a fibre with no measured row wearing cloth on cloth (the gap is named
   there). Newton's VBD averages the cloth's and the shape's friction at a body contact, so the shape gets 2 x skin -
   cloth (`laying.skin_shape_mu`). The record's 0.4 held only 22 degrees; outer tops rest on 27 to 51 degree slopes.
+- **Damping is measured too, read off each `data/physics/cloth.json` row** (`garments.damping_time`, #223 12-19): a
+  hanging strip's damping ratio and period (Kim 2011, J. Fashion Business 15(3): woven 0.213 at 0.54 s, knit 0.139 at
+  0.726 s) as stiffness-proportional damping matched to that swing, set on every worn garment by `route.newton_set`.
+  Undamped, c's coat and scarf rims never came to rest while she stood still.
 - **GarmentCode's own steps, Newton's solver**: the box mesh's triangles rest at their flat panels (going over to them
   from as laid while the gravity-free fifth of sewing runs: rested flat at once, the seam triangles laid 15 to 50 times
   their panel overran Newton's float32 membrane), seams sewn by shared points, a waistband's box mesh laid with its top at the level its rise and band are cut for
