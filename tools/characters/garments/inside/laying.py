@@ -678,6 +678,19 @@ def top_sunk(points, skin, read):
     return (top - float(points[part, 1].mean())) - (low - float(skin[under, 1].mean()))
 
 
+def sunk(rest, weights, sinks, moves):
+    """How far each held point's skinned place is lowered (m, 0 or under; inside/worn.py's `Tether`): as far as its
+    `rest` point skinned by its `sinks` (its skin's own weights, generated/layered.py's `yoke_sinks`) lies under it
+    skinned by its `weights` (the trunk's), with each joint's `moves` (joints x 4 x 4, from the bind), never raised; a
+    point with no sinking weights is not lowered. A
+    yoke carried by the Chest alone stays where the shoulders' tops stood as they drop with the arms (b's jacket 4.5 cm
+    high on its tethers, #223 12-19)."""
+    rest, moves = np.asarray(rest, float), np.asarray(moves, float)
+    apart = np.asarray(sinks, float) - np.asarray(weights, float)  # the two skinnings' difference, linear in the moves
+    under = np.einsum("nj,jk,nk->n", apart, moves[:, 1, :3], rest) + apart @ moves[:, 1, 3]
+    return np.where(np.asarray(sinks, float).any(axis=1), np.minimum(under, 0.0), 0.0)
+
+
 def skin_shape_mu(contact):
     """The body shapes' friction for a worn job's `contact` ({"mu": cloth on cloth, "skin_mu": cloth on skin, optional}):
     Newton's VBD gives every cloth-on-cloth contact `soft_contact_mu` (the job's `mu`) and a cloth point on a shape the

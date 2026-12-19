@@ -974,6 +974,10 @@ b's w1 walk (#223 12-18, his hoodie hem 3.3 cm under his jacket's at clip frame 
 dropped it behind a flexed thigh, the jacket's yoke rose with his shoulder bones): every hold's held points ride the
 trunk (`trunk_held`). Breaks (each applied once, seen red, reverted, 2026-12-18): the held rows left as they were
 ([37.3, 37.3, 0.28, 1.0]); every row folded, the sleeve's too ([37.3, 0.0, 1.0, 0.0]).
+b's walks (#223 12-19, his shoulder joints dropped 3.5 to 3.9 cm against the Chest from the bind to the standing clip,
+and his yoke, carried by the Chest alone, held his jacket 4.5 cm high on its tethers): a yoke keeps its skin's own
+weights to sink by (`yoke_sinks`). Breaks (each applied once, seen red, reverted, 2026-12-19): every row given its
+weights ([True, False]); the held rows given none ([False, True]).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7287,6 +7291,14 @@ def layered_shoulder_held():
             bool(np.allclose(weights.sum(axis=1), 1.0))]
 
 
+def layered_yoke_sinks():
+    """[a held yoke point 72% on the LeftShoulder, an unheld sleeve point on the LeftArm: whether the held point keeps
+    its own weights to sink by, whether the unheld one has none]."""
+    weights = np.array([[0.28, 0.72, 0.0], [0.0, 0.0, 1.0]])  # Chest, LeftShoulder, LeftArm
+    sinks = layered.yoke_sinks(weights, np.array([True, False]))
+    return [bool(np.allclose(sinks[0], weights[0])), bool(not sinks[1].any())]
+
+
 def layered_trunk_held():
     """[a hem point 12 cm behind and 5 cm under the left hip joint, skinned 0.7 on the LeftLeg and 0.3 on the Hips, a
     jacket point 0.72 on the LeftShoulder and 0.28 on the Chest, and a sleeve point on the LeftArm, the first two held:
@@ -10965,6 +10977,7 @@ def sheet_bound_skirt_hem():
      layered_shoulder_held, [[True, False, False], 13.0, True]),
     ("a hold's held points ride the trunk: a hem never dropped by a flexed thigh, a yoke never lifted by a shrug",
      layered_trunk_held, [37.3, 0.0, 1.0, 1.0]),
+    ("a held yoke keeps its skin's own weights to sink with the shoulders' tops", layered_yoke_sinks, [True, True]),
     ("a scarf is held at its wrap round the neck, its hanging ends within a hand's slack", layered_neck_held,
      [16, 42.0, True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,

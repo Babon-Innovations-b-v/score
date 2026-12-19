@@ -37,7 +37,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
    The innermost lower garment (trousers, a skirt: `lower`) is held at its waist through the run as GarmentCode holds
    its waistband (`waist_held`: its top opening kept by worn.py's `Tether` near its rest place on the moving skin),
    and the outermost top over others (a jacket, a puffer, a coat) at its shoulders' tops, as it hangs from them
-   (`shoulder_held`), unless it is held otherwise; every hold's held points ride the trunk alone (`trunk_held`).
+   (`shoulder_held`), unless it is held otherwise; every hold's held points ride the trunk alone (`trunk_held`), a
+   yoke's lowered as far as the shoulders' tops sink under their trunk-carried place (`yoke_sinks`).
    A top's model (no lower garment's) is first laid out of the torso's convex hull (`torso_hull`, `hung`), so it
    hangs from the bust down and bridges the navel and the small of the back as cloth does, and is never drawn inside
    the body there: a's tee, drawn by TRELLIS.2 on the photo's person, lay 5 to 12 cm inside her bust, its sheet was
@@ -61,7 +62,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
         hood lying out over the model over it is no layer under that one's sheet, `body_under`; a wrapped one is held
         at its wrap round the neck, `neck_held`, a banded one at its hem, `hem_held`, the outermost top over others at
         its shoulders, `shoulder_held`): <out>/<name>_sim.npz (points: its rest, start, faces; a held one's also
-        weights and tether, its waist's, its wrap's, its hem's or its shoulders' hold), <out>/led_in.npz (the body
+        weights and tether, its waist's, its wrap's, its hem's or its shoulders' hold, a yoke's `sinks` too),
+        <out>/led_in.npz (the body
         for the run), <out>/sheets.json (each start's self-crossings, its crossings with every start under it, its rims,
         pieces and edge lengths; its rest's distance to its model both ways and girths against the model's; and the
         garments refused: a start crossing itself or one under it).
@@ -991,6 +993,19 @@ def trunk_held(weights, held, names, parents):
     return weights
 
 
+def yoke_sinks(weights, held):
+    """A yoke's sinking weights: each `held` point's (bool per point) own skin weights (`shoulder_held`'s, before
+    `trunk_held` folds them into the Chest), none for any other point. The run lowers each held point's place by how
+    far its skin carried by these lies under it carried by the trunk, never raising it (`laying.sunk`): the
+    shoulder joints drop 3.5 to 3.9 cm against the Chest as b's arms come down from the bind to the standing clip,
+    so his yoke, carried by the Chest alone, held his jacket 4.5 cm high on its tethers, lifted off his hoodie (his
+    hoodie's drawn hem 1.5 cm under the jacket's at clip frame 198, #223 12-19); a's and c's skin tops sink 0.9 to
+    1.9 and 0.2 to 1.1 cm under their Chest-carried place through their walks."""
+    sinks = np.zeros_like(np.asarray(weights, np.float32))
+    sinks[held] = np.asarray(weights, np.float32)[held]
+    return sinks
+
+
 def torso_hull(skin, weights, names, joints, bones=TORSO_BONES):
     """The convex hull of the torso's skin (its points `bones` carry most, `TORSO_BONES`): its face planes (faces x 4:
     unit outward normal, offset; positive outside), which skin points are the torso's, and its axis (the spine's
@@ -1445,9 +1460,9 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
     garment's hood lying out over a model worn over it no layer under that one's sheet (worn.hooded, `body_under`, the
     record's `hood_over_points`; that one's collar standing as its model stands it, `over_sheet`), a `wrapped` one held at its wrap round the neck (`neck_held`), a `banded` one at its
     hem (`hem_held`), else the outermost top over others at its shoulders (`shoulder_held`), its held points carried
-    by the trunk alone (`trunk_held`); a garment in `worn_on`
+    by the trunk alone (`trunk_held`), a yoke with its sinking weights (`yoke_sinks`); a garment in `worn_on`
     ({name: (points, faces)}, `worn_in`) is no sheet made but that cloth as worn, its start and its rest:
-    ([(name, start, rest, faces, (weights, tether) or None)], {name: record})."""
+    ([(name, start, rest, faces, (weights, tether[, sinks]) or None)], {name: record})."""
     names = [str(name) for name in body["names"]]
     skin, posed = pictured_pose(body)
     skin_faces = body["faces"]
@@ -1527,8 +1542,11 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
             band = np.isfinite(held[1])
             records[name]["shoulder_held"] = {"points": int(band.sum()), "tether_m": [
                 round(float(held[1][band].min()), 4), round(float(held[1][band].max()), 4)] if band.any() else []}
-        if held is not None:  # its held points carried by the trunk alone (`trunk_held`)
-            held = (trunk_held(held[0], np.isfinite(held[1]), names, body["parents"]), held[1])
+        if held is not None:  # its held points carried by the trunk alone (`trunk_held`), a yoke's sinking with the
+            # shoulders' tops (`yoke_sinks`)
+            folded = trunk_held(held[0], np.isfinite(held[1]), names, body["parents"])
+            held = (folded, held[1], *((yoke_sinks(held[0], np.isfinite(held[1])),)
+                                       if "shoulder_held" in records[name] else ()))
         print(name, json.dumps(records[name]), flush=True)
         made.append((name, start, rest, faces, held))
     return made, records
@@ -1579,7 +1597,8 @@ def sheets(body_path, out, rows, closing=CLOSING_M, wrapped=(), worn_on=None, ba
     made, records = sheets_made(body, given, closing, wrapped, worn_on, banded)
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
-        hold = {} if held is None else {"weights": held[0], "tether": held[1]}
+        hold = {} if held is None else {"weights": held[0], "tether": held[1],
+                                        **({"sinks": held[2]} if len(held) > 2 else {})}
         if worn_on and name in worn_on:  # the rest its drawn model is bound on (`made_rest`)
             hold["made"] = worn_on[name][2]
         np.savez(out / f"{name}_sim.npz", points=rest, start=start, faces=faces, **hold)
