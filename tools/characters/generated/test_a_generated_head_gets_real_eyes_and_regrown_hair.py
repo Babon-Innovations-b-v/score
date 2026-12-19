@@ -6824,6 +6824,28 @@ def layered_hood_parted():
             round(1000.0 * float(np.median(off)))]
 
 
+def layered_hood_pocket():
+    """[a closed shell's three walls round a neck (an outer one looking out, a pocket's inner wall and a garment's
+    inside, both looking in), each with a 4 by 4 patch the verdict drops: the share of the pocket wall's patch read as a
+    pocket, then the faces read so of the outer wall's patch (a speck) and of the whole inside (larger than a patch
+    sides_settled gives away); a parting kept everywhere withheld within its reach of the pocket's wall and not past
+    it (`unpocketed`)]."""
+    skin, skin_faces = tube(0.07, 1.0, 1.4, 64, 30)
+    outer, pocket = tube(0.10, 1.0, 1.4, 64, 30), tube(0.09, 1.0, 1.4, 64, 30)
+    inside = tube(0.085, 1.0, 1.4, 64, 30)
+    shell, faces = layered.joined([outer, (pocket[0], pocket[1][:, ::-1]), (inside[0], inside[1][:, ::-1])])
+    each = len(outer[1])
+    patch = np.zeros(each, bool)
+    patch[np.add.outer(np.arange(4) * 128, np.arange(8)).ravel()] = True
+    kept = np.concatenate([~patch, ~patch, np.zeros(each, bool)])
+    found = layered.pockets(kept, shell, faces, skin, skin_faces)
+    wall = shell[faces[each:2 * each][patch]].mean(axis=1)
+    out = wall[0] * np.array([1.0, 0.0, 1.0]) / np.linalg.norm(wall[0, [0, 2]])
+    places = wall[:1] + np.outer([0.0, 0.5, 2.0], out) * layered.HOOD_PART_FROM_M
+    withheld = layered.unpocketed(lambda at: np.ones(len(at), bool), wall)
+    return [round(float(found[each:2 * each][patch].mean()), 2), int(found[:each].sum()),
+            int(found[2 * each:].sum()), withheld(places).tolist()]
+
 def layered_shoulder_in_flesh():
     """[a jacket's model over a top, drawn 1 cm inside the skin from 0.12 to 0.18 m (a's puffer's shoulders, drawn on
     her earlier body, inside her new one): its sheet's kept faces hold that band all round (every 30 degree turn), and
@@ -11577,6 +11599,8 @@ def sheet_bound_skirt_hem():
      layered_shoulder_in_flesh, [12, True]),
     ("a hoodie's hood is parted from its back and its shoulders' cloth laid under it on the yoke",
      aside(layered_hood_parted), [True, 1.0, 0, [True, False, False, False], True, 17]),
+    ("a hood's parting that opens no lip, its inner wall a pocket in the kept side, parts nothing there",
+     layered_hood_pocket, [1.0, 0, 0, [False, False, True]]),
     ("a point drawn inside the body is never far off its sheet by the flesh's depth", sheet_bound_far_in_flesh,
      [False, True]),
     ("a hem, a waistband and a seam stand their layers thick", sheet_bound_stacks,

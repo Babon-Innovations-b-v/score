@@ -666,7 +666,32 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     off her shoulders in the lead-in, its top 25 cm down before the walk began. A hooded garment's shell is made round
     its shoulder cloth under the hood too and parted between its hood and its back (`hood`: `hood_parted`'s (parted,
     hood, mantle)), the mantle is model under it for `over_model` and its hood's faces are no layer over its back
-    (`hood_faces`), so the back and shoulders are kept under the hood as their own outer face."""
+    (`hood_faces`), so the back and shoulders are kept under the hood as their own outer face. A parting that opens
+    no lip, its inner wall a small patch looking into the body with the kept side all round it (`pockets`), parts
+    nothing there (`unpocketed`) and the shell is made again: given to the kept side, b's hoodie's pocket behind his
+    neck (908 faces, 50 cm2, its walls 3 to 10 mm apart) folded his sheet onto itself and its remesh crossed itself 5
+    times there; left out, his sheet held two holes (#223 12-19)."""
+    shell, shell_faces, side, kept = outer_verdict(model, model_faces, under, skin, skin_faces, limbs, closing, hood)
+    if hood is not None:
+        pocket = pockets(kept, shell, shell_faces, skin, skin_faces)
+        if pocket.any():
+            hood = (unpocketed(hood[0], shell[shell_faces[pocket]].mean(axis=1)), *hood[1:])
+            shell, shell_faces, side, kept = outer_verdict(model, model_faces, under, skin, skin_faces, limbs,
+                                                           closing, hood)
+    band = np.zeros(len(shell_faces), bool) if neck is None else behind_neck(kept, side, shell, shell_faces, model,
+                                                                              *neck)
+    if neck is not None and lying is not None and len(lying):
+        hooded = under_hood(shell, shell_faces, lying, *neck)
+        band &= ~hooded
+        kept &= ~(hooded & over_top(shell, shell_faces, model, neck[0]))
+        kept &= ~in_hood(shell, shell_faces, lying, neck[0])
+    kept = kept_opened(worn.sides_settled(kept | band, shell_faces, shell), shell, shell_faces, closing)
+    return shell, shell_faces[kept], shell_faces[band & kept]
+
+
+def outer_verdict(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSING_M, hood=None):
+    """`outer_kept`'s closed shell and its verdict before the neck: (shell points, shell faces, its outer side's
+    outermost faces, the kept faces among them)."""
     parted = legs_parted(model, skin, skin_faces, limbs)
     drawn_in = covered_skin(model, model_faces, *skin_near(model, model_faces, skin, skin_faces))
     covered = (np.zeros((0, 3)), np.zeros((0, 3), np.int64)) if parted is None else drawn_in
@@ -682,15 +707,34 @@ def outer_kept(model, model_faces, under, skin, skin_faces, limbs, closing=CLOSI
     kept = side & over_model(shell, shell_faces, *joined([(model, model_faces), *mantle]), skin, skin_faces,
                              drawn_in) & outside(
         shell, shell_faces, skin, skin_faces, covered[0])
-    band = np.zeros(len(shell_faces), bool) if neck is None else behind_neck(kept, side, shell, shell_faces, model,
-                                                                              *neck)
-    if neck is not None and lying is not None and len(lying):
-        hooded = under_hood(shell, shell_faces, lying, *neck)
-        band &= ~hooded
-        kept &= ~(hooded & over_top(shell, shell_faces, model, neck[0]))
-        kept &= ~in_hood(shell, shell_faces, lying, neck[0])
-    kept = kept_opened(worn.sides_settled(kept | band, shell_faces, shell), shell, shell_faces, closing)
-    return shell, shell_faces[kept], shell_faces[band & kept]
+    return shell, shell_faces, side, kept
+
+
+def pockets(kept, shell, shell_faces, skin, skin_faces, least=worn.SIDE_LEAST_M2):
+    """Which faces of the closed shell are a pocket's inner wall: a patch of the faces not `kept` under `least`
+    (worn.sides_settled gives it to the kept side) whose area looks into the body (worn.facing against the skin's
+    normals, summed over it)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    pairs = worn.face_adjacency_pairs(shell_faces)
+    alike = pairs[kept[pairs[:, 0]] == kept[pairs[:, 1]]]
+    graph = coo_matrix((np.ones(len(alike)), (alike[:, 0], alike[:, 1])), shape=(len(shell_faces),) * 2)
+    patch = connected_components(graph, directed=False)[1]
+    area = cloth_mesh.areas(shell, shell_faces)
+    look = worn.facing(shell, shell_faces, skin, worn.skin_normals(skin, skin_faces)) * area
+    small = np.bincount(patch, weights=area) < least
+    inward = np.bincount(patch, weights=look) < 0.0
+    return ~kept & small[patch] & inward[patch]
+
+
+def unpocketed(parted, walls, reach=HOOD_PART_FROM_M):
+    """`parted` (places -> bool) withheld within `reach` of a pocket's inner wall (`walls`, its faces' middles): the
+    shell stands HOOD_PART_FROM_M off the parting layer, so the layer under the wall lies within it."""
+    tree = cKDTree(walls)
+
+    def withheld(at):
+        return parted(at) & ~np.isfinite(tree.query(at, distance_upper_bound=reach, workers=-1)[0])
+    return withheld
 
 
 def hood_faces(shell, shell_faces, model, hood):
