@@ -6,7 +6,8 @@
 The steps, each on what the ones before wrote under the person's home (<home>; default the store's
 $PROPS_HOME/people/<name>), every value from her record (`record.py`), every input a source under <sources>:
 1. body: body.py's one-skin body (body/), her face on it from her head and its hair step's folder beside it.
-2. frames: the walk's frame timeline, the arms turned out per frame to the layers' clearance (`frames.py`; frames/).
+2. frames: the walk's frame timeline (the walk one steady loop of whole strides, its pelvis calmed), the arms turned
+   out per frame to the layers' clearance (`frames.py`; frames/).
 3. shoes: her shoes fitted and drawn into the body the cloth meets (shoes.py; shoes/shod.npz).
 4. carry, per garment: its model, placed on the library body it was fitted on (the record's `library_body`) by its
    `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
@@ -317,7 +318,8 @@ def after_body(person, sources, home):
     made = home / "body"
     legs = ["--legs-clear", person["walk"]["legs_clear_m"]] if "legs_clear_m" in person["walk"] else []
     frames = python_step("frames", "tools.characters.person.frames",
-                         [made / "body.glb", home / "frames", "--arms-clear", person["walk"]["arms_clear_m"], *legs],
+                         [made / "body.glb", home / "frames", "--arms-clear", person["walk"]["arms_clear_m"], *legs,
+                          "--run-frames", person["newton"]["frames"]],
                          [made / "body.glb"], [home / "frames/body.npz", home / "frames/measured.json"], 20,
                          brought=[home / "frames"])
     shoe = records.source(person, "shoe_model", sources)
@@ -773,7 +775,8 @@ def render_step(person, sources, home, shots, twin=None):
     """The render: its input written, Blender on a card, its pictures checked, the film made one mp4."""
     given = render_given(person, sources, home, shots, twin)
     path = home / "render_input.json"
-    expected = render_input.expected(given, person["newton"]["frames"])
+    from tools.characters.person import frames
+    expected = render_input.expected(given, frames.FILM_START, person["newton"]["frames"])
     keys = render_input.paths_of(given)
     inputs = [pathlib.Path(given[key]) for key in keys] + [pathlib.Path(given["swing"])] + ([twin] if twin else [])
     paints = [pathlib.Path(item["paint"]) for item in given["garments"] if item.get("paint")]

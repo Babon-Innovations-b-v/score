@@ -20,7 +20,8 @@ a shot not asked keeps its number, so shares split the same way whatever is aske
 - close_head: the head and shoulders;
 - close50: a 50 cm square of the denim garment's right leg, and its mask (close50_mask.png);
 - waist: the waist at the photo's framing at twice its pixels, and the denim garment's front mask;
-- film: every run frame (FILM_STEP) from three quarters, film/<nnn>.png (pictures FILM_FIRST on);
+- film: every run frame (FILM_STEP) from the run body's `film_start` (the walk's first frame) from three quarters,
+  film/<nnn>.png (pictures FILM_FIRST on);
 - check: the body posed at three frames and checked against the run's skin, nothing drawn (alone).
 """
 import json
@@ -99,8 +100,15 @@ def drawn_marks(keys, drawn, denim):
     return [surface for surface in surfaces if (pathlib.Path(denim) / surface).is_dir()]
 
 
-def expected(given, film_frames):
-    """Every picture the render of `given` writes (all shares), its run `film_frames` long: the paths."""
+def film_indices(film_start, run_frames):
+    """The run frames the film draws (from its run's clip start): every FILM_STEP-th from `film_start` (the walk's
+    first, person/frames.py's FILM_START) to the run's `run_frames`."""
+    return range(film_start, run_frames, FILM_STEP)
+
+
+def expected(given, film_start, run_frames):
+    """Every picture the render of `given` writes (all shares), its run `run_frames` long and its film from
+    `film_start`: the paths."""
     out = pathlib.Path(given["out"])
     denim = [item["name"] for item in given["garments"] if item["drawn"] == "denim"]
     named = {"front": ["front"] + [f"front_{item['name']}_mask" for item in given["garments"]
@@ -110,5 +118,5 @@ def expected(given, film_frames):
              "waist": ["waist"] + [f"front_{name}_mask" for name in denim]}
     found = [out / f"{name}.png" for shot in given["shots"] for name in named.get(shot, ())]
     if "film" in given["shots"]:
-        found += [out / "film" / f"{number:03d}.png" for number in range(len(range(0, film_frames, FILM_STEP)))]
+        found += [out / "film" / f"{number:03d}.png" for number in range(len(film_indices(film_start, run_frames)))]
     return found

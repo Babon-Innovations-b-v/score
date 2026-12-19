@@ -62,6 +62,13 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - run_steps joining a whole beside group before the next step (a12: the 118.7-minute hair pod held back the outer
   binds and the inside gate, which never read its rods): the side step row turns red;
 - peel.travel following the higher foot (`argmax`): the treadmill row turns red;
+- render_input.film_indices from 0 (c's film opened on a second standing and a second turning to walk, #223 12-19):
+  the film row turns red; frames.on_the_belt taking a straight line off the hips as they stand (her hips drifted 75
+  cm on the spot): the belt row turns red; frames.closed dropping the last frame without closing: the closed row
+  turns red; frames.STEADY_SHARE at 0.1 (the slowing last stride kept): the strides row turns red; pelvis_calmed
+  leaving the legs as the clip has them, or leg_reached laying the knee on the line from hip to ankle: the pelvis row
+  turns red; arms_cleared turning out at every frame what the widest needs, or never in (c's arms 33 degrees out as her
+  film began, 12-19): the arms row turns red;
 - frames.leg_gap reading every point at its distance (never inside the other leg: b's thighs passed 1.5 cm into each
   other in his walk and his trousers, pinched between them, blew at frame 262, #223 12-18), legs_turned_out turning
   the thighs in, or leaving the shins turned with them (the feet out 1.6 cm a degree, not 0.8): the thighs' row turns
@@ -297,6 +304,119 @@ def treadmill():
     return worlds
 
 
+WALK_RIG = ["Hips", "Spine1", "LeftLeg", "LeftShin", "LeftFoot", "LeftToeBase", "RightLeg", "RightShin", "RightFoot",
+            "RightToeBase"]
+WALK_PARENTS = [-1, 0, 0, 2, 3, 4, 0, 6, 7, 8]
+
+
+def on_belt():
+    """frames.on_the_belt of five frames walking on the spot, the left foot on the floor sliding back unevenly (0.05,
+    0.10, 0.05 and 0.10 m a frame) under still hips, the right foot swinging over it: [the hips' way forward at each
+    frame (cm), the left foot's step back each frame (cm)]: the hips keep only their way off a steady pace, the
+    stance foot steps back at one speed."""
+    from tools.characters.person import frames
+    slide = [0.0, -0.05, -0.15, -0.2, -0.3]
+    worlds = np.tile(np.eye(4), (5, len(WALK_RIG), 1, 1))
+    for frame in range(5):
+        for joint, name in enumerate(WALK_RIG):
+            left = name.startswith("Left")
+            worlds[frame, joint, :3, 3] = ((0.1, 0.05 if name == "LeftFoot" else 0.0, slide[frame]) if left else
+                                           (-0.1, 0.3, -slide[frame]) if name.startswith("Right") else (0.0, 1.0, 0.0))
+    moved = frames.on_the_belt(worlds, WALK_RIG)
+    return [np.round(100 * moved[:, 0, 2, 3], 1).tolist(),
+            np.round(100 * np.diff(moved[:, WALK_RIG.index("LeftFoot"), 2, 3]), 1).tolist()]
+
+
+def closed_loop():
+    """frames.closed of five frames of a child joint turning 0, 10, 20, 10 and 2 degrees about the vertical: each
+    frame's turn (degrees), the 2 degrees the last misses the first by taken out an even share a frame and the last
+    frame dropped, so the loop plays round with no jump."""
+    from scipy.spatial.transform import Rotation
+    from tools.characters.person import frames
+    worlds = np.tile(np.eye(4), (5, 2, 1, 1))
+    for frame, degrees in enumerate((0.0, 10.0, 20.0, 10.0, 2.0)):
+        worlds[frame, 1, :3, :3] = Rotation.from_euler("y", degrees, degrees=True).as_matrix()
+    loop = frames.closed(worlds, [-1, 0])
+    return np.round(Rotation.from_matrix(loop[:, 1, :3, :3]).as_euler("yxz", degrees=True)[:, 0], 2).tolist()
+
+
+def strides_kept():
+    """frames.steady_strides of c's walk's stride marks, her hips going at her clip's stride speeds (1.14, 1.28, 1.26,
+    1.28, 1.23 and 1.15 m/s): (the first mark kept, the last)."""
+    from tools.characters.person import frames
+    marks, speeds = [5, 40, 71, 104, 138, 172, 209], [1.139, 1.277, 1.259, 1.281, 1.225, 1.151]
+    hips = np.zeros((marks[-1] + 1, 3))
+    for (start, end), speed in zip(zip(marks[:-1], marks[1:]), speeds):
+        hips[start:end + 1, 2] = hips[start, 2] + speed / 30.0 * np.arange(end - start + 1)
+    return list(frames.steady_strides(marks, hips))
+
+
+def pelvis_calmed():
+    """frames.pelvis_calmed of eight frames of a pelvis dropping +-10 degrees side to side (its Hips turned about the
+    way ahead, the hip joints with it), the knees and ankles where they stood, both feet on the floor: [the
+    obliquity's half range after (degrees), the most an ankle moved (mm), each thigh and shin its length (to 0.1 mm),
+    the trunk's turn kept]."""
+    from scipy.spatial.transform import Rotation
+    from tools.characters.person import frames
+    places = {"Hips": (0.0, 1.0, 0.0), "Spine1": (0.0, 1.1, 0.0), "LeftLeg": (0.1, 1.0, 0.0),
+              "LeftShin": (0.1, 0.55, 0.1), "LeftFoot": (0.1, 0.1, 0.0), "LeftToeBase": (0.1, 0.03, 0.12)}
+    places.update({name.replace("Left", "Right"): (-x, y, z) for name, (x, y, z) in places.items() if "Left" in name})
+    worlds = np.tile(np.eye(4), (8, len(WALK_RIG), 1, 1))
+    for frame in range(8):
+        turn = Rotation.from_euler("z", 10.0 * np.sin(2 * np.pi * frame / 8), degrees=True).as_matrix()
+        for joint, name in enumerate(WALK_RIG):
+            worlds[frame, joint, :3, 3] = places[name]
+        worlds[frame, 0, :3, :3] = turn
+        for side in ("LeftLeg", "RightLeg"):
+            worlds[frame, WALK_RIG.index(side), :3, 3] = np.array(places["Hips"]) + turn @ (
+                np.array(places[side]) - places["Hips"])
+    moved, _ = frames.pelvis_calmed(worlds, WALK_RIG, WALK_PARENTS)
+    obliquity = frames.pelvis_angles(moved, WALK_RIG)[0]
+    ankles = [WALK_RIG.index(name) for name in ("LeftFoot", "RightFoot")]
+    bones = [(WALK_RIG.index(f"{side}{one}"), WALK_RIG.index(f"{side}{two}")) for side in ("Left", "Right")
+             for one, two in (("Leg", "Shin"), ("Shin", "Foot"))]
+    length = lambda found, one, two: np.round(np.linalg.norm(found[:, one, :3, 3] - found[:, two, :3, 3], axis=1), 4)  # noqa: E731
+    return [round(float(np.ptp(obliquity) / 2), 2),
+            round(1000 * float(np.abs(moved[:, ankles, :3, 3] - worlds[:, ankles, :3, 3]).max()), 3),
+            all(np.array_equal(length(moved, *bone), length(worlds, *bone)) for bone in bones),
+            bool(np.allclose(moved[:, 1, :3, :3], worlds[:, 1, :3, :3]))]
+
+
+ARM_RIG = ["Hips", "Spine1", "Spine2", "Chest", "LeftLeg", "RightLeg", "LeftArm", "LeftForeArm", "LeftHand", "RightArm",
+           "RightForeArm", "RightHand"]
+ARM_PARENTS = [-1, 0, 1, 2, 0, 0, 3, 6, 7, 3, 9, 10]
+
+
+def arms_cleared(chest_out):
+    """frames.arms_cleared of a toy body (a chest tube 0.1 m round its middle, shoulders 0.2 m out, each arm a line of
+    skin 0.6 m down held 20 degrees out from its side) over 41 frames, the chest moved `chest_out` m towards the left
+    arm at the middle one, cleared to 4 cm: [the turn at the first frame (degrees), at the middle one, whether every
+    frame is 4 cm clear]: arms with room come in to posture's hang (6 degrees out), a frame short of room turns out."""
+    from tools.characters.person import frames
+    bind = np.tile(np.eye(4), (len(ARM_RIG), 1, 1))
+    places = {"Hips": (0.0, 1.0, 0.0), "Spine1": (0.0, 1.1, 0.0), "Spine2": (0.0, 1.2, 0.0), "Chest": (0.0, 1.3, 0.0),
+              "LeftLeg": (0.1, 1.0, 0.0), "RightLeg": (-0.1, 1.0, 0.0)}
+    out = np.radians(20.0)
+    for side, sign in (("Left", 1.0), ("Right", -1.0)):
+        for number, part in enumerate(("Arm", "ForeArm", "Hand")):
+            places[f"{side}{part}"] = (sign * (0.2 + 0.3 * number * np.sin(out)), 1.4 - 0.3 * number * np.cos(out), 0.0)
+    for joint, name in enumerate(ARM_RIG):
+        bind[joint, :3, 3] = places[name]
+    chest = leg_tube(0.0, 0.9, 1.4, 0.1, ARM_RIG.index("Chest"))
+    arms = []
+    for side in ("Left", "Right"):
+        top, low = np.array(places[f"{side}Arm"]), np.array(places[f"{side}Hand"])
+        line = top + np.linspace(0.0, 1.0, 40)[:, None] * (low - top)
+        arms.append((line, np.full(len(line), ARM_RIG.index(f"{side}ForeArm"))))
+    points = np.concatenate([chest[0]] + [line for line, _ in arms])
+    joints = np.concatenate([chest[2]] + [joint for _, joint in arms])
+    weights = np.eye(len(ARM_RIG))[joints]
+    clip = np.repeat(bind[None], 41, axis=0)
+    clip[20, ARM_RIG.index("Chest"), 0, 3] += chest_out
+    degrees, gap = frames.arms_cleared(clip, points, weights, (ARM_RIG, ARM_PARENTS, bind), 0.04)
+    return [round(float(degrees[0]), 2), round(float(degrees[20]), 2), gap >= 0.04]
+
+
 def job():
     """A Newton job as layered.py writes it, the puffer's bending 2."""
     return {"substeps": 40, "contact": {"mu": 0.2}, "garments": [{"name": "tee", "material": {"bending": 1.0}},
@@ -462,7 +582,8 @@ MEASURES = {
                              route.newton_set(given, A)),
     "friction": lambda fibre: (lambda job: (job["contact"]["mu"], job["contact"]["skin_mu"]))(route.newton_set(
         job(), {**A, "newton": {**A["newton"], "skin_fibre": fibre}})),
-    "pictures": lambda given: [path.name for path in render_input.expected(given, 96)],
+    "pictures": lambda given: [path.name for path in render_input.expected(given, 59, 96)],
+    "film frames": lambda span: list(render_input.film_indices(*span)),
     "under job": under_job,
     "dressed": lambda last: [(step.name, pathlib.Path(step.outputs[0]).parent.name) for step in A_STEPS][
         [step.name for step in A_STEPS].index("sheets"):[step.name for step in A_STEPS].index(last) + 1],
@@ -495,6 +616,11 @@ MEASURES = {
         next(step for step in A_STEPS if step.name == name), [step.name for step in A_STEPS]),
     "carry": lambda worlds: np.round(peel.travel(worlds, FEET_NAMES), 6).tolist(),
     "legs cleared": legs_cleared,
+    "belt": lambda _: on_belt(),
+    "closed": lambda _: closed_loop(),
+    "strides": lambda _: strides_kept(),
+    "pelvis": lambda _: pelvis_calmed(),
+    "arms cleared": arms_cleared,
     "legs clear given": lambda clear: (lambda args: [str(word) for word in args[args.index("--arms-clear"):]])(
         next(step for step in route.steps_of({**A, "walk": {**A["walk"], **({"legs_clear_m": clear} if clear else {})}},
                                              SOURCES, A_HOME, ["film"])[0] if step.name == "frames").spec["args"]),
@@ -688,9 +814,20 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a clip whose legs keep their room is played as it is", "legs cleared", 0.0,
          [2.0, [0.0] * 11, 2.0, True, [0.0, 0.0]]),
         ("a record's legs' room is the frames step's", "legs clear given", 0.009,
-         ["--arms-clear", "0.04", "--legs-clear", "0.009"]),
+         ["--arms-clear", "0.04", "--legs-clear", "0.009", "--run-frames", "299"]),
         ("a record without the legs' room plays its legs as the clip does", "legs clear given", None,
-         ["--arms-clear", "0.04"]),
+         ["--arms-clear", "0.04", "--run-frames", "299"]),
+        ("the film starts at the walk's first frame, the rest and bridge before it the cloth's", "film frames",
+         (59, 62), [59, 60, 61]),
+        ("a walk on the spot keeps its stance foot going back at one speed, its hips only their way off it", "belt",
+         None, [[0.0, -2.5, 0.0, -2.5, 0.0], [-7.5, -7.5, -7.5, -7.5]]),
+        ("a cut walk closes round: its last frame's miss taken out an even share a frame", "closed", None,
+         [0.0, 9.5, 19.0, 8.5]),
+        ("c's walk keeps its steady strides, never the slow start or end", "strides", None, [40, 172]),
+        ("a pelvis dropping +-10 degrees a stride comes to a plain walk's +-4.5, the feet where they stood", "pelvis",
+         None, [4.5, 0.0, True, True]),
+        ("arms with room come in to a relaxed hang, a frame short of room turns them out", "arms cleared", 0.12,
+         [-14.0, 3.0, True]),
         *((f"{step.name}'s pod is sent all it reads", "pod", step.name, []) for step in A_STEPS if step.spec)]
 
 
