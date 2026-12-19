@@ -23,9 +23,10 @@ bound to the cloth. No pattern is sewn: the worn shape is the garment.
    sheet it touched, #223 clean step, 2026-12-02; a sleeve's width is its model's, `layered.py`.) `sleeves_to_wrists`: each sleeve shortened
    along its arm to end SLEEVE_PAST_M past the wrist (the body's SOMA arm is some 11 cm shorter than the full-person
    model's: the jacket's cuffs covered half the hand), an under-garment's UNDER_PAST_M, inside the outer cuff.
-4. The labels: a hood lying out over the garment worn over it (`lying_over`, its `over` points) and that garment's
-   collar turned down under it (`collar_turned`, a warm start); each garment's whole model carried by its sheet's
-   own moves (`wall_carried`).
+4. The labels: a hood lying out over the garment worn over it (`lying_over`, its `over`
+   points, from its own fold less FOLD_UNDER_M up, `over_collar`; that garment's collar standing as its own model
+   stands it); each garment's whole model carried by its sheet's own moves
+   (`wall_carried`).
 5. `sheets_fitted` (#223 garment foundation step 8): every sheet fitted at rest in one solve on pieces of MOTOR's
    solver (`../garments/inside/fitting`): onto its model's outer wall, CLEAR_M plus its standoff off the body and the
    drawn shoes, RUN_GAP_M plus both standoffs over the garment under it (a hood's `over` points over it), never
@@ -172,15 +173,11 @@ OVER_ROUNDS = 8
 OWN_WALLS = 2  # a hooded garment's point with this many walls of its own model under it (a whole layer, TRELLIS.2's
 # two walls) lies over its own body: its hood, never the body under it (`over_own`)
 OWN_START_M = 0.0005  # ... counted from this far in from the point (its own faces never met)
-FOLD_STEP_DEG = 5.0  # the hood's fold over the collar is read at every this many degrees round the neck
-FOLD_SPAN_DEG = 10.0  # from the hood's points within this angle
+FOLD_STEP_DEG = 5.0  # an outer garment's top edge and a hood's fold round the neck are read at every this many degrees
+FOLD_SPAN_DEG = 10.0  # a hood's fold is read from its points within this angle
 FOLD_LOW = 0.1  # its low edge: this share of them lie lower
-FOLD_MARGIN_DEG = 20.0  # the collar's turn eases to none this far past the hood's side
-FOLD_UNDER_M = 0.02  # the collar is turned this far under the hood's fold (the gap and the jacket's drawn depth)
-FOLD_BAND_M = 0.01  # the turning line is read off the collar within this much of the cap's height
-FOLD_OUT_M = 0.003  # a turned collar lies this far out over the cloth it comes down on (2 cm stood it out as a shelf)
-COLLAR_FLARE_M = 0.04  # the collar: the cloth no farther from the neck's axis than its top edge and this; past it the
-# shoulder lies flat and is never turned (b's collar flares 3.5 cm from its top edge to the neck joint behind)
+FOLD_UNDER_M = 0.02  # a hood lies out over the garment over it from this far under its fold (the gap and that one's
+# drawn depth)
 SPREAD_NEED = 10.0  # a point's pull toward its own move (`spread`)
 SPREAD_ANCHOR = 1.0  # every point's pull toward not moving
 ONTO_STEPS = 4  # a point's way to its model read at so many even steps for the skin under it (`onto_model`)
@@ -1215,8 +1212,8 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood, n
     jacket collar's edge read no, and the hood's side there was pulled 34 mm in through the collar). Never past the
     band: taken as every piece joined to it, b's hoodie standing past his jacket over his shoulders as carried read as
     lying, and it was laid out over the jacket to 36 cm from his middle (on 82% of the skin his photo shows the
-    jacket's body over past 15 cm from it; his photo's hood reaches 16.5). Of those only the points over the outer
-    garment's top edge round the `neck` joint (`over_collar`)."""
+    jacket's body over past 15 cm from it; his photo's hood reaches 16.5). Of those only the points over the hood's
+    own fold round the `neck` joint less FOLD_UNDER_M (`over_collar`)."""
     height, place, normal = signed_off(inner, skin, skin_faces)
     outer_height, _ = first_hits(place + normal * 1e-4, normal, outer, outer_faces)
     read = np.isfinite(outer_height)
@@ -1226,20 +1223,43 @@ def lying_over(inner, inner_faces, outer, outer_faces, skin, skin_faces, hood, n
         over, read = neighbours @ over, neighbours @ read
     lying = hood & (over > 0.5 * read)
     feet = skin_lookup(skin, skin_faces)[0].query(inner, workers=-1)[1]
-    return over_collar(inner, hood & np.isin(feet, feet[lying]), outer, neck)
+    return over_collar(inner, hood & np.isin(feet, feet[lying]), neck)
 
 
-def over_collar(points, lying, outer, neck):
-    """Which of the points `lying` out over the outer garment lie over its top edge round the `neck` joint as it
-    stands with its collar turned under them (`collar_turned`): at each FOLD_STEP_DEG round the neck the highest of
-    its cloth within HOOD_HALF_M of the neck's axis there and a step either side. A hood under a jacket comes up out
-    of its collar and folds over the collar's top: its part under that edge lies inside the jacket like the body, so
-    it crosses the collar's top edge, never the jacket's back or shoulders (#223 sheets, 12-16: b's hoodie's hood,
-    made alone on the mannequin, joins its back 8 cm under the neck joint; laid out over his jacket down to there, his
-    sheets crossed 393 times along that join, 1.43 m behind and 1.56 m over his shoulders)."""
-    if not lying.any():
-        return lying
-    return lying & (around_neck(points, neck)[1] > top_edge(collar_turned(outer, points[lying], neck)[0], points, neck))
+def over_collar(points, lying, neck, under=FOLD_UNDER_M):
+    """Which of the points `lying` out over the outer garment lie over the hood's own fold round the `neck` joint less
+    `under` (`fold_line`, at each FOLD_STEP_DEG round the neck; none where no fold is read): a hood comes up out of
+    the outer garment's collar and folds out over it, its points from its fold out over the collar as the collar
+    stands; under its fold it is its foot and the drape hanging down the back, joined to its body inside the outer
+    garment, so it lies inside it like the body (laid out over his jacket down to the drape's foot 8 cm under the
+    joint, b's hood crossed his jacket's back and shoulders at 393 places, #223 sheets, 12-16). The collar is never
+    turned for the hood (`collar_turned`, gone 12-18: on 42 of his worn-in hood's points it turned his dressed
+    jacket's whole collar down, 6515 points, and the jacket sank 2 cm in the lead-in; his photo shows the collar
+    standing round his hood's foot). Kept out from the neck joint up all round, b's hood's foot at his shoulders, 0
+    to 5 cm over the joint where his fold lies 5 to 7 cm up, was laid out through his jacket's collar with the rest
+    (50237 points, up to 104.6 mm) and his hoodie's fit turned 435 faces over behind his neck, the carry's 106; from
+    its fold less `under`, 53178 and 51 (#223 12-18)."""
+    angles = np.arange(-180.0, 180.0, FOLD_STEP_DEG)
+    angle = around_neck(points, neck)[0]
+    slot = np.round((angle + 180.0) / FOLD_STEP_DEG).astype(int) % len(angles)
+    cap = fold_line(points[lying], neck, angles)[slot] - under
+    return lying & np.isfinite(cap) & (around_neck(points, neck)[1] > cap)
+
+
+def fold_line(lying_points, neck, angles):
+    """The hood's fold over the outer garment's collar at each of `angles` (degrees round the neck): the height over the
+    neck joint of the low edge (FOLD_LOW share) of the points lying out over the outer cloth within FOLD_SPAN_DEG of
+    it and over the joint, NaN where under 3 are. The hood folds over the collar from the neck's base; under the
+    joint it is the drape hanging down the back (#223, 12-16: with the band reaching the drape's foot, b's fold read
+    6.5 cm under the joint behind)."""
+    angle, height, _ = around_neck(lying_points, neck)
+    angle, height = angle[height >= 0.0], height[height >= 0.0]
+    heights = np.full(len(angles), np.nan)
+    for number, at in enumerate(angles):
+        near = np.abs((angle - at + 180.0) % 360.0 - 180.0) < FOLD_SPAN_DEG
+        if near.sum() >= 3:
+            heights[number] = np.quantile(height[near], FOLD_LOW)
+    return heights
 
 
 def top_edge(outer, points, neck):
@@ -1260,84 +1280,6 @@ def around_neck(points, neck):
     the neck joint and distance off the axis."""
     offset = points - neck
     return np.degrees(np.arctan2(offset[:, 0], -offset[:, 2])), offset[:, 1], np.hypot(offset[:, 0], offset[:, 2])
-
-
-def fold_line(lying_points, neck, angles):
-    """The hood's fold over the collar at each of `angles` (degrees round the neck): the low edge (FOLD_LOW share) of
-    the points lying out over the outer cloth within FOLD_SPAN_DEG of it and over the neck joint, its height over the
-    neck joint, and how far each angle lies inside the hood's reach (1 inside, falling to 0 FOLD_MARGIN_DEG past its
-    last point): (heights, shares). The hood folds over the collar from the neck's base; under the joint it is the
-    drape hanging down the back (#223, 12-16: with the band reaching the drape's foot, b's fold read 6.5 cm under the
-    joint behind and his jacket's whole upper back, 26043 points from 1.41 m up, was turned down to 1.16 m)."""
-    angle, height, _ = around_neck(lying_points, neck)
-    angle, height = angle[height >= 0.0], height[height >= 0.0]
-    heights = np.full(len(angles), np.nan)
-    for number, at in enumerate(angles):
-        near = np.abs((angle - at + 180.0) % 360.0 - 180.0) < FOLD_SPAN_DEG
-        if near.sum() >= 3:
-            heights[number] = np.quantile(height[near], FOLD_LOW)
-    found = np.isfinite(heights)
-    if not found.any():
-        return heights, np.zeros(len(angles))
-    gap = np.array([np.abs((angles[found] - at + 180.0) % 360.0 - 180.0).min() for at in angles])
-    nearest = np.array([np.flatnonzero(found)[np.argmin(np.abs((angles[found] - at + 180.0) % 360.0 - 180.0))]
-                        for at in angles])
-    return heights[nearest], np.clip(1.0 - gap / FOLD_MARGIN_DEG, 0.0, 1.0)
-
-
-def collar_of(height, radius, slot, count):
-    """The outer cloth's collar round the neck: within HOOD_HALF_M of its axis and no farther from it than the collar's
-    top edge at its angle (the radius of the cloth within FOLD_BAND_M of the highest there, `slot` of `count` round the
-    neck) and COLLAR_FLARE_M; the cloth past it is the shoulder lying flat (#223, 12-16: turned with the collar, b's
-    shoulder tops 13 to 20 cm off the neck's axis, 4557 points, were pulled down 6.7 cm at the median, 13 at most)."""
-    band = radius < HOOD_HALF_M
-    reach = np.full(count, -np.inf)
-    for number in np.unique(slot[band]):
-        near = band & (np.abs(slot - number) % count <= 1)
-        reach[number] = np.median(radius[near & (height > height[near].max() - FOLD_BAND_M)]) + COLLAR_FLARE_M
-    return band & (radius <= reach[slot])
-
-
-def collar_turned(outer, lying_points, neck, under=FOLD_UNDER_M):
-    """The outer garment's collar turned down outward under the hood (#223 step 2g, his photo: the hood lies over the
-    jacket's collar and back): the hoodie leaves the jacket's neck inside the collar, so it can lie out over the collar
-    only above the collar's top; TRELLIS.2's hood folds out 2.5 cm over the neck joint, half way up the jacket's 8 cm
-    collar, and crossed it there at some 200 points. In the hood's reach round the neck (`fold_line`), the outer
-    cloth's collar (`collar_of`) over the fold less `under` is turned down outward at the line where
-    it meets that height, as a shirt collar turns, each point as far down as it stood up and laid FOLD_OUT_M over the
-    outermost cloth there (eased back to the collar as it stands past the hood's side; turned about its line alone,
-    the collar's top, leaning in to the neck, stood out 4 cm as a shelf): (outer points, how many were turned)."""
-    angles = np.arange(-180.0, 180.0, FOLD_STEP_DEG)
-    heights, shares = fold_line(lying_points, neck, angles)
-    angle, height, radius = around_neck(outer, neck)
-    slot = np.round((angle + 180.0) / FOLD_STEP_DEG).astype(int) % len(angles)
-    band = collar_of(height, radius, slot, len(angles))
-    cap = heights[slot] - under
-    turned = band & (shares[slot] > 0) & np.isfinite(cap) & (height > cap)
-    if not turned.any():
-        return outer, 0
-    stays = band & ~turned
-    pivot = radius.copy()
-    for number in np.unique(slot[turned]):  # each angle's turning line: where its cloth meets the cap's height
-        near = stays & (np.abs(slot - number) % len(angles) <= 1) & (np.abs(height - cap) < FOLD_BAND_M)
-        pivot[turned & (slot == number)] = np.median(radius[near]) if near.any() else \
-            np.median(radius[turned & (slot == number)])
-    length = np.hypot(radius - pivot, height - cap)  # how far up the collar from its turning line
-    laid_height, laid_radius = cap - length, pivot + FOLD_OUT_M
-    below = ~turned  # the cloth it comes down on: laid FOLD_OUT_M over the outermost there
-    tree = cKDTree(np.column_stack([angle[below] / FOLD_STEP_DEG * FOLD_BAND_M, height[below]]))
-    for index in np.flatnonzero(turned):
-        near = tree.query_ball_point([angle[index] / FOLD_STEP_DEG * FOLD_BAND_M, laid_height[index]], FOLD_BAND_M)
-        if near:
-            laid_radius[index] = float(radius[below][near].max()) + FOLD_OUT_M
-    share = shares[slot]  # past the hood's side eased back to the collar as it stands
-    new_radius = radius + share * (laid_radius - radius)
-    new_height = height + share * (laid_height - height)
-    made = outer.copy()
-    direction = np.column_stack([np.sin(np.radians(angle)), np.zeros(len(angle)), -np.cos(np.radians(angle))])
-    made[turned] = neck + direction[turned] * new_radius[turned, None]
-    made[turned, 1] = neck[1] + new_height[turned]
-    return made, int(turned.sum())
 
 
 def standoff_of(row, count, table=None):
@@ -1392,7 +1334,7 @@ def skin_footing(skin, skin_faces, points):
 
 def wall_carried(model, model_faces, carried, points, faces):
     """A garment's whole model carried by its sheet's own moves since it was laid on it (`drawing_of`'s binding: the
-    sleeves' pose, their width and length, the hems, a collar turned), welded: the fit's wall in the sheet's frame
+    sleeves' pose, their width and length, the hems), welded: the fit's wall in the sheet's frame
     (points, faces)."""
     rest = drawing_of(model, model_faces, carried, points, faces, np.ones((len(points), 1)))[0]
     welded = trimesh.Trimesh(rest, model_faces, process=True)
@@ -1670,13 +1612,15 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     frame, the stride's three points on the last walk that reaches each and every frame of the walks after the first as the film, each
     with its time in its clip, the joints' moves from the bind the run's cloth was skinned by (`cloth_skinning`) and
     those the drawing poses (`skinning`: the arms turned `arms_in` degrees back in from the run's turn out, #223 step
-    2h), and the arms' turn out left."""
+    2h), and the arms' and the legs' turns out left (the legs' kept as the run had them, `person/frames.py`: one for
+    every frame, or, turned frame by frame, each key's own at each of its frames, `<key>/legs_out_deg`)."""
     count = min(len(drape[names[0]]), len(body["clip"]))
     clip, seconds, cycle = body["clip"][:count], body["seconds"][:count], body["cycle"][:count]
     frames = {}
     unbound = np.linalg.inv(np.asarray(body["joints"], float))
     start = int(body["clip_start"])
     body_names = [str(name) for name in body["names"]]
+    legs = np.asarray(body["legs_out_deg"], float) if "legs_out_deg" in body else np.zeros(())
 
     def put(key, indices, times):
         frames[f"{key}/time"] = np.asarray(times, float)
@@ -1687,6 +1631,8 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
         frames[f"{key}/skinning"] = (drawn @ unbound).astype(np.float32)
         for name in names:
             frames[f"{key}/{name}"] = drape[name][indices]
+        if legs.ndim:  # the legs turned frame by frame: each drawn frame's own
+            frames[f"{key}/legs_out_deg"] = legs[start + np.asarray(indices, int)]
 
     rest = np.flatnonzero(clip == "standing")
     put("standing/standing", [rest[-1]], [0.0])
@@ -1699,6 +1645,8 @@ def drawn_frames(drape, names, body, stride, rate=30.0, arms_in=0.0):
     film = np.flatnonzero((clip == "walking") & (cycle >= 1))
     put("walking/film", film, seconds[film])
     frames["arms_out_deg"] = np.array([float(body["arms_out_deg"]) - arms_in])
+    if not legs.ndim:
+        frames["legs_out_deg"] = np.array([float(legs)])
     return frames
 
 
@@ -2666,12 +2614,9 @@ def fitted(body_path, out, garments_given, fabrics, person=None, every=False, sl
             np.zeros(len(inner["points"]), bool)
         lying = lying_over(inner["points"], inner["faces"], outer["points"], outer["faces"], skin, skin_faces, band,
                            neck)
-        turned = 0
-        if lying.any():  # `over` is read before the collar is turned down under the hood (read after, none lay over)
-            outer["points"], turned = collar_turned(outer["points"], inner["points"][lying], neck)
         inner.setdefault("over", lying)  # the garment worn next over it is the first it is laid under
-        record[f"{inner['name']} under {outer['name']}"] = {"over": int(lying.sum()), "collar_turned": turned}
-    for garment in made:  # each wall carried by its own sheet's moves, the collar's turn too
+        record[f"{inner['name']} under {outer['name']}"] = {"over": int(lying.sum())}
+    for garment in made:  # each wall carried by its own sheet's moves
         garment["wall"] = wall_carried(*garment["model"], garment["carried"], garment["points"], garment["faces"])
     for name, trusted in wall_trusted(made, layer_pairs(made, every)).items():
         next(garment for garment in made if garment["name"] == name)["trusted"] = trusted

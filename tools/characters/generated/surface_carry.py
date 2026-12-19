@@ -1350,7 +1350,7 @@ def layered_in(points, faces, over, skin, skin_faces, hood, seen, neck, room=LAY
     """A garment the photo hides under another (`over`: that one's points and faces, as carried and fitted) laid a
     layer's `room` inside it everywhere the outer model lies over the same skin (`outer_walls`, `layer_needs`), its
     hood lying out over it as worn (worn.lying_over: its band's points over it and the wall under them, of those over
-    its own body alone, worn.over_own, and over the outer one's turned collar's top round the `neck` joint alone,
+    its own body alone, worn.over_own, and over the hood's own fold round the `neck` joint alone,
     worn.over_collar) laid
     `room` over its outer wall instead, and the part the photo sees (`seen`) never moved in: the needs read on the
     garment's height off the skin smoothed over `smooth` (`relief_smoothed`), so a fold moves with its neighbours,
@@ -1472,15 +1472,20 @@ def garment_targets(person_model, labels, own_path, cutout, soma_path, person, n
 def photo_targets(read, fit):
     """A garment's photo targets as `read` (`photo_measures` on her labelled model) off its `photo_fit`: all its
     seen measures, or, when the photo hides it `under` another (`fitted`'s `over`), only its neck band's way off the
-    skin and its trunk's hem where the photo shows that hem past the one over it (its `trunk` labels). The hidden
-    trunk's widths read wrong (c's roll-neck's waist 0.03 m) and stay unread; read without its hem, c's roll-neck
-    kept its picture's hem at 0.90 m against the photo's 0.83, and her skin showed between it and her trousers at the
-    front (#223, 12-17)."""
+    skin and its trunk's hem where the photo shows that hem past the one over it (its `trunk` labels), or, where her
+    labelled model draws that hem otherwise than her photo, its `hem_m` as read off the photo itself. The hidden
+    trunk's widths read wrong (c's roll-neck's waist 0.03 m) and stay unread; read without its hem, c's roll-neck kept
+    its picture's hem at 0.90 m against the photo's 0.83, and her skin showed between it and her trousers at the front
+    (#223, 12-17). b's labelled model draws his hoodie's hem at 0.9425 m, 9.6 cm over his jacket's (0.8466), with
+    trousers in the open front from there down, where his photo shows the hoodie's band down to 0.886 m, 4.0 cm over
+    the jacket's 0.846 (#223 12-18)."""
     if not fit.get("under"):
         return read(fit)
     found = read({"neck": fit["neck"]}) if fit.get("neck") else {}
     if fit.get("trunk"):
         found["hem_m"] = read({"trunk": fit["trunk"]})["hem_m"]
+    elif fit.get("hem_m") is not None:
+        found["hem_m"] = float(fit["hem_m"])
     return found
 
 

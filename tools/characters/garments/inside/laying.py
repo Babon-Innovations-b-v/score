@@ -402,6 +402,18 @@ def stretched(points, edges, lengths, most=BLOWN_STRETCH):
     return bool((now > most * lengths).any())
 
 
+def blown_edges(points, edges, lengths, most=BLOWN_STRETCH):
+    """The edges of `edges` (point pairs, their rest `lengths`) a blown state `points` holds longer than `most` times
+    their rest or not finite, longest first: (their indices, their multiples of rest, their middles). Where a run blew
+    up is read off them (b's w2 at body frame 110 kept only the two states before it, so the stretched edge was never
+    known, #223 12-18)."""
+    now = np.linalg.norm(points[edges[:, 0]] - points[edges[:, 1]], axis=1)
+    multiple = now / lengths
+    found = np.flatnonzero(~np.isfinite(multiple) | (multiple > most))
+    found = found[np.argsort(-np.nan_to_num(multiple[found], nan=np.inf), kind="stable")]
+    return found, multiple[found], (points[edges[found, 0]] + points[edges[found, 1]]) / 2.0
+
+
 def through(points, edges, other, faces, edge_wise):
     """Which of the segments `edges` (on `points`) pass through which triangles `faces` (on `other`): (segment,
     triangle) index pairs. Candidates are the triangles near each segment (`edge_wise`: looked for round each
@@ -664,6 +676,19 @@ def top_sunk(points, skin, read):
     part, under, top, low = read
     points, skin = np.asarray(points, float), np.asarray(skin, float)
     return (top - float(points[part, 1].mean())) - (low - float(skin[under, 1].mean()))
+
+
+def sunk(rest, weights, sinks, moves):
+    """How far each held point's skinned place is lowered (m, 0 or under; inside/worn.py's `Tether`): as far as its
+    `rest` point skinned by its `sinks` (its skin's own weights, generated/layered.py's `yoke_sinks`) lies under it
+    skinned by its `weights` (the trunk's), with each joint's `moves` (joints x 4 x 4, from the bind), never raised; a
+    point with no sinking weights is not lowered. A
+    yoke carried by the Chest alone stays where the shoulders' tops stood as they drop with the arms (b's jacket 4.5 cm
+    high on its tethers, #223 12-19)."""
+    rest, moves = np.asarray(rest, float), np.asarray(moves, float)
+    apart = np.asarray(sinks, float) - np.asarray(weights, float)  # the two skinnings' difference, linear in the moves
+    under = np.einsum("nj,jk,nk->n", apart, moves[:, 1, :3], rest) + apart @ moves[:, 1, 3]
+    return np.where(np.asarray(sinks, float).any(axis=1), np.minimum(under, 0.0), 0.0)
 
 
 def skin_shape_mu(contact):

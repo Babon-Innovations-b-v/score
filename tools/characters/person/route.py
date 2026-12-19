@@ -12,10 +12,11 @@ $PROPS_HOME/people/<name>), every value from her record (`record.py`), every inp
    `placed_by`, its sleeves first laid onto the pictured pose's arms when the record says `sleeves_laid`, carried onto
    her own shod body by the two bodies' surfaces (surface_carry.py; carry/<name>.glb), and fitted to her photo's
    measures of it (its `photo_fit`; a point inside her skin kept where it is). From here on a garment is in her body's
-   frame, placed by the record's `identity` (CARRIED).
+   frame, placed by the record's `identity` (CARRIED). The seen garments first, each seated after (seat: an outer
+   garment lifted onto her shoulders, its cuffs gathered round her wrists when it says `cuffs_gathered`), then each
+   the photo hides under another, held inside that one as seated.
    fit: the carried garments' measures gathered (fit.json) and the fit's gate (`fit_faults`).
-5. per garment, as its record asks: seat (an outer garment lifted onto her shoulders, its cuffs gathered round her
-   wrists when it says `cuffs_gathered`), neck (a top's neckline
+5. per garment, as its record asks: seat (a hidden one's), neck (a top's neckline
    rounded on her neck), open (a front cut open at the photo's scale), quilt (its stitch lines off the photo);
    sheet_bound.py's.
 6. sheets: one clean sheet a garment, under to over (layered.py), and the sheets' gate (`sheet_faults`); with more
@@ -314,8 +315,9 @@ def body_steps(person, sources, home):
 def after_body(person, sources, home):
     """The body's frames and its shoes."""
     made = home / "body"
+    legs = ["--legs-clear", person["walk"]["legs_clear_m"]] if "legs_clear_m" in person["walk"] else []
     frames = python_step("frames", "tools.characters.person.frames",
-                         [made / "body.glb", home / "frames", "--arms-clear", person["walk"]["arms_clear_m"]],
+                         [made / "body.glb", home / "frames", "--arms-clear", person["walk"]["arms_clear_m"], *legs],
                          [made / "body.glb"], [home / "frames/body.npz", home / "frames/measured.json"], 20,
                          brought=[home / "frames"])
     shoe = records.source(person, "shoe_model", sources)
@@ -326,30 +328,49 @@ def after_body(person, sources, home):
 
 def carry_steps(person, sources, home):
     """Each garment carried from the library body it was placed on onto her own shod body and fitted to her photo
-    (surface_carry.py), side by side on the cluster; one the photo hides under another after it, held inside it as
-    carried (`--over`); then the fit's gate."""
+    (surface_carry.py), side by side on the cluster, each seen one seated after (`seat_step`); one the photo hides
+    under another after them, held inside it as seated (`--over`: the model every step after reads, `garment_models`;
+    held inside it as carried, b's hoodie's hem stood a layer's room over his jacket's and his jacket's seat lifted it
+    14 mm after, 9 mm over his hoodie's against his photo's 2 to 3 cm under, #223 12-18); then the fit's gate."""
     from tools.characters.generated import body as body_module
     shod, library_body = home / "shoes/shod.npz", records.source(person, "library_body", sources)
     photo = [records.source(person, key, sources) for key in ("person_model", "labels", "own_body", "cutout")]
-    under = lambda garment: garment.get("photo_fit", {}).get("under")  # noqa: E731
-    seen = [garment for garment in person["garments"] if not under(garment)]
+    seen = [garment for garment in person["garments"] if not hidden_under(garment)]
     names = {f"carry_{garment['name']}" for garment in seen}
-    steps = []
-    for garment in seen + [garment for garment in person["garments"] if under(garment)]:
+    models, steps = garment_models(person, home), []
+    for garment in seen + [garment for garment in person["garments"] if hidden_under(garment)]:
         model, out = sources / garment["model"], carried_model(home, garment["name"])
         placement = records.source(person, garment["placed_by"], sources)
         laid = ["--sleeves-laid"] if garment.get("sleeves_laid") else []  # surface_carry.sleeves_laid
         fit = ["--fit", *photo, body_module.SOMA, person["name"], garment["name"]]  # surface_carry.fitted
-        over = [carried_model(home, under(garment))] if under(garment) else []  # carried before it, its bound
+        over = [models[hidden_under(garment)][0]] if hidden_under(garment) else []  # seated before it, its bound
         steps.append(python_step(f"carry_{garment['name']}", "tools.characters.generated.surface_carry",
                                  [model, placement, library_body, shod, out, *laid, *fit, *(["--over"] + over if over else [])],
                                  [model, placement, library_body, shod, *photo, body_module.SOMA, *over],
                                  [out, out.with_suffix(".json")], 20, "24Gi", beside=None if over else names))
+        if garment is seen[-1]:
+            steps += [seat_step(person, sources, home, worn) for worn in seen if worn.get("seat")]
     gathered = [garment["name"] for garment in person["garments"]]
     steps.append(Step("fit", [carried_model(home, name).with_suffix(".json") for name in gathered], [home / "fit.json"],
                       module("tools.characters.person.route", person["name"], "--fit-gathered", home, *gathered),
                       after=lambda log: fit_gated(home)))
     return steps
+
+
+def hidden_under(garment):
+    """The garment the photo hides `garment` under (its `photo_fit`'s `under`), or None."""
+    return garment.get("photo_fit", {}).get("under")
+
+
+def seat_step(person, sources, home, garment):
+    """A garment's seat on its carried model (sheet_bound's `seat`, its cuffs gathered when its record says
+    `cuffs_gathered`)."""
+    carried, seated = carried_model(home, garment["name"]), garment_models(person, home)[garment["name"]][0]
+    gathered = ["gathered"] if garment.get("cuffs_gathered") else []  # sheet_bound.cuffs_gathered
+    return python_step(f"seat_{garment['name']}", "tools.characters.generated.sheet_bound",
+                       ["seat", carried, records.source(person, CARRIED, sources), home / "shoes/shod.npz", seated,
+                        *gathered], [carried, records.source(person, CARRIED, sources), home / "shoes/shod.npz"],
+                       [seated], 15)
 
 
 def opening_of(garment):
@@ -371,12 +392,10 @@ def cut_steps(person, sources, home):
     shod, models, steps = home / "shoes/shod.npz", garment_models(person, home), []
     bound, placement = "tools.characters.generated.sheet_bound", records.source(person, CARRIED, sources)
     for garment in person["garments"]:
-        name, carried = garment["name"], carried_model(home, garment["name"])
+        name = garment["name"]
         seated, _ = models[name]
-        if garment.get("seat"):
-            gathered = ["gathered"] if garment.get("cuffs_gathered") else []  # sheet_bound.cuffs_gathered
-            steps.append(python_step(f"seat_{name}", bound, ["seat", carried, placement, shod, seated, *gathered],
-                                     [carried, placement, shod], [seated], 15))
+        if garment.get("seat") and hidden_under(garment):  # a seen garment is seated after the carry (`carry_steps`)
+            steps.append(seat_step(person, sources, home, garment))
         if garment.get("neck"):
             out = home / "neck" / f"{name}_neck.glb"
             steps.append(python_step(f"neck_{name}", bound, ["neck", seated, shod, out], [seated, shod], [out], 15))
@@ -433,6 +452,8 @@ def cloth_steps(person, sources, home):
     wrapped = [garment["name"] for garment in person["garments"]
                if "scarf" in garment.get("rules", []) or garment.get("neck_held")]
     wrapped = ["--wrapped", ",".join(wrapped)] if wrapped else []  # layered.neck_held: a scarf at its wrap, a collar
+    banded = [garment["name"] for garment in person["garments"] if garment.get("hem_held")]
+    wrapped += ["--banded", ",".join(banded)] if banded else []  # layered.hem_held: a top's rib hem round the hips
     cloths = [f"{garment['name']}={garment['sim']}" for garment in person["garments"]]
     first = home / "undressed" if len(names) > 1 else sheets
     first_files = [first / path.name for path in sheet_files]

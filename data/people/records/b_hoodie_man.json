@@ -11,7 +11,9 @@
  "dressed_in": "props",
  "walk": {
   "arms_clear_m": 0.04,
-  "why": "two garments over the arms and trunk, as a's (wdress's 4 cm)"
+  "why": "two garments over the arms and trunk, as a's (wdress's 4 cm)",
+  "legs_clear_m": 0.012,
+  "legs_clear_why": "his trousers' two legs between his thighs: each cloth point held its radius and the contact margin off the skin (1.5 and 3 mm, his job's) and 3 mm off the other leg's (self gap). Played as the clip has them his thighs passed up to 1.46 cm into each other at 13 to 15 cm under his hip joints (22.6 cm apart, his thighs 10 to 11 cm across their inner side off the bone) as each foot landed, the clip's legs 7 to 8 degrees in, and his trousers pinched between them blew at frame 262 (#223 12-18; a's and c's clip turns the same, a's thighs keep 0.46 cm)"
  },
  "newton": {
   "frames": 299,
@@ -70,10 +72,14 @@
     "neck": [
      "hood"
     ],
-    "under": "jacket"
+    "under": "jacket",
+    "hem_m": 0.886,
+    "hem_m_why": "read off his photo (gen1/cutouts, 12-18): the hoodie's grey band ends at row 1295 (median of columns 463 to 519 in the jacket's open front, dark trousers under it), the jacket's hem at row 1347 beside it; 0.774 mm a pixel (his own body's 1.815 m over the cutout's 2345 rows): 0.886 m over the floor, 4.0 cm over the jacket's 0.846 (his labelled model's jacket reads 0.8466). His labelled model draws the hoodie's hem at 0.9425 with trousers in the open front under it, so its `hoodie` label is no `trunk` here (surface_carry.photo_targets)"
    },
    "sim": "jersey",
    "drawn": "fleece",
+   "hem_held": true,
+   "hem_held_why": "its rib hem grips his hips: hung from its neckline alone, it crept 1.0 to 1.8 cm down every band under his chest as he turned into the walk, its edges unstretched and its top held, while his jacket over it held, and its hem went 3.9 cm under the jacket's (#223 12-18, w1 and w2 on 3c187e122)",
    "rules": [
     "hood",
     "skirt"

@@ -62,9 +62,16 @@ faces not moved past the skin's points or a bare body changed, a sleeve read off
 face's mean, or a layer's room read off the drawn depth where both garments carry a standoff, or kept on a side not
 asked for; a layer's room left past its reach (a hood point put where the next look cannot see it) or cut on the
 points without the widest face's room taken off, a room within the reach cut; a blown run's fastest points read off
-their places rather than their moves, or slowest first; a worn run's top sink (`laying.top_read`, `top_sunk`: the run
+their places rather than their moves, or slowest first; a blown run's edges read without the non-finite ones, or
+its blown frame stepped again without the last whole state put back (seen red 2026-12-18, #223: b's w2); a worn run's
+top sink (`laying.top_read`, `top_sunk`: the run
 stops as "slid" on it, #223) read on heights alone (the skin's own sink counted as a slide), off every point rather
-than the top part (the hem's fall counted), or against the skin nearest the rest rather than the settled points. A worn run's self contact left at Newton's default 2-ring filter (a
+than the top part (the hem's fall counted), or against the skin nearest the rest rather than the settled points; a worn
+run's held yoke (`laying.sunk`, #223 12-19: b's jacket held 4.5 cm high on its Chest-carried tethers as his shoulders
+dropped) lowered by its sinking weights' place alone rather than its difference from the trunk's, raised where the
+shoulders rise, or a point with no sinking weights lowered (seen red 2026-12-19); a worn run's cloth with no air
+drag (VBD reads none: b's kicked jacket front flew on 15 cm off his trousers, #223 b11), or its drag added after the
+solver's step that reads the forces (seen red 2026-12-19). A worn run's self contact left at Newton's default 2-ring filter (a
 fold sharper than an edge closes through itself unseen, #223 fixself), or leaving out of it a pair near at rest that
 does not cross, two garments' (a jacket through the hoodie under it, #223) or one garment's own (b's lapel edge and c's
 waistband rim through their own cloth as the walk closed them, #223 fit);
@@ -1108,6 +1115,33 @@ def blown_stretched(source=None):
     return ([laying.stretched(pulled(times), edges, lengths) for times in (4.9, 5.1)], laying.BLOWN_STRETCH, called)
 
 
+def blown_recorded(source=None):
+    """A strip of two triangles (1 cm square) with its fourth corner pulled 5 cm up, then not finite: the edges
+    `laying.blown_edges` names (corner pairs) and their multiples of rest, longest first; and what worn.py's
+    `stepped` calls on a blown frame, in order, its finer substeps and whether it loops (read off the source: Newton
+    and Warp are not in the test's venv)."""
+    import ast
+    rest = np.array([[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.01, 0.0], [0.01, 0.01, 0.0]])
+    edges = laying.edges_of(np.array([[0, 1, 2], [1, 3, 2]]))
+    lengths = np.linalg.norm(rest[edges[:, 0]] - rest[edges[:, 1]], axis=1)
+    pulled, lost = rest.copy(), rest.copy()
+    pulled[3, 1], lost[3] = 0.06, np.nan
+    named = []
+    for points in (pulled, lost):
+        found, multiple, middle = laying.blown_edges(points, edges, lengths)
+        named.append([sorted(map(int, pair)) for pair in edges[found]])
+        named.append([round(float(value), 2) if np.isfinite(value) else None for value in multiple])
+    tree = ast.parse(source or (pathlib.Path(__file__).parent / "inside" / "worn.py").read_text())
+    stepped = next(node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "stepped")
+    handler = next(node for node in ast.walk(stepped) if isinstance(node, ast.ExceptHandler))
+    calls = [node.func.attr for node in ast.walk(handler) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+             and node.func.value.id == "self"]
+    finer = any(isinstance(node, ast.Name) and node.id == "RETRY_SUBSTEPS" for node in ast.walk(handler))
+    looped = any(isinstance(node, (ast.For, ast.While)) for node in ast.walk(stepped))
+    return named, calls, finer, looped
+
+
 def tether_aimed(source=None):
     """Whether worn.py's tether moves no position (`tethered` stores its velocity only) and is aimed before the
     solver's step in `Worn.frame`, so VBD's contact and truncation keep its move off other cloth: (stores positions,
@@ -1122,6 +1156,25 @@ def tether_aimed(source=None):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
             calls.setdefault(node.func.attr, node.lineno)
     return "positions" in stores, "velocities" in stores, calls["held"] < calls["step"]
+
+
+def worn_run_aired(source=None):
+    """Whether worn.py's `Worn.frame` launches the still air's drag (`aired`) after the step's forces are cleared and
+    before the solver's step, whether `aired` adds to the forces, and its drag coefficient and air density. Read off the
+    source (Newton and Warp are not in the test's venv)."""
+    import ast
+    tree = ast.parse(source or (pathlib.Path(__file__).parent / "inside" / "worn.py").read_text())
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    calls = {}
+    for node in ast.walk(functions["frame"]):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            named = node.args[0].id if node.func.attr == "launch" and isinstance(node.args[0], ast.Name) else None
+            calls.setdefault(named or node.func.attr, node.lineno)
+    added = any(isinstance(node, ast.Attribute) and node.attr == "atomic_add" for node in ast.walk(functions["aired"]))
+    constants = {target.id: node.value.value for node in tree.body if isinstance(node, ast.Assign)
+                 for target in node.targets if isinstance(target, ast.Name) and isinstance(node.value, ast.Constant)}
+    return ("aired" in calls and calls["clear_forces"] < calls["aired"] < calls["step"], added,
+            constants.get("AIR_DRAG"), constants.get("AIR_DENSITY"))
 
 
 def worn_run_floor():
@@ -1252,6 +1305,19 @@ def worn_run_reach():
     faces, points = laying.rooms_within(np.array([0.25, 3.0]) / 1000.0, np.array([2.0, 9.0, 15.0]) / 1000.0,
                                         0.004, 0.016)
     return np.round(faces * 1000, 4).tolist(), np.round(points * 1000, 4).tolist()
+
+
+def worn_run_yoke_sunk():
+    """A yoke point 72% on the LeftShoulder's skin and 28% on the Chest's, held by the Chest alone, and an unheld point
+    on the Chest, the shoulder 0.3 m off the origin: [the held point's drop (mm) as the shoulder joint drops 3 cm, as
+    it rises 2 cm, the unheld point's as it drops]."""
+    rest = np.array([[0.1, 1.4, 0.0], [0.0, 1.2, 0.0]])
+    weights = np.array([[1.0, 0.0], [1.0, 0.0]])  # [Chest, LeftShoulder], the hold's folded
+    sinks = np.array([[0.28, 0.72], [0.0, 0.0]])
+    moved = lambda height: np.stack([np.eye(4), np.eye(4) + np.outer(np.eye(4)[1], [0.0, 0.0, 0.0, height])])  # noqa: E731
+    drops = [laying.sunk(rest, weights, sinks, moved(height)) for height in (-0.03, 0.02)]
+    return [round(float(drops[0][0]) * 1000.0, 1), round(float(drops[1][0]) * 1000.0, 1),
+            round(float(drops[0][1]) * 1000.0, 1)]
 
 
 def worn_run_top_sink():
@@ -1396,7 +1462,11 @@ def worn_run_fastest():
      {(True, True): ([4.0], [8.0, 8.0]), (True, False): ([4.0], [0.0, 0.0]), (False, False): ([0.0], [0.0, 0.0])}),
     (1.0, "a worn layer's rooms within its reach", ([0.25, 3.0], [2.0, 8.0, 8.0])),
     (1.0, "a blown worn run's fastest points", [3, 1]),
+    (1.0, "a blown worn run's stretched edges recorded, its frame stepped again once, finer",
+     ([[[1, 3], [2, 3]], [6.0, 5.1], [[1, 3], [2, 3]], [None, None]], ["restored", "frame", "finite"], True, False)),
     (1.0, "a worn run's top sink, the skin's own aside", [[8, 9], 0.04, 0.03, [7, 8]]),
+    (1.0, "a worn run's held yoke sinks with the shoulders' tops, never raised by them", [-21.6, 0.0, 0.0]),
+    (1.0, "a worn run's cloth dragged by still air each substep", (True, True, 1.17, 1.225)),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
     (1.0, "a quilted panel lofted between its stitch lines, eased in at its edges",
@@ -1513,9 +1583,21 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         # gap plus the widest face's room plus a point's never past the reach less 1 mm; rooms within it kept
         assert worn_run_reach() == failed
         return
+    if wear.startswith("a worn run's held yoke"):
+        # 72% on the shoulder dropping 3 cm lowers it 2.16 cm; a rise lifts nothing; an unheld point is never moved
+        assert worn_run_yoke_sunk() == failed
+        return
+    if wear.startswith("a worn run's cloth dragged"):
+        # a flat plate's drag broadside (Hoerner 1965) at sea-level air, before the step that reads the forces
+        assert worn_run_aired() == failed
+        return
     if wear.startswith("a worn run's top sink"):
         # the top part's mean fall from settled less the skin's under it; the hem's fall never read
         assert worn_run_top_sink() == failed
+        return
+    if wear.startswith("a blown worn run's stretched"):
+        # b's w2 blew up in one frame where w1, the same job, ran on, and kept only the two states before it (#223)
+        assert blown_recorded() == failed
         return
     if wear.startswith("a blown worn run's"):
         # the points that moved most between the last two finite states, fastest first

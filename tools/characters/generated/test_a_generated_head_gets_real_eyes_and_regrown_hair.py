@@ -589,6 +589,11 @@ read at its box point, not its copy (`flat[faces]`: a panel's seam corners on th
 sRGB (no `twin.to_linear`: 0.941); a run sewn from another pattern drawn on (the faces' check dropped: not refused);
 the stride's points read on the run's last walk only (`drawn_frames` with `cycle == cycle.max()`: a run cut short in
 its last walk has no passing, 0 frames).
+b's thighs turned out at the hips for his walk (#223 12-18, person/frames.legs_cleared): the drawing keeps the run's
+legs' turn, its arms' turned back in or not. Break (applied once, seen red, reverted, 2026-12-18): `drawn_frames`
+leaving `legs_out_deg` out (KeyError) or taking the arms' turn back off it too ([..., 0.0, -9.0]). The legs turned
+frame by frame (12-18): `drawn_frames` reading each key's turn off the run's frame, not the body's (`start` left off:
+[..., [1.0], [4.0, 5.0], False]).
 Its construction marks (#223 wire59: a's jeans drew no seam), each break applied once, seen red, reverted: the marks
 laid a whole cloth's thickness out (`pattern_marks` passing `thickness`, not half: 2.6 mm over the sheet's middle,
 not 1.6); the bind's sewn frame left among the drawn ones (each key's marks a frame off its sheet's); the marks'
@@ -954,6 +959,25 @@ not 12.0).
 People 12-17 (c's roll-neck under her coat kept its picture's hem at 0.90 m against the photo's 0.83, her skin showing
 over her trousers at the front). Break (applied once, seen red, reverted, 2026-12-17): `photo_targets` reading only a
 hidden garment's neck band, as before ([{"gap_m": 0.02}, ...]: no `hem_m`).
+People 12-18 (b's hoodie hem read off his labelled model at 0.9425 m, 9.6 cm over his jacket's, where his photo shows
+its band at 0.886 m): a photo fit's own `hem_m` is its hem target. Break (applied once, seen red, reverted, 2026-12-18):
+`photo_targets` ignoring `hem_m` (the third fit's `hem_m` missing).
+b's hoodie over the walk (#223, it crept 1.0 to 1.8 cm down his trunk in the lead-in turn, hung from its neck alone): a
+banded top is held at its hem's rib alone, near its rest. Breaks (each applied once, seen red, reverted, 2026-12-18):
+`hem_opening` keeping a sleeve's cuff among the openings (the cuff held when the arm reads as trunk); `hem_opening`
+taking the highest opening, not the lowest (the neck held, not the hem).
+b's jacket over the walk (#223 12-18, its top sank 3.6 to 3.8 cm from where it settled to the clip's start, hung from
+nothing under his hood): the outermost top is held at its shoulders' tops, near its rest. Breaks (each applied once,
+seen red, reverted, 2026-12-18): `yoke_of` without its up test (the neck's side held too: [[True, True, False], ...]);
+`shoulder_held` holding no point ([[False, False, False], inf, True]).
+b's w1 walk (#223 12-18, his hoodie hem 3.3 cm under his jacket's at clip frame 111: the held hem's thigh weights
+dropped it behind a flexed thigh, the jacket's yoke rose with his shoulder bones): every hold's held points ride the
+trunk (`trunk_held`). Breaks (each applied once, seen red, reverted, 2026-12-18): the held rows left as they were
+([37.3, 37.3, 0.28, 1.0]); every row folded, the sleeve's too ([37.3, 0.0, 1.0, 0.0]).
+b's walks (#223 12-19, his shoulder joints dropped 3.5 to 3.9 cm against the Chest from the bind to the standing clip,
+and his yoke, carried by the Chest alone, held his jacket 4.5 cm high on its tethers): a yoke keeps its skin's own
+weights to sink by (`yoke_sinks`). Breaks (each applied once, seen red, reverted, 2026-12-19): every row given its
+weights ([True, False]); the held rows given none ([False, True]).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -1216,6 +1240,26 @@ An outer garment's collar is turned down under a hood lying out over it before i
 worn.collar_turned; b's jacket's sheet stood its collar 12 cm up into the hood, a crease of 55.7 degrees p99 there,
 23.5 turned). Break (applied once, seen red, reverted, 2026-12-16): `over_sheet` without the turn (the collar left
 standing to 35 cm: [False, False, False, ...]).
+The collar is never turned for a hood (#223 12-18; `worn.collar_turned` went: on 42 of b's worn-in hood's points at
+his neck joint it turned his dressed jacket's whole collar down, 6515 points, and the jacket sank 2 cm in the
+lead-in): a hood lies out over the garment over it from its own fold less 2 cm, the collar as its model stands it.
+Breaks (each applied once, seen red, reverted, 2026-12-18): `worn.over_collar` keeping every lying point ([-0.1,
+0.02, -1.0]); keeping them from the neck joint up all round (its foot at b's shoulders laid out through his jacket's
+standing collar, his hoodie's fit turned 435 faces over, the carry's 106: [0.0, 0.02, -0.01]); `over_sheet` lowering
+the model's cloth from 2 cm under the hood's lowest point by 5 cm while a hood lies over it ([True, False, 0.3, True,
+0.35]).
+The outer garment's sheet ends under the hood's foot (#223 12-18, `layered.in_hood`: ended at its standing collar's
+top, b's jacket's sheet crossed his hood 462 times round the hood's foot). Break (applied once, seen red, reverted,
+2026-12-18): `outer_kept` without `in_hood` (the sheet's top at the collar's 35 cm under the hood: [True, True, 0.35,
+True, 0.35]).
+The hood's room reaches every corner of the faces left out with it (#223 12-18 b7, `layered.body_under`: read from its
+lying points alone, b's jacket's sheet crossed the faces joining his hood to his hoodie's back 3 times under its
+foot). Break (applied once, seen red, reverted, 2026-12-18): `body_under` returning the lying points alone ([0.13,
+0.26]).
+A worn-in garment is carried back by its skin's weights averaged over its own cloth (#223 12-18,
+`layered.carried_back`: by each point's nearest skin point's weights alone, b's hoodie crossed itself twice on his
+left shoulder and his jacket's sheet crossed it 16 times under his left arm). Break (applied once, seen red,
+reverted, 2026-12-18): CARRY_ROUNDS 0 (the strip's longest edge 7.8 times its worn length for 1.3).
 The man's trousers over the walk (#223 legs): a pair of trousers' slot under the crotch is closed by a strip between
 its lips, and no other rim is. Breaks (each applied once, seen red, reverted, 2026-12-11): `crotch_closed` reading
 no middle, every rim closed ([2, 0, False, False, False]); `zipped` winding its faces with the rim's own ([2, 1, True,
@@ -1251,6 +1295,14 @@ unfitted trouser legs drawn 0.15 m across against her photo's 0.11). Breaks (eac
 The walk looks ahead (#223 12-17, `body.gaze_levelled`: the library walk carried the Head 16.6 degrees up). Breaks
 (each applied once, seen red, reverted): the mean pitch left in (the walk's face [-10.0, -20.0, -30.0]); every clip
 levelled, the bench's work in front too (its Head keys not kept: [[10.0, 0.0, -10.0], True, False]).
+A hoodie's hood is parted from its own back and its shoulders' cloth laid under it (#223 12-18, `layered.hood_parted`,
+`hood_mantle`: TRELLIS.2 fuses the hood's foot onto b's back and shoulders, his hoodie's sheet held no cloth nearer his
+neck's axis than 11.4 cm and his jacket slid 3.1 to 3.4 cm in the walk). Breaks (each applied once, seen red,
+reverted, 2026-12-18): the mantle laid on the trunk's skin, not the yoke's ([..., False, 17]); the parting carried
+over the neckline's top ([..., [True, False, True], ...]); a parting made for a model with no hood ([False, ...]); the
+mantle laid on the skin, not the body's room off it ([..., 0]); the parting over the mantle laid by the skin's height
+alone, not `start` off the garment's own cloth (b's hoodie's own shoulder top cut, a 12 cm hole and 6 crossings, #223
+12-18: [..., [True, False, False, True], ...]).
 """
 import ast
 import concurrent.futures
@@ -4719,17 +4771,24 @@ def worn_clip():
 
 def worn_frames():
     """[the run's keys the drawing reads: the standing rest's last frame, the stride's passing on the last walk at its
-    time, the film every walking frame after the first walk]."""
+    time, the film every walking frame after the first walk; the arms' and legs' turns, the legs' turned frame by
+    frame drawn at each key's own frames (one turn for every frame, b's feet stood 23 cm apart against his clip's
+    14.1, #223 12-18)]."""
     body_record, drape, stride = worn_clip()
     joints = body_record["joints"]
     frames = worn.drawn_frames(drape, ["hoodie"], body_record, stride)
     turned = worn.drawn_frames(drape, ["hoodie"], body_record, stride, arms_in=12.0)
     hand = turned["walking/passing/skinning"][0, 3] @ np.r_[joints[3, :3, 3], 1.0]
+    framed = worn.drawn_frames(drape, ["hoodie"], {**body_record, "legs_out_deg": np.arange(7.0)}, stride)
     return [float(frames["standing/standing/hoodie"][0, 0, 0]), float(frames["walking/passing/hoodie"][0, 0, 0]),
             frames["walking/film/hoodie"][:, 0, 0].tolist(), float(frames["arms_out_deg"][0]),
             bool(np.allclose(frames["walking/film/skinning"], np.eye(4))),
             bool(np.allclose(turned["walking/film/cloth_skinning"], np.eye(4))), bool(hand[0] < 0.4 - 0.05),
-            float(turned["arms_out_deg"][0])]
+            float(turned["arms_out_deg"][0]), float(frames["legs_out_deg"][0]),
+            float(worn.drawn_frames(drape, ["hoodie"], {**body_record, "legs_out_deg": np.array(3.0)}, stride,
+                                    arms_in=12.0)["legs_out_deg"][0]),
+            framed["standing/standing/legs_out_deg"].tolist(), framed["walking/film/legs_out_deg"].tolist(),
+            "legs_out_deg" in framed]
 
 
 def worn_sheet_drawn():
@@ -5404,62 +5463,25 @@ def worn_skin_covered():
     return [bool(hidden[place]) for place in places] + [bool(short[places[0]])]
 
 
-def worn_collar_turned():
-    """[a collar standing 10 cm round a neck, a hood lying out over it behind from 3 cm over the neck joint: behind,
-    the collar is turned down under the hood's fold (nothing over 1 cm, the fold less FOLD_UNDER_M) and lies out over
-    the collar's foot; in front, past the hood's side, it stands as it was]."""
-    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
-    heights = np.arange(-0.04, 0.061, 0.01)
-    ring = lambda radius, low, high, spread: np.array([  # noqa: E731
-        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
-        for height in heights if low <= height <= high])
-    collar = ring(0.08, -0.04, 0.06, np.pi)
-    hood = ring(0.12, 0.03, 0.06, np.radians(80.0))
-    made, count = worn.collar_turned(collar, hood, np.zeros(3))
-    angle, height, radius = worn.around_neck(made, np.zeros(3))
-    behind, front = np.abs(angle) < 60.0, np.abs(angle) > 120.0
-    return [count > 0, bool(height[behind].max() < 0.03 - worn.FOLD_UNDER_M + 1e-6),
-            bool(radius[behind & (height < -0.015)].max() > 0.08), bool(np.allclose(made[front], collar[front]))]
-
-
-def worn_collar_turned_alone():
-    """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint and shoulders
-    lying flat 12 to 19 cm out, a hood lying out over them behind from 10 cm under the joint to 10 cm over it: the
-    collar is turned under the hood's fold, the back under the joint and the shoulders are not moved (the fold read off
-    the drape's foot, b's jacket's whole upper back was turned down 25 cm, #223 12-16; turned with the collar, his
-    shoulder tops were pulled down 6.7 cm at the median)]."""
-    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
-    ring = lambda radius, heights, spread: np.array([  # noqa: E731
-        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
-        for height in heights])
-    collar = ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi)
-    back = ring(0.08, np.arange(-0.2, -0.019, 0.01), np.pi)
-    shoulders = np.concatenate([ring(radius, [0.02], np.pi) for radius in np.arange(0.12, 0.191, 0.01)])
-    outer = np.concatenate([collar, back, shoulders])
-    hood = ring(0.15, np.arange(-0.1, 0.101, 0.01), np.radians(80.0))
-    made, count = worn.collar_turned(outer, hood, np.zeros(3))
-    angle, height, _ = worn.around_neck(made[:len(collar)], np.zeros(3))
-    rest = slice(len(collar), None)
-    return [count > 0, bool(height[np.abs(angle) < 60.0].max() < 0.0), bool(np.allclose(made[rest], outer[rest]))]
-
-
 def worn_over_collar():
-    """[a collar standing 10 cm round a neck over a back 8 cm round reaching 20 cm under the neck joint, a hood's drape
-    lying out over them behind from 10 cm under the joint to 10 cm over it (`worn.over_collar`): the lowest of it kept
-    out over the garment (m over the joint) and the highest left in it, every point over the joint kept (laid out down
-    to the drape's foot 8 cm under the joint, b's hood crossed his jacket's back and shoulders at 393 places, #223
-    12-16)]."""
-    angles = np.radians(np.arange(-180.0, 180.0, 5.0))
-    ring = lambda radius, heights, spread: np.array([  # noqa: E731
-        [radius * np.sin(angle), height, -radius * np.cos(angle)] for angle in angles if abs(angle) <= spread
-        for height in heights])
-    outer = np.concatenate([ring(0.06, np.arange(0.0, 0.101, 0.01), np.pi), ring(0.08, np.arange(-0.2, -0.019, 0.01),
-                                                                                  np.pi)])
-    hood = ring(0.15, np.arange(-0.1, 0.101, 0.01), np.radians(80.0))
-    kept = worn.over_collar(hood, np.ones(len(hood), bool), outer, np.zeros(3))
-    height = hood[:, 1]
-    return [round(float(height[kept].min()), 3), round(float(height[~kept].max(initial=-1.0)), 3),
-            bool(kept[height > -1e-9].all())]
+    """[a hood's points lying out over the garment over it round a neck joint: behind (within 20 degrees) its drape
+    from 10 cm under the joint to 10 cm over it, at its sides (40 to 80 degrees) its fold from 5 to 10 cm over the
+    joint and its foot at 2 cm (`worn.over_collar`): the lowest kept behind and at the sides and the highest left in
+    behind (m over the joint). The hood lies out from its own fold less 2 cm: laid out down to the drape's foot 8 cm
+    under the joint, b's hood crossed his jacket's back and shoulders at 393 places (#223 12-16); laid out from the
+    joint up all round, its foot at his shoulders went out through his jacket's standing collar and his hoodie's fit
+    turned 435 faces over, the carry's 106 (#223 12-18)]."""
+    def ring(heights, low, high):
+        return np.array([[0.15 * np.sin(np.radians(angle)), height, -0.15 * np.cos(np.radians(angle))]
+                         for angle in np.arange(low, high + 1.0, 5.0) for height in heights])
+    behind = ring(np.round(np.arange(-0.1, 0.101, 0.01), 3), -20.0, 20.0)
+    sides = np.concatenate([ring(np.round(np.r_[0.02, np.arange(0.05, 0.101, 0.005)], 3), low, low + 40.0)
+                            for low in (-80.0, 40.0)])
+    hood = np.concatenate([behind, sides])
+    kept = worn.over_collar(hood, np.ones(len(hood), bool), np.zeros(3))
+    height, back = hood[:, 1], np.arange(len(hood)) < len(behind)
+    return [round(float(height[kept & back].min()), 3), round(float(height[kept & ~back].min()), 3),
+            round(float(height[~kept & back].max(initial=-1.0)), 3)]
 
 
 def worn_main_cloth():
@@ -6498,7 +6520,7 @@ def layered_rest_parted():
 def layered_worn_in():
     """[a body of two joints, its arm's joint turned a quarter round the up axis and lifted 1 m by the lead-in's end
     (the run's kept turn frame 31; frame 1 kept before it, the trunk turned away there), a shirt's two points worn
-    there 1 cm off the arm's skin and 2 cm off the unturned trunk's: where `layered.worn_in` wears them in on the
+    there 1 cm off the arm's skin and 2 cm off the unturned trunk's, no neighbours of each other: where `layered.worn_in` wears them in on the
     pictured pose (frame 0), and whether a run that slid before it is refused; the rest its drawn model is bound on
     (`layered.made_rest`) read off a run whose rest is the drawn sheet's (the under run's: its own rest) and off one
     whose rest is that worn shape and whose `made` the drawn sheet's (the main run's)]."""
@@ -6514,7 +6536,7 @@ def layered_worn_in():
     body = {"frames": np.stack([skin] * 31 + [at_start]), "worlds": worlds, "weights": weights, "clip_start": 40}
     worn = np.array([turned[:3, :3] @ [1.01, 0.0, 0.0] + turned[:3, 3], [0.0, 0.0, 1.02]])
     run = {"blown_at": -1, "blown_stage": "", "turn_frames": np.array([1, 31]), "shirt/turn": np.stack([worn, worn]),
-           "shirt": worn[None] + 1.0, "shirt/faces": np.array([[0, 1, 1]]), "shirt/rest": skin * 1.03}
+           "shirt": worn[None] + 1.0, "shirt/faces": np.array([[0, 0, 0], [1, 1, 1]]), "shirt/rest": skin * 1.03}
     try:
         layered.worn_in({**run, "blown_at": 40, "blown_stage": "slid"}, body)
         refused = False
@@ -6525,6 +6547,25 @@ def layered_worn_in():
     return (np.round(points, 6).tolist(), refused, np.round(made, 6).tolist(),
             np.round(layered.made_rest(main, "shirt"), 6).tolist())
 
+
+def layered_carried_smoothed():
+    """[a body of two joints, its arm's joint turned a quarter round the forward axis by the lead-in's end (the run's
+    kept turn frame 31), a strip of 11 cloth points worn there 1 cm off the trunk's skin point at the strip's foot to
+    the turned arm's at its top, each its neighbours' along it: the strip's longest edge carried back onto the
+    pictured pose (`layered.carried_back`) over its edge as worn (b's hoodie carried by each point's nearest skin
+    point's weights alone crossed itself twice on his left shoulder and his jacket's sheet crossed it 16 times under
+    his left arm, #223 12-18)]."""
+    turned = np.eye(4)
+    turned[:3, :3] = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]
+    worlds = np.repeat(np.eye(4)[None, None], 32, axis=0).repeat(2, axis=1)
+    worlds[31, 1] = turned
+    skin = np.array([[0.0, 0.0, 0.0], [0.1, 0.0, 0.0]])
+    body = {"frames": np.stack([skin] * 31 + [np.array([[0.0, 0.0, 0.0], [0.0, 0.1, 0.0]])]), "worlds": worlds,
+            "weights": np.array([[1.0, 0.0], [0.0, 1.0]])}
+    strip = np.stack([np.full(11, 0.01), np.linspace(0.0, 0.1, 11), np.full(11, 0.01)], axis=1)
+    faces = np.stack([np.arange(10), np.arange(1, 11), np.arange(1, 11)], axis=1)
+    carried = layered.carried_back(strip, faces, body, 31)
+    return round(float(np.linalg.norm(np.diff(carried, axis=0), axis=1).max() / 0.01), 1)
 
 def layered_hems_ordered():
     """[a tube 10 cm round from 5 to 35 cm under one 12 cm round from 0 to 30 cm, settled where it rests, then slid
@@ -6734,6 +6775,31 @@ def layered_crotch_in_flesh():
     return [len(np.unique(turns)), bool(len(radii) and radii.min() > 0.135)]
 
 
+def layered_hood_parted():
+    """[a hoodie's model (its body a 5 mm thick wall 1.5 to 2 cm off the neck's skin, its hood a 5 mm thick wall 3 to
+    3.5 cm off it behind the neck from 10 cm under the shoulders): no parting for its body alone; its hood's points read
+    behind the neck as hood (share) and none of its body's; the places 1.3 cm off the body behind the neck, in front of it and over
+    the neckline's top, and 9 mm off the body behind the neck (at the mantle's parting height, within the parting's
+    start of the garment's own cloth) parted [True, False, False, False]; the mantle laid on the yoke's skin only (its lowest over the yoke's
+    foot), behind the neck, at the body's room off the skin (mm)]."""
+    joints, names = joints_at(NECK_AND_ARMS)
+    skin, skin_faces = tube(0.07, 1.0, 1.6, 64, 61)
+    weights = np.zeros((len(skin), len(names)))
+    weights[:, names.index("Neck1")] = skin[:, 1] > 1.35
+    weights[:, names.index("LeftArm")] = skin[:, 1] <= 1.35
+    body = layered.joined([tube(0.09, 1.05, 1.6, 64, 56), tube(0.085, 1.05, 1.6, 64, 56)])
+    hood = [tube(radius, 1.33, 1.58, 64, 26) for radius in (0.105, 0.10)]
+    hood = layered.joined([(points, faces[(points[faces][:, :, 2] < 0.0).all(axis=1)]) for points, faces in hood])
+    model, model_faces = layered.joined([body, hood])
+    parted, hooded, (mantle, _) = layered.hood_parted(model, model_faces, skin, skin_faces, weights, joints, names)
+    places = np.array([[0.0, 1.40, -0.103], [0.0, 1.40, 0.103], [0.0, 1.52, -0.103], [0.0, 1.40, -0.099]])
+    off = worn.signed_off(mantle, skin, skin_faces)[0]
+    return [layered.hood_parted(*body, skin, skin_faces, weights, joints, names) is None,
+            round(float(hooded[len(body[0]):][hood[0][:, 2] < 0.0].mean()), 1), int(hooded[:len(body[0])].sum()),
+            parted(places).tolist(), bool(mantle[:, 2].max() < 0.0 and mantle[:, 1].min() > 1.34),
+            round(1000.0 * float(np.median(off)))]
+
+
 def layered_shoulder_in_flesh():
     """[a jacket's model over a top, drawn 1 cm inside the skin from 0.12 to 0.18 m (a's puffer's shoulders, drawn on
     her earlier body, inside her new one): its sheet's kept faces hold that band all round (every 30 degree turn), and
@@ -6851,22 +6917,42 @@ def layered_over_top():
             int(layered.over_top(*far, model, np.zeros(3)).sum())]
 
 
-def layered_collar_turned_under_hood():
+def layered_collar_stands_under_hood():
     """[a jacket's model 10 cm round to 35 cm over a hoodie's sheet whose hood (13 cm round, 26 to 34 cm) lies out
-    over it, the neck joint at 20 cm: its collar's points turned (`layered.over_sheet`, worn.collar_turned) and the
-    sheet's and laid model's tops (m), under the hood's lowest; with no hood lying over it: none turned, its tops as
-    the model stands]."""
+    over it, the neck joint at 20 cm (`layered.body_under`, `layered.over_sheet`): with the hood lying over it and with
+    none, whether the model is laid as given (its collar standing, never turned under the hood) and the sheet's top
+    (m): under the hood's foot with it (`layered.in_hood`: ended at the collar's top, b's jacket's sheet crossed his
+    hood 462 times round its foot, #223 12-18), at the collar's with none (turned down under the hood's fold wherever
+    some of its points lay at the neck joint, b's dressed jacket's collar, 6515 points, had no stand round his neck
+    and the jacket sank 2 cm in the lead-in, #223 12-18)]."""
     skin, skin_faces = tube(0.07, 0.0, 0.4)
     outer = tube(0.10, 0.05, 0.35)
     inner = layered.joined([tube(0.085, 0.0, 0.25), tube(0.13, 0.26, 0.34)])
     neck = (np.array([0.0, 0.2, 0.0]), np.array([0.0, 0.4, 0.0]))
     body_of, lying = layered.body_under([inner], *outer, skin, skin_faces, [inner[0][:, 1] > 0.255], neck[0])
-    found = []
+    found = [len(lying) > 0]
     for given in (lying, np.zeros((0, 3))):
-        (start, _), laid, turned = layered.over_sheet(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"),
-                                                      neck=neck, lying=given)
-        found += [turned > 0, bool(start[:, 1].max() < 0.26), bool(laid[0][:len(outer[0]), 1].max() < 0.26)]
+        (start, _), laid = layered.over_sheet(*outer, body_of, skin, skin_faces, np.full(len(skin), "trunk"),
+                                              neck=neck, lying=given)
+        found += [bool(np.array_equal(laid[0][:len(outer[0])], outer[0])), round(float(start[:, 1].max()), 2)]
     return found
+
+
+def layered_hood_room_reaches_left_out_faces():
+    """[a hoodie's sheet, one tube 8.5 cm round to 24 cm and its hood 13 cm round from 26 to 34 cm lying out over a
+    jacket's model (10 cm round), the row joining them at 25 cm standing out 14 cm under the hood's foot (`layered.
+    body_under`): the hood's room's farthest reach off the neck's axis (m) and its lowest height (m): every corner of
+    a face left out, the joining row's 14 cm and 25 cm (read from the lying points alone, 13 cm and 26 cm: b's
+    jacket's sheet, kept from 20.6 cm out where his lying hood reached 20.3 cm and its joining faces 21.3 cm, crossed
+    them 3 times, #223 12-18 b7)]."""
+    skin, skin_faces = tube(0.07, 0.0, 0.4)
+    outer = tube(0.10, 0.05, 0.35)
+    inner, inner_faces = tube(0.085, 0.0, 0.34, rows=35)
+    across = np.where(inner[:, 1] > 0.255, 0.13, np.where(inner[:, 1] > 0.245, 0.14, 0.085))
+    inner = inner * np.column_stack([across / 0.085, np.ones(len(inner)), across / 0.085])
+    _, lying = layered.body_under([(inner, inner_faces)], *outer, skin, skin_faces, [inner[:, 1] > 0.255],
+                                  np.array([0.0, 0.2, 0.0]))
+    return [round(float(np.hypot(lying[:, 0], lying[:, 2]).max()), 3), round(float(lying[:, 1].min()), 3)]
 
 
 def layered_hung_over_torso():
@@ -7220,6 +7306,73 @@ def layered_waist_held():
             int(held.sum()), bool(np.allclose(start[held, 1], 0.25)),
             bool(np.allclose(tether[held], 0.01 + layered.BAND_SLACK_M, atol=1e-6)),
             bool(np.allclose(weights.sum(axis=1), 1.0))]
+
+
+def layered_hem_held():
+    """[a top's sheet (a trunk tube from its hem at 0.25 m to 0.45 m, resting 1 cm in from its start) and its sleeve (a
+    tube 0.3 m off its middle from its cuff at 0.15 m to 0.30 m) over a trunk's and an arm's skin: how many points
+    are held, every one on the trunk's hem at 0.25 m, each within its start's distance from its rest and the slack,
+    every other point free; with the arm's skin read as the trunk's, whether the cuff is held instead]."""
+    trunk_skin, arm_skin = tube(0.10, 0.2, 0.5, count=32, rows=16), tube(0.04, 0.1, 0.35, count=16, rows=12)
+    arm_skin[0][:, 0] += 0.3
+    skin, skin_faces = layered.joined([trunk_skin, arm_skin])
+    trunk, sleeve = tube(0.13, 0.25, 0.45, count=64, rows=21), tube(0.05, 0.15, 0.30, count=32, rows=16)
+    sleeve[0][:, 0] += 0.3
+    start, faces = layered.joined([trunk, sleeve])
+    rest = start.copy()
+    rest[:len(trunk[0])] *= [0.12 / 0.13, 1.0, 0.12 / 0.13]
+    limbs = np.repeat(["trunk", "Leftarm"], [len(trunk_skin[0]), len(arm_skin[0])])
+    weights = np.ones((len(skin), 1))
+    _, tether = layered.hem_held(start, rest, faces, skin, weights, limbs)
+    held = np.isfinite(tether)
+    _, misread = layered.hem_held(start, rest, faces, skin, weights, np.full(len(skin), "trunk"))
+    return [int(held.sum()), bool(np.allclose(start[held, 1], 0.25) and held[:len(trunk[0])].sum() == held.sum()),
+            bool(np.allclose(tether[held], 0.01 + layered.BAND_SLACK_M, atol=1e-6)),
+            bool(np.isfinite(misread[len(trunk[0]):]).any())]
+
+
+def layered_shoulder_held():
+    """[a jacket's sheet over a ball's skin (0.10 m round; its top cap and its side band the left shoulder's, its
+    bottom the chest's): a point 3 cm over the top, one 3 cm out from the side band (the neck's side, the clavicle's
+    skin facing across) and one 3 cm under the bottom, each start 8 mm off its rest: which points are held (the top
+    alone), the held one's tether (mm: its start's distance from its rest and the slack), its weights its nearest skin
+    point's (rows summing to 1)]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.10)
+    skin, skin_faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    names = ["Chest", "LeftShoulder", "LeftArm"]
+    skin_weights = np.zeros((len(skin), 3))
+    shoulder = (skin[:, 1] > 0.07) | (np.abs(skin[:, 1]) < 0.03)
+    skin_weights[shoulder, 1], skin_weights[~shoulder, 0] = 1.0, 1.0
+    rest = np.array([[0.0, 0.13, 0.0], [0.13, 0.0, 0.0], [0.0, -0.13, 0.0]])
+    start = rest + [0.0, 0.008, 0.0]
+    weights, tether = layered.shoulder_held(start, rest, np.zeros((0, 3), int), skin, skin_faces, skin_weights, names)
+    return [np.isfinite(tether).tolist(), round(float(tether[0]) * 1000, 1),
+            bool(np.allclose(weights.sum(axis=1), 1.0))]
+
+
+def layered_yoke_sinks():
+    """[a held yoke point 72% on the LeftShoulder, an unheld sleeve point on the LeftArm: whether the held point keeps
+    its own weights to sink by, whether the unheld one has none]."""
+    weights = np.array([[0.28, 0.72, 0.0], [0.0, 0.0, 1.0]])  # Chest, LeftShoulder, LeftArm
+    sinks = layered.yoke_sinks(weights, np.array([True, False]))
+    return [bool(np.allclose(sinks[0], weights[0])), bool(not sinks[1].any())]
+
+
+def layered_trunk_held():
+    """[a hem point 12 cm behind and 5 cm under the left hip joint, skinned 0.7 on the LeftLeg and 0.3 on the Hips, a
+    jacket point 0.72 on the LeftShoulder and 0.28 on the Chest, and a sleeve point on the LeftArm, the first two held:
+    the hem point's drop (mm) as the thigh flexes 30 degrees forward, carried by its weights as they were and as
+    held; the held jacket point's weight on the Chest; the unheld sleeve point's on the LeftArm]."""
+    names = ["Root", "Hips", "Spine1", "Chest", "LeftShoulder", "LeftArm", "LeftLeg"]
+    parents = np.array([-1, 0, 1, 2, 3, 4, 1])
+    weights = np.zeros((3, len(names)))
+    weights[0, [6, 1]], weights[1, [4, 3]], weights[2, 5] = [0.7, 0.3], [0.72, 0.28], 1.0
+    held = layered.trunk_held(weights, np.array([True, True, False]), names, parents)
+    joint, point, turn = np.array([0.1, 0.9, 0.0]), np.array([0.1, 0.85, -0.12]), np.radians(30.0)
+    turned = np.array([[1.0, 0.0, 0.0], [0.0, np.cos(turn), np.sin(turn)], [0.0, -np.sin(turn), np.cos(turn)]])
+    flexed = joint + turned @ (point - joint)  # the thigh's down turned forward, its back down
+    drop = lambda row: round(float(point[1] - (row[6] * flexed + (1.0 - row[6]) * point)[1]) * 1000.0, 1)  # noqa: E731
+    return [drop(weights[0]), drop(held[0]), round(float(held[1, 3]), 2), round(float(held[2, 5]), 2)]
 
 
 def layered_neck_held():
@@ -8455,14 +8608,14 @@ def surface_carry_photo_shown():
 
 def surface_carry_hidden_hem():
     """[the photo targets (`photo_targets`) of a garment hidden under another with its trunk shown (c's roll-neck),
-    of one hidden with only its neck band labelled (b's hoodie), and of a seen one, each by a reader giving every
-    measure its labels name]."""
+    of one hidden with only its neck band labelled, of one whose hem its record reads off the photo itself (b's
+    hoodie, `hem_m`), and of a seen one, each by a reader giving every measure its labels name]."""
     def read(fit):
         return {**({"width_m.waist": 0.03, "hem_m": 0.827} if fit.get("trunk") else {}),
                 **({"gap_m": 0.02} if fit.get("neck") else {}),
                 **({"sleeve_past_m.Left": 0.01} if fit.get("sleeves") else {})}
     fits = ({"trunk": ["roll-neck"], "neck": ["roll-neck"], "under": "coat"}, {"neck": ["hood"], "under": "jacket"},
-            {"trunk": ["coat"], "sleeves": ["left sleeve"]})
+            {"neck": ["hood"], "under": "jacket", "hem_m": 0.886}, {"trunk": ["coat"], "sleeves": ["left sleeve"]})
     return [surface_carry.photo_targets(read, fit) for fit in fits]
 
 
@@ -11052,7 +11205,7 @@ def sheet_bound_skirt_hem():
     ("a garment's paint is toned onto the photo's median, its pattern kept", worn_toned, [True, True, 2.0]),
     ("an arm turned out at the shoulder carries its hand round, the other arm kept", worn_arm_turned, [10.0, True]),
     ("the run's keys the drawing reads are the rest, the stride on the last walk and the film after the first",
-     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0, True, True, True, 0.0]),
+     worn_frames, [1.0, 5.0, [4.0, 5.0], 12.0, True, True, True, 0.0, 0.0, 3.0, [2.0], [5.0, 6.0], False]),
     ("a sleeve longer than the body's arm ends just past the wrist, its armhole kept", worn_sleeve_shortened,
      [0.76, True, True, [0.1, 0.01]]),
     ("a short sleeve stays as it is, a long one is drawn to the wrist", worn_sleeve_short, [True, "short", 0.76]),
@@ -11111,12 +11264,8 @@ def sheet_bound_skirt_hem():
     ("a dark speck in the paint is lifted, a check's line kept", worn_specks_lifted, [0.5, 0.1, 0.5]),
     ("skin under a garment is left undrawn, beside the bare skin and past the garment it is drawn", worn_skin_covered,
      [True, False, False, False]),
-    ("the jacket's collar is turned down under a hood lying out over it, in front it stands", worn_collar_turned,
-     [True, True, True, True]),
-    ("a hood's drape under the neck joint turns no back down, and no shoulder is turned with the collar",
-     worn_collar_turned_alone, [True, True, True]),
-    ("a hood lies out over the garment over it only over its turned collar's top, its drape under that inside it",
-     worn_over_collar, [0.0, -0.01, True]),
+    ("a hood lies out over the garment over it from its own fold round the neck less 2 cm, its foot and drape under "
+     "that inside it", worn_over_collar, [0.0, 0.05, -0.01]),
     ("a worn garment's sim keeps its cloth and drops a small loose piece", worn_main_cloth, [49, 72, 48]),
     ("a worn garment is held as the cloth code holds it: short at the yoke, longer down the cloth", worn_held,
      [0.015, 0.025, 0.03, True]),
@@ -11208,6 +11357,8 @@ def sheet_bound_skirt_hem():
      "made on, never on the shape it settled to", layered_worn_in,
      ([[1.01, 0.0, 0.0], [0.0, 0.0, 1.02]], True, [[1.03, 0.0, 0.0], [0.0, 0.0, 1.03]],
       [[1.03, 0.0, 0.0], [0.0, 0.0, 1.03]])),
+    ("a worn-in garment is carried back by its skin's weights averaged over its own cloth, its neighbours kept "
+     "neighbours", layered_carried_smoothed, 1.3),
     ("the walk's gate reads how far a hidden garment's hem stands over its outer's from where it settled through the clip, "
      "on their trunks, its rest never read", layered_hems_ordered,
      [{"outer": [0.05, 0.05, 0.05, -0.01]}, {"outer": [0.0, 0.0, 0.0, -0.06]}, {"outer": [0.05, 0.05, 0.05, -0.01]}]),
@@ -11243,8 +11394,10 @@ def sheet_bound_skirt_hem():
      "neck", layered_hood_over_outer, [True, True, True, 0]),
     ("an outer garment's sheet ends at its top edge round the neck, under a hood rising out of its collar",
      layered_over_top, [0.017, 0.013, 0]),
-    ("an outer garment's collar is turned down under a hood lying out over it before its sheet is made, and stands "
-     "where none does", aside(layered_collar_turned_under_hood), [True, True, True, False, False, False]),
+    ("an outer garment's collar stands as its model stands it under a hood lying out over it, its sheet ending under "
+     "the hood's foot", aside(layered_collar_stands_under_hood), [True, True, 0.26, True, 0.35]),
+    ("a hood's room under the sheet worn over it reaches every corner of the faces left out with it",
+     layered_hood_room_reaches_left_out_faces, [0.14, 0.25]),
     ("a top's model hangs over the torso's hull: off it everywhere, straight down from the bust, its back on the "
      "skin, its neighbours still neighbours", layered_hung_over_torso, [True, True, True, True]),
     ("a top's detail is bound from the hung model its sheet was made from, a lower garment's as drawn",
@@ -11273,6 +11426,13 @@ def sheet_bound_skirt_hem():
      [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
+    ("a banded top is held at its hem alone, never at a sleeve's cuff, near its rest on the moving skin",
+     layered_hem_held, [64, True, True, True]),
+    ("an outer top is held at its shoulders' tops alone, never at the neck's sides, near its rest on the moving skin",
+     layered_shoulder_held, [[True, False, False], 13.0, True]),
+    ("a hold's held points ride the trunk: a hem never dropped by a flexed thigh, a yoke never lifted by a shrug",
+     layered_trunk_held, [37.3, 0.0, 1.0, 1.0]),
+    ("a held yoke keeps its skin's own weights to sink with the shoulders' tops", layered_yoke_sinks, [True, True]),
     ("a scarf is held at its wrap round the neck, its hanging ends within a hand's slack", layered_neck_held,
      [16, [42.0, 65.7], True, True]),
     ("the run's body is led in from the pose the garments were pictured on", layered_led_in,
@@ -11289,6 +11449,8 @@ def sheet_bound_skirt_hem():
      [12, True]),
     ("a jacket's shoulders drawn inside the body under a top still get its sheet, outside the top",
      layered_shoulder_in_flesh, [12, True]),
+    ("a hoodie's hood is parted from its back and its shoulders' cloth laid under it on the yoke",
+     aside(layered_hood_parted), [True, 1.0, 0, [True, False, False, False], True, 17]),
     ("a point drawn inside the body is never far off its sheet by the flesh's depth", sheet_bound_far_in_flesh,
      [False, True]),
     ("a hem, a waistband and a seam stand their layers thick", sheet_bound_stacks,
@@ -11408,8 +11570,8 @@ def sheet_bound_skirt_hem():
                                  {"chest.width": 36.0, "chest.depth": 40.0}]),
     ("a garment the photo hides under another fitted to its neck band and, where the photo shows it, its hem, never "
      "its hidden trunk's widths", surface_carry_hidden_hem,
-     [{"gap_m": 0.02, "hem_m": 0.827}, {"gap_m": 0.02}, {"width_m.waist": 0.03, "hem_m": 0.827,
-                                                         "sleeve_past_m.Left": 0.01}]),
+     [{"gap_m": 0.02, "hem_m": 0.827}, {"gap_m": 0.02}, {"gap_m": 0.02, "hem_m": 0.886},
+      {"width_m.waist": 0.03, "hem_m": 0.827, "sleeve_past_m.Left": 0.01}]),
     ("a sleeve stretched along its arm from the elbow and a hem from the waist, the arms' points kept",
      surface_carry_stretched, [4.7, 0.0, 0.75, 0.0, 0.0]),
     ("a drawn garment's points inside the skin and inside the garment under are counted, never on the feet",

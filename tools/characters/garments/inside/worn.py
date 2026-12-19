@@ -15,7 +15,7 @@ this many frames on the still body only, each kept), "frames" (optional: the cli
 `points` (m, the worn shape on the bind: its rest), `faces`, optionally `made` (m, the rest its drawn model is bound
 on, kept as `<name>/made`: generated/layered.py's `made_rest`), optionally `start` (m, where it begins, its rest
 `points` the solver brings it to: `Worn.started`), and optionally `weights` (points x joints) and `tether` (m):
-the hold, `Tether`, `thickness` (m, how far its drawn model stands out over it, `Layer`), and `standoff` (m, the
+the hold, `Tether` (and `sinks`, points x joints: a yoke's sinking weights, generated/layered.py's `yoke_sinks`), `thickness` (m, how far its drawn model stands out over it, `Layer`), and `standoff` (m, the
 room each point's cloth takes off the cloth beside it: the fabric's thickness, a puffer's loft, a hood's lying-out depth;
 given, it sets every `Layer` room and `thickness` is not read)>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
 "radius" m, "bending_damping" (optional, N m s, Newton's edge_kd; default 0), "stretch_damping" (optional, Newton's tri_kd;
@@ -42,7 +42,8 @@ one's surface, a hood lying out over the outer one kept out from its drawn model
 `self.on` says (it threw the jacket's own layers apart and him out of it, 2026-11-30), and when on, the pairs already
 crossing as laid are left out of it (`laying.crossing_filters`: self contact holds a crossed pair crossed); a pair
 near at rest keeps its contact (`laying.self_contact`). A point is kept off its neighbours' triangles too (`laying.self_contact`). The body's mesh points and
-velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed.
+velocities are set each substep where the skin is at the substep's end, so the cloth meets it with its own speed. Still air
+drags every cloth triangle each substep along its normal (`aired`, AIR_DRAG): VBD reads no triangle drag of its own.
 
 out.npz: per garment `<name>` clip frames x points x 3 (m, each clip frame's end, the first the standing rest),
 `<name>/rest` (the worn shape), `<name>/made` (the sim's `made`, when it has one), `<name>/settled` (after settling), `<name>/turn` (the turn's frames, one in ten, at
@@ -55,8 +56,11 @@ finite, or "slid": a garment's top sunk past the job's "slid_m", stopped there i
 than found by the walk's gate hours later, #223; a settle's blow-up was written as -1, held, #223 garment
 foundation), `<name>/slid_m` and `slid_frames` (each checked garment's top sink at each read, at those body frames),
 and for a run blown non-finite `<name>/before_blown`, `<name>/last_finite`
-(the last two finite states, a frame apart) and `<name>/fastest` (the points that moved most between them, fastest
-first).
+(the last two finite states, a frame apart), `<name>/fastest` (the points that moved most between them, fastest
+first), `<name>/blown` (the blown state itself) and `<name>/blown_edges`, `blown_multiple`, `blown_middle_m` (its
+edges past `laying.BLOWN_STRETCH` times their rest or not finite, longest first: `laying.blown_edges`); `retried_at`
+and `retried_stage` (each body frame that blew up and was stepped again from the last whole state at RETRY_SUBSTEPS
+times the substeps, `Worn.stepped`).
 """
 import json
 import pathlib
@@ -74,6 +78,13 @@ LAYER_REACH_M = 0.016  # how far through the other garment's surface a point is 
 # the projection fought the hold: 1250 crossing points and stretch spikes to 12x in 20 frames; at 16 mm 800, 2026-11-30)
 WORN_SO_FAR = {}  # each garment's frames so far and the settled points: written when the cloth blows up
 SLID_EVERY = 30  # clip frames between two reads of whether a garment has slid (`slid`)
+RETRY_SUBSTEPS = 2  # a frame that blows up is stepped again once at this many times the substeps (`Worn.stepped`)
+AIR_DENSITY = 1.225  # kg/m3, still air at sea level, 15 C (ISO 2533 standard atmosphere)
+AIR_DRAG = 1.17  # drag coefficient of a sheet broadside to the air: a square flat plate normal to the flow (Hoerner,
+# Fluid-Dynamic Drag, 1965, ch. 3); a fibrous screen of high solidity (woven or knit cloth) measures at or above a
+# solid plate's (Marchand et al., J. Fluid Mech. 987 A20, 2024), its open area taking drag off only where it is large
+# (Steiros & Hultmark, J. Fluid Mech. 853 R3, 2018). Newton's VBD reads no triangle drag (only Style3D's tri_drag), so
+# with none a kicked jacket front flew on 15 cm off the trousers and lifted its hem 5.5 cm (#223 b11): `aired`
 
 
 def arguments():
@@ -140,7 +151,8 @@ class Worn:
                                   "sleeves": laying.sleeve_faces(faces, sim["weights"], names)
                                   if "weights" in sim.files else np.zeros(len(faces), bool)})
             if "tether" in sim.files:
-                self.tethers.append(Tether(sim["weights"], sim["tether"], points, first))
+                self.tethers.append(Tether(sim["weights"], sim["tether"], points, first,
+                                           sim["sinks"] if "sinks" in sim.files else None))
         builder.color(include_bending=True)
         self.model = builder.finalize(device=job["device"])
         self.boxed(laying.collision_boxes(body, laying.collision_shapes(body)))
@@ -153,6 +165,9 @@ class Worn:
         self.started(job)
         self.control = self.model.control()
         self.kept = None  # the last two finite states of every point (`finite`)
+        self.speeds = None  # every point's velocity at the last finite state
+        self.blown = None  # every point at the state that blew up
+        self.retried = []  # (body frame, stage) of each frame stepped again (`stepped`)
         self.edges = np.concatenate([laying.edges_of(garment["faces"]) + garment["first"] for garment in self.garments])
         rest = np.concatenate([garment["rest"] for garment in self.garments])
         self.lengths = np.linalg.norm(rest[self.edges[:, 0]] - rest[self.edges[:, 1]], axis=1)
@@ -200,31 +215,37 @@ class Worn:
         self.now.particle_q.assign(placed)
         self.next.particle_q.assign(placed)
 
-    def frame(self, frame, moving=True, capped=False):
+    def frame(self, frame, moving=True, capped=False, substeps=None):
         """Every substep from `frame` to the next (not `moving`: the body held at `frame`; `capped`: the cloth's
-        speeds held to drape.SEW_SPEED, as GarmentCode's drape holds them while the cloth comes to rest)."""
+        speeds held to drape.SEW_SPEED, as GarmentCode's drape holds them while the cloth comes to rest; `substeps`
+        the job's unless given)."""
         after = min(frame + 1, len(self.frames) - 1)
-        for number in range(self.substeps):
-            share = (number + 1) / self.substeps * moving
+        substeps = substeps or self.substeps
+        for number in range(substeps):
+            share = (number + 1) / substeps * moving
             for mesh in self.meshes:
                 wp.launch(drape.skin_at, dim=len(self.bind), inputs=[self.frames_card, len(self.bind), frame, after,
                                                                       share, self.rate * moving, mesh.points,
                                                                       mesh.velocities])
                 mesh.refit()
-            moves = None
+            moves = matrices = None
             if self.tethers:  # the skinned places at the substep's end: each joint's move from the bind, eased
                 worlds = self.worlds[frame] * (1.0 - share) + self.worlds[after] * share
-                moves = wp.array((worlds @ self.unbound).astype(np.float32), dtype=wp.mat44)
+                matrices = worlds @ self.unbound
+                moves = wp.array(matrices.astype(np.float32), dtype=wp.mat44)
             self.now.clear_forces()
+            wp.launch(aired, dim=self.model.tri_count, inputs=[self.model.tri_indices, self.now.particle_q,
+                                                               self.now.particle_qd, 0.5 * AIR_DENSITY * AIR_DRAG,
+                                                               self.now.particle_f])
             for tether in self.tethers:  # before the step, so its contact keeps the tether's move off other cloth
-                tether.held(moves, self.rate * self.substeps, self.now.particle_q, self.now.particle_qd)
+                tether.held(moves, matrices, self.rate * substeps, self.now.particle_q, self.now.particle_qd)
             self.pipeline.collide(self.now, self.contacts)
-            self.solver.step(self.now, self.next, self.control, self.contacts, 1.0 / (self.rate * self.substeps))
+            self.solver.step(self.now, self.next, self.control, self.contacts, 1.0 / (self.rate * substeps))
             self.now, self.next = self.next, self.now
             if capped:
                 wp.launch(drape.capped, dim=self.model.particle_count, inputs=[self.now.particle_qd, drape.SEW_SPEED])
             for layer in self.layers:  # last, so the order holds whatever the step drew back
-                layer.kept(self.rate * self.substeps, self.now.particle_q, self.now.particle_qd)
+                layer.kept(self.rate * substeps, self.now.particle_q, self.now.particle_qd)
 
     def points(self, garment):
         return self.now.particle_q.numpy()[garment["first"]:garment["first"] + garment["count"]].copy()
@@ -238,21 +259,45 @@ class Worn:
                                                                    found])
         return found.numpy()
 
-    def finite(self, found, frame, stage):
+    def finite(self, frame, stage):
         """Raises Blown at `frame` of `stage` ("settle", "turn", "still" or "clip") when a point has gone non-finite,
         or of "<stage> stretched" when an edge has grown past `laying.BLOWN_STRETCH` times its rest (blown though
-        finite: b's under run at friction 0.001 ran on to 94 cm triangles, #223); the frames before it are kept in
-        `found`. Else keeps the state as the last whole one, the one before it beside it (`kept`: where a blow-up
-        began is read off the two, `laying.fastest`)."""
+        finite: b's under run at friction 0.001 ran on to 94 cm triangles, #223), the blown state kept (`blown`).
+        Else keeps the state as the last whole one, the one before it beside it (`kept`: where a blow-up began is read
+        off the two, `laying.fastest`), and its velocities (`speeds`)."""
         now = self.now.particle_q.numpy()
         whole = np.isfinite(now).all()
         if whole and not laying.stretched(now, self.edges, self.lengths):
             self.kept = (self.kept[1] if self.kept else now, now.copy())
+            self.speeds = self.now.particle_qd.numpy().copy()
             return
-        for frames in found.values():
-            if frames:
-                frames.pop()
+        self.blown = now.copy()
         raise Blown(frame, stage if not whole else f"{stage} stretched")
+
+    def restored(self):
+        """Every point put back at the last whole state, its positions and velocities (`finite`)."""
+        for state in (self.now, self.next):
+            state.particle_q.assign(self.kept[1])
+            state.particle_qd.assign(self.speeds)
+
+    def stepped(self, frame, stage, moving=True, capped=False):
+        """One frame of the turn, the still or the clip stepped (`frame`) and checked (`finite`); a frame that blows
+        up is stepped again once from the last whole state at RETRY_SUBSTEPS times the substeps, recorded in
+        `retried`, and raises if it blows up again. b's w2 blew up in one frame at body frame 110 (its hoodie's worst edge 1.25 times rest at 109, past
+        5.0 a frame later, at the collar's pinch in his hood's foot) where w1, the same job, ran on: a one-frame
+        contact blow-up of a marginal state, not a tear (#223 12-18)."""
+        self.frame(frame, moving, capped)
+        try:
+            self.finite(frame, stage)
+        except Blown:
+            if self.kept is None:
+                raise
+            self.retried.append((frame, stage))
+            print(f"blown at body frame {frame} ({stage}): stepped again at {RETRY_SUBSTEPS} times the substeps",
+                  flush=True)
+            self.restored()
+            self.frame(frame, moving, capped, self.substeps * RETRY_SUBSTEPS)
+            self.finite(frame, stage)
 
 
 @wp.kernel
@@ -357,11 +402,11 @@ def surface(garment, faces, owner, kept, side, face_room, particle_room, gap, re
 
 @wp.kernel
 def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest: wp.array[wp.vec3],
-             moves: wp.array[wp.mat44], first: int, rate: float, positions: wp.array[wp.vec3],
-             velocities: wp.array[wp.vec3]):
+             moves: wp.array[wp.mat44], lowered: wp.array[wp.float32], first: int, rate: float,
+             positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3]):
     """Each point's velocity aimed, before the solver's step, so its inertia target (its position plus its velocity's
     step, `rate` the substeps a second) lies within its tether of its skinned place at the step's end (its rest point
-    moved by its joints' `moves`): the step moves it there under VBD's contact and truncation. Its position is never
+    moved by its joints' `moves`, then `lowered` that far, laying.sunk): the step moves it there under VBD's contact and truncation. Its position is never
     set: drawn back after the step, past the solver's contact, the hoodie man's held jacket collar was put into the
     hood lying over it and through it at walk frame 130 (the collar 14.5 mm across, the hood 3.4 mm, #223): of the
     hoodie points near a jacket triangle with a corner at its tether, 5% stood under 2.9 mm of it (the self contact
@@ -372,6 +417,7 @@ def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest
         weight = weights[index, joint]
         if weight > 0.0:
             place = place + weight * wp.transform_point(moves[joint], rest[index])
+    place = place + wp.vec3(0.0, lowered[index], 0.0)
     particle = first + index
     off = positions[particle] + velocities[particle] / rate - place
     length = wp.length(off)
@@ -379,20 +425,50 @@ def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest
         velocities[particle] = (place + off * (tether[index] / length) - positions[particle]) * rate
 
 
+@wp.kernel
+def aired(triangles: wp.array2d[wp.int32], positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3],
+          pressure: float, forces: wp.array[wp.vec3]):
+    """Still air's drag on each cloth triangle, a third on each corner, added to the step's external forces (VBD's
+    inertia target carries them): `pressure` (half the air's density times AIR_DRAG) times the triangle's area times
+    its speed along its normal squared, against that speed; a triangle sliding along its own plane meets none."""
+    index = wp.tid()
+    first, second, third = triangles[index, 0], triangles[index, 1], triangles[index, 2]
+    across = wp.cross(positions[second] - positions[first], positions[third] - positions[first])
+    twice = wp.length(across)
+    if twice == 0.0:
+        return
+    normal = across / twice
+    speed = wp.dot((velocities[first] + velocities[second] + velocities[third]) / 3.0, normal)
+    share = normal * (-pressure * 0.5 * twice * wp.abs(speed) * speed / 3.0)
+    wp.atomic_add(forces, first, share)
+    wp.atomic_add(forces, second, share)
+    wp.atomic_add(forces, third, share)
+
+
 class Tether:
     """A garment's hold, as the cloth code's tether (tools/characters/generated/cloth_tether.py, game cloth's max
-    distance): each point aimed within its tether of its skinned place before each step (`tethered`); nothing
+    distance): each point aimed within its tether of its skinned place before each step (`tethered`), a point with
+    `sinks` (its skin's own weights) lowered as its skin sinks under its trunk-carried place (`laying.sunk`); nothing
     pinned."""
 
-    def __init__(self, weights, tether, rest, first):
+    def __init__(self, weights, tether, rest, first, sinks=None):
         self.weights = wp.array(np.asarray(weights, np.float32), dtype=wp.float32)
         self.tether = wp.array(np.asarray(tether, np.float32), dtype=wp.float32)
         self.rest = wp.array(np.asarray(rest, np.float32), dtype=wp.vec3)
         self.first = first
+        self.sinking = np.zeros(0, np.int64) if sinks is None else np.flatnonzero(np.asarray(sinks).any(axis=1))
+        self.read = None if not len(self.sinking) else (np.asarray(rest, float)[self.sinking],
+                                                        np.asarray(weights, float)[self.sinking],
+                                                        np.asarray(sinks, float)[self.sinking])
+        self.drops = np.zeros(len(rest), np.float32)
+        self.lowered = wp.array(self.drops, dtype=wp.float32)
 
-    def held(self, moves, rate, positions, velocities):
-        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.rest, moves, self.first, rate,
-                                                        positions, velocities])
+    def held(self, moves, matrices, rate, positions, velocities):
+        if self.read is not None:  # each sinking point's drop at these `matrices` (`moves` as numpy)
+            self.drops[self.sinking] = laying.sunk(*self.read, matrices)
+            self.lowered.assign(self.drops)
+        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.rest, moves, self.lowered,
+                                                        self.first, rate, positions, velocities])
 
 
 class Blown(Exception):
@@ -453,13 +529,12 @@ def worn(world, job, clip_start):
     WORN_SO_FAR["settled"] = {garment["name"]: garment["rest"] for garment in world.garments}
     WORN_SO_FAR["slid"] = {"frames": [], **{garment["name"]: [] for garment in world.garments[1:]}}
     for count in settling(world, job):
-        world.finite(found, 0, "settle")
+        world.finite(0, "settle")  # `settling` steps it, its gravity its own: never stepped again
     settled = {garment["name"]: world.points(garment) for garment in world.garments}
     WORN_SO_FAR["settled"] = settled
     reads = slid_reads(world, job, settled)
     for frame in range(clip_start):
-        world.frame(frame)
-        world.finite(found, frame, "turn")
+        world.stepped(frame, "turn")
         if frame % 10 == 0:  # the turn kept a frame in ten, so a blow-up or a slide in it can be seen
             for garment in world.garments:
                 found[garment["name"]].append(world.points(garment))
@@ -469,18 +544,16 @@ def worn(world, job, clip_start):
     for garment in world.garments:
         found[garment["name"]].clear()
     for _ in range(int(job["still_seconds"] * job["rate"])):
-        world.frame(clip_start, moving=False)
-        world.finite(found, clip_start, "still")
+        world.stepped(clip_start, "still", moving=False)
     for garment in world.garments:
         found[garment["name"]].append(world.points(garment))
     slid(world, job, reads, clip_start)
     wp.synchronize()
     began = time.monotonic()
     for frame in range(clip_start, len(world.frames) - 1):
-        world.frame(frame)
+        world.stepped(frame, "clip")
         for garment in world.garments:
             found[garment["name"]].append(world.points(garment))
-        world.finite(found, frame, "clip")
         if (frame - clip_start) % SLID_EVERY == 0:
             print(f"clip frame {frame - clip_start} of {len(world.frames) - 1 - clip_start}, "
                   f"{time.monotonic() - began:.0f} s", flush=True)
@@ -539,7 +612,16 @@ def run(job_path, out_path):
                 before, last = (state[garment["first"]:garment["first"] + garment["count"]] for state in world.kept)
                 out[f"{name}/before_blown"], out[f"{name}/last_finite"] = before, last
                 out[f"{name}/fastest"] = laying.fastest(before, last)
+            if stage not in ("", "slid") and world.blown is not None:  # the blown state and its edges past the stop
+                blown = world.blown[garment["first"]:garment["first"] + garment["count"]]
+                edges = laying.edges_of(garment["faces"])
+                lengths = np.linalg.norm(garment["rest"][edges[:, 0]] - garment["rest"][edges[:, 1]], axis=1)
+                found_edges, multiple, middle = laying.blown_edges(blown, edges, lengths)
+                out[f"{name}/blown"], out[f"{name}/blown_edges"] = blown, edges[found_edges]
+                out[f"{name}/blown_multiple"], out[f"{name}/blown_middle_m"] = multiple, middle
         out["blown_at"], out["blown_stage"] = np.array(blown), np.array(stage)
+        out["retried_at"] = np.asarray([frame for frame, _ in world.retried], int)
+        out["retried_stage"] = np.asarray([where for _, where in world.retried], str)
         if "turn_frames" in WORN_SO_FAR:
             out["turn_frames"] = np.asarray(WORN_SO_FAR["turn_frames"], int)
         out["slid_frames"] = np.asarray(WORN_SO_FAR["slid"]["frames"], int)
