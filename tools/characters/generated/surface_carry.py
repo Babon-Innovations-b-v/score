@@ -1161,7 +1161,9 @@ def body_bounds(targets, measured, skin, skin_faces, skin_arm, skin_leg, joint, 
     ({level: count}, `layers_under`) worn under it there; each upper sleeve whose forearm has a width target, a width
     over the arm's own there plus the room the photo gives the forearm over its arm (`sleeve_bounds`); and on each leg
     with one LEG_PARTS width a target (its other unseen: a thigh under a coat), the other's width over the body's there
-    plus twice that room. Only a `measured` span past its bound is brought to it, never one under it blown out:
+    plus twice that room (the depth a bound carries to another trunk level held over the body's own there by
+    `depths_held`, off the fit's first pass). Only a `measured` span past its bound is brought to it, never one under
+    it blown out:
     {key: bound}. The model's depth and upper sleeves are TRELLIS.2's guess: c's coat stood 0.33 to 0.36 m deep on
     0.21 to 0.26 m of her, its trousers' thighs under the coat 1.5 to 2.5 cm a leg wide of her photo's shins' room, and
     the fit left both as carried (#223 cbulk, 12-18); bounded by the body's depth plus the photo's side room (an open
@@ -1191,6 +1193,34 @@ def body_bounds(targets, measured, skin, skin_faces, skin_arm, skin_leg, joint, 
             if measured[key] > legs[key.split("_m.")[1]] + 2.0 * room:
                 bounds[key] = legs[key.split("_m.")[1]] + 2.0 * room
     return bounds
+
+
+def depths_held(bounds, carried, measured, skin, skin_faces, skin_arm, joint, levels, layers):
+    """The trunk depths the `bounds`' depths carried under their floor, held there (`fitted`, off its first pass): a
+    level's fit scale is carried to the levels with none (`level_scales`, the nearest one's past the highest), so at
+    each TRUNK_LEVELS level with no bound of its own whose `carried` depth (as fitted) falls under its floor, the
+    body's own depth there (the deeper of `hung_depth` and its trunk skin's cut, `covered_spans`) plus a layer's room
+    front and back for itself and each of the `layers` worn under it (so the innermost one, fitted a layer inside the
+    next, keeps its own room off the body), its depth is held at that floor, never past its `measured`
+    depth (as carried: never blown out): {key: depth}. Carried up from b's jacket's waist bound (0.2746 on its
+    measured 0.3237), its chest came from 0.2814 to 0.2532 on 0.2496 of him with his hoodie under it; the hoodie's
+    hidden chest target, 0.2481, fell under his chest, its chest depth's scale ran to 0.23 and it turned 456 faces over
+    (the carry's 105; the jacket unbounded, 51, #223 12-19)."""
+    if not any(key.startswith("depth_m.") for key in bounds):
+        return {}
+    trunk_faces = skin_faces[(skin_arm.sum(axis=1) < 0.5)[skin_faces].all(axis=1)]
+    trunk, cut = skin[skin_arm.sum(axis=1) < 0.5], covered_spans(skin, trunk_faces, levels)
+    top = np.mean([joint[side + "Arm"][1] for side in SIDES if side + "Arm" in joint] or [trunk[:, 1].max()])
+    held = {}
+    for level in [level for level in TRUNK_LEVELS if level in levels]:
+        depth = f"depth_m.{level}"
+        if depth in bounds or depth not in carried or depth not in measured:
+            continue
+        floor = (max(hung_depth(trunk, joint, levels[level], top), cut.get(f"{level}.depth", 0.0))
+                 + 2.0 * LAYER_ROOM_M * (layers.get(level, 0) + 1))
+        if carried[depth] < floor:
+            held[depth] = min(measured[depth], floor)
+    return held
 
 
 def hung_depth(trunk, joint, height, top):
@@ -1223,13 +1253,13 @@ def sleeve_bounds(targets, measured, skin, skin_faces, skin_arm, joint):
 
 
 def layers_under(person, name):
-    """How many garments of the `person` record are worn under her garment `name` at each SHOWN_LEVELS level: the
+    """How many garments of the `person` record are worn under her garment `name` at each TRUNK_LEVELS level: the
     ones the photo hides under it (their `photo_fit`'s `under`) at every level, and her lower garments (a `legs`
     photo fit) at the hip and the skirt: {level: count}."""
     garments = [garment for garment in person.get("garments", ()) if garment["name"] != name]
     hidden = sum(garment.get("photo_fit", {}).get("under") == name for garment in garments)
     lower = sum(bool(garment.get("photo_fit", {}).get("legs")) for garment in garments)
-    return {level: hidden + (lower if level in ("hip", "skirt") else 0) for level in SHOWN_LEVELS}
+    return {level: hidden + (lower if level in ("hip", "skirt") else 0) for level in TRUNK_LEVELS}
 
 
 def lengths_met(points, arm, joint, floor, levels, measured, targets):
@@ -1289,7 +1319,8 @@ def scales_fitted(points, read, faces, joint, floor, levels, targets, rounds=FIT
     arm shares of the points; a level's scale read at a point's own height, its width and depth each their own only
     when both are targets (else its girth's: b's hoodie under his jacket, only its depth past the jacket's, lost its
     girth's scale and came 13 cm in at the chest, #223 12-14; with its girth too, its corners' round scale; with its
-    width alone, a width scale and its depth as carried), an arm's
+    width alone, a width scale and its depth as carried; with its depth alone, a body bound's hold (`depths_held`), a
+    depth scale and its width as carried), an arm's
     points' by their sleeve's widths along the arm out from its bones (`sleeves_moved`), the trunk's along their ways,
     with their arm shares smoothed (`ways_smoothed`), a leg's points' by its widths along the leg out from its bones
     (`legs_moved`, by their leg shares as carried), all met together in `rounds` (`scales_met`): (the points laid by
@@ -1300,7 +1331,7 @@ def scales_fitted(points, read, faces, joint, floor, levels, targets, rounds=FIT
     on_arm = np.clip(shares.sum(axis=1), 0.0, 1.0)
     spanned = [level for level in TRUNK_LEVELS if all(f"{span}_m.{level}" in targets for span in SPANS)]
     scales = {level: 1.0 for level in measure.GIRTH_LEVELS if f"girth_m.{level}" in targets and level not in spanned}
-    scales.update({f"{level}.width": 1.0 for level in TRUNK_LEVELS if f"width_m.{level}" in targets
+    scales.update({f"{level}.{span}": 1.0 for level in TRUNK_LEVELS for span in SPANS if f"{span}_m.{level}" in targets
                    and level not in spanned and level not in scales})
     scales.update({f"{level}.{span}": 1.0 for level in spanned for span in SPANS})
     scales.update({f"{level}.round": 1.0 for level in spanned if f"girth_m.{level}" in targets})
@@ -1471,7 +1502,9 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
     """A carried garment fitted to its photo's `targets` on the skin it is carried onto (its `posed` joints), `passes`
     times: each sleeve and its hem stretched to their ends (`lengths_met`), then each point's way off the skin scaled
     by its level (`scales_fitted`: the widths and the neck band's way, blended over height, the arms' points kept; a
-    point inside the skin kept where it is, `scaled_off`). With no targets the points as carried. A garment the photo
+    point inside the skin kept where it is, `scaled_off`), what no picture shows bounded by the body (`body_bounds`)
+    and a depth those bounds carry under the body's own and its layers' room held there after the first pass
+    (`depths_held`). With no targets the points as carried. A garment the photo
     hides under another takes its targets from that one as carried and fitted (`over`: its points and faces, measured
     in `hidden_kinds`; `hidden_targets`) and its own as carried, and is then laid a layer inside it everywhere but its
     neck band when its photo gives that band's way (`gap_m`: seen), its hood out over it when it is `hooded`
@@ -1509,10 +1542,14 @@ def fitted(points, faces, skin, skin_faces, weights, names, posed, targets, over
     bounded = (body_bounds(targets, before, skin, skin_faces, skin_arm, skin_leg, joint, levels, layers)
                if over is None else {})
     targets = {**targets, **bounded}
-    for _ in range(passes if targets else 0):
+    for number in range(passes if targets else 0):
         points = lengths_met(points, state[3], joint, floor, levels, measured(points, state, targets), targets)
         points, scales = scales_fitted(points, read(points, state[3:]), faces, joint, floor, levels, targets)
         state = read(points, state[3:])
+        if number == 0 and bounded:
+            bounded.update(depths_held(bounded, measured(points, state, kinds), before, skin, skin_faces, skin_arm,
+                                       joint, levels, layers or {}))
+            targets = {**targets, **bounded}
     if over is not None:
         hood = worn.hood_band(points, posed, names) if hooded else np.zeros(len(points), bool)
         seen = (neck_band(points, skin, weights, names, levels["neck"]) if "gap_m" in shown

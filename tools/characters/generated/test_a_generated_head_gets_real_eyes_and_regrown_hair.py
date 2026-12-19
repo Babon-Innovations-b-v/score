@@ -1036,6 +1036,10 @@ from the body above it and a layer's room for each worn under it, an upper sleev
 applied once, seen red, reverted): the room left out, the body's span alone ({..., "leg_width_m.Left.thigh": 0.12});
 the layers under left out ({"depth_m.hip": 0.23, ...}); the forearm's room left out of the upper sleeve's
 ({..., "sleeve_width_m.Left.upper": 0.08}).
+A depth a body bound carries to a level with no bound of its own is held over the body's own there and a layer's room
+for each worn under it (#223 12-19: b's jacket's waist bound carried its chest from 0.2814 to 0.2532 on 0.2496 of him,
+his hoodie's hidden chest target fell under his chest and it turned 456 faces over; `surface_carry.depths_held`);
+break (applied once, seen red, reverted): the hold left out ([{}, {}, {}]).
 A model is bound on its made sheet taken at the run's settled shape where the run strained it (`sheet_bound.made_as_settled`,
 #223 cbulk 12-18: a's tee's sheet settled into her armpits up to 6.9 times its made length and her drawn tee stood 4.74
 times its drawn rest at walk frame 93); break (applied once, seen red, reverted): bound on the made sheet ([3.6, 0.0]).
@@ -9059,6 +9063,33 @@ def surface_carry_body_bounds():
     return {key: round(value, 3) for key, value in sorted(bounds.items())}
 
 
+def surface_carry_depths_held():
+    """[a trunk (a box 0.30 m wide, 0.20 deep from 0.85 to 1.25 m, a bust 3 cm out in front 1.20 to 1.24 m) under a
+    garment whose waist depth is bounded, its chest carried to 0.22 deep (as carried 0.27) and its hip to 0.30, one
+    layer worn under it at the chest: the depths held (`surface_carry.depths_held`, the chest at the body's own
+    there plus a layer's room front and back for it and the one under it, the hip past its floor kept); the same with its chest as carried 0.235
+    (held there, never blown out); and with no depth bounded (none held), rounded to mm]."""
+    from tools.characters.generated import surface_carry
+    box = trimesh.creation.box(extents=(0.30, 0.40, 0.20))
+    box.apply_translation([0.0, 1.05, 0.0])
+    bust = trimesh.creation.box(extents=(0.20, 0.04, 0.03))
+    bust.apply_translation([0.0, 1.22, 0.115])
+    parts = [trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(mesh.vertices, mesh.faces, 0.02))
+             for mesh in (box, bust)]
+    skin = np.vstack([part.vertices for part in parts])
+    faces = np.vstack([parts[0].faces, parts[1].faces + len(parts[0].vertices)])
+    joint = {"Hips": np.array([0.0, 0.9, 0.0]), "Chest": np.array([0.0, 1.2, 0.0]),
+             "LeftArm": np.array([0.3, 1.25, 0.0]), "RightArm": np.array([-0.3, 1.25, 0.0])}
+    levels, layers = {"hip": 1.0, "waist": 1.1, "chest": 1.21}, {"hip": 0, "waist": 0, "chest": 1}
+    carried = {"depth_m.chest": 0.22, "depth_m.hip": 0.30, "depth_m.waist": 0.24}
+
+    def held(bounds, chest):
+        found = surface_carry.depths_held(bounds, carried, {"depth_m.chest": chest, "depth_m.hip": 0.31}, skin,
+                                          faces, np.zeros((len(skin), 2)), joint, levels, layers)
+        return {key: round(value, 3) for key, value in sorted(found.items())}
+    return [held({"depth_m.waist": 0.24}, 0.27), held({"depth_m.waist": 0.24}, 0.235), held({}, 0.27)]
+
+
 def drawn_inside_stretched():
     """[a drawn model of two triangles (1 cm edges) at rest, saved at three frames: stretched 1.5 times along x, its
     far point then pulled to 3.5 cm and to 8 cm: each saved frame's p99.9 over the drawn rest (rounded) and its edges
@@ -11678,6 +11709,8 @@ def sheet_bound_skirt_hem():
     ("a depth and an unseen thigh past the body's own and the photo's room are brought to it, a span under it never",
      surface_carry_body_bounds, {"depth_m.hip": 0.24, "leg_width_m.Left.thigh": 0.16,
                                  "sleeve_width_m.Left.upper": 0.12}),
+    ("a depth a body bound carries under the body's own and its layers' room is held there, never blown out",
+     surface_carry_depths_held, [{"depth_m.chest": 0.25}, {"depth_m.chest": 0.235}, {}]),
     ("a saved drawn frame's edges are measured over their drawn rest, the inside step counting them past the most",
      drawn_inside_stretched, [[1.5, 3.49, 7.99], [0, 2, 2], [0, 0, 2]]),
     ("a drawn garment is kept out of the worn shoes, its points inside laid over them, the far ones left",
