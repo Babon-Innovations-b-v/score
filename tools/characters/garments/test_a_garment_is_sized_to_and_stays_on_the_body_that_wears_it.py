@@ -67,9 +67,11 @@ its blown frame stepped again without the last whole state put back (seen red 20
 top sink (`laying.top_read`, `top_sunk`: the run
 stops as "slid" on it, #223) read on heights alone (the skin's own sink counted as a slide), off every point rather
 than the top part (the hem's fall counted), or against the skin nearest the rest rather than the settled points; a worn
-run's held yoke (`laying.sunk`, #223 12-19: b's jacket held 4.5 cm high on its Chest-carried tethers as his shoulders
-dropped) lowered by its sinking weights' place alone rather than its difference from the trunk's, raised where the
-shoulders rise, or a point with no sinking weights lowered (seen red 2026-12-19); a worn run's cloth with no air
+run's held yoke (`laying.held_shift`, #223 12-19: b's jacket held 4.5 cm high on its Chest-carried tethers as his
+shoulders dropped) lowered by its sinking weights' place alone rather than its difference from the trunk's, raised
+where the shoulders rise, or a point with no sinking weights lowered (seen red 2026-12-19), or held where the trunk
+carries it as the shoulders come forward or go back (a's tee pinched under her puffer's yoke tore along its armhole,
+#223 12-19 afix); a worn run's cloth with no air
 drag (VBD reads none: b's kicked jacket front flew on 15 cm off his trousers, #223 b11), or its drag added after the
 solver's step that reads the forces (seen red 2026-12-19). A worn run's self contact left at Newton's default 2-ring filter (a
 fold sharper than an edge closes through itself unseen, #223 fixself), or leaving out of it a pair near at rest that
@@ -1330,17 +1332,18 @@ def worn_run_reach():
     return np.round(faces * 1000, 4).tolist(), np.round(points * 1000, 4).tolist()
 
 
-def worn_run_yoke_sunk():
+def worn_run_yoke_sunk(move):
     """A yoke point 72% on the LeftShoulder's skin and 28% on the Chest's, held by the Chest alone, and an unheld point
-    on the Chest, the shoulder 0.3 m off the origin: [the held point's drop (mm) as the shoulder joint drops 3 cm, as
-    it rises 2 cm, the unheld point's as it drops]."""
+    on the Chest, the shoulder 0.3 m off the origin, the shoulder joint moved by `move` (its axis, 1 up or 2 forward):
+    [the held point's shift (mm, along that axis) as the shoulder moves 3 cm down or back, as it moves 2 cm up or
+    forward, the unheld point's as it moves 3 cm down or back]."""
     rest = np.array([[0.1, 1.4, 0.0], [0.0, 1.2, 0.0]])
     weights = np.array([[1.0, 0.0], [1.0, 0.0]])  # [Chest, LeftShoulder], the hold's folded
     sinks = np.array([[0.28, 0.72], [0.0, 0.0]])
-    moved = lambda height: np.stack([np.eye(4), np.eye(4) + np.outer(np.eye(4)[1], [0.0, 0.0, 0.0, height])])  # noqa: E731
-    drops = [laying.sunk(rest, weights, sinks, moved(height)) for height in (-0.03, 0.02)]
-    return [round(float(drops[0][0]) * 1000.0, 1), round(float(drops[1][0]) * 1000.0, 1),
-            round(float(drops[0][1]) * 1000.0, 1)]
+    moved = lambda by: np.stack([np.eye(4), np.eye(4) + np.outer(np.eye(4)[move], [0.0, 0.0, 0.0, by])])  # noqa: E731
+    shifts = [laying.held_shift(rest, weights, sinks, moved(by)) for by in (-0.03, 0.02)]
+    return [round(float(shifts[0][0, move]) * 1000.0, 1), round(float(shifts[1][0, move]) * 1000.0, 1),
+            round(float(shifts[0][1, move]) * 1000.0, 1)]
 
 
 def worn_run_top_sink():
@@ -1493,6 +1496,7 @@ def worn_run_fastest():
      ([[[1, 3], [2, 3]], [6.0, 5.1], [[1, 3], [2, 3]], [None, None]], ["restored", "frame", "finite"], True, False)),
     (1.0, "a worn run's top sink, the skin's own aside", [[8, 9], 0.04, 0.03, [7, 8]]),
     (1.0, "a worn run's held yoke sinks with the shoulders' tops, never raised by them", [-21.6, 0.0, 0.0]),
+    (1.0, "a worn run's held yoke rides its shoulders' tops forward and back", [-21.6, 14.4, 0.0]),
     (1.0, "a worn run's cloth dragged by still air each substep", (True, True, 1.17, 1.225)),
     (1.0, "fabrics record their own roughness, paint bump and colour mix",
      ([[[0.1, 0.3], 0.5, 1.0], [None, None, None]], True)),
@@ -1611,8 +1615,9 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
         assert worn_run_reach() == failed
         return
     if wear.startswith("a worn run's held yoke"):
-        # 72% on the shoulder dropping 3 cm lowers it 2.16 cm; a rise lifts nothing; an unheld point is never moved
-        assert worn_run_yoke_sunk() == failed
+        # 72% on the shoulder dropping 3 cm lowers it 2.16 cm; a rise lifts nothing; an unheld point is never moved;
+        # along the ground it goes with the shoulder both ways (a's tee torn between her puffer's yoke and her skin)
+        assert worn_run_yoke_sunk(1 if "sinks" in wear else 2) == failed
         return
     if wear.startswith("a worn run's cloth dragged"):
         # a flat plate's drag broadside (Hoerner 1965) at sea-level air, before the step that reads the forces

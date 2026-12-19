@@ -38,7 +38,8 @@ was made alone on the bare mannequin, so the two take the same room. So:
    its waistband (`waist_held`: its top opening kept by worn.py's `Tether` near its rest place on the moving skin),
    and the outermost top over others (a jacket, a puffer, a coat) at its shoulders' tops, as it hangs from them
    (`shoulder_held`), unless it is held otherwise; every hold's held points ride the trunk alone (`trunk_held`), a
-   yoke's lowered as far as the shoulders' tops sink under their trunk-carried place (`yoke_sinks`).
+   yoke's moved with the shoulders' tops off their trunk-carried place, along the ground and down, never up
+   (`yoke_sinks`).
    A top's model (no lower garment's) is first laid out of the torso's convex hull (`torso_hull`, `hung`), so it
    hangs from the bust down and bridges the navel and the small of the back as cloth does, and is never drawn inside
    the body there: a's tee, drawn by TRELLIS.2 on the photo's person, lay 5 to 12 cm inside her bust, its sheet was
@@ -1039,12 +1040,12 @@ def trunk_held(weights, held, names, parents):
 
 def yoke_sinks(weights, held):
     """A yoke's sinking weights: each `held` point's (bool per point) own skin weights (`shoulder_held`'s, before
-    `trunk_held` folds them into the Chest), none for any other point. The run lowers each held point's place by how
-    far its skin carried by these lies under it carried by the trunk, never raising it (`laying.sunk`): the
-    shoulder joints drop 3.5 to 3.9 cm against the Chest as b's arms come down from the bind to the standing clip,
-    so his yoke, carried by the Chest alone, held his jacket 4.5 cm high on its tethers, lifted off his hoodie (his
-    hoodie's drawn hem 1.5 cm under the jacket's at clip frame 198, #223 12-19); a's and c's skin tops sink 0.9 to
-    1.9 and 0.2 to 1.1 cm under their Chest-carried place through their walks."""
+    `trunk_held` folds them into the Chest), none for any other point. The run moves each held point's place as far as
+    its skin carried by these lies off it carried by the trunk, along the ground and down, never up
+    (`laying.held_shift`): the shoulder joints drop 3.5 to 3.9 cm against the Chest as b's arms come down from the bind
+    to the standing clip, so his yoke, carried by the Chest alone, held his jacket 4.5 cm high on its tethers, lifted
+    off his hoodie (his hoodie's drawn hem 1.5 cm under the jacket's at clip frame 198, #223 12-19); a's and c's skin
+    tops sink 0.9 to 1.9 and 0.2 to 1.1 cm under their Chest-carried place through their walks."""
     sinks = np.zeros_like(np.asarray(weights, np.float32))
     sinks[held] = np.asarray(weights, np.float32)[held]
     return sinks
