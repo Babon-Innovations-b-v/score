@@ -1336,6 +1336,10 @@ jacket model's outer wall and his jacket's sheet was made over it). Break (appli
 Worn in too (#223 12-20: b's hood worn in free stood 13 cm over his jacket's collar and sank down the jacket's back
 through the walk, its top part 3.8 cm, the run's slid stop). Break (applied once, seen red, reverted, 2026-12-20):
 `hoods_held` leaving a sheet whose rest is its start (worn in) unheld (None for the worn-in tethers).
+A hood's front crossing is held where it lies (#223 12-20, `layered.hood_front`: held at its hem and its hood's back
+alone, b's hoodie's tip fell 147 mm in the under run and the drawing bound across the V tore, stretch p99.9 5.1 to
+5.4). Break (applied once, seen red, reverted, 2026-12-20): `hood_front` holding nothing ([False, False, False,
+False]).
 A worn-in garment is carried back by its skin's weights averaged over its own cloth (#223 12-18,
 `layered.carried_back`: by each point's nearest skin point's weights alone, b's hoodie crossed itself twice on his
 left shoulder and his jacket's sheet crossed it 16 times under his left arm). Break (applied once, seen red,
@@ -7516,6 +7520,26 @@ def layered_hoods_held():
             None if worn is None else [round(float(each) * 1000, 1) if np.isfinite(each) else None for each in worn]]
 
 
+def layered_hood_front():
+    """[a hoodie's sheet as an open tube 0.1 m round the neck (Neck1 at 1.5 m), its top opening at 1.6 m but for a V
+    down to 1.45 m at its front: whether its V's lowest rim point is held, a point 2.5 cm under it, the back's rim
+    point and a side's rim point at 1.6 m]."""
+    angles = np.radians(np.arange(-180.0, 180.0, 15.0))
+    tops = np.where(np.abs(angles) < np.radians(20.0), 1.45, 1.6)
+    rows = 7
+    points = np.array([[0.1 * np.sin(angle), 1.3 + row * (top - 1.3) / (rows - 1), 0.1 * np.cos(angle)]
+                       for row in range(rows) for angle, top in zip(angles, tops)])
+    count = len(angles)
+    faces = np.array([face for row in range(rows - 1) for slot in range(count) for face in (
+        [row * count + slot, row * count + (slot + 1) % count, (row + 1) * count + slot],
+        [(row + 1) * count + slot, row * count + (slot + 1) % count, (row + 1) * count + (slot + 1) % count])])
+    joints = np.tile(np.eye(4), (1, 1, 1))
+    joints[0, :3, 3] = [0.0, 1.5, 0.0]
+    held = layered.hood_front(points, faces, joints, ["Neck1"])
+    front, back, side = (rows - 1) * count + 12, (rows - 1) * count, (rows - 1) * count + 6
+    return [bool(held[front]), bool(held[front - count]), bool(held[back]), bool(held[side])]
+
+
 def layered_neck_held():
     """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
     hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
@@ -11906,6 +11930,8 @@ def sheet_bound_skirt_hem():
      layered_shoulder_held, [[True, False, False], 13.0, True]),
     ("a hood lying out over the garment made next is held where it lies, made here or worn in",
      layered_hoods_held, [[7.0, None, 15.0, 15.0], [1.0, 1.0], [None, None, 5.0, 5.0]]),
+    ("a hood's front crossing is held where it lies, its V's rim and nothing far from it",
+     layered_hood_front, [True, False, False, False]),
     ("a hold's held points ride the trunk: a hem never dropped by a flexed thigh, a yoke never lifted by a shrug",
      layered_trunk_held, [37.3, 0.0, 1.0, 1.0]),
     ("a held yoke keeps its skin's own weights to sink with the shoulders' tops", layered_yoke_sinks, [True, True]),

@@ -906,7 +906,9 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
 sheet worn in (`layered.hoods_held`: held at its hem alone b's hood fell in the settle, was worn in 1.8 mm under the
 jacket model's outer wall and the jacket's sheet was made over it; worn in free, it stood 13 cm over the jacket's
 collar, nothing of the jacket under it, and sank down the jacket's back through the walk, its top part 3.8 cm, #223
-12-20), and the jacket's model's collar is turned down under the hood's fold before its sheet is made
+12-20; its front crossing too, `layered.hood_front`: the sheet is open down the V under it, its drawn model one surface
+across it, and held at its hem and hood's back alone b's hood's tip fell 17 cm in the under run and the bind tore
+across the V, drawn stretch p99.9 8.4, held 1.4), and the jacket's model's collar is turned down under the hood's fold before its sheet is made
   (`over_sheet`, worn.collar_turned: standing up into the hood, its sheet held a 55.7 degree crease there, p99; 23.5
   turned); `layered.laid_inside`, which squashed the hood inside the jacket before its sheet, is deleted, and so is
   the jacket's `neck_held` tether. The walk's gate reads each hidden garment's hem over its outer's (`layered.hems`,

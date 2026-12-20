@@ -165,6 +165,8 @@ HOOD_PART_WIDTH_M = 2 * worn.SHELL_VOXEL_M  # ... by a layer this thick: two gri
 HOOD_PART_TOP_M = 0.04  # ... up to this over the Neck1 joint: b's hoodie's neckline stands 3 cm over it, its groove to
 # the hood open from 3 cm under it
 HOOD_PART_REACH_M = 0.02  # ... within this of the hood's points
+HOOD_FRONT_REACH_M = 0.02  # a hood's front crossing is held this far round its face opening's rim in front of the
+# neck under the Neck1 joint (`hood_front`): b's hoodie's V, 307 points, its hood's tip and the chest beside it
 HEM_BAND_M = 0.05  # a garment's hems are its model's points this far over its lowest (`legs_parted`)
 HEM_FLOOR_M = 0.04  # the innermost sheet keeps no face within this of the floor (`clear_of_floor`): c's trousers,
 # cut round her boots' hulls, lay down the boots' sides to 5 mm over the floor; their front rim's edges, resting 2.4
@@ -865,6 +867,22 @@ def hood_held(held, start, rest, lying, skin, skin_weights, names, parents):
     tether[lying] = np.linalg.norm(start[lying] - rest[lying], axis=1) + BAND_SLACK_M
     weights[lying] = trunk_held(nearest, lying, names, parents)[lying]
     return (weights, tether) if held is None else (weights, tether, *held[2:])
+
+
+def hood_front(points, faces, joints, names, reach=HOOD_FRONT_REACH_M):
+    """Which points of a hooded garment's sheet (`points`, `faces`) lie at its hood's front crossing: within `reach` of
+    its top opening's rim (`top_opening`, the hood's face opening) in front of the neck's base (worn.HOOD_FRONT_M) and
+    under the Neck1 joint, the V where the hood's front edges cross over the chest. A pullover's crossing is stitched
+    to its neckline; the sheet is open down the V, the hood's tip on one side and the chest on the other, and its
+    drawn model is one surface across it. Held at its hem and its hood's back alone, b's hoodie's tip fell in the
+    under run, its points 147 mm (median) from their rest, and the drawing bound across the V tore (its stretch p99.9
+    5.1 to 5.4 against the gate's 4.0, #223 12-20)."""
+    neck = joints[names.index("Neck1")][:3, 3]
+    rim = top_opening(points, faces)
+    rim = rim[(points[rim, 2] > neck[2] + worn.HOOD_FRONT_M) & (points[rim, 1] < neck[1])]
+    if not len(rim):
+        return np.zeros(len(points), bool)
+    return np.isfinite(cKDTree(points[rim]).query(points, distance_upper_bound=reach, workers=-1)[0])
 
 
 def hoods_held(made, overs, skin, skin_weights, names, parents):
@@ -1669,7 +1687,8 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
     torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a hooded
     garment's hood lying out over a model worn over it no layer under that one's sheet (worn.hooded, `body_under`, the
     record's `hood_over_points`; that one's collar standing as its model stands it, `over_sheet`; that hood held where it
-    lies, made here or worn in, `hoods_held`, the record's `hood_held`), a `wrapped` one held at its wrap round the neck (`neck_held`), a `banded` one at its
+    lies, made here or worn in, `hoods_held`, the record's `hood_held`; its front crossing held too, `hood_front`, the
+    record's `hood_front_held`), a `wrapped` one held at its wrap round the neck (`neck_held`), a `banded` one at its
     hem (`hem_held`), else the outermost top over others at its shoulders (`shoulder_held`), its held points carried
     by the trunk alone (`trunk_held`), a yoke with its sinking weights (`yoke_sinks`); a garment in `worn_on`
     ({name: (points, faces)}, `worn_in`) is no sheet made but that cloth as worn, its start and its rest:
@@ -1763,6 +1782,10 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
             folded = trunk_held(held[0], np.isfinite(held[1]), names, body["parents"])
             held = (folded, held[1], *((yoke_sinks(held[0], np.isfinite(held[1])),)
                                        if "shoulder_held" in records[name] else ()))
+        front = hood_front(start, faces, posed, names) if worn.hooded(name) else np.zeros(len(start), bool)
+        if front.any():  # its hood's front crossing held where it lies, as its hood's back (`hood_front`)
+            held = hood_held(held, start, rest, front, skin, body["weights"], names, body["parents"])
+            records[name]["hood_front_held"] = {"points": int(front.sum())}
         print(name, json.dumps(records[name]), flush=True)
         made.append((name, start, rest, faces, held))
     return made, records
