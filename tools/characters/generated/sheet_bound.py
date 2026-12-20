@@ -1007,7 +1007,7 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M, rounds=
     return placed
 
 
-def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
+def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M, own=None):
     """`placed` kept `room` out over the `sheet` of a garment worn under it (as it now lies; `room` its drawn build,
     `drawn_build`, and stack: how far its drawn model stands over it): a point within `read` of it, over it (never
     past its rim: over a rim triangle a point whose nearest place lies sideways of it, more than RIM_SIDEWAYS of its
@@ -1017,7 +1017,10 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
     walk frames, all by the under garment's rim). The sim keeps
     the sheets a contact apart, a few mm, not the under one's drawn build: garm71's puffer's sleeve hanging against her
     hip lay 0.6 to 2.4 mm over the jeans' sheet and 32 of its points within the jeans' drawn cloth standing, and its
-    hem 1.5 mm under it at walk frame 61 (71)."""
+    hem 1.5 mm under it at walk frame 61 (71). Given its `own` sheet (points, faces) as it now lies, a point whose own
+    sheet's closest place lies under the under garment's sheet is left: the under garment lies over it there (b's hood
+    out over his jacket's collar), and pushed out the jacket's collar points 1 cm under the hood went through it, its
+    edges torn at the back of his neck (8,837 past twice their rest at frame 0, the drawn p99.9 4.30; #223 12-20)."""
     near = np.flatnonzero(cKDTree(sheet).query(placed, distance_upper_bound=room + read)[0] < np.inf)
     if not len(near):
         return placed
@@ -1027,18 +1030,23 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M):
     heights = np.einsum("pa,pa->p", placed[near] - places, normals)
     past = off_rim(placed[near], places, normals, heights, faces, triangles)
     inside = (heights > -read) & (heights < room) & ~past
+    if own is not None:
+        own_places = generated_body.Surface(*own).closest(placed[near])[0]
+        inside &= np.einsum("pa,pa->p", own_places - places, normals) >= 0.0  # its own sheet over the under one's
     return moved_together(placed, *whole_need(len(placed), near, np.where(inside, room - heights, 0.0), normals))
 
 
-def finish_kept(saved, count, skins, skin_faces, hidden, unders):
+def finish_kept(saved, count, skins, skin_faces, hidden, unders, own=None):
     """`saved`'s frames with the open edges' finish points (those past the model's `count`, drawn on the sheet alone by
     `finished`) kept off the garments under (`kept_off_unders`) and, last, out of the skin (`kept_out_of_skin`, as
     `drawn_kept`): garm72's puffer's hem finish lay 0.5 to 2 mm under the jeans' sheet at walk frames 45 to 82, 22
-    points, the model's own points all clear. `skins` and `unders`' sheets one per frame."""
+    points, the model's own points all clear. `skins` and `unders`' sheets one per frame, `own` (its own sheet's
+    frames, its faces) as `kept_off_under` reads it."""
     frames = np.array(saved["frames"])
     for number in range(len(frames)):
         kept = kept_off_unders(frames[number, count:].astype(float), [(np.asarray(sheets[number], float), faces, room)
-                                                                       for sheets, faces, room in unders])
+                                                                       for sheets, faces, room in unders],
+                               None if own is None else (np.asarray(own[0][number], float), own[1]))
         frames[number, count:] = kept_out_of_skin(kept, skins[number], skin_faces, hidden)
     return {**saved, "frames": frames}
 
@@ -1211,10 +1219,11 @@ def ring_moves(heights, turns, need, radius, slope=SHOE_SLOPE, row=SHOE_RING_ROW
     return np.where(inside, value, 0.0)
 
 
-def kept_off_unders(placed, unders):
-    """`placed` kept off each garment worn under it in turn (`kept_off_under`), `unders` (sheet, faces, room) each."""
+def kept_off_unders(placed, unders, own=None):
+    """`placed` kept off each garment worn under it in turn (`kept_off_under`, its `own` sheet given), `unders` (sheet,
+    faces, room) each."""
     for sheet, faces, room in unders:
-        placed = kept_off_under(placed, sheet, faces, room)
+        placed = kept_off_under(placed, sheet, faces, room, own=own)
     return placed
 
 
@@ -1277,7 +1286,7 @@ def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden
     placed = kept_over_sheet(drawn_held(binding, sheet, faces, held), binding, sheet, faces, far)
     if top is not None:
         placed = kept_within_build(placed, sheet, faces, top, far)
-    placed = kept_off_unders(filled(placed, rest, fill), unders)
+    placed = kept_off_unders(filled(placed, rest, fill), unders, (sheet, faces))
     if shoes is not None:
         placed = kept_out_of_shoes(placed, *shoes)
     return kept_out_of_skin(placed, skin, skin_faces, hidden)
@@ -2629,7 +2638,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                                  sheet_regions, sheet_frames, zipped=zipped)
         saved = finish_kept(saved, len(laid), [np.asarray(skins[min(start + number, len(skins) - 1)], float)
                                                for number in numbers], skin_faces, hidden,
-                            [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders])
+                            [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders],
+                            (sheet_frames, sheet_faces))
     if drawn_under:
         parents = np.where(np.asarray(body["parents"]) < 0, np.arange(len(body["parents"])), body["parents"])
         bones = (drawn_inside.parts_of(np.asarray(saved["rest"], float), skin, body["weights"]), parents,

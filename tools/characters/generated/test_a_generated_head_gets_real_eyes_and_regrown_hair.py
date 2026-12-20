@@ -1106,6 +1106,9 @@ C's trousers' hem point on her shin by her boot top (#223 cinside, 12-20, 1 poin
 break (applied once, seen red, reverted, 2026-12-20): `kept_out_of_skin` moving a point onto its closest place
 (SKIN_ROOM_M 0: [[1, 0], 0.0]: laid on the skin, ray parity read it inside; on a long triangle the inside gate's
 closest read missed, saved in float32 it read 2.8 to 6.1 mm deep, and the rounds ran out with 122 such points read in).
+B's jacket's collar under his hood (#223 12-20, its edges torn at the back of his neck, the drawn p99.9 4.30): break
+(applied once, seen red, reverted, 2026-12-20): `kept_off_under` leaving out its `own` sheet ([40.0, 40.0]: the
+collar point 5 mm under the hood's sheet pushed out through it to the hood's room).
 The fit's torn seams (#223 fit, b's hoodie's 824 open edges, 271,142 finish points, its bind past its pods' 60
 minutes): break `seam_welded` running the fit on the split model ([7.45, 7.45]: a seam's copies smoothed over their own
 side's neighbours, the seam opened).
@@ -9558,6 +9561,21 @@ def sheet_bound_kept_out_in_rounds():
     return [np.round(kept[:, 1] * 1000, 1).tolist(), int(inside.sum())]
 
 
+def sheet_bound_kept_under_a_hood():
+    """[a jacket's point 5 mm under a hoodie's sheet, kept off it (`sheet_bound.kept_off_under`, room 4 cm) with its own
+    sheet 5 mm under the hoodie's there (the hood lying out over its collar), and with its own sheet 5 mm over it: its
+    height after (mm), each]."""
+    grid = np.stack(np.meshgrid(np.linspace(0.0, 0.2, 21), np.linspace(0.0, 0.2, 21), indexing="ij"), -1).reshape(-1, 2)
+    corners = (np.arange(20)[:, None] * 21 + np.arange(20)[None, :]).ravel()
+    faces = np.concatenate([np.column_stack([corners, corners + 21, corners + 1]),
+                            np.column_stack([corners + 21, corners + 22, corners + 1])])
+    sheet = np.column_stack([grid, np.zeros(len(grid))])
+    point = np.array([[0.1, 0.1, -0.005]])
+    return [round(float(sheet_bound.kept_off_under(point, sheet, faces, 0.04,
+                                                   own=(sheet + [0.0, 0.0, lift], faces))[0, 2]) * 1000, 1)
+            for lift in (-0.005, 0.005)]
+
+
 def sheet_bound_kept_off_the_skin():
     """[a closed box of skin whose top is a fan of long triangles (as her shin's by her boot top, #223 cinside), its
     sides 4 mm ones, and 500 points up to 2 cm under its top: how many of them ray parity reads inside it after
@@ -11921,6 +11939,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_kept_out_in_rounds, [[0.1, 3.9], 0]),
     ("a point kept out of the skin ends clear of it, never laid on it where ray parity reads it either side",
      sheet_bound_kept_off_the_skin, [[0, 0], 0.1]),
+    ("a point is never pushed out through a garment under it that lies over its own sheet there (a hood over a collar)",
+     sheet_bound_kept_under_a_hood, [-5.0, 40.0]),
     ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",
      sheet_bound_frames_shared, [[[1, 5, 9], 1], [[0, 1, 2, 3], None], [0.0, 1.0, 2.0, 3.0], 2.5, 3,
                                  ["tee_bound.json", "tee_bound.npz"]]),
