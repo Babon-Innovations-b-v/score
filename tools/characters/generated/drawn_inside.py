@@ -68,6 +68,9 @@ LIBC = ctypes.CDLL("libc.so.6")
 
 UNDER_REACH_M = 0.03  # a garment under met this far out along the skin's normal lies over the point
 SAME_SKIN_M = 0.01  # ... and over the same skin when its closest skin place is this near the point's
+OWN_SHEET_REACH_M = 0.015  # a drawn point with no place of its own sheet this near has none there: its sheet was
+# cut away (`layered.in_hood`: b's jacket's behind his neck, where the worn-in hood lies), and it is drawn from its
+# neighbours, as `sheet_bound.FAR_M`'s far points are (`hidden_under`)
 LIMBS = ("LeftShoulder", "RightShoulder", "LeftLeg", "RightLeg")  # the bones each limb hangs from (`limbs_of`)
 FEET = ("LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase", "LeftToeEnd", "RightToeEnd")
 CONTACT_M = 0.002  # a point this near under the skin or the garment under lies against it, not through it: the drawn
@@ -137,8 +140,8 @@ def under_garment(points, places, normals, under, under_faces, skin, faces, reac
     out of the cloth, each wall's away from the other). With `outer` (the under garment's faces on its outer wall,
     `outer_walls`) a way out met by an outer wall facing it enters the cloth from outside: never inside it. With
     `sheets` (the points' own sheet and the under garment's, (points, faces) each, as the run left them at the frame)
-    a point the run lays under the under garment where its way out met it (`run_lays_under`) is never inside it:
-    that garment lies over it there."""
+    a point the run lays under the under garment where its way out met it, or hidden under it where its own sheet
+    was cut away (`run_lays_under`), is never inside it: that garment lies over it there."""
     mesh = trimesh.Trimesh(under, under_faces, process=False)
     hits, rays, met = mesh.ray.intersects_location(points + normals * START_M, normals, multiple_hits=False)
     inside = np.zeros(len(points), bool)
@@ -154,7 +157,7 @@ def under_garment(points, places, normals, under, under_faces, skin, faces, reac
         near &= ~(outer[met] & (np.einsum("pa,pa->p", mesh.face_normals[met], normals[rays]) < 0.0))
     hits, rays = hits[near], rays[near]
     if sheets is not None and len(rays):
-        kept = ~run_lays_under(points[rays], hits, *sheets)
+        kept = ~run_lays_under(points[rays], hits, normals[rays], *sheets)
         hits, rays = hits[kept], rays[kept]
     if len(rays):
         hit_places = skin_places(hits, skin, faces)[0]
@@ -162,10 +165,11 @@ def under_garment(points, places, normals, under, under_faces, skin, faces, reac
     return inside
 
 
-def run_lays_under(points, met, own, under):
-    """Which `points` the run lays under the garment `under` (its sheet, (points, faces)) where their way out `met` its
-    drawn model: their `own` sheet's closest place lies under the under garment's sheet, along its normals at its
-    closest place to the place met (as `sheet_bound.kept_off_under` reads its own sheet). The sims keep the sheets
+def run_lays_under(points, met, ways, own, under):
+    """Which `points` the run lays under the garment `under` (its sheet, (points, faces)) where their way out (`ways`)
+    `met` its drawn model: their `own` sheet's closest place lies under the under garment's sheet, along its normals
+    at its closest place to the place met (as `sheet_bound.kept_off_under` reads its own sheet), or they are
+    `hidden_under` it (no own sheet near them, their way out meeting the under sheet). The sims keep the sheets
     apart and in their order, so such a point lies under a part of the garment under that lies over its own: b's hood
     lying out over his jacket's collar (#223 12-20; read off the under sheet's place closest to the point itself, the
     hoodie's neck under the collar, not the hood met over it, every collar point read as over it). Read as inside the
@@ -176,7 +180,34 @@ def run_lays_under(points, met, own, under):
     places, triangles, shares, _ = generated_body.Surface(*under).closest(met)
     point_normals = np.asarray(trimesh.Trimesh(under[0], under[1], process=False).vertex_normals)
     normals = np.einsum("pk,pka->pa", shares, point_normals[np.asarray(under[1])[triangles]])
-    return np.einsum("pa,pa->p", own_places - places, normals) < 0.0
+    return (np.einsum("pa,pa->p", own_places - places, normals) < 0.0) | hidden_under(points, ways, own_places, under)
+
+
+def hidden_under(points, ways, own_places, under, reach=UNDER_REACH_M, own_reach=OWN_SHEET_REACH_M):
+    """Which `points` lie hidden under the garment `under` (its sheet, (points, faces)) where their own garment's sheet
+    was cut away: their own sheet's closest place (`own_places`) farther than `own_reach` off them, and their way out
+    (`ways`) meeting the under sheet within `reach` or their closest place on it lying over them (along its normals
+    there: of b's collar points still read inside his hoodie at walk frame 0, 995 of 1,347 lay under the hoodie's
+    sheet so, 2 cm at the median, their own sheet 4.4 cm off, and only 70 met it along their skin's normal within
+    3 cm). Such a point is drawn from its neighbours, not carried by a sheet
+    of its own, and the under garment's sheet lies over it: b's jacket's collar behind his neck, its sheet cut away
+    where his worn-in hood lies (`layered.in_hood`), the hood passing through the collar's wall 13 to 16 cm under its
+    top. Pushed out through the hood (`sheet_bound.kept_out_of_drawn`, `kept_off_under`), some 4,000 collar points a
+    frame tore the collar (the drawn edges' p99.9 24 to 57 over their rest) and each frame took 166 to 512 s (#223
+    12-20). A point with its own sheet within `own_reach` is never hidden here: the sheets' order says where it lies
+    (`run_lays_under`), and the bind and the gate read it as before."""
+    hidden = np.zeros(len(points), bool)
+    alone = np.flatnonzero(np.linalg.norm(own_places - points, axis=1) > own_reach)
+    if not len(alone):
+        return hidden
+    mesh = trimesh.Trimesh(under[0], under[1], process=False)
+    hits, rays, _ = mesh.ray.intersects_location(points[alone], ways[alone], multiple_hits=False)
+    met = np.linalg.norm(hits - points[alone][rays], axis=1) < reach
+    hidden[alone[rays[met]]] = True
+    places, triangles, shares, _ = generated_body.Surface(*under).closest(points[alone])
+    normals = np.einsum("pk,pka->pa", shares, np.asarray(mesh.vertex_normals)[np.asarray(under[1])[triangles]])
+    hidden[alone[np.einsum("pa,pa->p", points[alone] - places, normals) < 0.0]] = True
+    return hidden
 
 
 def hidden_faces(weights, names, faces):

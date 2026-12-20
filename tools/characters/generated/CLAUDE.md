@@ -1126,7 +1126,10 @@ collar, nothing of the jacket under it, and sank down the jacket's back through 
   jacket's collar (#223 12-20). Read as inside the hoodie, the collar was pushed out through the hood by
   `kept_out_of_drawn` read after read (166 s a frame against 10 s for every other keep; the bind's 16 pods past 120
   minutes). The gate (`--run <run.npz>`, the route passes it) and the bind read the run's sheets alike: a point whose
-  own sheet lies under the under garment's sheet where its way out met it is no fault (`drawn_inside.run_lays_under`).
+  own sheet lies under the under garment's sheet where its way out met it is no fault (`drawn_inside.run_lays_under`), nor one with no own sheet within OWN_SHEET_REACH_M (its sheet cut
+  away, `layered.in_hood`) whose way out meets the under garment's sheet or that lies under it at its closest place
+  (`drawn_inside.hidden_under`, read by the
+  gate, `kept_out_of_drawn` and `kept_off_under` alike).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

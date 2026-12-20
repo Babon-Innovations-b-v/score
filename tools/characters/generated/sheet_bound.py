@@ -1022,7 +1022,8 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M, own=None):
     sheet's closest place lies under the under garment's sheet is left: the under garment lies over it there (b's hood
     out over his jacket's collar), and pushed out the jacket's collar points 1 cm under the hood went through it, its
     edges torn at the back of his neck (8,837 past twice their rest at frame 0, the drawn p99.9 4.30; #223 12-20).
-    `room` one for every point, or each point's own (`rooms_over`)."""
+    So is a point with no own sheet near it under the under garment's sheet (`drawn_inside.hidden_under`, as the gate
+    reads it): its own sheet was cut away there. `room` one for every point, or each point's own (`rooms_over`)."""
     rooms = np.broadcast_to(np.asarray(room, float), (len(placed),))
     near = np.flatnonzero(cKDTree(sheet).query(placed, distance_upper_bound=float(rooms.max()) + read)[0] < np.inf)
     if not len(near):
@@ -1037,6 +1038,7 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M, own=None):
     if own is not None:
         own_places = generated_body.Surface(*own).closest(placed[near])[0]
         inside &= np.einsum("pa,pa->p", own_places - places, normals) >= 0.0  # its own sheet over the under one's
+        inside &= ~drawn_inside.hidden_under(placed[near], normals, own_places, (sheet, faces))  # its sheet cut away
     return moved_together(placed, *whole_need(len(placed), near, np.where(inside, room - heights, 0.0), normals))
 
 
@@ -2461,8 +2463,8 @@ def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M
     given (`asked_again`): each read adds to what each point asks of it, never a move on top of the last (16 reads of
     b's jacket at walk frame 3 each carried 2,000 to 21,000 points up to 3 cm on top of the last, its edges' p99.9
     over their drawn rest 3.42 before the step, 6.51 after; #223 cbulk 12-18). With `sheets` (one per under: the
-    points' own sheet and that garment's at the frame, as the gate's `--run` reads them) a point the run lays under it
-    is left, as the gate leaves it (`drawn_inside.run_lays_under`)."""
+    points' own sheet and that garment's at the frame, as the gate's `--run` reads them) a point the run lays under it,
+    or hidden under it where its own sheet was cut away, is left, as the gate leaves it (`drawn_inside.run_lays_under`)."""
     point_bones, parents, limbs, skin_bones = bones
     given = points.astype(np.float32).astype(float)
     asked, asked_ways = np.zeros(len(given)), np.zeros((len(given), 3))
