@@ -902,7 +902,9 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   the drape crossed 30 times along the cut); a neck band the photo sees is never moved in; two fields, one in and one out, turned 1771 of b's
   faces over at his hood's line and crushed c's roll-neck's folds), and the hood's faces lying over the jacket's
   model (worn.hooded, worn.lying_over) are no layer under the jacket's sheet, nor is it closed behind the neck under them (`layered.body_under`,
-  `under_hood`), and the jacket's model's collar is turned down under the hood's fold before its sheet is made
+  `under_hood`), held where it lies on the undressed sheet the under run runs without the jacket (`layered.hoods_held`:
+held at its hem alone b's hood fell in the settle, was worn in 1.8 mm under the jacket model's outer wall and the
+jacket's sheet was made over it, #223 12-20), and the jacket's model's collar is turned down under the hood's fold before its sheet is made
   (`over_sheet`, worn.collar_turned: standing up into the hood, its sheet held a 55.7 degree crease there, p99; 23.5
   turned); `layered.laid_inside`, which squashed the hood inside the jacket before its sheet, is deleted, and so is
   the jacket's `neck_held` tether. The walk's gate reads each hidden garment's hem over its outer's (`layered.hems`,
