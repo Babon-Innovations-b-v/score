@@ -488,6 +488,7 @@ SHOE_ROUNDS = 32  # ... read again at most this many times (a neighbour carried 
 # points 7 to 20 mm outside his shoes went 5 to 14 mm into them at walk frames 54, 72, 114 and 117 and were left there
 # after 8 reads, cleared in 10 to 15, #223 cbulk 12-18)
 SHIN_BONES = (("LeftLeg", "LeftFoot"), ("RightLeg", "RightFoot"))  # each leg's knee and ankle (`shins_at`)
+SHOE_PASSES = 3  # `kept_out_of_shoes` reads a whole pass again from its result at most this many times
 SHOE_SLOPE = 0.1  # a leg's ring lift out of its shoe changes by at most this a metre up the leg and round it
 # (`ring_moves`: a 4 cm lift falls off over 40 cm), more where it would reach the knee (SHOE_KNEE_CLEAR_M) ...
 SHOE_SLOPE_MOST = 0.5  # ... but never more: a lift falling off faster than the cloth it rides up over would fold the
@@ -1043,7 +1044,22 @@ def finish_kept(saved, count, skins, skin_faces, hidden, unders):
 
 
 def kept_out_of_shoes(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS,
-                      push_most=SHOE_PUSH_MOST_M, push_lift=SHOE_PUSH_LIFT_M):
+                      push_most=SHOE_PUSH_MOST_M, push_lift=SHOE_PUSH_LIFT_M, passes=SHOE_PASSES):
+    """`shoes_pass` read again from its own result while a point is left in the shoes, at most `passes` times: one
+    pass left 1 or 2 of a's jeans' points 5 to 10 mm in her shoes at 9 film frames (deeper than `push_most`, their
+    lift under `push_lift`), and a pass from that result cleared every one of them, moving them 1.5 to 18 mm (#223
+    12-20, read on a pod off her saved frames). A frame with nothing in them (by the pass's own read: any depth, not the
+    gate's contact) is read once and kept."""
+    legs = legs_of(placed, shins) if legs is None else legs
+    for _ in range(passes):
+        if not (drawn_inside.shoe_depths(placed, shoes)[0] > 0.0).any():  # the pass's own read, not the gate's
+            break
+        placed = shoes_pass(placed, shoes, shins, legs, room, rounds, push_most, push_lift)
+    return placed
+
+
+def shoes_pass(placed, shoes, shins, legs=None, room=SHOE_ROOM_M, rounds=SHOE_ROUNDS,
+               push_most=SHOE_PUSH_MOST_M, push_lift=SHOE_PUSH_LIFT_M):
     """`placed` with no point inside the worn `shoes` (`drawn_inside.shoes_posed` at this frame: their points,
     outward normals and hulls): each leg's cloth round its shin (`shins`, `shins_at`; a point's leg its `legs`, read at the bind
     by `draw`, else its nearer shin line now: read in the walk, where the legs pass, a's jeans' calf points went to the
