@@ -1129,7 +1129,12 @@ collar, nothing of the jacket under it, and sank down the jacket's back through 
   own sheet lies under the under garment's sheet where its way out met it is no fault (`drawn_inside.run_lays_under`), nor one with no own sheet within OWN_SHEET_REACH_M (its sheet cut
   away, `layered.in_hood`) whose way out meets the under garment's sheet or that lies under it at its closest place
   (`drawn_inside.hidden_under`, read by the
-  gate, `kept_out_of_drawn` and `kept_off_under` alike).
+  gate, `kept_out_of_drawn` and `kept_off_under` alike). The hood is the one garment part allowed over the garment
+  outside it: a point whose way out meets the garment under's hood (`drawn_inside.hood_of`: its region by its own
+  draw's hood rule, `worn.hood_band`, and every point of a hooded garment over the neck joint within
+  worn.HOOD_HALF_M of its axis, the hood's front at the throat too) is covered by it, neither counted by the gate nor
+  pushed by `kept_out_of_drawn` (`drawn_unders_of` labels it; 408 to 479 of b's collar points read inside his hoodie
+  at walk frames 0, 75 and 150, pushed through his hood, the drawn p99.9 1.8 to 3.5, 6.6 and 9.1).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives
