@@ -1122,7 +1122,11 @@ collar, nothing of the jacket under it, and sank down the jacket's back through 
   from the nearest; now within 1 cm and the skin's longest edge, and moved only when inside by ray parity). (8) A point
   carried out along its own line beside one moved out can meet the skin past it: `kept_out_of_skin` reads again,
   SKIN_ROUNDS (route80: 11 of a's jeans' hem points 1.6 mm behind her ankle carried 8 mm into her heel at walk frame
-  68; 64 over 28 frames, 0 now).
+  68; 64 over 28 frames, 0 now). (9) A part of the garment under can lie over the point: b's hood lying out over his
+  jacket's collar (#223 12-20). Read as inside the hoodie, the collar was pushed out through the hood by
+  `kept_out_of_drawn` read after read (166 s a frame against 10 s for every other keep; the bind's 16 pods past 120
+  minutes). The gate (`--run <run.npz>`, the route passes it) and the bind read the run's sheets alike: a point whose
+  own sheet lies under the under garment's sheet where its way out met it is no fault (`drawn_inside.run_lays_under`).
 - **A sewn pattern's sheet as the garment** (`patterned.py`; #223 pattern step, 2026-12-02: three rounds of one sheet
   made off a TRELLIS.2 model's two walls all ended crossed, sheet2's man at 3,360): the sheet's topology is a GarmentCode
   pattern sewn alone (`../garments/inside/drape.py`, clean by construction), its shape the model's (`fit_arrays` gives

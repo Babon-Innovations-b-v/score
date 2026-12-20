@@ -1117,6 +1117,15 @@ closest read missed, saved in float32 it read 2.8 to 6.1 mm deep, and the rounds
 B's jacket's collar under his hood (#223 12-20, its edges torn at the back of his neck, the drawn p99.9 4.30): break
 (applied once, seen red, reverted, 2026-12-20): `kept_off_under` leaving out its `own` sheet ([40.0, 40.0]: the
 collar point 5 mm under the hood's sheet pushed out through it to the hood's room).
+B's jacket's collar under his hood lying out (#223 12-20, the jacket's bind past its pods' 120 minutes, 166 s of
+reads a frame keeping it out of the hoodie): breaks (each applied once, seen red, reverted, 2026-12-20):
+`under_garment` leaving out its `sheets` ([9, 9, 4, 5]: the 4 points under the flap counted and pushed out through
+it); `run_lays_under` reading the under sheet at the point's own closest place, not the place met ([9, 9, 4, 5]:
+the garment's body under the point read, the flap over it never).
+C's coat torn at her armpits (#223 12-20, the inside gate's stretch: 2,299 edges past twice their rest standing,
+2,684 at walk frame 103, her roll-neck's hem 9 cm lower): break (applied once, seen red, reverted, 2026-12-20):
+`rooms_over` keeping every garment worn between ([22.0, 22.0, 22.0]: the scarf's 17.5 mm kept over the roll-neck 1 m
+from it, the coat point pushed 17 mm out).
 B's trousers in his shoes after the shoes were kept (#223 12-20, 7 film frames, 2.3 to 3.9 mm): break (applied once,
 seen red, reverted, 2026-12-20): SHOD_ROUNDS 1 ([1, 46.1, 80.0]: moved out of the shin's skin into the shaft's wall, left there).
 The fit's torn seams (#223 fit, b's hoodie's 824 open edges, 271,142 finish points, its bind past its pods' 60
@@ -9523,6 +9532,55 @@ def drawn_inside_entered():
     return [counts["outer"]["under inner"], counted]
 
 
+def drawn_inside_under_a_flap():
+    """[a ball of skin, a garment under drawn in two walls (10.5 and 10.9 cm, each turned out of the cloth) with a flap
+    of two walls lying out over it (11.6 and 11.8 cm, as b's hood over his jacket's collar), its sheet at 10.8 and
+    11.7 cm, and an outer garment's points 12 cm out but 3 laid at 10.2 cm (under the garment), 2 at 10.65 (within its
+    cloth) and 4 across the ball from them at 11.2 (over it, under the flap), its sheet at 11.2 cm: how many the inside gate counts inside the
+    garment under without the run's sheets and with them; how many of the 4 and of the 5 `kept_out_of_drawn` moves
+    with the sheets]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
+    skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    count = len(skin)
+    under = np.concatenate([skin * 1.05, skin * 1.09, skin * 1.16, skin * 1.18])
+    under_faces = np.concatenate([faces[:, ::-1], faces + count, faces[:, ::-1] + 2 * count, faces + 3 * count])
+    outer = skin * 1.2
+    outer[:3] = skin[:3] * 1.02
+    outer[3:5] = skin[3:5] * 1.065
+    flap = np.argsort(skin[:, 0] - skin[0, 0])[:4]  # beside each other, far from the 5 moved
+    outer[flap] = skin[flap] * 1.12
+    sheets = {"outer": (skin * 1.12, faces), "inner": (np.concatenate([skin * 1.08, skin * 1.17]),
+                                                         np.concatenate([faces, faces + count]))}
+    counted = [drawn_inside.frame_counts({"inner": under, "outer": outer}, {"inner": under_faces, "outer": faces},
+                                         skin, faces, np.zeros(len(faces), bool), ["inner", "outer"],
+                                         sheets=given)[0]["outer"]["under inner"] for given in (None, sheets)]
+    bone, one = np.zeros(count, np.int64), np.array([0])
+    kept = sheet_bound.kept_out_of_drawn(outer, skin, faces, (bone, one, one, bone),
+                                         [(under, under_faces, np.zeros(len(under), np.int64), None)],
+                                         sheets=[(sheets["outer"], sheets["inner"])])
+    moved = np.linalg.norm(kept - outer, axis=1) > 1e-6  # past its float32 rounding
+    return [*counted, int(moved[flap].sum()), int(moved[:5].sum())]
+
+
+def sheet_bound_room_between():
+    """[a coat's point 5 mm over a roll-neck's flat sheet (its room 22 mm: its own 4.5 and a scarf's 17.5 worn between,
+    `unders_of`), the scarf's sheet 1 m aside and then 1 cm over the roll-neck's: the point's room over the roll-neck
+    (`sheet_bound.rooms_over`, mm) each; its height over the roll-neck after `kept_off_unders` with the scarf aside
+    (mm)]."""
+    grid = np.stack(np.meshgrid(np.linspace(0.0, 0.2, 21), np.linspace(0.0, 0.2, 21), indexing="ij"), -1).reshape(-1, 2)
+    corners = (np.arange(20)[:, None] * 21 + np.arange(20)[None, :]).ravel()
+    faces = np.concatenate([np.column_stack([corners, corners + 21, corners + 1]),
+                            np.column_stack([corners + 21, corners + 22, corners + 1])])
+    rollneck = np.column_stack([grid, np.zeros(len(grid))])
+    point = np.array([[0.1, 0.1, 0.005]])
+    rooms = []
+    for scarf in (rollneck + [1.0, 0.0, 0.0], rollneck + [0.0, 0.0, 0.01]):
+        unders = [(rollneck, faces, 0.022), (scarf, faces, 0.0175)]
+        rooms.append(round(float(sheet_bound.rooms_over(point, unders)[0]) * 1000, 2))
+    kept = sheet_bound.kept_off_unders(point, [(rollneck, faces, 0.022), (rollneck + [1.0, 0.0, 0.0], faces, 0.0175)])
+    return [*rooms, round(float(kept[0, 2]) * 1000, 2)]
+
+
 def sheet_bound_kept_over_and_out():
     """[a flat sheet (normal +z) with points bound 2 and 5 mm over it, drawn 3 mm low and 3 mm high, and one bound 1 cm
     past its rim, drawn 3 mm low: their heights after `kept_over_sheet` (mm); points 2 mm inside a box of skin, one where it is drawn and one over its hidden
@@ -12001,6 +12059,10 @@ def sheet_bound_skirt_hem():
      drawn_inside_beside, [5, 2, 2, 2]),
     ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",
      drawn_inside_entered, [0, [5, 2, 2, 2]]),
+    ("a garment worn between adds its room over the one under only where it lies between",
+     sheet_bound_room_between, [4.5, 22.0, 5.0]),
+    ("a point the run lays under a part of the garment under lying out over it is not inside it, nor moved out",
+     drawn_inside_under_a_flap, [9, 5, 0, 5]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
      sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.1, -2.0, 3.0], 0.3, 0.1, [3.0, 0.1, 1.33], [2.0, 6.0, 10.0],
      [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],

@@ -1021,10 +1021,13 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M, own=None):
     hem 1.5 mm under it at walk frame 61 (71). Given its `own` sheet (points, faces) as it now lies, a point whose own
     sheet's closest place lies under the under garment's sheet is left: the under garment lies over it there (b's hood
     out over his jacket's collar), and pushed out the jacket's collar points 1 cm under the hood went through it, its
-    edges torn at the back of his neck (8,837 past twice their rest at frame 0, the drawn p99.9 4.30; #223 12-20)."""
-    near = np.flatnonzero(cKDTree(sheet).query(placed, distance_upper_bound=room + read)[0] < np.inf)
+    edges torn at the back of his neck (8,837 past twice their rest at frame 0, the drawn p99.9 4.30; #223 12-20).
+    `room` one for every point, or each point's own (`rooms_over`)."""
+    rooms = np.broadcast_to(np.asarray(room, float), (len(placed),))
+    near = np.flatnonzero(cKDTree(sheet).query(placed, distance_upper_bound=float(rooms.max()) + read)[0] < np.inf)
     if not len(near):
         return placed
+    room = rooms[near]
     places, triangles, shares, _ = generated_body.Surface(sheet, faces).closest(placed[near])
     normals = np.einsum("pk,pka->pa", shares, cloth_tether.vertex_normals(sheet, faces)[faces[triangles]])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
@@ -1221,11 +1224,26 @@ def ring_moves(heights, turns, need, radius, slope=SHOE_SLOPE, row=SHOE_RING_ROW
 
 
 def kept_off_unders(placed, unders, own=None):
-    """`placed` kept off each garment worn under it in turn (`kept_off_under`, its `own` sheet given), `unders` (sheet,
-    faces, room) each."""
-    for sheet, faces, room in unders:
-        placed = kept_off_under(placed, sheet, faces, room, own=own)
+    """`placed` kept off each garment worn under it in turn (`kept_off_under`, its `own` sheet given, each point's
+    room `rooms_over`), `unders` (sheet, faces, room) each, innermost first."""
+    for number, (sheet, faces, _) in enumerate(unders):
+        placed = kept_off_under(placed, sheet, faces, rooms_over(placed, unders[number:]), own=own)
     return placed
+
+
+def rooms_over(placed, unders, read=UNDER_READ_M):
+    """Each point's room over the first of `unders` ((sheet, faces, room) each, innermost first, each room its build
+    and stack and those of every one after it, `unders_of`), less the build and stack of each one after it that lies
+    nowhere between there: no point of its sheet within its own room and `read` of the point. Kept the scarf's 17.5
+    mm over her roll-neck everywhere, c's coat's sleeves were pushed 2 cm off the roll-neck's sides at her armpits, 13
+    cm from her scarf, their neighbours not: her coat's drawn edges' p99.9 4.4 at walk frame 0 and 5.7 at frame 103,
+    2,299 and 2,684 edges past twice their rest (#223 12-20; her roll-neck's hem 9 cm lower and creeping)."""
+    rooms = np.full(len(placed), float(unders[0][2]))
+    for number in range(1, len(unders)):
+        sheet, _, room = unders[number]
+        build = room - (unders[number + 1][2] if number + 1 < len(unders) else 0.0)
+        rooms[cKDTree(sheet).query(placed, distance_upper_bound=room + read)[0] == np.inf] -= build
+    return rooms
 
 
 def kept_within_build(placed, sheet, faces, top, far):
@@ -2429,7 +2447,7 @@ def drawn_unders_of(paths, numbers, skin, skin_faces, weights):
     return found
 
 
-def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M, rounds=DRAWN_ROUNDS):
+def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M, rounds=DRAWN_ROUNDS, sheets=None):
     """One frame's `points` with each the inside gate counts inside a garment drawn under it (`drawn_inside.under_garment`,
     its parts and outer walls) moved out along its skin's normal past where its way out meets that garment by `room`,
     its neighbours with it (`moved_together`), read again at most `rounds` times. `bones`: (the points' bones, the
@@ -2442,7 +2460,9 @@ def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M
     (its way out met past the contact depth once rounded; 2026-12-13). The move is solved once from the frame as
     given (`asked_again`): each read adds to what each point asks of it, never a move on top of the last (16 reads of
     b's jacket at walk frame 3 each carried 2,000 to 21,000 points up to 3 cm on top of the last, its edges' p99.9
-    over their drawn rest 3.42 before the step, 6.51 after; #223 cbulk 12-18)."""
+    over their drawn rest 3.42 before the step, 6.51 after; #223 cbulk 12-18). With `sheets` (one per under: the
+    points' own sheet and that garment's at the frame, as the gate's `--run` reads them) a point the run lays under it
+    is left, as the gate leaves it (`drawn_inside.run_lays_under`)."""
     point_bones, parents, limbs, skin_bones = bones
     given = points.astype(np.float32).astype(float)
     asked, asked_ways = np.zeros(len(given)), np.zeros((len(given), 3))
@@ -2451,10 +2471,10 @@ def kept_out_of_drawn(points, skin, skin_faces, bones, unders, room=DRAWN_ROOM_M
         places, normals, _ = drawn_inside.skin_places(points, skin, skin_faces)
         skin_parts = skin_bones[cKDTree(skin).query(places)[1]]
         need = np.zeros(len(points))
-        for under, under_faces, under_bones, outer in unders:
+        for number, (under, under_faces, under_bones, outer) in enumerate(unders):
             inside = drawn_inside.under_garment(points, places, normals, under, under_faces, skin, skin_faces,
                                                 parts=(point_bones, under_bones, parents, limbs, skin_parts),
-                                                outer=outer)
+                                                outer=outer, sheets=None if sheets is None else sheets[number])
             if not inside.any():
                 continue
             starts, ways = points[inside] + normals[inside] * drawn_inside.START_M, normals[inside]
@@ -2485,14 +2505,28 @@ def asked_again(moved, asked, ways, need, normals):
     return asked, ways
 
 
-def kept_off_drawn(saved, drawn, skins, skin_faces, bones):
+def kept_off_drawn(saved, drawn, skins, skin_faces, bones, sheets):
     """`saved`'s frames kept out of each garment worn under as it was drawn (`drawn_unders_of`), frame by frame
-    (`kept_out_of_drawn`; `skins` one per frame, `bones` the points' bones, parents, limbs and each skin point's bone)."""
+    (`kept_out_of_drawn`; `skins` one per frame, `bones` the points' bones, parents, limbs and each skin point's bone,
+    `sheets` (`run_sheets`) its own sheet's frames and faces and each drawn garment's)."""
+    (own, own_faces), lows = sheets
     frames = np.stack([kept_out_of_drawn(np.asarray(frame, float), skins[position], skin_faces, bones,
                                          [(np.asarray(low_frames[position], float), faces, low_bones, outer)
-                                          for low_frames, faces, low_bones, outer in drawn])
+                                          for low_frames, faces, low_bones, outer in drawn],
+                                         sheets=[((np.asarray(own[position], float), own_faces),
+                                                  (np.asarray(low[position], float), low_faces))
+                                                 for low, low_faces in lows])
                        for position, frame in enumerate(saved["frames"])]).astype(np.float32)
     return {**saved, "frames": frames}
+
+
+def run_sheets(run, name, paths, numbers):
+    """(the run's sheet of `name` at the run frames `numbers`, its faces) and each drawn garment's under it (`paths`:
+    <name>_bound.npz each, as the person route names them), as the inside gate's `--run` reads them."""
+    def sheet_of(garment):
+        frames = run[garment]
+        return [frames[number] for number in numbers], np.asarray(run[f"{garment}/faces"]).astype(np.int64)
+    return sheet_of(name), [sheet_of(pathlib.Path(path).name.removesuffix("_bound.npz")) for path in paths]
 
 
 def unders_of(run, worn_under, numbers=None):
@@ -2662,7 +2696,7 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
                  np.asarray(body["weights"]).argmax(axis=1))
         saved = kept_off_drawn(saved, drawn_unders_of(drawn_under, numbers, skin, skin_faces, body["weights"]),
                                [np.asarray(skins[min(start + number, len(skins) - 1)], float) for number in numbers],
-                               skin_faces, bones)
+                               skin_faces, bones, run_sheets(run, name, drawn_under, numbers))
     # measured on the frames as saved, after every step (read before the keep-off-drawn step, b's jacket's 3.42 hid
     # the 6.51 its saved frame 3 drew, #223 cbulk 12-18)
     stretches = [edge_stretch(np.asarray(frame, float)[:len(laid)], laid, faces) for frame in saved["frames"]]

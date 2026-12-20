@@ -630,11 +630,11 @@ def inside_step(person, home):
     (each its share of the frames: on one pod c's 299-frame walk took 48 minutes) and gated."""
     names = [garment["name"] for garment in person["garments"]]
     led_in, bound, out = home / "sheets/led_in.npz", home / "bound/all", home / "inside/inside.json"
-    shoes = home / "worn_shoes"
+    shoes, run = home / "worn_shoes", home / "run/run.npz"  # the run's sheets: a garment under lying over is no fault
     pods = bind_pods(person)
     step = python_step("inside", "tools.characters.generated.drawn_inside",
-                       [led_in, bound, out, *names, "--shoes", shoes],
-                       [led_in, bound, shoes], [out], timed(30, person) // pods + 10, INSIDE_MEMORY, brought=[out.parent],
+                       [led_in, bound, out, *names, "--shoes", shoes, "--run", run],
+                       [led_in, bound, shoes, run], [out], timed(30, person) // pods + 10, INSIDE_MEMORY, brought=[out.parent],
                        after=lambda log: inside_gated(home, pods))
     step.spec["pods"] = pods
     step.spec["expect"] = [out.with_name(f"inside_part{part}.json") for part in range(pods)]
