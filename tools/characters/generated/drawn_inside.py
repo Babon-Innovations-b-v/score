@@ -2,7 +2,8 @@
 garm69; owner, 2026-12-06: "still some inconsistencys and meshes passing through eachother"). The walk gate counts
 the sims' sheets crossing; this counts what is drawn: each garment's drawn model as `sheet_bound draw` moved it.
 
-At each drawn frame (frame 0 the clip's first, standing; the body is the led-in body at the run's frames):
+At each drawn frame (frame 0 the clip's first, standing, the stills'; then the film's, from the body's `film_start`:
+`drawn_numbers`; the body is the led-in body at the run's frames):
 - inside the skin: a drawn point inside the closed skin (ray parity) farther than CONTACT_M from it, but not where its
   closest place is on the feet (inside the shoes, never drawn: blender_worn.body_hidden; the shoes' own drawn
   shells are open, 32 pieces, and tell no inside);
@@ -276,6 +277,14 @@ def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None, walls=
     return counts, np.concatenate(where)
 
 
+def drawn_numbers(numbers, film_start):
+    """Of the run frames `numbers` (from the clip's start), those a picture draws: frame 0 (the stills,
+    blender_render's `staged_at(state, 0)`) and the film's from `film_start` on (render_input.film_indices). The cloth
+    settles through the rest and the bridge between them, which nothing draws: b's jacket was refused at frame 8 of
+    that settle, stretched 4.08 there and within its sheet's at every drawn frame (#223 12-20)."""
+    return [number for number in numbers if number == 0 or number >= film_start]
+
+
 def drawn_inside(body_path, bound, out_path, names, share=None, shoes=None):
     """`drawn_inside` (module docstring): every drawn frame's counts written to `out_path`; the total returned. Under
     SCORE_SHARE="k/n" (`sheet_bound.shared_frames`) only frames k, k+n, ... are counted, into <out_path's stem>_part<k>
@@ -289,6 +298,7 @@ def drawn_inside(body_path, bound, out_path, names, share=None, shoes=None):
     frames_of = {name: garment["frames"] for name, garment in garments.items()}
     rested = {name: rest_edges(np.asarray(garment["rest"], float), faces_of[name]) for name, garment in garments.items()}
     numbers, part = shared_frames(len(frames_of[names[0]]), share)
+    numbers = drawn_numbers(numbers, int(body["film_start"]))
     skins = body["frames"]
     start, skin_faces = int(body["clip_start"]), np.asarray(body["faces"])
     hidden = hidden_faces(np.asarray(body["weights"], float), [str(bone) for bone in body["names"]], skin_faces)

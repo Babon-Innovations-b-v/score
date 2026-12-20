@@ -1098,6 +1098,8 @@ the jeans' sheet).
 Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
 once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
 moved out of the skin carried out along its own line into the skin past it).
+The inside gate's frames (#223 12-20, b's jacket refused at settle frame 8, never drawn): break (applied once, seen
+red, reverted, 2026-12-20): `drawn_numbers` keeping every frame ([[0..11], [1, 4, 7, 10]]: the settle judged).
 C's trousers' hem point on her shin by her boot top (#223 cinside, 12-20, 1 point at walk frames 95, 196 and 230):
 break (applied once, seen red, reverted, 2026-12-20): `kept_out_of_skin` moving a point onto its closest place
 (SKIN_ROOM_M 0: [[1, 0], 0.0]: laid on the skin, ray parity read it inside; on a long triangle the inside gate's
@@ -9205,6 +9207,13 @@ def drawn_inside_stretched():
             [drawn_inside.stretched_count(frame, *edges) for frame in (still, pulled, torn)]]
 
 
+def drawn_inside_drawn_frames():
+    """[the run frames the inside gate counts of 0 to 11 with the film from frame 6, all of them and pod 1 of 3's
+    share (frames 1, 4, 7, 10)]."""
+    from tools.characters.generated import drawn_inside
+    return [drawn_inside.drawn_numbers(list(range(12)), 6), drawn_inside.drawn_numbers([1, 4, 7, 10], 6)]
+
+
 def sheet_bound_shoes_kept():
     """[a shoe (a closed box 10 cm a side, posed at the bind) and a trouser hem's points, 3 laid 1 cm inside its side, 2
     1 mm in and 4 1 cm out, kept out of it by the draw (`sheet_bound.kept_out_of_shoes`): the points the inside gate
@@ -11863,6 +11872,8 @@ def sheet_bound_skirt_hem():
      surface_carry_depths_held, [{"depth_m.chest": 0.25}, {"depth_m.chest": 0.235}, {}]),
     ("a saved drawn frame's edges are measured over their drawn rest, the inside step counting them past the most",
      drawn_inside_stretched, [[1.5, 3.49, 7.99], [0, 2, 2], [0, 0, 2]]),
+    ("the inside gate counts the frames a picture draws: the stills' and the film's, never the settle between",
+     drawn_inside_drawn_frames, [[0, 6, 7, 8, 9, 10, 11], [7, 10]]),
     ("a drawn garment is kept out of the worn shoes, its points inside laid over them, the far ones left",
      sheet_bound_shoes_kept, [0, 4.0, 0.0]),
     ("a trouser leg inside a boot's shaft is lifted out of it as one ring, gathered, never widened round it",
