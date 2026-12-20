@@ -230,9 +230,13 @@ def inside_faults(inside):
 def newton_set(job, person):
     """The Newton job with the record's settings on it: its substeps, its friction measured (`garments.worn_friction`:
     cloth on cloth, and on the skin by her record's `skin_fibre`, `skin_mu`), each garment's bending times its
-    record's `bending_times`, and every garment damped in proportion to its stiffness by its fabric's measured swing
-    (`garments.damping_time` of its `sim` recipe: Newton's edge_kd the time times the hinge's stiffness, its tri_kd
-    half the time times mu, as Newton's damping of the strain rate weighs it)."""
+    record's `bending_times`, and every garment's bending damped in proportion to its stiffness by its fabric's
+    measured swing (`garments.damping_time` of its `sim` recipe: Newton's edge_kd the time times the hinge's
+    stiffness). Its membrane is never damped: the swing measured is a hanging strip's bend, and Newton's tri_kd at half
+    that time times mu, over VBD's step at 80 substeps (1/2400 s), is 43 times mu in the step's stiffness, so the
+    membrane crept under its weight and never stopped: a's under run's jeans legs
+    stretched 3.5% (p95 12.7%) in a second of gravity, the hems 5.6 cm down and her waistband 1.7 cm, against 0.05%
+    (0.4%), 2.0 and 0.9 cm with its bending alone damped (#223 12-20)."""
     from tools.characters import garments
     job["substeps"] = person["newton"]["substeps"]
     job["contact"]["mu"], job["contact"]["skin_mu"] = garments.worn_friction(person["newton"]["skin_fibre"])
@@ -244,7 +248,6 @@ def newton_set(job, person):
         material["bending"] *= garment.get("newton", {}).get("bending_times", 1.0)
         time = garments.damping_time(garment["sim"])
         material["bending_damping"] = time * material["bending"]
-        material["stretch_damping"] = time * material["mu"] / 2.0
     return job
 
 

@@ -30,7 +30,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   outermost garment it leaves out: the dressed or the under job row turns red;
 - newton_set's `bending_times` multiply dropped, a garment damped only where its record holds a `newton` block or
   by a typed share rather than its fabric's measured swing (data/physics/cloth.json's damping_ratio and
-  damping_period_s, `garments.damping_time`; seen red 2026-12-19: the tee undamped), its friction typed rather than
+  damping_period_s, `garments.damping_time`; seen red 2026-12-19: the tee undamped), a garment's membrane damped by
+  that swing again (Newton's tri_kd: over VBD's step it is 43 times mu and a's jeans crept 3.5% in a second
+  of gravity, her hems to the floor; break applied once, seen red, reverted, 2026-12-20), its friction typed rather than
   read off data/physics/cloth.json's `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
   cloth): the Newton or the friction row turns red;
 - the sheets step's rows given a garment's drawn fabric only where its record names a `sheet_rest` (c's garments' rests
@@ -757,8 +759,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          "fit arguments", "carry_tee", ["--fit", "a_stairwell_woman.glb", "labels.npz", "a_stairwell_woman.npz", "cutout.png",
                                         "SOMA_neutral.npz", "a_stairwell_woman", "tee", "--over", "puffer_seated.glb"]),
         ("a's Newton settings", "newton", job(),
-         [("tee", {"bending": 1.0, "mu": 2.0, "bending_damping": 0.03181, "stretch_damping": 0.03181}),
-          ("puffer", {"bending": 20.0, "mu": 4.0, "bending_damping": 0.715437, "stretch_damping": 0.071544}),
+         [("tee", {"bending": 1.0, "mu": 2.0, "bending_damping": 0.03181}),
+          ("puffer", {"bending": 20.0, "mu": 4.0, "bending_damping": 0.715437}),
           80, 0.71, 0.71]),
         ("wool on the skin is measured wool's, cloth on cloth the fabrics' measured", "friction", "wool", (0.71, 0.75)),
         ("a's front and its masks", "pictures", A_FRONT,

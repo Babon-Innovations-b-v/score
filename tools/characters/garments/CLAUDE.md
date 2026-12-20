@@ -22,8 +22,11 @@ runs them (an outfit file per look in `data/people/outfits/`).
   cloth (`laying.skin_shape_mu`). The record's 0.4 held only 22 degrees; outer tops rest on 27 to 51 degree slopes.
 - **Damping is measured too, read off each `data/physics/cloth.json` row** (`garments.damping_time`, #223 12-19): a
   hanging strip's damping ratio and period (Kim 2011, J. Fashion Business 15(3): woven 0.213 at 0.54 s, knit 0.139 at
-  0.726 s) as stiffness-proportional damping matched to that swing, set on every worn garment by `route.newton_set`.
-  Undamped, c's coat and scarf rims never came to rest while she stood still.
+  0.726 s) as stiffness-proportional damping matched to that swing, set on every worn garment's bending by
+  `route.newton_set`. Undamped, c's coat and scarf rims never came to rest while she stood still. Never on the
+  membrane (tri_kd): the swing is a strip's bend, and over VBD's step at 80 substeps that damping is 43 times the membrane's
+  mu, so the cloth crept under its own weight without end (a's jeans legs 3.5% in a second, her hems to the
+  floor; 0.05% with the bending alone damped, #223 12-20).
 - **GarmentCode's own steps, Newton's solver**: the box mesh's triangles rest at their flat panels (going over to them
   from as laid while the gravity-free fifth of sewing runs: rested flat at once, the seam triangles laid 15 to 50 times
   their panel overran Newton's float32 membrane), seams sewn by shared points, a waistband's box mesh laid with its top at the level its rise and band are cut for
