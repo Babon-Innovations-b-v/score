@@ -1311,6 +1311,10 @@ The hood's room reaches every corner of the faces left out with it (#223 12-18 b
 lying points alone, b's jacket's sheet crossed the faces joining his hood to his hoodie's back 3 times under its
 foot). Break (applied once, seen red, reverted, 2026-12-18): `body_under` returning the lying points alone ([0.13,
 0.26]).
+A hood lying out over the garment made next is held where it lies while it runs without that garment (#223 12-20,
+`layered.hoods_held`: held at its hem alone in the under run, b's hood fell in the settle, was worn in 1.8 mm under his
+jacket model's outer wall and his jacket's sheet was made over it). Break (applied once, seen red, reverted,
+2026-12-20): `hoods_held` handing back every sheet's hold as it was ([7.0, None, None, None] for the tethers).
 A worn-in garment is carried back by its skin's weights averaged over its own cloth (#223 12-18,
 `layered.carried_back`: by each point's nearest skin point's weights alone, b's hoodie crossed itself twice on his
 left shoulder and his jacket's sheet crossed it 16 times under his left arm). Break (applied once, seen red,
@@ -7468,6 +7472,25 @@ def layered_trunk_held():
     return [drop(weights[0]), drop(held[0]), round(float(held[1, 3]), 2), round(float(held[2, 5]), 2)]
 
 
+def layered_hoods_held():
+    """[a hoodie's sheet made here (four points resting 1 cm under their start; its hem's first point held at 7 mm, the
+    last two its hood lying out over the garment made next, their nearest skin the LeftShoulder's) and the same sheet
+    worn in: the made one's tethers (mm, None free), its hood points' weight on the Chest, whether the worn-in one is
+    left unheld]."""
+    names, parents = ["Hips", "Chest", "LeftShoulder"], np.array([-1, 0, 1])
+    start = np.array([[0.0, 0.9, 0.1], [0.0, 1.2, 0.1], [0.0, 1.5, -0.15], [0.05, 1.5, -0.15]])
+    rest = start - [0.0, 0.01, 0.0]
+    skin = np.array([[0.0, 0.9, 0.0], [0.0, 1.45, -0.1]])
+    skin_weights = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    hem = (np.array([[1.0, 0.0, 0.0]] * 4, np.float32), np.array([0.007, np.inf, np.inf, np.inf], np.float32))
+    over = np.array([False, False, True, True])
+    made = layered.hoods_held([("hoodie", start, rest, None, hem), ("worn", start, rest, None, None)], [over, over],
+                              {"worn": None}, skin, skin_weights, names, parents)
+    weights, tether = made[0][4][:2]
+    return [[round(float(each) * 1000, 1) if np.isfinite(each) else None for each in tether],
+            [round(float(each), 2) for each in weights[2:, 1]], made[1][4] is None]
+
+
 def layered_neck_held():
     """[a scarf's sheet: a ring of 16 points 0.10 m round a neck (its foot at 1.40 m, its head at 1.50 m) at 1.45 m, two
     hanging ends 0.05 m in front of it at 1.20 m and 1.30 m, each point's start 2 mm off its rest: the ring's points
@@ -11774,6 +11797,8 @@ def sheet_bound_skirt_hem():
      layered_hem_held, [64, True, True, True]),
     ("an outer top is held at its shoulders' tops alone, never at the neck's sides, near its rest on the moving skin",
      layered_shoulder_held, [[True, False, False], 13.0, True]),
+    ("a hood lying out over the garment made next is held where it lies while it runs without that garment",
+     layered_hoods_held, [[7.0, None, 15.0, 15.0], [1.0, 1.0], True]),
     ("a hold's held points ride the trunk: a hem never dropped by a flexed thigh, a yoke never lifted by a shrug",
      layered_trunk_held, [37.3, 0.0, 1.0, 1.0]),
     ("a held yoke keeps its skin's own weights to sink with the shoulders' tops", layered_yoke_sinks, [True, True]),
