@@ -23,7 +23,9 @@ At each drawn frame (frame 0 the clip's first, standing, the stills'; then the f
   frames 80 to 90, met the tee's side by her armpit 9 to 17 mm out (53 points at frame 86), a tee face her
   LeftShoulder weighs most on, the arm's parent; each point lay 5.7 to 9.8 mm outside the tee's outer wall. With
   `--run` (the run's npz) a point whose own sheet the run lays under the garment under's sheet there is never inside
-  it (`run_lays_under`): that garment lies over it, b's hood out over his jacket's collar (#223 12-20).
+  it (`run_lays_under`): that garment lies over it, b's hood out over his jacket's collar (#223 12-20). A point whose
+  way out meets the garment under's hood (`hood_of`) is covered by it, never inside it: the hood is the one garment
+  part that may lie over the garment worn over it (`worn.hooded`, `worn.lying_over`, `layered.hoods_held`).
 - inside the drawn shoes (with `--shoes`: the worn shoes, `shoes.py`'s drawn models skinned to the body's frames): a
   drawn point under a shoe's surface past CONTACT_M, read along its nearest point's normal within SHOE_REACH_M (each
   shoe is one closed solid, TRELLIS.2's, its shell open in places: no ray parity). The skin under the shoes is never
@@ -62,7 +64,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 from tools.characters.generated import body as generated_body
-from tools.characters.generated import layered, surface_carry
+from tools.characters.generated import layered, surface_carry, worn
 
 LIBC = ctypes.CDLL("libc.so.6")
 
@@ -131,7 +133,7 @@ def outer_walls(rest, faces, skin, skin_faces):
 
 
 def under_garment(points, places, normals, under, under_faces, skin, faces, reach=UNDER_REACH_M,
-                  same=SAME_SKIN_M, contact=CONTACT_M, parts=None, outer=None, sheets=None):
+                  same=SAME_SKIN_M, contact=CONTACT_M, parts=None, outer=None, sheets=None, hood=None):
     """Which `points` (their closest skin `places` and its `normals`) lie inside the garment `under` (its drawn points
     and faces): their way out meets it past `contact` and within `reach`, over skin within `same` of their own and,
     with `parts` (the points' bones, the under garment's points' bones, the bones' parents and limbs: `parts_of`,
@@ -141,7 +143,9 @@ def under_garment(points, places, normals, under, under_faces, skin, faces, reac
     `outer_walls`) a way out met by an outer wall facing it enters the cloth from outside: never inside it. With
     `sheets` (the points' own sheet and the under garment's, (points, faces) each, as the run left them at the frame)
     a point the run lays under the under garment where its way out met it, or hidden under it where its own sheet
-    was cut away (`run_lays_under`), is never inside it: that garment lies over it there."""
+    was cut away (`run_lays_under`), is never inside it: that garment lies over it there. With `hood` (the under
+    garment's points that are its hood, `hood_of`) a way out met by a hood face is covered by the hood, never inside
+    it."""
     mesh = trimesh.Trimesh(under, under_faces, process=False)
     hits, rays, met = mesh.ray.intersects_location(points + normals * START_M, normals, multiple_hits=False)
     inside = np.zeros(len(points), bool)
@@ -155,6 +159,8 @@ def under_garment(points, places, normals, under, under_faces, skin, faces, reac
         near &= covered | through
     if outer is not None:
         near &= ~(outer[met] & (np.einsum("pa,pa->p", mesh.face_normals[met], normals[rays]) < 0.0))
+    if hood is not None:
+        near &= ~hood[under_faces[met, 0]]
     hits, rays = hits[near], rays[near]
     if sheets is not None and len(rays):
         kept = ~run_lays_under(points[rays], hits, normals[rays], *sheets)
@@ -208,6 +214,27 @@ def hidden_under(points, ways, own_places, under, reach=UNDER_REACH_M, own_reach
     normals = np.einsum("pk,pka->pa", shares, np.asarray(mesh.vertex_normals)[np.asarray(under[1])[triangles]])
     hidden[alone[np.einsum("pa,pa->p", points[alone] - places, normals) < 0.0]] = True
     return hidden
+
+
+def hood_of(name, rest, skin, weights, joints, names):
+    """Which of a drawn garment's points are its hood, None for a garment with none (`worn.hooded`): its `rest` (drawn
+    on the posed `skin` of `joints`, `weights` its skin's, `names` its bones') in the hood's region as its own draw
+    rules it (`sheet_bound.ruled`'s "hood", `worn.hood_band`: behind the neck, down its drape) and every point of it
+    over the neck joint within worn.HOOD_HALF_M of the neck's axis (the hood folds over the collar from the neck's
+    base, `worn.fold_line`; above the base a hooded garment is its hood all round, its open front at the throat too).
+    The hood is the one part of a garment that may lie over the garment worn over it (`worn.lying_over`,
+    `layered.hoods_held`): b's hood lies out over his jacket's collar (his photo). A jacket point whose way out met
+    it was read inside his hoodie and pushed out through the hood by `sheet_bound.kept_out_of_drawn`, its
+    neighbours carried into the hood's other walls read and pushed again: 408 to 479 collar points read inside at
+    walk frames 0, 75 and 150 (338, 325 and 410 of them meeting the hood so, 52 to 94 its band behind the neck
+    alone), 15,000 to 35,000 points moved over 1 cm, the drawn p99.9 1.8 before the keep and 3.5, 6.6 and 9.1 after
+    (#223 12-20)."""
+    if not worn.hooded(name):
+        return None
+    from tools.characters.generated import sheet_bound  # it imports this module (through surface_carry)
+    regions = sheet_bound.ruled(rest, sheet_bound.labelled(rest, skin, weights, names), ("hood",), joints, names)
+    _, height, radius = worn.around_neck(rest, joints[names.index("Neck1")][:3, 3])
+    return (regions == sheet_bound.REGIONS.index("hood")) | ((height >= 0.0) & (radius < worn.HOOD_HALF_M))
 
 
 def hidden_faces(weights, names, faces):
@@ -305,13 +332,15 @@ def stretched_count(frame, edges, lengths):
     return torn if p999 > STRETCHED_P999_MOST else 0
 
 
-def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None, walls=None, shoes=None, sheets=None):
+def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None, walls=None, shoes=None, sheets=None,
+                 hoods=None):
     """One frame's counts: {name: {"skin": points inside the skin, "under <name>": points inside each one under it,
     with `shoes` (`shoes_posed`) "shoes": points inside them}}, and the places of the points counted (for where they
     are); with `parts` ({name: its points' bones}, "parents"
     and "limbs": the bones' parents and limbs, "skin": each skin point's bone) a garment under on another body part counts only where passed
     through; with `walls` ({name: its faces on its outer wall}) never where the way out enters it from outside; with
-    `sheets` ({name: its sheet at the frame, (points, faces)}) never where the run lays the point under it."""
+    `sheets` ({name: its sheet at the frame, (points, faces)}) never where the run lays the point under it; with
+    `hoods` ({name: its hood's points or None, `hood_of`}) never where its way out meets the hood."""
     counts, where = {}, []
     for number, name in enumerate(names):
         places, normals, _ = skin_places(drawn[name], skin, faces)
@@ -328,7 +357,8 @@ def frame_counts(drawn, faces_of, skin, faces, hidden, names, parts=None, walls=
                                                skin_parts)
             inside = under_garment(drawn[name], places, normals, drawn[under], faces_of[under], skin, faces,
                                    parts=pair, outer=None if walls is None else walls[under],
-                                   sheets=None if sheets is None else (sheets[name], sheets[under]))
+                                   sheets=None if sheets is None else (sheets[name], sheets[under]),
+                                   hood=None if hoods is None else hoods[under])
             record[f"under {under}"] = int(inside.sum())
             where.append(drawn[name][inside])
         counts[name] = record
@@ -360,12 +390,15 @@ def drawn_inside(body_path, bound, out_path, names, share=None, shoes=None, run=
     numbers = drawn_numbers(numbers, int(body["film_start"]))
     skins = body["frames"]
     start, skin_faces = int(body["clip_start"]), np.asarray(body["faces"])
-    hidden = hidden_faces(np.asarray(body["weights"], float), [str(bone) for bone in body["names"]], skin_faces)
-    posed = layered.pictured_pose(body)[0]
+    bones = [str(bone) for bone in body["names"]]
+    hidden = hidden_faces(np.asarray(body["weights"], float), bones, skin_faces)
+    posed, joints = layered.pictured_pose(body)
+    hoods = {name: hood_of(name, np.asarray(garment["rest"], float), posed, body["weights"], joints, bones)
+             for name, garment in garments.items()}
     parts = {name: parts_of(np.asarray(garment["rest"], float), posed, body["weights"])
              for name, garment in garments.items()}
     parts["parents"] = np.where(np.asarray(body["parents"]) < 0, np.arange(len(body["parents"])), body["parents"])
-    parts["limbs"] = limbs_of([str(bone) for bone in body["names"]], parts["parents"])
+    parts["limbs"] = limbs_of(bones, parts["parents"])
     parts["skin"] = np.asarray(body["weights"]).argmax(axis=1)
     walls = {name: outer_walls(np.asarray(garment["rest"], float), faces_of[name], posed, skin_faces)
              for name, garment in garments.items()}
@@ -384,7 +417,8 @@ def drawn_inside(body_path, bound, out_path, names, share=None, shoes=None, run=
         posed = None if worn is None else shoes_posed(worn, worlds[min(start + frame, len(worlds) - 1)], binds)
         sheets = None if run is None else {name: (np.asarray(sheet_frames[name][frame], float), sheet_faces[name])
                                            for name in names}
-        counts, where = frame_counts(drawn, faces_of, skin, skin_faces, hidden, names, parts, walls, posed, sheets)
+        counts, where = frame_counts(drawn, faces_of, skin, skin_faces, hidden, names, parts, walls, posed, sheets,
+                                     hoods)
         for name in names:
             counts[name]["stretched"] = stretched_count(drawn[name], *rested[name])
         LIBC.malloc_trim(0)  # each frame's freed rays and trees handed back: kept, a's walk grew 60 MB a frame

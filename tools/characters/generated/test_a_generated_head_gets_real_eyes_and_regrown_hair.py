@@ -1127,6 +1127,11 @@ frame pushed out through the hood, the drawn p99.9 24 to 57): breaks (each appli
 2026-12-20): `hidden_under` finding no point alone ([6, 6, [3, 3], [3, 3]]: the 3 under the cut counted and pushed
 out by both keeps); OWN_SHEET_REACH_M 0 ([6, 0, [0, 0], [0, 0]]: the 3 with their own sheet 1 cm over them left
 inside too).
+B's jacket's collar under his hood lying out over it (#223 12-20, 408 to 479 collar points read inside his hoodie and
+pushed out through the hood, the drawn p99.9 1.8 to 3.5, 6.6 and 9.1 at walk frames 0, 75 and 150): breaks (each
+applied once, seen red, reverted, 2026-12-20): `under_garment` leaving out its `hood` ([..., 6, 6, 3, 3]: the 3 under
+the hood counted and pushed out through it); `hood_of` its band alone ([[True, False, False], ...]: the hood's front at
+the throat over the neck joint read as the hoodie's body).
 C's coat torn at her armpits (#223 12-20, the inside gate's stretch: 2,299 edges past twice their rest standing,
 2,684 at walk frame 103, her roll-neck's hem 9 cm lower): break (applied once, seen red, reverted, 2026-12-20):
 `rooms_over` keeping every garment worn between ([22.0, 22.0, 22.0]: the scarf's 17.5 mm kept over the roll-neck 1 m
@@ -9624,6 +9629,40 @@ def drawn_inside_sheet_cut_away():
     return [*counted, *([int(each[cut].sum()), int(each[kept_side].sum())] for each in moved)]
 
 
+def drawn_inside_hood_covers():
+    """[which of a hoodie's drawn points are its hood (`drawn_inside.hood_of`: a back point in the band behind the
+    neck, a throat point over the neck joint, a chest point under it) and a jacket's hood (None); a ball of skin, a
+    garment under drawn in two walls (10.5 and 10.9 cm, each turned out of the cloth) whose half at +x is its hood, and
+    an outer garment's points 12 cm out but 3 laid at 10.2 cm under the hood and 3 under its body (-x): how many the
+    inside gate counts inside the garment under without the hood and with it; how many of the 3 under the hood and of
+    the 3 under its body `kept_out_of_drawn` moves given the hood]."""
+    joints, names = joints_at(NECK_AND_ARMS)
+    neck_skin = np.array([[0.0, 1.45, 0.05], [0.0, 1.45, -0.05]])
+    weights = np.zeros((2, len(names)))
+    weights[:, names.index("Neck1")] = 1.0
+    drawn = np.array([[0.05, 1.42, -0.08], [0.0, 1.47, 0.08], [0.0, 1.30, 0.10]])
+    labels = [drawn_inside.hood_of(name, drawn, neck_skin, weights, joints, names) for name in ("hoodie", "jacket")]
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.1)
+    skin, faces = np.asarray(ball.vertices), np.asarray(ball.faces)
+    count = len(skin)
+    under = np.concatenate([skin * 1.05, skin * 1.09])
+    under_faces = np.concatenate([faces[:, ::-1], faces + count])
+    hood = under[:, 0] > 0.0
+    order = np.argsort(skin[:, 0])
+    body, hooded = order[:3], order[-3:]
+    outer = skin * 1.2
+    outer[body] = skin[body] * 1.02
+    outer[hooded] = skin[hooded] * 1.02
+    counted = [drawn_inside.frame_counts({"inner": under, "outer": outer}, {"inner": under_faces, "outer": faces},
+                                         skin, faces, np.zeros(len(faces), bool), ["inner", "outer"],
+                                         hoods=given)[0]["outer"]["under inner"]
+               for given in (None, {"inner": hood, "outer": None})]
+    bone, one = np.zeros(count, np.int64), np.array([0])
+    kept = sheet_bound.kept_out_of_drawn(outer, skin, faces, (bone, one, one, bone),
+                                         [(under, under_faces, np.zeros(len(under), np.int64), None, hood)])
+    moved = np.linalg.norm(kept - outer, axis=1) > 1e-6  # past float32 rounding
+    return [labels[0].tolist(), labels[1], *counted, int(moved[hooded].sum()), int(moved[body].sum())]
+
 def sheet_bound_room_between():
     """[a coat's point 5 mm over a roll-neck's flat sheet (its room 22 mm: its own 4.5 and a scarf's 17.5 worn between,
     `unders_of`), the scarf's sheet 1 m aside and then 1 cm over the roll-neck's: the point's room over the roll-neck
@@ -12129,6 +12168,8 @@ def sheet_bound_skirt_hem():
      drawn_inside_under_a_flap, [9, 5, 0, 5]),
     ("a point whose own sheet was cut away, under the garment under's sheet, is not inside it, nor moved out; one with "
      "its own sheet is", drawn_inside_sheet_cut_away, [6, 3, [0, 3], [0, 3]]),
+    ("a point whose way out meets the garment under's hood is covered by it, not inside it, nor moved out; one meeting "
+     "its body is", drawn_inside_hood_covers, [[True, True, False], None, 6, 3, 0, 3]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
      sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.1, -2.0, 3.0], 0.3, 0.1, [3.0, 0.1, 1.33], [2.0, 6.0, 10.0],
      [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],
