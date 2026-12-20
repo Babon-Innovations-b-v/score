@@ -236,7 +236,11 @@ def newton_set(job, person):
     that time times mu, over VBD's step at 80 substeps (1/2400 s), is 43 times mu in the step's stiffness, so the
     membrane crept under its weight and never stopped: a's under run's jeans legs
     stretched 3.5% (p95 12.7%) in a second of gravity, the hems 5.6 cm down and her waistband 1.7 cm, against 0.05%
-    (0.4%), 2.0 and 0.9 cm with its bending alone damped (#223 12-20)."""
+    (0.4%), 2.0 and 0.9 cm with its bending alone damped (#223 12-20). A garment whose record's `newton` says
+    `membrane_damped` keeps that membrane damping (its `why` says where): c's roll-neck, squeezed in her armpit's
+    3.8 mm slot where the cloth's contacts need 9 mm, ran away undamped (its armpit edges 2.6 to 4.7 times rest, the
+    run stopped at frame 107); damped, the stretch stays frozen under her coat's sleeve, and only her arms held some
+    14 degrees wider open the slot, a look the owner turned down (#223 12-20)."""
     from tools.characters import garments
     job["substeps"] = person["newton"]["substeps"]
     job["contact"]["mu"], job["contact"]["skin_mu"] = garments.worn_friction(person["newton"]["skin_fibre"])
@@ -248,6 +252,8 @@ def newton_set(job, person):
         material["bending"] *= garment.get("newton", {}).get("bending_times", 1.0)
         time = garments.damping_time(garment["sim"])
         material["bending_damping"] = time * material["bending"]
+        if garment.get("newton", {}).get("membrane_damped"):
+            material["stretch_damping"] = time * material["mu"] / 2.0
     return job
 
 

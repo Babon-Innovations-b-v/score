@@ -79,7 +79,11 @@
    ],
    "hair_clear_m": 0.006,
    "sleeves_laid": true,
-   "sleeves_laid_why": "its model is the worn fit's (hem/c2), whose sleeves hang down her sides (the fit turned only its sim's sleeves onto her arms): carried hanging, the empty sleeves stood 4 to 6 cm past her coat's sides and its sheet crossed itself behind the left one (#223)"
+   "sleeves_laid_why": "its model is the worn fit's (hem/c2), whose sleeves hang down her sides (the fit turned only its sim's sleeves onto her arms): carried hanging, the empty sleeves stood 4 to 6 cm past her coat's sides and its sheet crossed itself behind the left one (#223)",
+   "newton": {
+    "membrane_damped": true,
+    "membrane_why": "her armpit crease is a 3.8 mm slot and the cloth's contacts need 9 mm, so undamped the roll-neck ran away there (2.6 to 4.7 times rest, run stopped at frame 107); damped as before 12-20 the stretch stays frozen under her coat's sleeve; only her arms held some 14 degrees wider open it, a look the owner turned down (#223 12-20)"
+   }
   },
   {
    "name": "scarf",

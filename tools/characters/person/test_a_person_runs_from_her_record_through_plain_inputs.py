@@ -32,7 +32,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   by a typed share rather than its fabric's measured swing (data/physics/cloth.json's damping_ratio and
   damping_period_s, `garments.damping_time`; seen red 2026-12-19: the tee undamped), a garment's membrane damped by
   that swing again (Newton's tri_kd: over VBD's step it is 43 times mu and a's jeans crept 3.5% in a second
-  of gravity, her hems to the floor; break applied once, seen red, reverted, 2026-12-20), its friction typed rather than
+  of gravity, her hems to the floor; break applied once, seen red, reverted, 2026-12-20), or a garment whose record
+  says `membrane_damped` left undamped (c's roll-neck ran away in her armpit; break applied once, seen red, reverted,
+  2026-12-20), its friction typed rather than
   read off data/physics/cloth.json's `friction` (the record's 0.4 or 0.6 again), or the record's `skin_fibre` ignored (wool's 0.75 read as cloth on
   cloth): the Newton or the friction row turns red;
 - the sheets step's rows given a garment's drawn fabric only where its record names a `sheet_rest` (c's garments' rests
@@ -594,6 +596,10 @@ MEASURES = {
                                           for item in job["garments"]]
                              + [job["substeps"], job["contact"]["mu"], job["contact"]["skin_mu"]])(
                              route.newton_set(given, A)),
+    "newton membrane": lambda given: [None if "stretch_damping" not in item["material"] else round(item["material"]["stretch_damping"], 6)
+                                       for item in route.newton_set(given, {
+        **A, "garments": [{**garment, "newton": {**garment.get("newton", {}), "membrane_damped": True}}
+                          if garment["name"] == "puffer" else garment for garment in A["garments"]]})["garments"]],
     "friction": lambda fibre: (lambda job: (job["contact"]["mu"], job["contact"]["skin_mu"]))(route.newton_set(
         job(), {**A, "newton": {**A["newton"], "skin_fibre": fibre}})),
     "pictures": lambda given: [path.name for path in render_input.expected(given, 59, 96)],
@@ -762,6 +768,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          [("tee", {"bending": 1.0, "mu": 2.0, "bending_damping": 0.03181}),
           ("puffer", {"bending": 20.0, "mu": 4.0, "bending_damping": 0.715437}),
           80, 0.71, 0.71]),
+        ("a garment whose record keeps its membrane damped is damped by its swing, the others not", "newton membrane",
+         job(), [None, 0.071544]),
         ("wool on the skin is measured wool's, cloth on cloth the fabrics' measured", "friction", "wool", (0.71, 0.75)),
         ("a's front and its masks", "pictures", A_FRONT,
          ["front.png", "front_tee_mask.png", "front_puffer_mask.png"]),
