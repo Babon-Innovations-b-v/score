@@ -867,13 +867,15 @@ def hood_held(held, start, rest, lying, skin, skin_weights, names, parents):
     return (weights, tether) if held is None else (weights, tether, *held[2:])
 
 
-def hoods_held(made, overs, worn_on, skin, skin_weights, names, parents):
+def hoods_held(made, overs, skin, skin_weights, names, parents):
     """The sheets `made` so far ([(name, start, rest, faces, held)]) with each one's hood lying out over the garment
-    made next (`overs`, `hoods_lying`'s, per sheet) held where it lies (`hood_held`) when that sheet is made here, not
-    worn in (`worn_on`): run without the garment over it it has nothing else to lie on; worn in, the garment over it
-    holds it out in the run."""
+    made next (`overs`, `hoods_lying`'s, per sheet) held where it lies (`hood_held`), made here or worn in: run
+    without the garment over it it has nothing else to lie on, and run under it the garment does not hold it out.
+    b's hood, worn in left free (#223 12-20), stood 13 cm over his jacket's collar at the back and sank down the
+    jacket's back through the walk: its top part 3.8 cm (the run's slid stop 3 cm), its lying points 5.2 cm, the
+    under-garment's back under the jacket 1.2 cm; nothing of the jacket lies under the hood above its collar."""
     return [(name, start, rest, faces, hood_held(held, start, rest, over, skin, skin_weights, names, parents))
-            if over.any() and name not in worn_on else (name, start, rest, faces, held)
+            if over.any() else (name, start, rest, faces, held)
             for (name, start, rest, faces, held), over in zip(made, overs)]
 
 
@@ -1049,15 +1051,24 @@ def hem_held(start, rest, faces, skin, skin_weights, limbs):
     return weights, tether
 
 
-def held_drop(tether, slack=BAND_SLACK_M):
+def held_drop(tether, sinks=None, slack=BAND_SLACK_M):
     """How far each point of a hold (its `tether`, `waist_held` and the others: endless where free) may stand under
-    its skinned place in the run (inside/worn.py's `tethered`): a held point the band's `slack`, a free one endlessly.
+    its skinned place in the run (inside/worn.py's `tethered`): a held point the band's `slack`, a free one endlessly,
+    and a yoke's point (one with sinking weights in `sinks`, `yoke_sinks`) endlessly too, its tether alone its room
+    to come down onto what is under it: a yoke rests on the garment under it, its rest laid on its own model a
+    layer's room and both builds over that garment. Held at the slack, b's jacket's yoke rest stood 10.5 mm (median,
+    29 mm p95) over his hoodie as it settled, 10 to 20% of the yoke hung on the slack through the walk and rose with
+    his shoulders' tops from the standing start (their sink under the Chest 3.0 to 1.0 cm), the jacket's hem 2.4 cm
+    up against his hips, and his hidden hoodie's hem came to 1.1 mm under it (#223 12-20).
     A hold's tether is its start's distance from its rest and the slack, room for the cloth to come in from where its
     sheet starts to its rest, and the run let a held waistband sink by the whole of it: a's jeans' band (tether 1.6 to
     2.7 cm) 1.7 cm under its rest in the under run, b's and c's trousers' (0.7 to 1.5, 0.6 to 1.8 cm) 1.0 and 0.8 cm;
     worn in, the sink was their rest, a's waist sat 2.7 cm lower on her body at the clip's start and her hems
     reached the floor (#223 12-20)."""
-    return np.where(np.isfinite(tether), slack, np.inf).astype(np.float32)
+    drop = np.where(np.isfinite(tether), slack, np.inf)
+    if sinks is not None:
+        drop = np.where(np.asarray(sinks).any(axis=1), np.inf, drop)
+    return drop.astype(np.float32)
 
 
 def wrap_of(points, neck):
@@ -1658,7 +1669,7 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
     torso's hull before its sheet is made (`hung`, its points moved as the record's `model_hung_points`), a hooded
     garment's hood lying out over a model worn over it no layer under that one's sheet (worn.hooded, `body_under`, the
     record's `hood_over_points`; that one's collar standing as its model stands it, `over_sheet`; that hood held where it
-    lies on a sheet made here, not worn in, `hoods_held`, the record's `hood_held`), a `wrapped` one held at its wrap round the neck (`neck_held`), a `banded` one at its
+    lies, made here or worn in, `hoods_held`, the record's `hood_held`), a `wrapped` one held at its wrap round the neck (`neck_held`), a `banded` one at its
     hem (`hem_held`), else the outermost top over others at its shoulders (`shoulder_held`), its held points carried
     by the trunk alone (`trunk_held`), a yoke with its sinking weights (`yoke_sinks`); a garment in `worn_on`
     ({name: (points, faces)}, `worn_in`) is no sheet made but that cloth as worn, its start and its rest:
@@ -1691,9 +1702,9 @@ def sheets_made(body, given, closing=CLOSING_M, wrapped=(), worn_on=None, banded
             hoods = [worn.hood_band(start, posed, names) if worn.hooded(low) else None for low, start, *_ in made]
             overs = hoods_lying(under, model, model_faces, skin, skin_faces, hoods, neck[0])
             body_of, lying = body_under(under, model, model_faces, skin, skin_faces, hoods, neck[0], overs)
-            made = hoods_held(made, overs, worn_on or {}, skin, body["weights"], names, body["parents"])
+            made = hoods_held(made, overs, skin, body["weights"], names, body["parents"])
             for (low_name, *_), over in zip(made, overs):
-                if over.any() and low_name not in (worn_on or {}):
+                if over.any():
                     records[low_name]["hood_held"] = {"points": int(over.sum())}
             hood = (hood_parted(model, model_faces, skin, skin_faces, body["weights"], posed, names)
                     if worn.hooded(name) else None)
@@ -1802,7 +1813,7 @@ def sheets(body_path, out, rows, closing=CLOSING_M, wrapped=(), worn_on=None, ba
     made, records = sheets_made(body, given, closing, wrapped, worn_on, banded)
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
-        hold = {} if held is None else {"weights": held[0], "tether": held[1], "drop": held_drop(held[1]),
+        hold = {} if held is None else {"weights": held[0], "tether": held[1], "drop": held_drop(*held[1:3]),
                                         **({"sinks": held[2]} if len(held) > 2 else {})}
         if worn_on and name in worn_on:  # the rest its drawn model is bound on (`made_rest`)
             hold["made"] = worn_on[name][2]

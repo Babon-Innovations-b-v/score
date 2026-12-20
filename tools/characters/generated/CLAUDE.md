@@ -902,9 +902,11 @@ Newton's buffers (4.7M against 2.38M, 898 a capsule against CONTACTS_A_BODY's 51
   the drape crossed 30 times along the cut); a neck band the photo sees is never moved in; two fields, one in and one out, turned 1771 of b's
   faces over at his hood's line and crushed c's roll-neck's folds), and the hood's faces lying over the jacket's
   model (worn.hooded, worn.lying_over) are no layer under the jacket's sheet, nor is it closed behind the neck under them (`layered.body_under`,
-  `under_hood`), held where it lies on the undressed sheet the under run runs without the jacket (`layered.hoods_held`:
-held at its hem alone b's hood fell in the settle, was worn in 1.8 mm under the jacket model's outer wall and the
-jacket's sheet was made over it, #223 12-20), and the jacket's model's collar is turned down under the hood's fold before its sheet is made
+  `under_hood`), held where it lies on the undressed sheet the under run runs without the jacket and on the dressed
+sheet worn in (`layered.hoods_held`: held at its hem alone b's hood fell in the settle, was worn in 1.8 mm under the
+jacket model's outer wall and the jacket's sheet was made over it; worn in free, it stood 13 cm over the jacket's
+collar, nothing of the jacket under it, and sank down the jacket's back through the walk, its top part 3.8 cm, #223
+12-20), and the jacket's model's collar is turned down under the hood's fold before its sheet is made
   (`over_sheet`, worn.collar_turned: standing up into the hood, its sheet held a 55.7 degree crease there, p99; 23.5
   turned); `layered.laid_inside`, which squashed the hood inside the jacket before its sheet, is deleted, and so is
   the jacket's `neck_held` tether. The walk's gate reads each hidden garment's hem over its outer's (`layered.hems`,
@@ -923,7 +925,9 @@ jacket's sheet was made over it, #223 12-20), and the jacket's model's collar is
   2.2 cm with it). One run more a person, not one a layer. Worn in, the under run's sink is the rest, so a hold
   never lets its band sink: its tether (its start's distance from its rest and BAND_SLACK_M) is room to come in, and
   each held point stands no more than the slack under its skinned place (`held_drop`, the sim's `drop`, inside/worn.py's
-  `tethered`); as a sphere it sank a's jeans' waistband 1.7 cm under its rest in the under run (b's and c's
+  `tethered`), a yoke's by its tether alone, its room to come down onto the garment under it (at the slack, b's
+  jacket's yoke rest 10.5 mm over his hoodie, 10 to 20% of it hung there and rose with his shoulders' tops through the
+  walk, his hidden hoodie's hem 1.1 mm under the jacket's, #223 12-20); as a sphere it sank a's jeans' waistband 1.7 cm under its rest in the under run (b's and c's
   trousers 1.0 and 0.8 cm), her waist 2.7 cm lower on her body at the clip's start and her hems on the floor (#223 12-20). The sheet is the run's `start`, its rest the start laid onto its own model, and the solver (self contact on, no
   `Layer` projection) brings it from the clean start to the model's size (given its cloth, `name=glb=matrix=<FABRIC cloth>`, the rest lies
   that cloth's drawn build under the model, `layered.under_model`: the drawn model is laid out over its sheet by that
