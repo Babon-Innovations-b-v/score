@@ -55,7 +55,9 @@
     ]
    },
    "sim": "twill",
-   "drawn": "wool_twill"
+   "drawn": "wool_twill",
+   "bind_pods": 16,
+   "bind_pods_why": "on 4 pods two of its 75-frame shares failed their first try after an hour and ran their second past 113 minutes (2026-12-20, the shoes and skin kept out again while a point is in her boots); on 16 each draws 18 or 19 frames"
   },
   {
    "name": "rollneck",
