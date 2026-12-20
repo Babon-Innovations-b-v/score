@@ -351,6 +351,13 @@ SETTLED_STRAIN_MOST = 1.5  # a sheet point an edge of which the run settled more
 # their made length (7.9 mm made, 21.7 settled, median), kept so through the walk (the run's frames at most 1.41 times
 # its settled rest); bound on the made sheet, her drawn tee's armpits stood 4.1 to 4.7 times their drawn rest at every
 # part of the walk, 4.74 at frame 93; bound on it so, 3.68 there (#223 cbulk 12-18)
+FOLD_NEAR_M = 0.045  # two points of the made sheet this near in space (`folds_opened`) ...
+FOLD_WAY_M = 0.08  # ... but farther than this apart along it lie on two layers of a fold ...
+FOLD_OPEN_M = 0.03  # ... and the run opened it when its settled rest holds them this much farther apart (b's hoodie's
+# hood lip at his throat, 12-19: 292 points within 4.5 cm, his drawn frame 0's p99.9 8.13 to 3.82; read beside a
+# one-layer binding that moved it by 0.01 and was left out, 35 within 2 cm gave 8.02, 118 within 3 cm 4.33, 432 within
+# 6 cm 3.85)
+FOLD_SOURCES = 512  # `folds_opened` reads its ways along the sheet from this many points at a time
 EDGE_LEAST_M = 0.0005  # an edge counts at least this long in the surface Laplacian (the welded model's slivers)
 WORN_SCALE_M = (0.005, 0.02)  # a fold's top or crease read as the curvature smoothed over the first less the second,
 # kept only past its WORN_SHARE centile (#223 bind round 6, owner on round 5's knees: dark patches that read as stains;
@@ -725,7 +732,8 @@ def made_as_settled(made, rest, faces, most=SETTLED_STRAIN_MOST):
     the run strained it: each point an edge of which the settled rest holds more than `most` times its made length
     takes the rest's own shape there, carried onto `made` by the turn and move of the made points round it (`fill_of`,
     `filled`); the rest of the sheet is `made` as it was. Bound on the made sheet, the model's points there spread with
-    its triangles as the run first stretched them and stayed spread all walk (SETTLED_STRAIN_MOST)."""
+    its triangles as the run first stretched them and stayed spread all walk (SETTLED_STRAIN_MOST). So too where the
+    rest opened a fold of the made sheet (`folds_opened`), unstretched."""
     if made.shape != rest.shape:
         return made
     edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
@@ -733,9 +741,38 @@ def made_as_settled(made, rest, faces, most=SETTLED_STRAIN_MOST):
               / np.maximum(np.linalg.norm(made[edges[:, 0]] - made[edges[:, 1]], axis=1), 1e-9))
     strained = np.zeros(len(made), bool)
     strained[edges[ratios > most].ravel()] = True
+    strained |= folds_opened(made, rest, faces)
     if not strained.any() or strained.all():
         return made
     return filled(made, rest, fill_of(faces, len(made), strained))
+
+
+def folds_opened(made, rest, faces, near=FOLD_NEAR_M, way=FOLD_WAY_M, opened=FOLD_OPEN_M):
+    """Which points of the `made` sheet lie on a fold its settled `rest` opened: a pair within `near` of each other,
+    farther than `way` apart along the made sheet, held more than `opened` farther apart in the rest. The run swings
+    such a fold's layer away unstretched, and a model point between them, bound on the made sheet to both, is torn
+    between them in every frame: b's hoodie's hood lip lay folded at his throat 5 mm over the band under it, 9 to 17 cm
+    away along the sheet; worn in, it hung up to 20 cm lower (its edges at most 1.23 times their made length), and its
+    drawn throat stood 8.1 times its drawn rest at frame 0; bound on the opened rest there, 3.82 at frames 0 and 115,
+    and his jacket kept off it 3.93 at frame 0 and 3.72 at 198, its worst (5.05) (#223 12-19)."""
+    pairs = cKDTree(made).query_pairs(near, output_type="ndarray")
+    pairs = pairs[np.linalg.norm(rest[pairs[:, 0]] - rest[pairs[:, 1]], axis=1)
+                  - np.linalg.norm(made[pairs[:, 0]] - made[pairs[:, 1]], axis=1) > opened]
+    found = np.zeros(len(made), bool)
+    if not len(pairs):
+        return found
+    edges = np.unique(np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    lengths = np.linalg.norm(made[edges[:, 0]] - made[edges[:, 1]], axis=1)
+    graph = sparse.csr_matrix((np.r_[lengths, lengths], (np.r_[edges[:, 0], edges[:, 1]],
+                                                         np.r_[edges[:, 1], edges[:, 0]])), shape=(len(made),) * 2)
+    sources = np.unique(pairs[:, 0])
+    for start in range(0, len(sources), FOLD_SOURCES):
+        chunk = sources[start:start + FOLD_SOURCES]
+        ways = csgraph.dijkstra(graph, indices=chunk, limit=way)
+        mine = pairs[np.isin(pairs[:, 0], chunk)]
+        apart = ~np.isfinite(ways[np.searchsorted(chunk, mine[:, 0]), mine[:, 1]])
+        found[mine[apart].ravel()] = True
+    return found
 
 
 def drawn(binding, sheet, faces):

@@ -1048,6 +1048,10 @@ break (applied once, seen red, reverted): the hold left out ([{}, {}, {}]).
 A model is bound on its made sheet taken at the run's settled shape where the run strained it (`sheet_bound.made_as_settled`,
 #223 cbulk 12-18: a's tee's sheet settled into her armpits up to 6.9 times its made length and her drawn tee stood 4.74
 times its drawn rest at walk frame 93); break (applied once, seen red, reverted): bound on the made sheet ([3.6, 0.0]).
+So too where the run opened a fold of the made sheet unstretched (`sheet_bound.folds_opened`, #223 12-19: b's hoodie's
+hood lip lay folded at his throat 5 mm over the band under it, 9 to 17 cm away along the sheet, hung up to 20 cm lower
+worn in, and his drawn throat stood 8.1 times its drawn rest at frame 0); break (applied once, seen red, reverted):
+no fold found ([5.44, 0.0]).
 Kept out of them by the draw (`sheet_bound.kept_out_of_shoes`; break, applied once,
 seen red, reverted: SHOE_ROUNDS 0, the hem left in: [3, -10.0, 0.0]; read again until a ring lifted into the shoe
 over it is out, b's trousers left 1 to 8 points 5 to 14 mm in his shoes after 8 reads at walk frames 54 to 117: break
@@ -7529,6 +7533,44 @@ def sheet_bound_settled():
     return [round(float(stretch.max()), 2), round(float(np.abs(sheet - made)[~band].max()) * 1000, 1)]
 
 
+def sheet_bound_fold_opened():
+    """[a strip 10 cm wide made Z-folded (a base 30 cm long, a layer back over its end 5 mm up facing down, a layer
+    forward again 1 cm up facing up), the run's settled rest the strip laid out flat (unstretched), and a model 2 mm
+    over the base bound on it as the draw takes it (`sheet_bound.made_as_settled`), then drawn on the settled sheet
+    turned a quarter: the model's edges' most stretch over the model as drawn at rest, and the most any base point
+    15 cm or more from the fold moved (mm)]."""
+    along, across = np.linspace(0.0, 0.48, 49), np.linspace(0.0, 0.1, 11)
+    lengths, widths = np.meshgrid(along, across, indexing="ij")
+    rest = np.column_stack([lengths.ravel(), widths.ravel(), np.zeros(lengths.size)])
+    made = rest.copy()
+    back = (rest[:, 0] > 0.3) & (rest[:, 0] <= 0.4 + 1e-9)
+    made[back] = np.column_stack([0.6 - rest[back, 0], rest[back, 1], np.full(back.sum(), 0.005)])
+    forward = rest[:, 0] > 0.4 + 1e-9
+    made[forward] = np.column_stack([rest[forward, 0] - 0.2, rest[forward, 1], np.full(forward.sum(), 0.01)])
+    count = len(across)
+    quads = [[row * count + column, (row + 1) * count + column, (row + 1) * count + column + 1,
+              row * count + column + 1] for row in range(len(along) - 1) for column in range(count - 1)]
+    faces = np.array([[quad[0], quad[1], quad[2]] for quad in quads] + [[quad[0], quad[2], quad[3]] for quad in quads])
+    sheet = sheet_bound.made_as_settled(made, rest, faces)
+    model_along, model_across = np.meshgrid(np.linspace(0.01, 0.29, 57), np.linspace(0.01, 0.09, 17), indexing="ij")
+    model = np.column_stack([model_along.ravel(), model_across.ravel(), np.full(model_along.size, 0.002)])
+    columns = model_across.shape[1]
+    model_quads = [[row * columns + column, (row + 1) * columns + column, (row + 1) * columns + column + 1,
+                    row * columns + column + 1] for row in range(model_along.shape[0] - 1)
+                   for column in range(columns - 1)]
+    model_faces = np.array([[quad[0], quad[1], quad[2]] for quad in model_quads]
+                           + [[quad[0], quad[2], quad[3]] for quad in model_quads])
+    pelvis = sheet_bound.REGIONS.index("pelvis")
+    binding = sheet_bound.bound(model, np.full(len(model), pelvis), sheet, faces, np.full(len(sheet), pelvis))
+    turn = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    at_rest, now = sheet_bound.drawn(binding, sheet, faces), sheet_bound.drawn(binding, rest @ turn.T, faces)
+    edges = np.unique(np.sort(model_faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0)
+    stretch = (np.linalg.norm(now[edges[:, 0]] - now[edges[:, 1]], axis=1)
+               / np.linalg.norm(at_rest[edges[:, 0]] - at_rest[edges[:, 1]], axis=1))
+    base = made[:, 0] <= 0.15 + 1e-9
+    return [round(float(stretch.max()), 2), round(float(np.abs(sheet - made)[base].max()) * 1000, 1)]
+
+
 def sheet_bound_carried():
     """[a model point is rebuilt exactly at its rest on the sheet at rest; a turned and moved sheet turns and moves
     the bound points with it]."""
@@ -11675,6 +11717,8 @@ def sheet_bound_skirt_hem():
     ("a seam's sides are told apart", sheet_bound_seam_sides, [[15.7, -15.7], True]),
     ("a model is bound on its sheet as the run settled it where the run strained it, so it never stretches with it",
      sheet_bound_settled, [1.0, 0.0]),
+    ("a model is bound on its sheet as the run settled it where the run opened a fold of it, so it is never torn "
+     "between its layers", sheet_bound_fold_opened, [1.0, 0.0]),
     ("a garment's points are labelled by the dominant bone of their nearest skin", sheet_bound_labelled,
      ["left_leg", "right_leg", "pelvis"]),
     ("a torso's points are parted front and back, a shoulder's and an arm's their own", sheet_bound_torso_parted,
