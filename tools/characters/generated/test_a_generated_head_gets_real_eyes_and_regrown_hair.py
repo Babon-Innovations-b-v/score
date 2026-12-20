@@ -1098,6 +1098,8 @@ the jeans' sheet).
 Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
 once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
 moved out of the skin carried out along its own line into the skin past it).
+The inside parts joined over the drawn frames (#223 12-20, b's join refused the film's frames alone): break (applied
+once, seen red, reverted, 2026-12-20): `joined` expecting every frame ([..., ["refused", "refused"]]).
 The inside gate's frames (#223 12-20, b's jacket refused at settle frame 8, never drawn): break (applied once, seen
 red, reverted, 2026-12-20): `drawn_numbers` keeping every frame ([[0..11], [1, 4, 7, 10]]: the settle judged).
 C's trousers' hem point on her shin by her boot top (#223 cinside, 12-20, 1 point at walk frames 95, 196 and 230):
@@ -9379,7 +9381,8 @@ def sheet_bound_moved_one_way():
 def drawn_inside_joined():
     """[the counts of three frames counted on two pods (frames 0 and 2 on part 0, frame 1 on part 1) joined: each
     garment's counts in run order, its standing and most, the worst frame, the total, and whether the parts are gone;
-    the join refused when a frame is missing]."""
+    the join refused when a frame is missing; two parts counting the drawn frames 0, 6 and 7 of a run whose film
+    starts at 6 (`expected`) joined, and refused when frame 6 is missing]."""
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         out = pathlib.Path(folder) / "inside" / "inside.json"
@@ -9396,8 +9399,18 @@ def drawn_inside_joined():
             refused = False
         except SystemExit:
             refused = True
+        drawn = []
+        for counted in ([0, 6, 7], [0, 7]):
+            for part, numbers in enumerate((counted[:1], counted[1:])):
+                drawn_inside.summed({"tee": {"skin": [0] * len(numbers)}}, {}, numbers,
+                                    out.with_name(f"inside_part{part}.json"), [0, 6, 7])
+            try:
+                drawn_inside.joined(out, 2)
+                drawn.append(json.loads(out.read_text())["numbers"])
+            except SystemExit:
+                drawn.append("refused")
     return [record["garments"]["tee"]["skin"], record["standing"], record["most"], record["worst"]["frame"], total,
-            gone, refused]
+            gone, refused, drawn]
 
 
 def drawn_inside_beside():
@@ -11889,7 +11902,8 @@ def sheet_bound_skirt_hem():
     ("a needing point's neighbours are carried along its way, over the whole garment",
      sheet_bound_moved_one_way, [1.12, 10.0, [40.0, 70.0]]),
     ("an inside count shared over pods is joined in run order, its worst frame of all, never with a frame missing",
-     drawn_inside_joined, [[0, 7, 4], {"tee": {"skin": 0}}, {"tee": {"skin": 7}}, 1, 11, True, True]),
+     drawn_inside_joined, [[0, 7, 4], {"tee": {"skin": 0}}, {"tee": {"skin": 7}}, 1, 11, True, True,
+                           [[0, 6, 7], "refused"]]),
     ("a garment beside on another body part counts as passed through only where a point lies within its cloth",
      drawn_inside_beside, [5, 2, 2, 2]),
     ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",

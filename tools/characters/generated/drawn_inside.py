@@ -331,13 +331,14 @@ def drawn_inside(body_path, bound, out_path, names, share=None, shoes=None):
     out_path = pathlib.Path(out_path)
     if part is not None:
         out_path = out_path.with_name(f"{out_path.stem}_part{part}{out_path.suffix}")
-    return summed(found, worst, numbers, out_path)
+    return summed(found, worst, numbers, out_path,
+                  drawn_numbers(range(len(frames_of[names[0]])), int(body["film_start"])))
 
 
-def summed(found, worst, numbers, out_path):
+def summed(found, worst, numbers, out_path, expected=None):
     """The counts `found` ({garment: {key: a count a frame of `numbers`}}) written to `out_path` with each one's
-    standing (frame 0's, when counted) and most, the `worst` frame and the total, the gate's line printed; the total
-    returned."""
+    standing (frame 0's, when counted) and most, the `worst` frame and the total, and the whole run's frames a
+    picture draws (`expected`, `drawn_numbers`, for `joined`), the gate's line printed; the total returned."""
     total = sum(sum(values) for record in found.values() for values in record.values())
     first = numbers.index(0) if 0 in numbers else None
     record = {"numbers": list(numbers), "garments": found,
@@ -345,6 +346,8 @@ def summed(found, worst, numbers, out_path):
                            for name, kinds in found.items()} if first is not None else {},
               "most": {name: {key: max(values) for key, values in kinds.items()} for name, kinds in found.items()},
               "worst": worst, "total": int(total)}
+    if expected is not None:
+        record["expected"] = list(expected)
     pathlib.Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     pathlib.Path(out_path).write_text(json.dumps(record))
     print(json.dumps({"standing": record["standing"], "most": record["most"], "worst": worst}), flush=True)
@@ -354,13 +357,14 @@ def summed(found, worst, numbers, out_path):
 
 def joined(out_path, parts):
     """<out_path> from its `parts` shares' part files (`drawn_inside` under SCORE_SHARE): every frame's counts in run
-    order, the worst frame of all; refused unless the parts hold every frame once; the parts removed."""
+    order, the worst frame of all; refused unless the parts hold every frame a picture draws once (their `expected`;
+    parts written without it, every frame: b's join refused the drawn frames alone, #223 12-20); the parts removed."""
     out_path = pathlib.Path(out_path)
     paths = [out_path.with_name(f"{out_path.stem}_part{part}{out_path.suffix}") for part in range(parts)]
     pieces = [json.loads(path.read_text()) for path in paths]
     numbers = [number for piece in pieces for number in piece["numbers"]]
     order = np.argsort(numbers, kind="stable")
-    if sorted(numbers) != list(range(len(numbers))):
+    if sorted(numbers) != pieces[0].get("expected", list(range(len(numbers)))):
         raise SystemExit(f"inside: the parts' frames are not every frame once: {sorted(numbers)[:20]}")
     found = {}
     for name in pieces[0]["garments"]:
