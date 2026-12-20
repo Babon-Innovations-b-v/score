@@ -1098,6 +1098,8 @@ the jeans' sheet).
 Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
 once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
 moved out of the skin carried out along its own line into the skin past it).
+A's jeans' hem finish in her shoes (#223 12-20, 1 or 2 points at 9 film frames): break (applied once, seen red,
+reverted, 2026-12-20): `finish_kept` ignoring its shoes ([[3, 3], 0.0]: the finish never kept out of them).
 The inside gate's frames (#223 12-20, b's jacket refused at settle frame 8, never drawn): break (applied once, seen
 red, reverted, 2026-12-20): `drawn_numbers` keeping every frame ([[0..11], [1, 4, 7, 10]]: the settle judged).
 C's trousers' hem point on her shin by her boot top (#223 cinside, 12-20, 1 point at walk frames 95, 196 and 230):
@@ -9232,6 +9234,31 @@ def sheet_bound_shoes_kept():
             round(float(np.linalg.norm(kept[8] - hem[8])) * 1000, 1)]
 
 
+def sheet_bound_finish_shod():
+    """[a shoe (a closed box 10 cm a side, posed at the bind), a far skin and a hem's finish points drawn after the
+    model (3 of 9 counted inside the shoe, as `sheet_bound_shoes_kept`'s hem), kept by `sheet_bound.finish_kept`
+    without the shoes and with them: the finish points the inside gate counts in the shoe each way, and the model's 2
+    points' move (mm)]."""
+    box = trimesh.creation.box(extents=(0.1, 0.1, 0.1))
+    box = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(box.vertices, box.faces, 0.01), process=True)
+    points = np.asarray(box.vertices, float)
+    shoes = drawn_inside.shoes_posed((points, np.asarray(box.faces), np.zeros((len(points), 4), int),
+                                      np.column_stack([np.ones(len(points)), np.zeros((len(points), 3))])),
+                                     np.eye(4)[None], np.eye(4)[None])
+    hem = np.array([[0.04, 0.0, 0.0], [0.04, 0.01, 0.0], [0.04, -0.01, 0.0], [0.049, 0.0, 0.01], [0.049, 0.01, 0.01],
+                    [0.06, 0.0, 0.0], [0.06, 0.01, 0.0], [0.06, -0.01, 0.0], [0.23, 0.0, 0.0]])
+    model = np.array([[0.3, 0.3, 0.0], [0.3, 0.32, 0.0]])
+    saved = {"frames": np.concatenate([model, hem])[None].astype(np.float32), "rest": np.concatenate([model, hem])}
+    skin = trimesh.creation.box(extents=(0.05, 0.05, 0.05))
+    skin.apply_translation([1.0, 1.0, 1.0])
+    shins = [(np.zeros(3), np.array([0.0, 1.0, 0.0]), 0.45)] * 2
+    kept = [np.asarray(sheet_bound.finish_kept(saved, 2, [np.asarray(skin.vertices)], np.asarray(skin.faces),
+                                               np.zeros(len(skin.faces), bool), [], *given)["frames"][0], float)
+            for given in ((), ([(shoes, shins)], np.zeros(len(hem), int)))]
+    return [[int(drawn_inside.inside_shoes(frame[2:], shoes).sum()) for frame in kept],
+            round(float(np.abs(kept[1][:2] - model).max()) * 1000, 1)]
+
+
 def sheet_bound_shoe_ring():
     """[a boot's shaft (a closed tube 6 cm round, 15 cm high, posed at the bind) and a trouser leg's tube 5 cm round
     its shin line from its foot to 30 cm up, its rings 5 mm apart, kept out of it by the draw
@@ -11876,6 +11903,8 @@ def sheet_bound_skirt_hem():
      drawn_inside_drawn_frames, [[0, 6, 7, 8, 9, 10, 11], [7, 10]]),
     ("a drawn garment is kept out of the worn shoes, its points inside laid over them, the far ones left",
      sheet_bound_shoes_kept, [0, 4.0, 0.0]),
+    ("a hem's finish, drawn after the model, is kept out of the worn shoes as the model is",
+     sheet_bound_finish_shod, [[3, 0], 0.0]),
     ("a trouser leg inside a boot's shaft is lifted out of it as one ring, gathered, never widened round it",
      sheet_bound_shoe_ring, [0, 1.0, 0.4]),
     ("a trouser leg's lift out of a boot's shaft falls off steepened to fit under the knee, never so steep it folds",
