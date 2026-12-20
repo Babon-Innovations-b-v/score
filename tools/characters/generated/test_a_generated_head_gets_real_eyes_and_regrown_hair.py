@@ -1109,6 +1109,8 @@ closest read missed, saved in float32 it read 2.8 to 6.1 mm deep, and the rounds
 B's jacket's collar under his hood (#223 12-20, its edges torn at the back of his neck, the drawn p99.9 4.30): break
 (applied once, seen red, reverted, 2026-12-20): `kept_off_under` leaving out its `own` sheet ([40.0, 40.0]: the
 collar point 5 mm under the hood's sheet pushed out through it to the hood's room).
+B's trousers in his shoes after the shoes were kept (#223 12-20, 7 film frames, 2.3 to 3.9 mm): break (applied once,
+seen red, reverted, 2026-12-20): SHOD_ROUNDS 1 ([1, 46.1, 80.0]: moved out of the shin's skin into the shaft's wall, left there).
 The fit's torn seams (#223 fit, b's hoodie's 824 open edges, 271,142 finish points, its bind past its pods' 60
 minutes): break `seam_welded` running the fit on the split model ([7.45, 7.45]: a seam's copies smoothed over their own
 side's neighbours, the seam opened).
@@ -9561,6 +9563,30 @@ def sheet_bound_kept_out_in_rounds():
     return [np.round(kept[:, 1] * 1000, 1).tolist(), int(inside.sum())]
 
 
+def sheet_bound_shod_and_skinned():
+    """[a boot's shaft (a closed ring 4 to 5 cm round, 10 cm high, posed at the bind) round a shin's skin 4.6 cm round, and
+    a trouser point 3.6 cm off the shin's line inside the skin, kept out of the shoes and the skin
+    (`sheet_bound.kept_out_of_shoes_and_skin`): the points the inside gate counts in the shoe, the point's way off the
+    line and its height after (mm): carried out over the shaft's top]."""
+    shaft = trimesh.creation.annulus(r_min=0.04, r_max=0.05, height=0.1, sections=72)
+    shaft.apply_translation([0.0, 0.0, 0.05])
+    shaft = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(shaft.vertices, shaft.faces, 0.005), process=True)
+    points = np.asarray(shaft.vertices, float)
+    shoes = drawn_inside.shoes_posed((points, np.asarray(shaft.faces), np.zeros((len(points), 4), int),
+                                      np.column_stack([np.ones(len(points)), np.zeros((len(points), 3))])),
+                                     np.eye(4)[None], np.eye(4)[None])
+    shin = trimesh.creation.cylinder(radius=0.046, height=0.3, sections=72)
+    shin.apply_translation([0.0, 0.0, 0.15])
+    shin = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(shin.vertices, shin.faces, 0.005), process=True)
+    shins = [(np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.45)] * 2
+    point = np.array([[0.036, 0.0, 0.08]])
+    kept = sheet_bound.kept_out_of_shoes_and_skin(point, (shoes, shins, sheet_bound.legs_of(point, shins)),
+                                                  np.asarray(shin.vertices), np.asarray(shin.faces),
+                                                  np.zeros(len(shin.faces), bool))
+    return [int(drawn_inside.inside_shoes(kept, shoes).sum()), round(float(np.linalg.norm(kept[0, :2])) * 1000, 1),
+            round(float(kept[0, 2]) * 1000, 1)]
+
+
 def sheet_bound_kept_under_a_hood():
     """[a jacket's point 5 mm under a hoodie's sheet, kept off it (`sheet_bound.kept_off_under`, room 4 cm) with its own
     sheet 5 mm under the hoodie's there (the hood lying out over its collar), and with its own sheet 5 mm over it: its
@@ -11941,6 +11967,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_kept_off_the_skin, [[0, 0], 0.1]),
     ("a point is never pushed out through a garment under it that lies over its own sheet there (a hood over a collar)",
      sheet_bound_kept_under_a_hood, [-5.0, 40.0]),
+    ("a point kept out of the shin's skin into a boot's shaft is kept out of the shoe again", sheet_bound_shod_and_skinned,
+     [0, 46.1, 104.0]),
     ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",
      sheet_bound_frames_shared, [[[1, 5, 9], 1], [[0, 1, 2, 3], None], [0.0, 1.0, 2.0, 3.0], 2.5, 3,
                                  ["tee_bound.json", "tee_bound.npz"]]),

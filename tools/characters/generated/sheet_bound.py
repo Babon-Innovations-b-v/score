@@ -489,6 +489,7 @@ SHOE_ROUNDS = 32  # ... read again at most this many times (a neighbour carried 
 # after 8 reads, cleared in 10 to 15, #223 cbulk 12-18)
 SHIN_BONES = (("LeftLeg", "LeftFoot"), ("RightLeg", "RightFoot"))  # each leg's knee and ankle (`shins_at`)
 SHOE_PASSES = 3  # `kept_out_of_shoes` reads a whole pass again from its result at most this many times
+SHOD_ROUNDS = 3  # `kept_out_of_shoes_and_skin` keeps out of the shoes, then the skin, at most this many times
 SHOE_SLOPE = 0.1  # a leg's ring lift out of its shoe changes by at most this a metre up the leg and round it
 # (`ring_moves`: a 4 cm lift falls off over 40 cm), more where it would reach the knee (SHOE_KNEE_CLEAR_M) ...
 SHOE_SLOPE_MOST = 0.5  # ... but never more: a lift falling off faster than the cloth it rides up over would fold the
@@ -1278,7 +1279,8 @@ def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden
     near neighbours: filled before the build, b's hoodie drew 1052 more edges over 3 times their rest at frame 0), kept
     off the garments `unders` (`kept_off_unders`), out of the worn `shoes` posed at the frame and its shin lines
     (`kept_out_of_shoes`) and,
-    last, out of the skin (`kept_out_of_skin`): kept off the roll-neck's collar after the skin, 28 points of c's scarf
+    last, out of the skin (`kept_out_of_skin`; with the shoes, the two read again while a point is in the shoes,
+    `kept_out_of_shoes_and_skin`): kept off the roll-neck's collar after the skin, 28 points of c's scarf
     went back 7 mm into her throat at walk frame 245 (#223)."""
     far = np.zeros(len(rest), bool)
     far[fill["far"]] = True
@@ -1288,8 +1290,21 @@ def drawn_kept(binding, sheet, faces, held, fill, rest, skin, skin_faces, hidden
         placed = kept_within_build(placed, sheet, faces, top, far)
     placed = kept_off_unders(filled(placed, rest, fill), unders, (sheet, faces))
     if shoes is not None:
-        placed = kept_out_of_shoes(placed, *shoes)
+        return kept_out_of_shoes_and_skin(placed, shoes, skin, skin_faces, hidden)
     return kept_out_of_skin(placed, skin, skin_faces, hidden)
+
+
+def kept_out_of_shoes_and_skin(placed, shoes, skin, skin_faces, hidden, rounds=SHOD_ROUNDS):
+    """`placed` kept out of the worn `shoes` (`kept_out_of_shoes`'s arguments after the points) and then out of the
+    skin (`kept_out_of_skin`), again from that result while a point lies in the shoes, at most `rounds` times: moved
+    out of the shin's skin by the shaft's collar, b's trousers' points went 2.3 to 3.9 mm into his shoes at 7 film
+    frames after the shoes were kept (one or two points each), and a second round cleared every one (#223 12-20, read on a
+    pod off his saved frames)."""
+    for _ in range(rounds):
+        placed = kept_out_of_skin(kept_out_of_shoes(placed, *shoes), skin, skin_faces, hidden)
+        if not (drawn_inside.shoe_depths(placed, shoes[0])[0] > 0.0).any():
+            break
+    return placed
 
 
 def facing_now(binding, sheet, faces):
