@@ -1098,6 +1098,10 @@ the jeans' sheet).
 Route80's ankle (#223, a's jeans' hem inside her heel at 28 walk frames, 11 points at frame 68): break (applied
 once, seen red, reverted, 2026-12-11): `kept_out_of_skin` read once (SKIN_ROUNDS 1: [[0.0, 6.7], 1]: a point beside one
 moved out of the skin carried out along its own line into the skin past it).
+C's trousers' hem point on her shin by her boot top (#223 cinside, 12-20, 1 point at walk frames 95, 196 and 230):
+break (applied once, seen red, reverted, 2026-12-20): `kept_out_of_skin` moving a point onto its closest place
+(SKIN_ROOM_M 0: [[1, 0], 0.0]: laid on the skin, ray parity read it inside; on a long triangle the inside gate's
+closest read missed, saved in float32 it read 2.8 to 6.1 mm deep, and the rounds ran out with 122 such points read in).
 The fit's torn seams (#223 fit, b's hoodie's 824 open edges, 271,142 finish points, its bind past its pods' 60
 minutes): break `seam_welded` running the fit on the split model ([7.45, 7.45]: a seam's copies smoothed over their own
 side's neighbours, the seam opened).
@@ -9532,6 +9536,27 @@ def sheet_bound_kept_out_in_rounds():
     return [np.round(kept[:, 1] * 1000, 1).tolist(), int(inside.sum())]
 
 
+def sheet_bound_kept_off_the_skin():
+    """[a closed box of skin whose top is a fan of long triangles (as her shin's by her boot top, #223 cinside), its
+    sides 4 mm ones, and 500 points up to 2 cm under its top: how many of them ray parity reads inside it after
+    `kept_out_of_skin`, as drawn and rounded to float32 as saved; their least distance off the skin (mm)]."""
+    box = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.004)
+    vertices, faces = np.asarray(box.vertices), np.asarray(box.faces)
+    top = (vertices[faces][:, :, 2] > 0.0499).all(axis=1)
+    sides = trimesh.Trimesh(vertices, faces[~top], process=False)
+    rim = sides.edges[trimesh.grouping.group_rows(sides.edges_sorted, require_count=1)]
+    whole = trimesh.Trimesh(np.r_[vertices, [[0.0, 0.0, 0.05]]],
+                            np.r_[faces[~top], np.c_[rim, np.full(len(rim), len(vertices))]], process=False)
+    trimesh.repair.fix_normals(whole)
+    skin, skin_faces = np.asarray(whole.vertices), np.asarray(whole.faces)
+    points = np.c_[np.random.default_rng(0).uniform(-0.045, 0.045, (500, 2)),
+                   np.random.default_rng(1).uniform(0.03, 0.0499, 500)]
+    kept = sheet_bound.kept_out_of_skin(points, skin, skin_faces, np.zeros(len(skin_faces), bool))
+    off = trimesh.proximity.closest_point(whole, kept)[1]
+    return [[int(whole.contains(kept).sum()), int(whole.contains(kept.astype(np.float32).astype(float)).sum())],
+            round(float(off.min()) * 1000, 2)]
+
+
 def sheet_bound_frames_shared():
     """[the run frames of 10 pod 1 of 4 draws and its part; every frame unshared; two parts' frames (numbers 0, 2 and
     1, 3, each frame's points its number) joined: the frames' numbers in order, the worst drawn stretch and its frame,
@@ -11859,16 +11884,18 @@ def sheet_bound_skirt_hem():
     ("a way out entering the garment under through its outer wall starts outside it, whatever the parts",
      drawn_inside_entered, [0, [5, 2, 2, 2]]),
     ("a drawn point is kept no lower over its sheet than bound, and out of the skin where the skin is drawn",
-     sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.0, -2.0, 3.0], 0.3, 0.0, [3.0, 0.0, 1.23], [2.0, 6.0, 10.0],
+     sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.1, -2.0, 3.0], 0.3, 0.1, [3.0, 0.1, 1.33], [2.0, 6.0, 10.0],
      [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],
       [True, False]]]),
-    ("a drawn point is kept off the garments under it and then, last, out of the skin", sheet_bound_skin_last, [0.0]),
+    ("a drawn point is kept off the garments under it and then, last, out of the skin", sheet_bound_skin_last, [0.1]),
     ("a bound triangle counts as it still faces its point's nearest one as the sheet now lies, none folded over",
      sheet_bound_facing_now, [[0.5, 0.5], [0.667, 0.333], [1.0, 0.0]]),
     ("a far point follows its neighbours, never kept over its sheet or within its build", sheet_bound_far_left,
      [[5.0, 2.0], [6.0, 10.0]]),
     ("a point carried out of the skin beside one moved out never ends in the skin past it",
-     sheet_bound_kept_out_in_rounds, [[0.0, 4.0], 0]),
+     sheet_bound_kept_out_in_rounds, [[0.1, 3.9], 0]),
+    ("a point kept out of the skin ends clear of it, never laid on it where ray parity reads it either side",
+     sheet_bound_kept_off_the_skin, [[0, 0], 0.1]),
     ("a bind's frames are shared over its pods and joined back in run order, its worst stretch over all of them",
      sheet_bound_frames_shared, [[[1, 5, 9], 1], [[0, 1, 2, 3], None], [0.0, 1.0, 2.0, 3.0], 2.5, 3,
                                  ["tee_bound.json", "tee_bound.npz"]]),

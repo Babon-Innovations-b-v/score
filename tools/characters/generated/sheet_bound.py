@@ -465,6 +465,12 @@ SKIN_READ_M = 0.01  # a drawn point this near a skin point is read for lying in 
 SKIN_ROUNDS = 8  # ... read again at most this many times (`kept_out_of_skin`: a neighbour carried out can meet the skin past it;
 # c's trousers' hem points, filled past the sheet's rim 19 to 55 mm off it, lay 2 to 14 mm in her shins and feet after 3
 # reads at 36 walk frames and cleared in 4 to 6, #223)
+SKIN_ROOM_M = 0.0001  # ... and moved this far past its closest place (`kept_out_of_skin`): laid on the skin, ray
+# parity reads a point either side, so one read in asked no move and the rounds ran out with it (122 of c's trousers'
+# points at walk frame 196), and one on a long triangle (her right shin's by her boot top, edges 42 to 84 mm) flipped in
+# when its frame was saved in float32 (3e-8 m off), where the inside gate's closest read (`body.Surface`, the 8 nearest
+# triangles' middles) missed that triangle and read it 2.8 to 6.1 mm deep: 1 point at walk frames 95, 196 and 230
+# (#223 cinside, 12-20)
 UNDER_READ_M = 0.01  # a drawn point this near the sheet of a garment under it is read for lying in it (`kept_off_under`)
 DRAWN_ROOM_M = CLEAR_M  # a drawn point counted inside a garment drawn under it is moved this far past it (`kept_out_of_drawn`)
 SHOE_ROOM_M = 0.002  # a drawn point inside a worn shoe is moved this far out over its surface (`kept_out_of_shoes`: the
@@ -961,12 +967,12 @@ def wholly_hidden(triangles, shares, faces, hidden, least=1e-6):
     return alone
 
 
-def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M, rounds=SKIN_ROUNDS):
+def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M, rounds=SKIN_ROUNDS, room=SKIN_ROOM_M):
     """`placed` with no point in the `skin` where it is drawn (its closest place on none of the `hidden` faces): one
     under it (read within `read` and the skin's longest edge of a skin point: between her thighs a jeans point 2.1 mm
     in her lay 10.9 mm from the nearest, garm72 walk frame 86; inside the closed skin by ray parity: read by the
     normals alone, 393 of the jeans' points beside an edge were moved in)
-    moved out onto its closest place, its neighbours with it (`moved_together`); never by its height along the
+    moved out `room` past its closest place, its neighbours with it (`moved_together`); never by its height along the
     normals there (a point by her ankle, where the skin turns sharply at the shoe's top, lay 11 mm inside her with its
     height over the blended normal positive, left in: a's jeans at walk frames 62, 63 and 233, #223 garm82); and its
     neighbours carried along the same line out, never the blended normals (garm83: at that turn they pointed into her,
@@ -996,7 +1002,7 @@ def kept_out_of_skin(placed, skin, skin_faces, hidden, read=SKIN_READ_M, rounds=
         distance = np.linalg.norm(away, axis=1)
         out = np.where(inside, -1.0, 1.0)[:, None] * away / np.maximum(distance, 1e-12)[:, None]
         ways = np.where((distance > 1e-9)[:, None], out, normals)
-        placed = moved_together(placed, *whole_need(len(placed), near, np.where(under, distance, 0.0), ways))
+        placed = moved_together(placed, *whole_need(len(placed), near, np.where(under, distance + room, 0.0), ways))
     return placed
 
 
