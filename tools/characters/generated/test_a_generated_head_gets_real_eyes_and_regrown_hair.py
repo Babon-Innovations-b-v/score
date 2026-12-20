@@ -983,6 +983,10 @@ b's walks (#223 12-19, his shoulder joints dropped 3.5 to 3.9 cm against the Che
 and his yoke, carried by the Chest alone, held his jacket 4.5 cm high on its tethers): a yoke keeps its skin's own
 weights to sink by (`yoke_sinks`). Breaks (each applied once, seen red, reverted, 2026-12-19): every row given its
 weights ([True, False]); the held rows given none ([False, True]).
+a's 12-19 run (#223 12-20: her jeans' waistband, its tether 1.6 to 2.7 cm, sank 1.7 cm under its rest in the under
+run, the worn-in rest kept it and her hems reached the floor): every hold's held points may stand no more than the
+band's slack under their skinned place, its free points endlessly (`held_drop`). Breaks (each applied once, seen red,
+reverted, 2026-12-20): the tether given as the drop ([[15.0, 5.0, inf], True]); no point held ([[inf, inf, inf], True]).
 Garm71 (#223, the drawn garments kept over their sheets and out of the skin at every frame, and a garment beside on
 another body part counted only where a point lies within its cloth). Breaks (each applied once, seen red, reverted,
 2026-12-06): no `through` ([5, 0, 0, 0]: the sleeve within the jeans' cloth at her hip not counted); the met face's part left out ([5, 2, 2, 5]:
@@ -7390,6 +7394,13 @@ def layered_waist_held():
             bool(np.allclose(weights.sum(axis=1), 1.0))]
 
 
+def layered_held_drop():
+    """[a hold's three points, two held (tethers 15 mm and 5 mm) and one free: how far each may stand under its skinned
+    place (mm; inf: endlessly), and whether the drop is float32 as the run reads it]."""
+    drop = layered.held_drop(np.array([0.015, 0.005, np.inf], np.float32))
+    return [[round(float(value) * 1000, 1) for value in drop], drop.dtype == np.float32]
+
+
 def layered_hem_held():
     """[a top's sheet (a trunk tube from its hem at 0.25 m to 0.45 m, resting 1 cm in from its start) and its sleeve (a
     tube 0.3 m off its middle from its cuff at 0.15 m to 0.30 m) over a trunk's and an arm's skin: how many points
@@ -11757,6 +11768,8 @@ def sheet_bound_skirt_hem():
      [30, True, True, 1.07, 0, [33.0, 7.0], [270, 392]]),
     ("a lower garment is held at its top opening alone, near its rest on the moving skin", layered_waist_held,
      [True, False, 64, True, True, True]),
+    ("a held point may stand no more than the band's slack under its skinned place, a free one endlessly",
+     layered_held_drop, [[5.0, 5.0, float("inf")], True]),
     ("a banded top is held at its hem alone, never at a sleeve's cuff, near its rest on the moving skin",
      layered_hem_held, [64, True, True, True]),
     ("an outer top is held at its shoulders' tops alone, never at the neck's sides, near its rest on the moving skin",

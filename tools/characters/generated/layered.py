@@ -1013,6 +1013,17 @@ def hem_held(start, rest, faces, skin, skin_weights, limbs):
     return weights, tether
 
 
+def held_drop(tether, slack=BAND_SLACK_M):
+    """How far each point of a hold (its `tether`, `waist_held` and the others: endless where free) may stand under
+    its skinned place in the run (inside/worn.py's `tethered`): a held point the band's `slack`, a free one endlessly.
+    A hold's tether is its start's distance from its rest and the slack, room for the cloth to come in from where its
+    sheet starts to its rest, and the run let a held waistband sink by the whole of it: a's jeans' band (tether 1.6 to
+    2.7 cm) 1.7 cm under its rest in the under run, b's and c's trousers' (0.7 to 1.5, 0.6 to 1.8 cm) 1.0 and 0.8 cm;
+    worn in, the sink was their rest, a's waist sat 2.7 cm lower on her body at the clip's start and her hems
+    reached the floor (#223 12-20)."""
+    return np.where(np.isfinite(tether), slack, np.inf).astype(np.float32)
+
+
 def wrap_of(points, neck):
     """A wrapped garment's wrap round the neck: its points over the neck's foot (`neck`: the Neck1 and Head joints'
     places) and within WRAP_REACH_M of the neck's line across, at their own height."""
@@ -1749,7 +1760,7 @@ def sheets(body_path, out, rows, closing=CLOSING_M, wrapped=(), worn_on=None, ba
     made, records = sheets_made(body, given, closing, wrapped, worn_on, banded)
     out.mkdir(parents=True, exist_ok=True)
     for name, start, rest, faces, held in made:
-        hold = {} if held is None else {"weights": held[0], "tether": held[1],
+        hold = {} if held is None else {"weights": held[0], "tether": held[1], "drop": held_drop(held[1]),
                                         **({"sinks": held[2]} if len(held) > 2 else {})}
         if worn_on and name in worn_on:  # the rest its drawn model is bound on (`made_rest`)
             hold["made"] = worn_on[name][2]

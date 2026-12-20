@@ -114,7 +114,10 @@ read's set paths taken out for keys it does not hold (seen red 2026-12-06). In i
 order, a hold, the belt) that moves a point's position and leaves its velocity, so VBD's next substep undoes it (the
 four of them, seen red 2026-12-02, #223 fixturn); the tether moving a point's position after the step, past VBD's
 contact, rather than aiming its velocity before it (the hoodie man's held jacket collar put through the hood lying over
-it at walk frame 130: seen red 2026-12-13, #223); a worn run's blow-up read off non-finite points only, or its
+it at walk frame 130: seen red 2026-12-13, #223); the tether holding a point within its length of its skinned
+place alone, never its drop under it (a hold's tether is its start's distance from its rest and the slack, and a's
+jeans' waistband sank 1.7 cm under its rest by it in the under run, her hems to the floor: break applied once, seen
+red, reverted, 2026-12-20, #223 fjeans); a worn run's blow-up read off non-finite points only, or its
 stretch multiple moved off five times the rest (b's under run at friction 0.001 ran on to 94 cm triangles as
 unblown, #223 2026-12-17); a worn run's collider left unclosed (the drawn shoes joined into
 the skin with their two-sided flaps, so Newton reads contact sides off pseudo-normals: seen red 2026-12-02, #223
@@ -1183,6 +1186,27 @@ def tether_aimed(source=None):
     return "positions" in stores, "velocities" in stores, calls["held"] < calls["step"]
 
 
+def tether_dropped(source=None):
+    """Whether worn.py's tether holds a point no more than its `drop` under its skinned place, whatever its tether's
+    length: (`tethered` takes a `drop` per point, its aim's height set to minus that drop where it lies under it, the
+    run reads each garment's `drop` off its sim). Read off the source (Newton and Warp are not in the test's venv)."""
+    import ast
+    tree = ast.parse(source or (pathlib.Path(__file__).parent / "inside" / "worn.py").read_text())
+    functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
+    kernel = functions["tethered"]
+    taken = "drop" in [argument.arg for argument in kernel.args.args]
+    floored = any(isinstance(node, ast.Compare) and isinstance(node.left, ast.Subscript)
+                  and isinstance(node.left.slice, ast.Constant) and node.left.slice.value == 1
+                  and isinstance(node.ops[0], ast.Lt) and isinstance(node.comparators[0], ast.UnaryOp)
+                  and isinstance(node.comparators[0].operand, ast.Subscript)
+                  and getattr(node.comparators[0].operand.value, "id", None) == "drop"
+                  for node in ast.walk(kernel))
+    read = any(isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and node.slice.value == "drop"
+               for node in ast.walk(next(node for node in ast.walk(tree)
+                                         if isinstance(node, ast.ClassDef) and node.name == "Worn")))
+    return taken, floored, read
+
+
 def worn_run_aired(source=None):
     """Whether worn.py's `Worn.frame` launches the still air's drag (`aired`) after the step's forces are cleared and
     before the solver's step, whether `aired` adds to the forces, and its drag coefficient and air density. Read off the
@@ -1476,6 +1500,8 @@ def worn_run_fastest():
     (1.0, "projections after the solver's step carry their move into the velocity", []),
     (1.0, "a worn run's tether aims a point's velocity before the solver's step, never moves it past its contact",
      (False, True, True)),
+    (1.0, "a held point never sinks more than its drop under its skinned place, however long its tether",
+     (True, True, True)),
     (1.0, "a worn run stops as blown when its cloth stretches past five times its rest though finite",
      ([False, True], 5.0, True)),
     (1.0, "a worn run's floor where its planted foot stands", -0.01),
@@ -1656,6 +1682,10 @@ def test_a_garment_is_sized_to_and_stays_on_the_body_that_wears_it(scale, wear, 
     if wear.startswith("a worn run stops as blown"):
         # b's under run at friction 0.001 ran on to 94 cm triangles as unblown, its sheets then crossed (#223)
         assert blown_stretched() == failed
+        return
+    if wear.startswith("a held point never sinks"):
+        # a hold's tether is its start's room to its rest: as a sphere it sank a's jeans' waistband 1.7 cm (#223)
+        assert tether_dropped() == failed
         return
     if wear.startswith("a worn run's tether"):
         # drawn back after the step, the jacket collar went past VBD's contact through the hood lying over it (#223)

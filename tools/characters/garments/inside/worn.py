@@ -15,7 +15,7 @@ this many frames on the still body only, each kept), "frames" (optional: the cli
 `points` (m, the worn shape on the bind: its rest), `faces`, optionally `made` (m, the rest its drawn model is bound
 on, kept as `<name>/made`: generated/layered.py's `made_rest`), optionally `start` (m, where it begins, its rest
 `points` the solver brings it to: `Worn.started`), and optionally `weights` (points x joints) and `tether` (m):
-the hold, `Tether` (and `sinks`, points x joints: a yoke's sinking weights, generated/layered.py's `yoke_sinks`), `thickness` (m, how far its drawn model stands out over it, `Layer`), and `standoff` (m, the
+the hold, `Tether` (and `sinks`, points x joints: a yoke's sinking weights, generated/layered.py's `yoke_sinks`; `drop`, m: how far each held point may stand under its skinned place, `held_drop`), `thickness` (m, how far its drawn model stands out over it, `Layer`), and `standoff` (m, the
 room each point's cloth takes off the cloth beside it: the fabric's thickness, a puffer's loft, a hood's lying-out depth;
 given, it sets every `Layer` room and `thickness` is not read)>, "material": {"density" kg/m2, "mu", "lambda" N/m, "bending" N,
 "radius" m, "bending_damping" (optional, N m s, Newton's edge_kd; default 0), "stretch_damping" (optional, Newton's tri_kd;
@@ -152,7 +152,8 @@ class Worn:
                                   if "weights" in sim.files else np.zeros(len(faces), bool)})
             if "tether" in sim.files:
                 self.tethers.append(Tether(sim["weights"], sim["tether"], points, first,
-                                           sim["sinks"] if "sinks" in sim.files else None))
+                                           sim["sinks"] if "sinks" in sim.files else None,
+                                           sim["drop"] if "drop" in sim.files else None))
         builder.color(include_bending=True)
         self.model = builder.finalize(device=job["device"])
         self.boxed(laying.collision_boxes(body, laying.collision_shapes(body)))
@@ -401,13 +402,16 @@ def surface(garment, faces, owner, kept, side, face_room, particle_room, gap, re
 
 
 @wp.kernel
-def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest: wp.array[wp.vec3],
-             moves: wp.array[wp.mat44], shifted: wp.array[wp.vec3], first: int, rate: float,
+def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], drop: wp.array[wp.float32],
+             rest: wp.array[wp.vec3], moves: wp.array[wp.mat44], shifted: wp.array[wp.vec3], first: int, rate: float,
              positions: wp.array[wp.vec3], velocities: wp.array[wp.vec3]):
     """Each point's velocity aimed, before the solver's step, so its inertia target (its position plus its velocity's
     step, `rate` the substeps a second) lies within its tether of its skinned place at the step's end (its rest point
-    moved by its joints' `moves`, then `shifted` that far, laying.held_shift): the step moves it there under VBD's
-    contact and truncation. Its position is never set: drawn back after the step, past the solver's contact, the hoodie
+    moved by its joints' `moves`, then `shifted` that far, laying.held_shift) and no more than its `drop` under that
+    place: the step moves it there under VBD's contact and truncation. A hold's tether is its start's distance from
+    its rest and a band's slack, room for the cloth to come in from where its sheet starts to its rest; as a sphere it
+    let a held waistband sink by the whole of it as gravity came on, 1.7 cm under its rest on a's jeans (1.0 and
+    0.8 cm on b's and c's trousers, each its tether's median), and the worn-in rest kept the sink (#223 12-20). Its position is never set: drawn back after the step, past the solver's contact, the hoodie
     man's held jacket collar was put into the hood lying over it and through it at walk frame 130 (the collar 14.5 mm
     across, the hood 3.4 mm, #223): of the hoodie points near a jacket triangle with a corner at its tether, 5% stood
     under 2.9 mm of it (the self contact gap 3 mm, the nearest 0.6 mm); near every other, 20 in 327,000 (the nearest
@@ -421,9 +425,17 @@ def tethered(weights: wp.array2d[wp.float32], tether: wp.array[wp.float32], rest
     place = place + shifted[index]
     particle = first + index
     off = positions[particle] + velocities[particle] / rate - place
+    aimed = off
+    held = False
     length = wp.length(off)
     if length > tether[index]:
-        velocities[particle] = (place + off * (tether[index] / length) - positions[particle]) * rate
+        aimed = off * (tether[index] / length)
+        held = True
+    if aimed[1] < -drop[index]:
+        aimed = wp.vec3(aimed[0], -drop[index], aimed[2])
+        held = True
+    if held:
+        velocities[particle] = (place + aimed - positions[particle]) * rate
 
 
 @wp.kernel
@@ -448,13 +460,16 @@ def aired(triangles: wp.array2d[wp.int32], positions: wp.array[wp.vec3], velocit
 
 class Tether:
     """A garment's hold, as the cloth code's tether (tools/characters/generated/cloth_tether.py, game cloth's max
-    distance): each point aimed within its tether of its skinned place before each step (`tethered`), a point with
+    distance): each point aimed within its tether of its skinned place and its `drop` under it before each step
+    (`tethered`; no drop limit without one), a point with
     `sinks` (its skin's own weights) moved with its skin off its trunk-carried place, never up (`laying.held_shift`);
     nothing pinned."""
 
-    def __init__(self, weights, tether, rest, first, sinks=None):
+    def __init__(self, weights, tether, rest, first, sinks=None, drop=None):
         self.weights = wp.array(np.asarray(weights, np.float32), dtype=wp.float32)
         self.tether = wp.array(np.asarray(tether, np.float32), dtype=wp.float32)
+        self.drop = wp.array(np.full(len(rest), np.inf, np.float32) if drop is None else
+                             np.asarray(drop, np.float32), dtype=wp.float32)
         self.rest = wp.array(np.asarray(rest, np.float32), dtype=wp.vec3)
         self.first = first
         self.sinking = np.zeros(0, np.int64) if sinks is None else np.flatnonzero(np.asarray(sinks).any(axis=1))
@@ -468,7 +483,7 @@ class Tether:
         if self.read is not None:  # each sinking point's shift at these `matrices` (`moves` as numpy)
             self.shifts[self.sinking] = laying.held_shift(*self.read, matrices)
             self.shifted.assign(self.shifts)
-        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.rest, moves, self.shifted,
+        wp.launch(tethered, dim=len(self.rest), inputs=[self.weights, self.tether, self.drop, self.rest, moves, self.shifted,
                                                         self.first, rate, positions, velocities])
 
 
