@@ -22,6 +22,8 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
   (`>=`): the five times row turns red;
 - walk_faults' `hem_over_m` test dropped (b's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): the hem within
   a layer's room row turns red; read as at most LAYER_ROOM_M (`<=`): the hem a layer's room over row turns red;
+- walk_faults reading a tucked frame (None, layered.tucked; a's tee in her jeans, #223 12-21) as a hem: the tucked hem
+  row turns red;
 - the walk step back on `timed` (c's four-garment walk gate stopped at 63 minutes): the four garments' walk
   minutes row turns red;
 - inside_faults reading only the standing frame (`values[0]`): the walk frame row turns red;
@@ -727,6 +729,8 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
          {"hoodie": walked(hem_over_m={"jacket": [0.02, 0.005, 0.004]})}, ["hoodie hem 0.004 m over jacket's, under 0.005"]),
         ("a hidden garment's hem a layer's room over its outer's passes", "walk",
          {"hoodie": walked(hem_over_m={"jacket": [0.02, 0.005]})}, []),
+        ("a hidden garment's hem tucked in a garment between at the frames it comes near passes", "walk",
+         {"tee": walked(hem_over_m={"puffer": [0.02, None, None]})}, []),
         ("sinking from where it settled to the clip's start fails", "walk",
          {"puffer": walked(lead_drop_most_m=0.09, lead_stays_on=False)},
          ["puffer sinks 0.09 m from where it settled to the clip's start"]),

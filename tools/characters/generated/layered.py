@@ -1936,6 +1936,25 @@ def hems(run, name, trunk=None):
             for frame in np.concatenate([*frames, np.asarray(run[name], float)])]
 
 
+def waists(run, name, trunk=None):
+    """A garment's top (the HEM_CENTILE highest of its `trunk` points' heights: all when None) at the frames `hems`
+    reads (m)."""
+    shape = np.asarray(run[f"{name}/rest"], float).shape
+    trunk = np.ones(shape[0], bool) if trunk is None else trunk
+    frames = [np.asarray(run[key], float).reshape(-1, *shape) for key in (f"{name}/settled", f"{name}/turn")
+              if key in run]
+    return [round(float(np.percentile(frame[trunk, 1], 100.0 - measure.HEM_CENTILE)), 4)
+            for frame in np.concatenate([*frames, np.asarray(run[name], float)])]
+
+
+def tucked(hem, between, room):
+    """Whether a hidden garment's drawn `hem` (m) lies inside a garment worn between it and the one over it: one of
+    `between` ((its hem, its top) at the same frame) reaching from `room` under the hem to `room` over it. a's tee's
+    hem lies 9 cm under her jeans' top, worn over it: it can never show under her puffer's hem, however near (#223
+    12-21, the new walk's gate refused her tee 3 mm over her puffer's at 3 of 310 frames)."""
+    return any(low < hem - room and top > hem + room for low, top in between)
+
+
 def trunk_of(rest, body):
     """Which of a sheet's `rest` points lie on the trunk (their nearest skin point, the `body` in its pictured pose,
     on no arm's bone), as the fit reads a hem (surface_carry.worn_measures)."""
@@ -1970,7 +1989,8 @@ def walked(run, names, skin=None, lead=None, hemmed=(), trunks=None):
     every garment stays on (the crossings took 34 to 60 minutes on a run whose top had slid, #223), and for each
     (inner, outer[, inner drop, outer drop]) pair `hemmed` how far the inner's drawn hem stands over the outer's
     (`hems`, each of its `trunks`' points by name, all when none, each sheet's hem moved down by its garment's
-    `drawn_hem_drop`, none when None: the film shows the drawn hems, #223 12-16) from where it settled through the clip
+    `drawn_hem_drop`, none when None: the film shows the drawn hems, #223 12-16) from where it settled through the clip (None at a
+    frame whose inner hem lies `tucked` in a garment worn between them)
     (the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer): {name: {"self", "with <under>": per frame,
     "stretch_p99": per frame, "stretch_most", "top_drop_m",
     "low_drop_m": per frame, "top_drop_most_m", "low_drop_most_m", "stays_on", "lead_drop_m": per lead frame,
@@ -1985,13 +2005,18 @@ def walked(run, names, skin=None, lead=None, hemmed=(), trunks=None):
         if lead_top is not None:
             found[name].update({"lead_drop_m": lead_top, "lead_drop_most_m": max(lead_top),
                                 "lead_stays_on": bool(max(lead_top) <= TOP_DROP_M)})
+    from tools.characters.generated.surface_carry import LAYER_ROOM_M
     trunks = trunks or {}
     for inner, outer, *dropped in hemmed:
         inner_drop, outer_drop = (*dropped, None, None)[:2]
         drawn = (outer_drop or 0.0) - (inner_drop or 0.0)
+        between = [list(zip(hems(run, name, trunks.get(name)), waists(run, name, trunks.get(name))))
+                   for name in names[names.index(inner) + 1:names.index(outer)]]
         found[inner].setdefault("hem_over_m", {})[outer] = [
-            round(low - high + drawn, 4) for low, high in zip(hems(run, inner, trunks.get(inner)),
-                                                              hems(run, outer, trunks.get(outer)))]
+            None if tucked(low - (inner_drop or 0.0), [garment[frame] for garment in between], LAYER_ROOM_M)
+            else round(low - high + drawn, 4)
+            for frame, (low, high) in enumerate(zip(hems(run, inner, trunks.get(inner)),
+                                                    hems(run, outer, trunks.get(outer))))]
     held = all(record["stays_on"] and record.get("lead_stays_on", True) for record in found.values())
     for name in names:
         found[name]["crossings_read"] = held

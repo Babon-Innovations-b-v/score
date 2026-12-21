@@ -1399,6 +1399,9 @@ A garment's closed shell is laid on a grid fixed in the body's frame (#223 12-21
 hem 2.5 mm lower on the new walk's shoes shifted his hoodie's grid by it, and its sheet crossed itself 9 times behind
 his right shoulder). Break (applied once, seen red, reverted, 2026-12-21): the grid's corner at the lowest sample less
 the margin, not snapped to the voxel (False).
+A hidden garment's hem inside a garment worn between it and the one over it is tucked (#223 12-21, `layered.tucked`: a's tee
+9 cm under her jeans' top was refused 3 mm over her puffer's hem). Break (applied once, seen red, reverted, 2026-12-21):
+the garment between's top not read ([True, False, True]).
 """
 import ast
 import concurrent.futures
@@ -5488,6 +5491,13 @@ def worn_shell_grid_fixed():
     joined = worn.closed_shell(points, faces)[0]
     near = joined[joined[:, 1] > -0.1]
     return bool(len(near) == len(alone) and cKDTree(alone).query(near)[0].max() < 1e-6)  # marching cubes works in float32
+
+
+def layered_tucked():
+    """[a tee's hem 9 cm under the top of jeans worn over it, reaching to the floor, is tucked; under a scarf hanging
+    only on the chest it is not; nor under jeans whose top stands 3 mm over it]."""
+    return [layered.tucked(0.96, [(0.1, 1.05)], 0.005), layered.tucked(0.96, [(1.1, 1.4)], 0.005),
+            layered.tucked(0.96, [(0.1, 0.963)], 0.005)]
 
 
 def worn_under_hold():
@@ -11788,6 +11798,8 @@ def sheet_bound_skirt_hem():
      [1, 1]),
     ("a garment's closed shell is laid on a grid fixed in the body's frame, whatever lies lowest beside it",
      worn_shell_grid_fixed, True),
+    ("a hidden garment's hem inside a garment worn between it and its outer is tucked, never judged against the outer's",
+     layered_tucked, [True, False, False]),
     ("an inner garment covered by the outer one is held by the outer one's weights, past it by its own",
      worn_under_hold, [[0.0, 1.0], [1.0, 0.0], True, [1.0, 0.0]]),
     ("a worn garment's drawn depth is read off its model's inner wall, a lining's too", worn_drawn_depth,

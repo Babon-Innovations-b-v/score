@@ -143,7 +143,8 @@ def walk_faults(walk):
     (`lead_stays_on`, layered.TOP_DROP_M as the clip's; a walk read before 2026-12-15 has none), and a hidden
     garment's drawn hem at least surface_carry.LAYER_ROOM_M over the drawn hem of the one over it from where it settled
     through the clip (`hem_over_m`, each sheet's hem moved to its drawn model's, layered.drawn_hem_drop: what the
-    film draws; the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer), and no garment's edge stretched past
+    film draws; the man's hoodie hung 3 to 5.5 cm under his jacket, #223 layer; a frame whose hem lies tucked in a
+    garment worn between them, layered.tucked, is none), and no garment's edge stretched past
     laying.BLOWN_STRETCH times its rest at any walk frame (`stretch_most`: blown though finite, as worn.py's own stop
     reads it; c's roll-neck's left cuff ran to 64.8 times in a run made before that stop, the gate passed it, and the
     bind drew her sleeve 39 cm down over her hand with a strip to her coat's hem, #223 12-17): the faults."""
@@ -162,8 +163,9 @@ def walk_faults(walk):
         if garment.get("lead_stays_on") is False:
             faults.append(f"{name} sinks {garment['lead_drop_most_m']} m from where it settled to the clip's start")
         for outer, over in garment.get("hem_over_m", {}).items():
-            if min(over) < LAYER_ROOM_M:
-                faults.append(f"{name} hem {min(over)} m over {outer}'s, under {LAYER_ROOM_M}")
+            seen = [value for value in over if value is not None]  # None: tucked in a garment between (layered.tucked)
+            if seen and min(seen) < LAYER_ROOM_M:
+                faults.append(f"{name} hem {min(seen)} m over {outer}'s, under {LAYER_ROOM_M}")
     return faults
 
 
