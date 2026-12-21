@@ -1,8 +1,8 @@
 """Inside Blender (Cycles on the card): the peel's three inner layers of a generated person's walk (BREATH, #254), each
 film frame drawn as `blender_render.py`'s park film draws her dressed, so the four layers line up frame by frame:
 - skin: her one skin, face, eyes and strands (`blender_render.dressed_body`), bare (no shoes, no garments);
-- soma: her SOMA body (`peel.py made`'s soma.npz) skinned on the same joints, in MOTOR's skin (its teaser's
-  `opaque_skin`);
+- soma: her SOMA body (`peel.py made`'s soma.npz) skinned on the same joints, in a plain grey clay
+  (SOMA_GREY: in MOTOR's skin colour the bare body read as a naked person, owner 12-21: "kinda creepy");
 - motor: MOTOR's MyoFullBody fitted in that body (MOTOR's prepare step's clip.npz): its bones, its skin clear (the
   teaser's `translucent_skin`) and its muscles coloured by activation (the teaser's `muscle_object` and ramp), the
   forward carry `peel.py` gave MOTOR's walk taken off again.
@@ -42,6 +42,8 @@ import blender_worn  # noqa: E402
 render = blender_body.render
 cloth = blender_body.cloth
 LAYERS = ("skin", "soma", "motor")
+SOMA_GREY = (0.42, 0.43, 0.45)  # linear RGB: a neutral clay grey, a hair cool
+SOMA_ROUGHNESS = 0.6
 KEYS = ("made", "head", "hair", "library", "shoes", "run_body", "swing", "frames", "film_samples", "soma", "motor",
         "travel", "figures", "layers", "out")
 
@@ -98,7 +100,7 @@ def made(given, teaser):
     state["solids"] = [(work, blender_body.skin_met(work, hair))]
     soma = dict(np.load(given["soma"]))
     state.update(soma_data=soma, travel=np.load(given["travel"]), motor=[],
-                 soma=laid(teaser, "soma", soma["bind"], soma["faces"], teaser.opaque_skin(), work))
+                 soma=laid(teaser, "soma", soma["bind"], soma["faces"], teaser.material("soma grey", SOMA_GREY, SOMA_ROUGHNESS), work))
     if "motor" in given["layers"]:  # MOTOR's clip is read only when its layer is drawn (it runs after the walk)
         clip = dict(np.load(given["motor"]))
         bones = laid(teaser, "bones", clip["bone_points"][0], clip["bone_faces"],
