@@ -6,8 +6,8 @@
  "cut_depth": 0.155,
  "collar_depth": 0.11,
  "hood_open_front": true,
- "dressed": "character/dress_person_made_v2/2/body.glb",
- "dressed_why": "v2/1's walk is a 36-key cycle tiled (a jerk at every seam, the owner's peel draft); v2/2 is v2/1 with a's 240 keys of walk_b (Kimodo, the same 27-joint skeleton) in its walking clip, played on his own bones (2026-12-10)",
+ "dressed": "character/dress_person_made_v2/3/body.glb",
+ "dressed_why": "v3: its walking clip people-clips-made's own walk (\"a person walking forward at a steady, easy pace\", Kimodo-SOMA-RP-v1.1, seed 1, 5 s; the walk MOTOR's sizing demo played, the owner 12-21: \"this one was good\"; walk_b looked \"kinda weird\"), its keys as the clips rig holds them; frames.py cuts 3 steady strides (2026-12-21)",
  "dressed_in": "props",
  "walk": {
   "legs_clear_m": 0.012,

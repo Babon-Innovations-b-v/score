@@ -73,7 +73,9 @@ Breaks (each applied once, seen red, reverted), in route.py, render_input.py and
 - render_input.film_indices from 0 (c's film opened on a second standing and a second turning to walk, #223 12-19):
   the film row turns red; frames.on_the_belt taking a straight line off the hips as they stand (her hips drifted 75
   cm on the spot): the belt row turns red; frames.closed dropping the last frame without closing: the closed row
-  turns red; frames.STEADY_SHARE at 0.1 (the slowing last stride kept): the strides row turns red; pelvis_calmed
+  turns red; frames.STEADY_SHARE at 0.1 (the slowing last stride kept): the strides row turns red; fitting_mark
+  keeping a last stride whose cut runs past the clip's end (the 5 s walk's cut had no frame to close on): the
+  strides fitted row turns red; pelvis_calmed
   leaving the legs as the clip has them, or leg_reached laying the knee on the line from hip to ankle: the pelvis row
   turns red; arms_cleared turning out at every frame what the widest needs, or never in (c's arms 33 degrees out as her
   film began, 12-19): the arms row turns red;
@@ -639,6 +641,7 @@ MEASURES = {
     "belt": lambda _: on_belt(),
     "closed": lambda _: closed_loop(),
     "strides": lambda _: strides_kept(),
+    "strides fitted": lambda _: frames.fitting_mark([31, 65, 101, 136], 31, 136, 21, 150),
     "pelvis": lambda _: pelvis_calmed(),
     "arms cleared": arms_cleared,
     "arms room": lambda name: (lambda found: [round(1000 * found[0], 1), found[1]])(
@@ -869,6 +872,7 @@ ROWS = [*((f"argv {path.name}", "argv", path, []) for path in BLENDER_MODULES),
         ("a cut walk closes round: its last frame's miss taken out an even share a frame", "closed", None,
          [0.0, 9.5, 19.0, 8.5]),
         ("c's walk keeps its steady strides, never the slow start or end", "strides", None, [40, 172]),
+        ("a cut that would end past its clip drops its last strides until it fits", "strides fitted", None, 101),
         ("a pelvis dropping +-10 degrees a stride comes to a plain walk's +-4.5, the feet where they stood", "pelvis",
          None, [4.5, 0.0, True, True]),
         ("arms with room come in to a relaxed hang, a frame short of room turns them out", "arms cleared", 0.12,

@@ -414,6 +414,20 @@ def steady_strides(marks, hips):
     return best
 
 
+def fitting_mark(marks, first_mark, last_mark, shift, length):
+    """The last stride mark from `last_mark` back whose cut's end (`shift` frames past it, the cut starting that far
+    past `first_mark`) lies within the clip's `length` frames with the two frames past it the closest pose is chosen from: strides
+    are dropped off the end until one does. A clip that ends soon after its last steady stride (people-clips-made's
+    5 s walk: its first both-feet-down frame 21 past the mark, its end 14 past the last) otherwise had no frame left
+    to close on; a cut left with no whole stride raises."""
+    kept = marks[marks.index(first_mark) + 1:marks.index(last_mark) + 1]
+    while kept and kept[-1] + shift + 2 >= length:
+        kept.pop()
+    if not kept:
+        raise SystemExit("the walking clip holds no whole stride")
+    return kept[-1]
+
+
 def walk_cut(worlds, names):
     """The walking clip's stretch of steady whole strides (`steady_strides`, its feet holding the floor, `peel.
     travel`), from its first frame with both feet down (so the bridge from standing turns feet on the floor into
@@ -427,6 +441,7 @@ def walk_cut(worlds, names):
     first_mark, last_mark = steady_strides(marks, carried[:, hips, :3, 3])
     down = grounded(worlds, names).all(axis=1)
     first = first_mark + int(np.argmax(down[first_mark:]))
+    last_mark = fitting_mark(marks, first_mark, last_mark, first - first_mark, len(worlds))
     off_hips = worlds[:, :, :3, 3] - worlds[:, hips:hips + 1, :3, 3]
     near = [frame for frame in range(last_mark + first - first_mark - 2, last_mark + first - first_mark + 3)
             if frame < len(worlds)]

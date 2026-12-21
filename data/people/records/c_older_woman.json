@@ -4,8 +4,8 @@
  "height_m": 1.64,
  "head_m": 0.42,
  "sex": "female",
- "dressed": "character/dress_woman_stair_made/2/body.glb",
- "dressed_why": "a's dressed body: its walking clip 240 keys of walk_b, played once (fb117b700); /1's 36-key cycle tiled jerked at every seam (2026-12-10)",
+ "dressed": "character/dress_woman_stair_made/3/body.glb",
+ "dressed_why": "v3: its walking clip people-clips-made's own walk (\"a person walking forward at a steady, easy pace\", Kimodo-SOMA-RP-v1.1, seed 1, 5 s; the walk MOTOR's sizing demo played, the owner 12-21: \"this one was good\"; walk_b looked \"kinda weird\"), its keys as the clips rig holds them; frames.py cuts 3 steady strides (2026-12-21)",
  "tether": {
   "jacket": 0.1
  },
