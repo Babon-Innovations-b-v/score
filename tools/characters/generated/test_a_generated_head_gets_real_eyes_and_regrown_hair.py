@@ -1395,6 +1395,10 @@ over the neckline's top ([..., [True, False, True], ...]); a parting made for a 
 mantle laid on the skin, not the body's room off it ([..., 0]); the parting over the mantle laid by the skin's height
 alone, not `start` off the garment's own cloth (b's hoodie's own shoulder top cut, a 12 cm hole and 6 crossings, #223
 12-18: [..., [True, False, False, True], ...]).
+A garment's closed shell is laid on a grid fixed in the body's frame (#223 12-21, `worn.closed_shell`: b's trousers'
+hem 2.5 mm lower on the new walk's shoes shifted his hoodie's grid by it, and its sheet crossed itself 9 times behind
+his right shoulder). Break (applied once, seen red, reverted, 2026-12-21): the grid's corner at the lowest sample less
+the margin, not snapped to the voxel (False).
 """
 import ast
 import concurrent.futures
@@ -5471,6 +5475,19 @@ def worn_closed_shell():
     outer, _ = worn.outer_side(shell, shell_faces, [np.asarray(skin.vertices)], np.asarray(skin.faces))
     points, faces = worn.main_cloth(*cloth_mesh.tidy(shell, shell_faces[outer]), least=0.01)
     return [int(len(np.unique(cloth_mesh.pieces_of(faces, len(points))))), len(cloth_mesh.rims(faces))]
+
+
+def worn_shell_grid_fixed():
+    """[a garment's closed shell round a ball is the same whether or not another piece reaches 1.3 mm lower than a
+    whole voxel under it: the grid is fixed in the body's frame, not set by the lowest sample]."""
+    ball = trimesh.creation.icosphere(subdivisions=3, radius=0.05)
+    alone = worn.closed_shell(np.asarray(ball.vertices), np.asarray(ball.faces))[0]
+    low = np.array([[0.0, -0.3013, 0.0], [0.01, -0.3013, 0.0], [0.0, -0.3013, 0.01]])
+    points = np.concatenate([ball.vertices, low])
+    faces = np.concatenate([ball.faces, [[len(ball.vertices), len(ball.vertices) + 1, len(ball.vertices) + 2]]])
+    joined = worn.closed_shell(points, faces)[0]
+    near = joined[joined[:, 1] > -0.1]
+    return bool(len(near) == len(alone) and cKDTree(alone).query(near)[0].max() < 1e-6)  # marching cubes works in float32
 
 
 def worn_under_hold():
@@ -11769,6 +11786,8 @@ def sheet_bound_skirt_hem():
                          "trousers<coat"], True, False]),
     ("a garment's sim mesh is one closed shell's outer side: no rim along a slit in the model", worn_closed_shell,
      [1, 1]),
+    ("a garment's closed shell is laid on a grid fixed in the body's frame, whatever lies lowest beside it",
+     worn_shell_grid_fixed, True),
     ("an inner garment covered by the outer one is held by the outer one's weights, past it by its own",
      worn_under_hold, [[0.0, 1.0], [1.0, 0.0], True, [1.0, 0.0]]),
     ("a worn garment's drawn depth is read off its model's inner wall, a lining's too", worn_drawn_depth,

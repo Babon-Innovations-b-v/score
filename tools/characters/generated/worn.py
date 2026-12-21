@@ -379,7 +379,9 @@ def closed_shell(points, faces, voxel=SHELL_VOXEL_M, reach=SHELL_REACH_M, closin
     from skimage.measure import marching_cubes
     samples = np.concatenate([points, points[faces].mean(axis=1)])
     margin = reach + closing + 3 * voxel
-    low = samples.min(axis=0) - margin
+    low = np.floor((samples.min(axis=0) - margin) / voxel) * voxel  # the grid fixed in the body's frame, never
+    # following the samples' lowest point: b's trousers' hem 2.5 mm lower (his shoes fitted on another walk) shifted
+    # his hoodie's whole grid by it, and its sheet crossed itself 9 times behind his right shoulder (#223 12-21)
     shape = np.ceil((samples.max(axis=0) + margin - low) / voxel).astype(int) + 1
     grid = np.stack(np.meshgrid(*[np.arange(count) for count in shape], indexing="ij"), axis=-1).reshape(-1, 3)
     cap = 3 * reach + closing
