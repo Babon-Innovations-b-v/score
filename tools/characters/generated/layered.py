@@ -2058,7 +2058,8 @@ def walk(run_path, out_path, names, body_path=None, hemmed=(), models=None):
         found["blown_stage"] = str(run["blown_stage"])
     pathlib.Path(out_path).write_text(json.dumps(found))
     print(json.dumps({name: {key: (max(value, default=None) if isinstance(value, list) else
-                                   {low: min(over) for low, over in value.items()} if key == "hem_over_m" else value)
+                                   {low: min((each for each in over if each is not None), default=None)  # None: tucked
+                                    for low, over in value.items()} if key == "hem_over_m" else value)
                              for key, value in record.items()}
                       for name, record in found["garments"].items()}), flush=True)
 
