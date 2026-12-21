@@ -1149,6 +1149,9 @@ over weighed as one facing, its point moved 11 to 14 cm by `kept_over_sheet`).
 C's scarf in her throat (#223, c's inside gate: 47 scarf points at walk frames 243 to 245 and 261, 7 mm deep): break
 `finish_kept` (or `drawn_kept`) keeping off the garments under after the skin ([-1.0]: kept off the roll-neck's collar,
 the point is pushed back into the throat).
+A's jeans' bind on the cluster (#223 12-21: a region's chunk with no finish points, every job of it failed with "zero-size
+array to reduction operation maximum"): break (applied once, seen red, reverted): `kept_off_under` reading no points
+(its guard gone: the test errors in `finish_kept`).
 The roll-neck's unscaled collar (#223 fit, c's fit gate: gap -3 mm against the photo's 20.5, its scale left at 1): break
 `worn_measures` reading the neck band's gap over every point ([-3.0]: the inner wall inside the skin, which the fit keeps
 where it is, outvotes the outer wall).
@@ -10028,7 +10031,8 @@ def sheet_bound_kept_off_under():
 def sheet_bound_skin_last():
     """[a box of skin (its top at 0) under a garment's flat sheet 3 mm over it whose normal faces the skin (a roll-neck's
     collar seen from the scarf over it), its room 4 mm: the height (mm) of a finish point 2 mm over the skin after
-    `finish_kept`: kept off the sheet, then out of the skin]."""
+    `finish_kept`: kept off the sheet, then out of the skin; a frame with no finish points past the model's left as
+    drawn]."""
     sheet, faces = flat_grid(21, 0.005)
     sheet = sheet + np.array([0.0, 0.0, 0.003])
     box = trimesh.creation.box(extents=[0.1, 0.1, 0.1]).subdivide_to_size(0.01)
@@ -10036,7 +10040,10 @@ def sheet_bound_skin_last():
     kept = sheet_bound.finish_kept({"frames": np.array([[[0.05, 0.05, 0.002]]])}, 0, [np.asarray(box.vertices)],
                                    np.asarray(box.faces), np.zeros(len(box.faces), bool),
                                    [(sheet[None], faces[:, ::-1], 0.004)])
-    return [round(float(kept["frames"][0, 0, 2]) * 1000, 2)]
+    none = sheet_bound.finish_kept({"frames": np.array([[[0.05, 0.05, 0.002]]])}, 1, [np.asarray(box.vertices)],
+                                   np.asarray(box.faces), np.zeros(len(box.faces), bool),
+                                   [(sheet[None], faces[:, ::-1], 0.004)])
+    return [round(float(kept["frames"][0, 0, 2]) * 1000, 2), round(float(none["frames"][0, 0, 2]) * 1000, 2)]
 
 
 def sheet_bound_quilt_risen():
@@ -12205,7 +12212,8 @@ def sheet_bound_skirt_hem():
      sheet_bound_kept_over_and_out, [[2.0, 8.0, -3.0], [0.1, -2.0, 3.0], 0.3, 0.1, [3.0, 0.1, 1.33], [2.0, 6.0, 10.0],
      [[False, False], [False, True], [True, False], [False, True], [True, False], [False, True], [True, False],
       [True, False]]]),
-    ("a drawn point is kept off the garments under it and then, last, out of the skin", sheet_bound_skin_last, [0.1]),
+    ("a drawn point is kept off the garments under it and then, last, out of the skin; a frame with none past the "
+     "model's left as drawn", sheet_bound_skin_last, [0.1, 2.0]),
     ("a bound triangle counts as it still faces its point's nearest one as the sheet now lies, none folded over",
      sheet_bound_facing_now, [[0.5, 0.5], [0.667, 0.333], [1.0, 0.0]]),
     ("a far point follows its neighbours, never kept over its sheet or within its build", sheet_bound_far_left,

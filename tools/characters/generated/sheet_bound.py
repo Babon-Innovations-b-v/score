@@ -1023,7 +1023,10 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M, own=None):
     out over his jacket's collar), and pushed out the jacket's collar points 1 cm under the hood went through it, its
     edges torn at the back of his neck (8,837 past twice their rest at frame 0, the drawn p99.9 4.30; #223 12-20).
     So is a point with no own sheet near it under the under garment's sheet (`drawn_inside.hidden_under`, as the gate
-    reads it): its own sheet was cut away there. `room` one for every point, or each point's own (`rooms_over`)."""
+    reads it): its own sheet was cut away there. `room` one for every point, or each point's own (`rooms_over`). No
+    points, none moved (a's jeans' bind on the cluster, a region's chunk with no finish points, #223 12-21)."""
+    if not len(placed):
+        return placed
     rooms = np.broadcast_to(np.asarray(room, float), (len(placed),))
     near = np.flatnonzero(cKDTree(sheet).query(placed, distance_upper_bound=float(rooms.max()) + read)[0] < np.inf)
     if not len(near):
