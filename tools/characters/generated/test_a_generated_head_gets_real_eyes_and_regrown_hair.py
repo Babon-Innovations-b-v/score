@@ -1152,6 +1152,8 @@ the point is pushed back into the throat).
 A's jeans' bind on the cluster (#223 12-21: a region's chunk with no finish points, every job of it failed with "zero-size
 array to reduction operation maximum"): break (applied once, seen red, reverted): `kept_off_under` reading no points
 (its guard gone: the test errors in `finish_kept`).
+C's trousers' hem in her shoe (#223 12-22, her inside gate: 2 finish points in her shoe at walk frame 250): break
+(applied once, seen red, reverted): `finish_kept` keeping the finish points out of the skin alone ([3]).
 The roll-neck's unscaled collar (#223 fit, c's fit gate: gap -3 mm against the photo's 20.5, its scale left at 1): break
 `worn_measures` reading the neck band's gap over every point ([-3.0]: the inner wall inside the skin, which the fit keeps
 where it is, outvotes the outer wall).
@@ -9357,6 +9359,25 @@ def sheet_bound_shoes_kept():
             round(float(np.linalg.norm(kept[8] - hem[8])) * 1000, 1)]
 
 
+def sheet_bound_finish_shod():
+    """[a shoe (a closed box 10 cm a side, posed at the bind) and a trouser hem's finish points past its model's one
+    point, 3 laid 1 cm inside its side, kept by `finish_kept` given the frame's shoes: the points the inside gate still
+    counts in the shoe]."""
+    box = trimesh.creation.box(extents=(0.1, 0.1, 0.1))
+    box = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(box.vertices, box.faces, 0.01), process=True)
+    points = np.asarray(box.vertices, float)
+    shoes = drawn_inside.shoes_posed((points, np.asarray(box.faces), np.zeros((len(points), 4), int),
+                                      np.column_stack([np.ones(len(points)), np.zeros((len(points), 3))])),
+                                     np.eye(4)[None], np.eye(4)[None])
+    skin = trimesh.creation.box(extents=(0.1, 0.1, 0.1))
+    skin.apply_translation([1.0, 0.0, 0.0])
+    hem = np.array([[0.3, 0.0, 0.0], [0.04, 0.0, 0.0], [0.04, 0.01, 0.0], [0.04, -0.01, 0.0]])
+    kept = sheet_bound.finish_kept({"frames": hem[None]}, 1, [np.asarray(skin.vertices)], np.asarray(skin.faces),
+                                   np.zeros(len(skin.faces), bool), [],
+                                   shoes=[(shoes, [(np.zeros(3), np.array([0.0, 1.0, 0.0]), 0.45)] * 2)])
+    return [int(drawn_inside.inside_shoes(kept["frames"][0, 1:], shoes).sum())]
+
+
 def sheet_bound_shoe_ring():
     """[a boot's shaft (a closed tube 6 cm round, 15 cm high, posed at the bind) and a trouser leg's tube 5 cm round
     its shin line from its foot to 30 cm up, its rings 5 mm apart, kept out of it by the draw
@@ -12214,6 +12235,7 @@ def sheet_bound_skirt_hem():
       [True, False]]]),
     ("a drawn point is kept off the garments under it and then, last, out of the skin; a frame with none past the "
      "model's left as drawn", sheet_bound_skin_last, [0.1, 2.0]),
+    ("a hem's finish points are kept out of the worn shoes", sheet_bound_finish_shod, [0]),
     ("a bound triangle counts as it still faces its point's nearest one as the sheet now lies, none folded over",
      sheet_bound_facing_now, [[0.5, 0.5], [0.667, 0.333], [1.0, 0.0]]),
     ("a far point follows its neighbours, never kept over its sheet or within its build", sheet_bound_far_left,

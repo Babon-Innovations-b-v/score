@@ -1045,18 +1045,22 @@ def kept_off_under(placed, sheet, faces, room, read=UNDER_READ_M, own=None):
     return moved_together(placed, *whole_need(len(placed), near, np.where(inside, room - heights, 0.0), normals))
 
 
-def finish_kept(saved, count, skins, skin_faces, hidden, unders, own=None):
+def finish_kept(saved, count, skins, skin_faces, hidden, unders, own=None, shoes=None):
     """`saved`'s frames with the open edges' finish points (those past the model's `count`, drawn on the sheet alone by
-    `finished`) kept off the garments under (`kept_off_unders`) and, last, out of the skin (`kept_out_of_skin`, as
-    `drawn_kept`): garm72's puffer's hem finish lay 0.5 to 2 mm under the jeans' sheet at walk frames 45 to 82, 22
-    points, the model's own points all clear. `skins` and `unders`' sheets one per frame, `own` (its own sheet's
-    frames, its faces) as `kept_off_under` reads it."""
+    `finished`) kept off the garments under (`kept_off_unders`), out of the worn shoes and, last, out of the skin
+    (`kept_out_of_shoes_and_skin`, or `kept_out_of_skin` with no shoes, as `drawn_kept`): garm72's puffer's hem finish
+    lay 0.5 to 2 mm under the jeans' sheet at walk frames 45 to 82, 22 points, the model's own points all clear; c's
+    trousers' hem finish, 2 points in her shoe at walk frame 250, failed her inside gate (#223 12-22). `skins`,
+    `unders`' sheets and `shoes` (each frame's posed shoes and shin lines, `kept_out_of_shoes`' arguments after the
+    points, or None) one per frame, `own` (its own sheet's frames, its faces) as `kept_off_under` reads it."""
     frames = np.array(saved["frames"])
     for number in range(len(frames)):
         kept = kept_off_unders(frames[number, count:].astype(float), [(np.asarray(sheets[number], float), faces, room)
                                                                        for sheets, faces, room in unders],
                                None if own is None else (np.asarray(own[0][number], float), own[1]))
-        frames[number, count:] = kept_out_of_skin(kept, skins[number], skin_faces, hidden)
+        shod = None if shoes is None else shoes[number]
+        frames[number, count:] = (kept_out_of_skin(kept, skins[number], skin_faces, hidden) if shod is None else
+                                  kept_out_of_shoes_and_skin(kept, shod, skins[number], skin_faces, hidden))
     return {**saved, "frames": frames}
 
 
@@ -2699,7 +2703,8 @@ def draw(run_path, name, glb, body_path, out, cloth="denim", matrix=None, quilt=
         saved = finish_kept(saved, len(laid), [np.asarray(skins[min(start + number, len(skins) - 1)], float)
                                                for number in numbers], skin_faces, hidden,
                             [(low_frames, low_faces, room) for _, low_frames, low_faces, room in unders],
-                            (sheet_frames, sheet_faces))
+                            (sheet_frames, sheet_faces),
+                            None if worn_shoes is None else [posed(number)[:2] for number in numbers])
     if drawn_under:
         parents = np.where(np.asarray(body["parents"]) < 0, np.arange(len(body["parents"])), body["parents"])
         bones = (drawn_inside.parts_of(np.asarray(saved["rest"], float), skin, body["weights"]), parents,
